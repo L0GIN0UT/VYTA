@@ -58,14 +58,56 @@ data class Plan(
     val warnings: List<PlanWarning>,
 )
 
+/** Outcome of [PlanCalculator.initialPlan]: never throws on bad input. */
+sealed interface PlanResult {
+    data class Success(
+        val plan: Plan,
+    ) : PlanResult
+
+    /** Valid input that the app deliberately does not serve (e.g. under 18). */
+    data class Unsupported(
+        val reason: UnsupportedReason,
+    ) : PlanResult
+
+    data class Invalid(
+        val error: InputError,
+    ) : PlanResult
+}
+
+/** Result of applying the calorie floor and display rounding to a raw (unrounded) target. */
+internal data class TargetDecision(
+    val targetKcal: Int,
+    val warning: PlanWarning.BelowFloor?,
+)
+
 /**
- * Rounding policy: BMR, TDEE and delta stay unrounded in the result. The kcal target is rounded to the
- * nearest integer (ties up); when clamped to the floor the floor is rounded up so the target is never
- * below BMR. Macro grams are computed from the integer target and unrounded protein/fat, then each is
- * rounded to the nearest gram.
+ * Floor policy shared by the initial plan and the adaptive proposal. [floorKcal] is already rounded UP to
+ * 10. If round(raw) is below it, the target becomes the floor (and a `BelowFloor(clamped = true)` warning is
+ * raised) unless [allowBelowFloor], in which case the raw target is kept (nearest 10) and the warning has
+ * `clamped = false`. Otherwise the target is raw rounded to the nearest 10 (ties up).
+ */
+internal fun decideTarget(
+    rawKcal: Double,
+    floorKcal: Int,
+    allowBelowFloor: Boolean,
+): TargetDecision {
+    val rawInt = rawKcal.roundToInt()
+    if (rawInt >= floorKcal) return TargetDecision(KcalRounding.toNearestTen(rawKcal), null)
+    val clamped = !allowBelowFloor
+    return TargetDecision(
+        targetKcal = if (clamped) floorKcal else KcalRounding.toNearestTen(rawKcal),
+        warning = PlanWarning.BelowFloor(requestedKcal = rawInt, floorKcal = floorKcal, clamped = clamped),
+    )
+}
+
+/**
+ * Rounding policy: BMR, TDEE and delta stay unrounded in the result. The floor is rounded UP to the next
+ * 10 kcal and the final kcal target to the nearest 10 (ties up) AFTER the floor check, so a target is never
+ * below max(BMR, 1200/1500). Macro grams are computed from the rounded target and unrounded protein/fat,
+ * then each is rounded to the nearest gram (ties up).
  */
 object PlanCalculator {
-    @Suppress("LongParameterList")
+    @Suppress("LongParameterList", "ReturnCount")
     fun initialPlan(
         profile: BodyProfile,
         activity: ActivityLevel,
@@ -73,7 +115,11 @@ object PlanCalculator {
         macros: MacroSettings = MacroSettings(),
         allowBelowFloor: Boolean = false,
         config: GoalsConfig = GoalsConfig(),
-    ): Plan {
+    ): PlanResult {
+        profile.validate()?.let { return it }
+        if (!rateKgPerWeek.isFinite()) return PlanResult.Invalid(InputError.RATE)
+        if (!macros.isValid) return PlanResult.Invalid(InputError.MACROS)
+
         val bmr = Bmr.of(profile)
         val tdee = Tdee.initial(bmr, activity)
         val delta = config.dailyDelta(rateKgPerWeek)
@@ -81,13 +127,9 @@ object PlanCalculator {
 
         rateWarning(profile.weightKg, rateKgPerWeek, config)?.let(warnings::add)
 
-        var target = (tdee + delta).roundToInt()
-        val floor = ceil(config.floorKcal(profile.sex, bmr)).toInt()
-        if (target < floor) {
-            val clamped = !allowBelowFloor
-            warnings += PlanWarning.BelowFloor(requestedKcal = target, floorKcal = floor, clamped = clamped)
-            if (clamped) target = floor
-        }
+        val decision = decideTarget(tdee + delta, config.displayFloorKcal(profile.sex, bmr), allowBelowFloor)
+        decision.warning?.let(warnings::add)
+        val target = decision.targetKcal
 
         val protein = macros.proteinGPerKg * profile.weightKg
         val fat = macros.fatGPerKg * profile.weightKg
@@ -95,16 +137,18 @@ object PlanCalculator {
         val carbs = carbKcal / config.kcalPerGramCarb
         if (carbs < 0.0) warnings += PlanWarning.CarbsNegative(shortfallKcal = (-carbKcal).roundToInt())
 
-        return Plan(
-            goalType = GoalType.fromRate(rateKgPerWeek),
-            bmr = bmr,
-            tdee = tdee,
-            dailyDeltaKcal = delta,
-            kcalTarget = target,
-            proteinG = protein.roundToInt(),
-            fatG = fat.roundToInt(),
-            carbG = maxOf(0.0, carbs).roundToInt(),
-            warnings = warnings,
+        return PlanResult.Success(
+            Plan(
+                goalType = GoalType.fromRate(rateKgPerWeek),
+                bmr = bmr,
+                tdee = tdee,
+                dailyDeltaKcal = delta,
+                kcalTarget = target,
+                proteinG = protein.roundToInt(),
+                fatG = fat.roundToInt(),
+                carbG = maxOf(0.0, carbs).roundToInt(),
+                warnings = warnings,
+            ),
         )
     }
 
@@ -128,6 +172,7 @@ object PlanCalculator {
         targetKg: Double,
         rateKgPerWeek: Double,
     ): Int? {
+        if (!currentKg.isFinite() || !targetKg.isFinite() || !rateKgPerWeek.isFinite()) return null
         val diff = targetKg - currentKg
         return when {
             diff == 0.0 -> 0

@@ -1,5 +1,7 @@
 package app.vyta.shared.goals
 
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** A weigh-in. [day] is an epoch-day index, [minuteOfDay] orders weigh-ins within a day. */
@@ -16,9 +18,11 @@ data class TrendPoint(
 
 object WeightTrend {
     /**
-     * EMA over days that have a weigh-in: trend_t = trend_prev + alpha * (w_t - trend_prev).
-     * The earliest weigh-in of each day is used; the first trend value equals the first weight.
-     * Missing days are not filled. Result is sorted by day.
+     * Time-aware EMA over days that have a weigh-in:
+     * `trend_t = trend_prev + alphaEff * (w_t - trend_prev)`, `alphaEff = 1 - (1 - alpha)^gapDays`, where
+     * gapDays (>= 1) is the number of days since the previous weigh-in. With daily weigh-ins this is the
+     * plain EMA; sparse weigh-ins are not under-weighted. The earliest weigh-in of each day is used; the
+     * first trend value equals the first weight. Missing days are not filled. Result is sorted by day.
      */
     fun compute(weighIns: List<WeighIn>, alpha: Double = GoalsConfig().trendAlpha): List<TrendPoint> {
         val dailyFirst =
@@ -28,15 +32,22 @@ object WeightTrend {
                 .sortedBy { it.first }
         val result = ArrayList<TrendPoint>(dailyFirst.size)
         var trend = 0.0
+        var previousDay = 0
         dailyFirst.forEachIndexed { i, (day, weight) ->
-            trend = if (i == 0) weight else trend + alpha * (weight - trend)
+            if (i == 0) {
+                trend = weight
+            } else {
+                val alphaEff = 1.0 - (1.0 - alpha).pow(day - previousDay)
+                trend += alphaEff * (weight - trend)
+            }
+            previousDay = day
             result += TrendPoint(day, trend)
         }
         return result
     }
 }
 
-/** One diary day: total intake and whether the user marked it as complete. */
+/** One diary day: total intake and whether the user marked it as complete. Duplicates per day are merged. */
 data class DiaryDay(
     val day: Int,
     val intakeKcal: Double,
@@ -62,8 +73,12 @@ sealed interface InsufficientReason {
 
 sealed interface TdeeResult {
     /**
-     * [tdeeNew] is unrounded (feed it back as the next previous TDEE); [tdeeNewKcal] and
-     * [proposedTargetKcal] = round(tdeeNew + delta) are rounded to integers.
+     * [tdeeNew] is unrounded (feed it back as the next previous TDEE); [tdeeNewKcal] is rounded to an
+     * integer. [proposedTargetKcal] is `tdeeNew + delta` after the floor check, rounded to the nearest 10.
+     *
+     * [requiresConfirmation] is true when the proposal was floor-clamped, below-floor was explicitly
+     * allowed, the BMR bound overrode the weekly limit, or the target moves by more than the weekly limit;
+     * auto-accept must be disabled for that week.
      */
     data class Updated(
         val tdeeObserved: Double,
@@ -71,44 +86,69 @@ sealed interface TdeeResult {
         val tdeeNewKcal: Int,
         val dailyDeltaKcal: Double,
         val proposedTargetKcal: Int,
+        val warnings: List<PlanWarning>,
         val limitedByWeeklyChange: Boolean,
         val limitedByBmrRange: Boolean,
+        val bmrBoundOverrodeWeeklyLimit: Boolean,
+        val requiresConfirmation: Boolean,
     ) : TdeeResult
 
     /** The norm stays unchanged; [reason] is shown to the user. */
     data class Insufficient(
         val reason: InsufficientReason,
     ) : TdeeResult
+
+    data class Invalid(
+        val error: InputError,
+    ) : TdeeResult
 }
 
 object AdaptiveTdee {
+    private const val MAX_INTAKE_KCAL = 15000.0
+    private const val EPS = 1e-9
+
     /**
      * Weekly recompute (spec 3.1, steps 2-7).
      *
-     * Window = days [windowEndDay - N + 1, windowEndDay]. [weighIns] should hold the full history up to
-     * the window end so the EMA is continuous; the trend at the first/last in-window weigh-in day are
-     * trend_start/trend_end and `days` is the distance between those two days. avg_intake is the mean over
-     * the complete days in the window (incomplete days would understate intake). A day is complete when
-     * marked complete or intake >= completeDayMinKcal.
+     * Window = days [windowEndDay - N + 1, windowEndDay]; entries outside it are ignored for counting and
+     * averaging (weigh-ins before the window still feed the EMA, later ones are dropped). [weighIns] should
+     * hold the full history up to the window end. Trend at the first/last in-window weigh-in day are
+     * trend_start/trend_end and `days` is the distance between them. avg_intake is the mean over complete
+     * days in the window (diary rows of the same day are summed; complete when any is marked or the sum is
+     * >= completeDayMinKcal).
      *
-     * Checks run in order: window length (from the earliest in-window data day), weigh-ins, complete days.
-     * Clamping order: weekly change +-150 around [previousTdee] first, then the [BMR*1.1, BMR*2.5] range,
-     * which always wins. Rounding happens only in the output integers.
+     * [bmr] must be recomputed by the caller from the CURRENT trend weight and age. [previousTargetKcal] is
+     * the currently active target (defaults to the one implied by [previousTdee]).
+     *
+     * Checks: invalid input -> [TdeeResult.Invalid]; then window length, weigh-ins (distinct days), complete
+     * days -> [TdeeResult.Insufficient]. Clamping: weekly change +-150 around [previousTdee] first, then the
+     * [BMR*1.1, BMR*2.5] range. The safety range WINS over the weekly limit: if it moves the result by more
+     * than 150 from [previousTdee], `bmrBoundOverrodeWeeklyLimit` and `requiresConfirmation` are set.
+     * The proposal then goes through the floor policy (see [decideTarget]); rounding happens only at the end.
      */
-    @Suppress("LongParameterList", "ReturnCount")
+    @Suppress("LongParameterList", "LongMethod", "ReturnCount", "CyclomaticComplexMethod")
     fun recompute(
         weighIns: List<WeighIn>,
         diary: List<DiaryDay>,
         windowEndDay: Int,
         previousTdee: Double,
         bmr: Double,
+        sex: Sex,
         rateKgPerWeek: Double,
+        previousTargetKcal: Int? = null,
+        allowBelowFloor: Boolean = false,
         config: GoalsConfig = GoalsConfig(),
     ): TdeeResult {
+        validate(weighIns, diary, previousTdee, bmr, rateKgPerWeek)?.let { return TdeeResult.Invalid(it) }
+
         val windowStart = windowEndDay - config.windowDays + 1
         val inWindow = windowStart..windowEndDay
         val windowWeighIns = weighIns.filter { it.day in inWindow }
-        val windowDiary = diary.filter { it.day in inWindow }
+        val windowDiary =
+            diary
+                .filter { it.day in inWindow }
+                .groupBy { it.day }
+                .map { (day, rows) -> DiaryDay(day, rows.sumOf { it.intakeKcal }, rows.any { it.markedComplete }) }
 
         val firstDataDay = (windowWeighIns.map { it.day } + windowDiary.map { it.day }).minOrNull()
         val available = if (firstDataDay == null) 0 else windowEndDay - firstDataDay + 1
@@ -134,12 +174,11 @@ object AdaptiveTdee {
                 .associate { it.day to it.trendKg }
         val startDay = weighInDays.first()
         val endDay = weighInDays.last()
-        val trendStart = trend.getValue(startDay)
-        val trendEnd = trend.getValue(endDay)
-        val days = endDay - startDay
+        val days = endDay - startDay // >= 1: distinct days and minWeighIns >= 2
+        val trendDelta = trend.getValue(endDay) - trend.getValue(startDay)
 
         val avgIntake = completeDays.sumOf { it.intakeKcal } / completeDays.size
-        val observed = avgIntake - (trendEnd - trendStart) * config.kcalPerKg / days
+        val observed = avgIntake - trendDelta * config.kcalPerKg / days
 
         val smoothed = config.previousTdeeWeight * previousTdee + (1.0 - config.previousTdeeWeight) * observed
         val stepLimited =
@@ -152,16 +191,59 @@ object AdaptiveTdee {
                 bmr * config.tdeeMinBmrMultiplier,
                 bmr * config.tdeeMaxBmrMultiplier,
             )
+        val overrode = abs(finalTdee - previousTdee) > config.maxWeeklyChangeKcal + EPS
 
         val delta = config.dailyDelta(rateKgPerWeek)
+        val floor = config.displayFloorKcal(sex, bmr)
+        val decision = decideTarget(finalTdee + delta, floor, allowBelowFloor)
+        val previousTarget =
+            previousTargetKcal ?: decideTarget(previousTdee + delta, floor, allowBelowFloor).targetKcal
+        val bigTargetMove = abs(decision.targetKcal - previousTarget) > config.maxWeeklyChangeKcal + EPS
+
         return TdeeResult.Updated(
             tdeeObserved = observed,
             tdeeNew = finalTdee,
             tdeeNewKcal = finalTdee.roundToInt(),
             dailyDeltaKcal = delta,
-            proposedTargetKcal = (finalTdee + delta).roundToInt(),
+            proposedTargetKcal = decision.targetKcal,
+            warnings = listOfNotNull(decision.warning),
             limitedByWeeklyChange = differsMaterially(smoothed, stepLimited),
             limitedByBmrRange = differsMaterially(stepLimited, finalTdee),
+            bmrBoundOverrodeWeeklyLimit = overrode,
+            requiresConfirmation = decision.warning != null || overrode || bigTargetMove,
         )
     }
+
+    private fun validate(
+        weighIns: List<WeighIn>,
+        diary: List<DiaryDay>,
+        previousTdee: Double,
+        bmr: Double,
+        rate: Double,
+    ): InputError? =
+        when {
+            !bmr.isFinite() || bmr <= 0.0 -> {
+                InputError.BMR
+            }
+
+            !previousTdee.isFinite() || previousTdee <= 0.0 -> {
+                InputError.PREVIOUS_TDEE
+            }
+
+            !rate.isFinite() -> {
+                InputError.RATE
+            }
+
+            weighIns.any { !it.weightKg.isInRange(BodyProfile.MIN_WEIGHT_KG, BodyProfile.MAX_WEIGHT_KG) } -> {
+                InputError.WEIGH_IN
+            }
+
+            diary.any { !it.intakeKcal.isInRange(0.0, MAX_INTAKE_KCAL) } -> {
+                InputError.INTAKE
+            }
+
+            else -> {
+                null
+            }
+        }
 }

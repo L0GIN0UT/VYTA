@@ -2,12 +2,25 @@ package app.vyta.shared.goals
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlanCalculatorTest {
     private val male = BodyProfile(Sex.MALE, ageYears = 30, heightCm = 180.0, weightKg = 80.0)
     private val female = BodyProfile(Sex.FEMALE, ageYears = 28, heightCm = 165.0, weightKg = 60.0)
+
+    private fun plan(
+        profile: BodyProfile,
+        activity: ActivityLevel,
+        rate: Double,
+        macros: MacroSettings = MacroSettings(),
+        allowBelowFloor: Boolean = false,
+    ): Plan =
+        assertIs<PlanResult.Success>(
+            PlanCalculator.initialPlan(profile, activity, rate, macros, allowBelowFloor),
+        ).plan
 
     @Test
     fun bmrMale() {
@@ -64,56 +77,71 @@ class PlanCalculatorTest {
     }
 
     @Test
+    fun displayRoundingTiesGoUpAndFloorGoesUp() {
+        assertEquals(2160, KcalRounding.toNearestTen(2155.0))
+        assertEquals(2150, KcalRounding.toNearestTen(2154.99))
+        assertEquals(2150, KcalRounding.toNearestTen(2153.0))
+        assertEquals(2150, KcalRounding.toNearestTen(2145.0))
+        assertEquals(1340, KcalRounding.ceilToTen(1330.25))
+        assertEquals(1780, KcalRounding.ceilToTen(1780.0))
+        assertEquals(1790, KcalRounding.ceilToTen(1780.01))
+    }
+
+    @Test
     fun maleCutPlanWithMacroSplit() {
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, -0.5)
-        // target = 2759 - 550 = 2209
+        val plan = plan(male, ActivityLevel.MODERATE, -0.5)
+        // raw target = 2759 - 550 = 2209 -> nearest 10 = 2210
         // protein = 1.8*80 = 144 g (576 kcal); fat = 0.8*80 = 64 g (576 kcal)
-        // carbs = (2209 - 576 - 576) / 4 = 1057 / 4 = 264.25 -> 264 g
+        // carbs = (2210 - 576 - 576) / 4 = 1058 / 4 = 264.5 -> 265 g (ties up)
         assertEquals(GoalType.CUT, plan.goalType)
         assertEquals(1780.0, plan.bmr, 1e-9)
         assertEquals(2759.0, plan.tdee, 1e-9)
         assertEquals(-550.0, plan.dailyDeltaKcal, 1e-9)
-        assertEquals(2209, plan.kcalTarget)
+        assertEquals(2210, plan.kcalTarget)
         assertEquals(144, plan.proteinG)
         assertEquals(64, plan.fatG)
-        assertEquals(264, plan.carbG)
+        assertEquals(265, plan.carbG)
         assertTrue(plan.warnings.isEmpty())
     }
 
     @Test
     fun femaleMaintenancePlan() {
-        val plan = PlanCalculator.initialPlan(female, ActivityLevel.LIGHT, 0.0)
-        // target = round(1829.09375) = 1829
-        // protein = 108 g (432 kcal); fat = 48 g (432 kcal); carbs = (1829 - 864) / 4 = 241.25 -> 241
+        val plan = plan(female, ActivityLevel.LIGHT, 0.0)
+        // raw = 1829.09375 -> 1830
+        // protein = 108 g (432 kcal); fat = 48 g (432 kcal); carbs = (1830 - 864) / 4 = 241.5 -> 242
         assertEquals(GoalType.MAINTAIN, plan.goalType)
-        assertEquals(1829, plan.kcalTarget)
+        assertEquals(1830, plan.kcalTarget)
         assertEquals(108, plan.proteinG)
         assertEquals(48, plan.fatG)
-        assertEquals(241, plan.carbG)
+        assertEquals(242, plan.carbG)
         assertTrue(plan.warnings.isEmpty())
     }
 
     @Test
     fun customMacros() {
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, 0.0, MacroSettings(2.0, 1.0))
-        // target 2759; protein 160 g (640); fat 80 g (720); carbs = (2759 - 1360) / 4 = 349.75 -> 350
+        val plan = plan(male, ActivityLevel.MODERATE, 0.0, MacroSettings(2.0, 1.0))
+        // raw 2759 -> 2760; protein 160 g (640); fat 80 g (720); carbs = (2760 - 1360) / 4 = 350
+        assertEquals(2760, plan.kcalTarget)
         assertEquals(160, plan.proteinG)
         assertEquals(80, plan.fatG)
         assertEquals(350, plan.carbG)
     }
 
     @Test
-    fun macroSettingsValidated() {
-        assertTrue(runCatching { MacroSettings(proteinGPerKg = 1.1) }.isFailure)
-        assertTrue(runCatching { MacroSettings(proteinGPerKg = 2.5) }.isFailure)
-        assertTrue(runCatching { MacroSettings(fatGPerKg = 0.5) }.isFailure)
-        assertTrue(runCatching { MacroSettings(1.2, 0.6) }.isSuccess)
+    fun macroSettingsValidityIsNanSafe() {
+        assertEquals(false, MacroSettings(proteinGPerKg = 1.1).isValid)
+        assertEquals(false, MacroSettings(proteinGPerKg = 2.5).isValid)
+        assertEquals(false, MacroSettings(fatGPerKg = 0.5).isValid)
+        assertEquals(false, MacroSettings(proteinGPerKg = Double.NaN).isValid)
+        assertEquals(false, MacroSettings(fatGPerKg = Double.POSITIVE_INFINITY).isValid)
+        assertEquals(true, MacroSettings(1.2, 0.6).isValid)
+        assertEquals(true, MacroSettings(2.4, 0.6).isValid)
     }
 
     @Test
     fun maleBelowBmrFloorIsClamped() {
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, -1.0)
-        // -1.0 kg/wk -> delta -1100 -> 2759 - 1100 = 1659 < floor max(1780, 1500) = 1780
+        val plan = plan(male, ActivityLevel.MODERATE, -1.0)
+        // -1.0 kg/wk -> delta -1100 -> 2759 - 1100 = 1659 < floor max(1780, 1500) = 1780 (already a multiple of 10)
         assertEquals(1780, plan.kcalTarget)
         assertTrue(PlanWarning.BelowFloor(requestedKcal = 1659, floorKcal = 1780, clamped = true) in plan.warnings)
         // 1.0/80 = 1.25 %/wk > 1 % -> also aggressive
@@ -121,11 +149,19 @@ class PlanCalculatorTest {
     }
 
     @Test
-    fun femaleFloorIsBmrRoundedUp() {
-        val plan = PlanCalculator.initialPlan(female, ActivityLevel.LIGHT, -0.5)
-        // 1829.09375 - 550 = 1279.09 -> 1279 < floor max(1330.25, 1200) -> ceil = 1331
-        assertEquals(1331, plan.kcalTarget)
-        assertTrue(PlanWarning.BelowFloor(1279, 1331, clamped = true) in plan.warnings)
+    fun femaleFloorIsBmrRoundedUpToTen() {
+        val plan = plan(female, ActivityLevel.LIGHT, -0.5)
+        // 1829.09375 - 550 = 1279.09 -> 1279 < floor max(1330.25, 1200) -> ceil to 10 = 1340
+        assertEquals(1340, plan.kcalTarget)
+        assertTrue(PlanWarning.BelowFloor(1279, 1340, clamped = true) in plan.warnings)
+    }
+
+    @Test
+    fun rawJustBelowRoundedFloorIsStillClamped() {
+        // sedentary female: 1330.25 * 1.2 = 1596.3; rate -0.25 -> -275 -> 1321.3 -> 1321 < 1340 -> 1340
+        val plan = plan(female, ActivityLevel.SEDENTARY, -0.25)
+        assertEquals(1340, plan.kcalTarget)
+        assertTrue(PlanWarning.BelowFloor(1321, 1340, clamped = true) in plan.warnings)
     }
 
     @Test
@@ -133,22 +169,23 @@ class PlanCalculatorTest {
         val older = BodyProfile(Sex.MALE, ageYears = 60, heightCm = 160.0, weightKg = 60.0)
         // BMR = 600 + 1000 - 300 + 5 = 1305; TDEE = 1305 * 1.2 = 1566; cut -0.25 -> -275 -> 1291
         // floor = max(1305, 1500) = 1500
-        val plan = PlanCalculator.initialPlan(older, ActivityLevel.SEDENTARY, -0.25)
+        val plan = plan(older, ActivityLevel.SEDENTARY, -0.25)
         assertEquals(1500, plan.kcalTarget)
         assertTrue(PlanWarning.BelowFloor(1291, 1500, clamped = true) in plan.warnings)
     }
 
     @Test
     fun allowBelowFloorKeepsTargetButWarns() {
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, -1.0, allowBelowFloor = true)
-        assertEquals(1659, plan.kcalTarget)
+        val plan = plan(male, ActivityLevel.MODERATE, -1.0, allowBelowFloor = true)
+        // raw 1659 -> 1660, warning not clamped
+        assertEquals(1660, plan.kcalTarget)
         assertTrue(PlanWarning.BelowFloor(1659, 1780, clamped = false) in plan.warnings)
     }
 
     @Test
     fun cutAboveOnePercentIsAggressive() {
         // 80 kg: limit 0.8 kg/wk. -0.9 kg/wk = 1.125 %/wk
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.VERY_HIGH, -0.9)
+        val plan = plan(male, ActivityLevel.VERY_HIGH, -0.9)
         val warning = plan.warnings.filterIsInstance<PlanWarning.RateTooAggressive>().single()
         assertEquals(1.125, warning.ratePercentPerWeek, 1e-9)
         assertEquals(1.0, warning.limitPercentPerWeek, 1e-9)
@@ -156,48 +193,102 @@ class PlanCalculatorTest {
 
     @Test
     fun cutExactlyAtLimitIsNotAggressive() {
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.VERY_HIGH, -0.8)
+        val plan = plan(male, ActivityLevel.VERY_HIGH, -0.8)
         assertTrue(plan.warnings.none { it is PlanWarning.RateTooAggressive })
     }
 
     @Test
     fun bulkAboveHalfPercentIsAggressive() {
         // 80 kg: limit 0.4 kg/wk. +0.5 kg/wk = 0.625 %/wk
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, 0.5)
+        val plan = plan(male, ActivityLevel.MODERATE, 0.5)
         val warning = plan.warnings.filterIsInstance<PlanWarning.RateTooAggressive>().single()
         assertEquals(0.625, warning.ratePercentPerWeek, 1e-9)
         assertEquals(0.5, warning.limitPercentPerWeek, 1e-9)
-        // target = 2759 + 550 = 3309
-        assertEquals(3309, plan.kcalTarget)
+        // raw = 2759 + 550 = 3309 -> 3310
+        assertEquals(3310, plan.kcalTarget)
     }
 
     @Test
     fun bulkAtLimitIsNotAggressive() {
-        val plan = PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, 0.4)
+        val plan = plan(male, ActivityLevel.MODERATE, 0.4)
         assertTrue(plan.warnings.none { it is PlanWarning.RateTooAggressive })
     }
 
     @Test
     fun carbsNegativeWhenMacrosExceedCalories() {
         val heavy = BodyProfile(Sex.MALE, ageYears = 30, heightCm = 180.0, weightKg = 120.0)
-        // BMR = 1200 + 1125 - 150 + 5 = 2180; TDEE = 2180 * 1.2 = 2616; cut -1.0 -> 1516
+        // BMR = 1200 + 1125 - 150 + 5 = 2180; TDEE = 2180 * 1.2 = 2616; cut -1.0 -> 1516 -> 1520
         // protein 2.4*120 = 288 g (1152); fat 0.8*120 = 96 g (864) -> 2016 kcal
-        // carbs = (1516 - 2016) / 4 = -125 -> shortfall 500 kcal, carbs 0
-        val macros = MacroSettings(proteinGPerKg = 2.4)
-        val plan = PlanCalculator.initialPlan(heavy, ActivityLevel.SEDENTARY, -1.0, macros, allowBelowFloor = true)
-        assertEquals(1516, plan.kcalTarget)
+        // carbs = (1520 - 2016) / 4 = -124 -> shortfall 496 kcal, carbs 0
+        val plan = plan(heavy, ActivityLevel.SEDENTARY, -1.0, MacroSettings(proteinGPerKg = 2.4), true)
+        assertEquals(1520, plan.kcalTarget)
         assertEquals(0, plan.carbG)
-        assertTrue(PlanWarning.CarbsNegative(500) in plan.warnings)
+        assertTrue(PlanWarning.CarbsNegative(496) in plan.warnings)
     }
 
     @Test
     fun floorClampAvoidsNegativeCarbs() {
         val heavy = BodyProfile(Sex.MALE, ageYears = 30, heightCm = 180.0, weightKg = 120.0)
         // clamped to floor 2180 -> carbs = (2180 - 2016) / 4 = 41
-        val plan = PlanCalculator.initialPlan(heavy, ActivityLevel.SEDENTARY, -1.0, MacroSettings(2.4))
+        val plan = plan(heavy, ActivityLevel.SEDENTARY, -1.0, MacroSettings(2.4))
         assertEquals(2180, plan.kcalTarget)
         assertEquals(41, plan.carbG)
         assertTrue(plan.warnings.none { it is PlanWarning.CarbsNegative })
+    }
+
+    @Test
+    fun minorIsUnsupportedNotAPlan() {
+        val minor = male.copy(ageYears = 17)
+        val result = PlanCalculator.initialPlan(minor, ActivityLevel.MODERATE, 0.0)
+        assertEquals(PlanResult.Unsupported(UnsupportedReason.MINOR), result)
+    }
+
+    @Test
+    fun inputBoundsAreEnforcedWithTypedErrors() {
+        fun err(profile: BodyProfile) = PlanCalculator.initialPlan(profile, ActivityLevel.MODERATE, 0.0)
+
+        assertIs<PlanResult.Success>(err(male.copy(ageYears = 18)))
+        assertIs<PlanResult.Success>(err(male.copy(ageYears = 100)))
+        assertEquals(PlanResult.Invalid(InputError.AGE), err(male.copy(ageYears = 101)))
+        assertIs<PlanResult.Success>(err(male.copy(heightCm = 120.0)))
+        assertIs<PlanResult.Success>(err(male.copy(heightCm = 230.0)))
+        assertEquals(PlanResult.Invalid(InputError.HEIGHT), err(male.copy(heightCm = 119.9)))
+        assertEquals(PlanResult.Invalid(InputError.HEIGHT), err(male.copy(heightCm = 230.1)))
+        assertEquals(PlanResult.Invalid(InputError.HEIGHT), err(male.copy(heightCm = Double.NaN)))
+        assertIs<PlanResult.Success>(err(male.copy(weightKg = 30.0)))
+        assertIs<PlanResult.Success>(err(male.copy(weightKg = 300.0)))
+        assertEquals(PlanResult.Invalid(InputError.WEIGHT), err(male.copy(weightKg = 29.9)))
+        assertEquals(PlanResult.Invalid(InputError.WEIGHT), err(male.copy(weightKg = 300.1)))
+        assertEquals(PlanResult.Invalid(InputError.WEIGHT), err(male.copy(weightKg = Double.POSITIVE_INFINITY)))
+    }
+
+    @Test
+    fun nonFiniteRateAndMacrosAreTypedErrors() {
+        assertEquals(
+            PlanResult.Invalid(InputError.RATE),
+            PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, Double.NaN),
+        )
+        assertEquals(
+            PlanResult.Invalid(InputError.RATE),
+            PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, Double.NEGATIVE_INFINITY),
+        )
+        assertEquals(
+            PlanResult.Invalid(InputError.MACROS),
+            PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, 0.0, MacroSettings(Double.NaN)),
+        )
+    }
+
+    @Test
+    fun configValidation() {
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(minWeighIns = 1) }
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(trendAlpha = 0.0) }
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(trendAlpha = 1.1) }
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(windowDays = 9, minWindowDays = 10) }
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(minWindowDays = 1, windowDays = 14) }
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(previousTdeeWeight = 1.5) }
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(maxWeeklyChangeKcal = 0.0) }
+        assertFailsWith<IllegalArgumentException> { GoalsConfig(tdeeMinBmrMultiplier = 3.0) }
+        assertTrue(runCatching { GoalsConfig(trendAlpha = 1.0, previousTdeeWeight = 0.0) }.isSuccess)
     }
 
     @Test
@@ -209,5 +300,6 @@ class PlanCalculatorTest {
         assertEquals(0, PlanCalculator.daysToGoal(70.0, 70.0, 0.3))
         assertNull(PlanCalculator.daysToGoal(80.0, 75.0, 0.5))
         assertNull(PlanCalculator.daysToGoal(80.0, 75.0, 0.0))
+        assertNull(PlanCalculator.daysToGoal(Double.NaN, 75.0, -0.5))
     }
 }

@@ -1,6 +1,8 @@
 package app.vyta.shared.goals
 
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /** Biological sex used by the Mifflin-St Jeor formula and the calorie floor. */
 enum class Sex { MALE, FEMALE }
@@ -63,13 +65,24 @@ data class BodyProfile(
     val heightCm: Double,
     val weightKg: Double,
 ) {
-    init {
-        require(ageYears > 0) { "ageYears must be positive" }
-        require(heightCm > 0.0) { "heightCm must be positive" }
-        require(weightKg > 0.0) { "weightKg must be positive" }
-    }
+    /** Returns the first violated bound, or null. Plain data holder: validation never throws. */
+    fun validate(): PlanResult? =
+        when {
+            ageYears < MIN_AGE_YEARS -> PlanResult.Unsupported(UnsupportedReason.MINOR)
+            ageYears > MAX_AGE_YEARS -> PlanResult.Invalid(InputError.AGE)
+            !heightCm.isInRange(MIN_HEIGHT_CM, MAX_HEIGHT_CM) -> PlanResult.Invalid(InputError.HEIGHT)
+            !weightKg.isInRange(MIN_WEIGHT_KG, MAX_WEIGHT_KG) -> PlanResult.Invalid(InputError.WEIGHT)
+            else -> null
+        }
 
     companion object {
+        const val MIN_AGE_YEARS = 18
+        const val MAX_AGE_YEARS = 100
+        const val MIN_HEIGHT_CM = 120.0
+        const val MAX_HEIGHT_CM = 230.0
+        const val MIN_WEIGHT_KG = 30.0
+        const val MAX_WEIGHT_KG = 300.0
+
         fun fromBirthDate(
             sex: Sex,
             birthDate: CalendarDate,
@@ -85,10 +98,9 @@ data class MacroSettings(
     val proteinGPerKg: Double = DEFAULT_PROTEIN,
     val fatGPerKg: Double = DEFAULT_FAT,
 ) {
-    init {
-        require(proteinGPerKg in MIN_PROTEIN..MAX_PROTEIN) { "protein must be in $MIN_PROTEIN..$MAX_PROTEIN g/kg" }
-        require(fatGPerKg >= MIN_FAT) { "fat must be >= $MIN_FAT g/kg" }
-    }
+    /** False for out-of-range or non-finite values (NaN-safe). */
+    val isValid: Boolean
+        get() = proteinGPerKg.isInRange(MIN_PROTEIN, MAX_PROTEIN) && fatGPerKg.isFinite() && fatGPerKg >= MIN_FAT
 
     companion object {
         const val DEFAULT_PROTEIN = 1.8
@@ -122,11 +134,52 @@ data class GoalsConfig(
     val tdeeMinBmrMultiplier: Double = 1.1,
     val tdeeMaxBmrMultiplier: Double = 2.5,
 ) {
+    init {
+        require(kcalPerKg > 0.0 && daysPerWeek > 0.0) { "kcalPerKg and daysPerWeek must be positive" }
+        require(minWeighIns >= MIN_WEIGH_INS_LOWER_BOUND) { "minWeighIns must be >= $MIN_WEIGH_INS_LOWER_BOUND" }
+        require(trendAlpha > 0.0 && trendAlpha <= 1.0) { "trendAlpha must be in (0, 1]" }
+        require(minWindowDays >= MIN_WEIGH_INS_LOWER_BOUND) { "minWindowDays must be >= 2" }
+        require(windowDays >= minWindowDays) { "windowDays must be >= minWindowDays" }
+        require(previousTdeeWeight in 0.0..1.0) { "previousTdeeWeight must be in 0..1" }
+        require(maxWeeklyChangeKcal > 0.0) { "maxWeeklyChangeKcal must be positive" }
+        require(tdeeMinBmrMultiplier > 0.0 && tdeeMinBmrMultiplier <= tdeeMaxBmrMultiplier) {
+            "BMR multipliers must satisfy 0 < min <= max"
+        }
+        require(minCompleteDays >= 1) { "minCompleteDays must be >= 1" }
+    }
+
     /** Daily kcal delta for a weekly rate: r * 7700 / 7. Negative for a cut. */
     fun dailyDelta(rateKgPerWeek: Double): Double = rateKgPerWeek * kcalPerKg / daysPerWeek
 
     fun floorKcal(sex: Sex, bmr: Double): Double = maxOf(bmr, if (sex == Sex.FEMALE) floorKcalFemale else floorKcalMale)
+
+    /** Floor for displayed targets: [floorKcal] rounded UP to the next 10 kcal. */
+    fun displayFloorKcal(sex: Sex, bmr: Double): Int = KcalRounding.ceilToTen(floorKcal(sex, bmr))
+
+    private companion object {
+        const val MIN_WEIGH_INS_LOWER_BOUND = 2
+    }
 }
+
+/** Display rounding of kcal targets (applied once, at the very end, after the floor check). */
+object KcalRounding {
+    private const val STEP = 10.0
+
+    /** Nearest 10 kcal, ties rounded up (2155 -> 2160). */
+    fun toNearestTen(value: Double): Int = (floor(value / STEP + HALF) * STEP).toInt()
+
+    /** Next multiple of 10 at or above [value] (1330.25 -> 1340). */
+    fun ceilToTen(value: Double): Int = (ceil(value / STEP) * STEP).toInt()
+
+    private const val HALF = 0.5
+}
+
+/** Why an input was rejected (typed, never an exception). */
+enum class InputError { AGE, HEIGHT, WEIGHT, RATE, MACROS, BMR, PREVIOUS_TDEE, WEIGH_IN, INTAKE }
+
+enum class UnsupportedReason { MINOR }
+
+internal fun Double.isInRange(min: Double, max: Double): Boolean = isFinite() && this >= min && this <= max
 
 internal fun differsMaterially(a: Double, b: Double): Boolean = abs(a - b) > EPSILON
 
