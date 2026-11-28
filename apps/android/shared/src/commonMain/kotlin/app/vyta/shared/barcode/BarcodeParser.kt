@@ -50,7 +50,7 @@ object BarcodeParser {
             EAN8_LENGTH -> retail(digits, Symbology.EAN_8)
             UPCA_LENGTH -> retail(digits, Symbology.UPC_A)
             EAN13_LENGTH -> retail(digits, Symbology.EAN_13)
-            GTIN14_LENGTH -> product(digits, BarcodeSource.GTIN14, Gtin.display(digits), null, false)
+            GTIN14_LENGTH -> product(digits, BarcodeSource.GTIN14, Gtin.display(digits), false, false)
             else -> null
         }
 
@@ -67,7 +67,7 @@ object BarcodeParser {
         val full = if (source == BarcodeSource.UPCE) Gtin.upcEToUpcA(code) else code
         if (full == null) return Invalid(InvalidReason.BAD_LENGTH)
         // UPC-E check digit equals the check digit of its UPC-A expansion.
-        return product(Gtin.toGtin14(full), source, full, null, false)
+        return product(Gtin.toGtin14(full), source, full, false, false)
     }
 
     private fun gs1(body: String, source: BarcodeSource): BarcodeResult {
@@ -77,19 +77,19 @@ object BarcodeParser {
             return plain ?: Invalid(InvalidReason.NO_GTIN)
         }
         if (fields.gtin.length != GTIN14_LENGTH) return Invalid(InvalidReason.MALFORMED_GS1)
-        return product(fields.gtin, source, Gtin.display(fields.gtin), fields.serial, fields.hasCryptoKey)
+        return product(fields.gtin, source, Gtin.display(fields.gtin), fields.serial != null, fields.hasCryptoKey)
     }
 
     private fun product(
         gtin14: String,
         source: BarcodeSource,
         display: String,
-        serial: String?,
+        hasSerial: Boolean,
         crypto: Boolean,
     ): BarcodeResult {
         if (!Gtin.hasValidCheckDigit(gtin14)) return Invalid(InvalidReason.BAD_CHECK_DIGIT)
         val reason = notAProductReason(gtin14)
-        return if (reason != null) NotAProduct(reason, gtin14) else Product(gtin14, display, serial, source, crypto)
+        return if (reason != null) NotAProduct(reason, gtin14) else Product(gtin14, display, hasSerial, source, crypto)
     }
 
     /** Prefix is read from the EAN-13 part of the GTIN-14 (drop the indicator digit). */

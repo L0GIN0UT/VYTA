@@ -31,7 +31,7 @@ class BarcodeParserTest {
         assertEquals("04006381333931", p.gtin14)
         assertEquals("4006381333931", p.gtinDisplay)
         assertEquals(BarcodeSource.EAN13, p.source)
-        assertNull(p.serial)
+        assertFalse(p.hasSerial)
         assertFalse(p.hasCryptoKey)
     }
 
@@ -201,7 +201,7 @@ class BarcodeParserTest {
         val p = product(BarcodeParser.parse(raw, Symbology.DATA_MATRIX))
         assertEquals(gtin14, p.gtin14)
         assertEquals(gtin, p.gtinDisplay)
-        assertEquals("ABC123xyz", p.serial)
+        assertTrue(p.hasSerial)
         assertEquals(BarcodeSource.GS1_DATAMATRIX, p.source)
         assertFalse(p.hasCryptoKey)
     }
@@ -210,7 +210,7 @@ class BarcodeParserTest {
     fun dataMatrixGtinOnly() {
         val p = product(BarcodeParser.parse("01$gtin14", Symbology.DATA_MATRIX))
         assertEquals(gtin14, p.gtin14)
-        assertNull(p.serial)
+        assertFalse(p.hasSerial)
     }
 
     @Test
@@ -219,10 +219,10 @@ class BarcodeParserTest {
         val p = product(BarcodeParser.parse(raw))
         assertEquals(gtin14, p.gtin14)
         assertEquals(BarcodeSource.GS1_DATAMATRIX, p.source)
-        assertEquals("SER001", p.serial)
+        assertTrue(p.hasSerial)
         val c1 = product(BarcodeParser.parse("]C101${gtin14}10LOT1${gs}21S2"))
         assertEquals(BarcodeSource.GS1_128, c1.source)
-        assertEquals("S2", c1.serial)
+        assertTrue(c1.hasSerial)
         val q3 = product(BarcodeParser.parse("]Q301${gtin14}21S3"))
         assertEquals(BarcodeSource.GS1_QR, q3.source)
     }
@@ -230,7 +230,7 @@ class BarcodeParserTest {
     @Test
     fun leadingFnc1AsGsIsDropped() {
         val p = product(BarcodeParser.parse("${gs}01${gtin14}21AB$gs", Symbology.DATA_MATRIX))
-        assertEquals("AB", p.serial)
+        assertTrue(p.hasSerial)
     }
 
     @Test
@@ -277,7 +277,7 @@ class BarcodeParserTest {
     fun chestnyZnakShortTailWithGs() {
         val p = product(BarcodeParser.parse("01${gtin14}21$serial13${gs}93$key4", Symbology.DATA_MATRIX))
         assertEquals(gtin14, p.gtin14)
-        assertEquals(serial13, p.serial)
+        assertTrue(p.hasSerial)
         assertTrue(p.hasCryptoKey)
     }
 
@@ -285,7 +285,7 @@ class BarcodeParserTest {
     fun chestnyZnakShortTailWithoutGs() {
         val p = product(BarcodeParser.parse("01${gtin14}21${serial13}93$key4", Symbology.DATA_MATRIX))
         assertEquals(gtin14, p.gtin14)
-        assertEquals(serial13, p.serial)
+        assertTrue(p.hasSerial)
         assertTrue(p.hasCryptoKey)
     }
 
@@ -293,14 +293,14 @@ class BarcodeParserTest {
     fun chestnyZnakShortTailSerialContaining93() {
         val serial = "93aa93bbb9393" // contains "93" in several places
         val p = product(BarcodeParser.parse("01${gtin14}21${serial}93$key4", Symbology.DATA_MATRIX))
-        assertEquals(serial, p.serial)
+        assertTrue(p.hasSerial)
     }
 
     @Test
     fun chestnyZnakFullTailWithGs() {
         val raw = "01${gtin14}21$serial13${gs}91$key4${gs}92$sig44"
         val p = product(BarcodeParser.parse(raw, Symbology.DATA_MATRIX))
-        assertEquals(serial13, p.serial)
+        assertTrue(p.hasSerial)
         assertTrue(p.hasCryptoKey)
     }
 
@@ -309,7 +309,7 @@ class BarcodeParserTest {
         val raw = "01${gtin14}21${serial13}91${key4}92$sig44"
         val p = product(BarcodeParser.parse(raw, Symbology.DATA_MATRIX))
         assertEquals(gtin14, p.gtin14)
-        assertEquals(serial13, p.serial)
+        assertTrue(p.hasSerial)
         assertTrue(p.hasCryptoKey)
     }
 
@@ -317,7 +317,7 @@ class BarcodeParserTest {
     fun chestnyZnakKeyWithoutGsBeforeSignature() {
         val raw = "01${gtin14}21$serial13${gs}91${key4}92$sig44"
         val p = product(BarcodeParser.parse(raw, Symbology.DATA_MATRIX))
-        assertEquals(serial13, p.serial)
+        assertTrue(p.hasSerial)
         assertTrue(p.hasCryptoKey)
     }
 
@@ -327,7 +327,7 @@ class BarcodeParserTest {
         val raw = "01${gtin14}21" + "x".repeat(40)
         val p = product(BarcodeParser.parse(raw, Symbology.DATA_MATRIX))
         assertEquals(gtin14, p.gtin14)
-        assertNull(p.serial)
+        assertFalse(p.hasSerial)
     }
 
     @Test
@@ -335,6 +335,7 @@ class BarcodeParserTest {
         val p = product(BarcodeParser.parse("01${gtin14}21${serial13}93$key4", Symbology.DATA_MATRIX))
         assertFalse(p.toString().contains(key4))
         assertFalse(p.toString().contains(serial13))
+        assertTrue(p.hasSerial)
     }
 
     // ---- rejection and robustness ----

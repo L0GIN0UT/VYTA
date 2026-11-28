@@ -34,22 +34,19 @@ sealed interface BarcodeResult {
      *
      * @property gtin14 canonical 14-digit GTIN with leading zeros.
      * @property gtinDisplay EAN-13 / EAN-8 / UPC-A form when applicable (what the user sees on the pack).
-     * @property serial AI 21 value when it could be determined unambiguously. Identifies one physical pack:
-     * do not persist or log it (spec 3.5).
-     * @property hasCryptoKey true when AI 91/92/93 (Chestny Znak crypto key / tail) was present. Values are
-     * never kept.
+     * @property hasSerial true when a serial (AI 21) was present.
+     * @property hasCryptoKey true when AI 91/92/93 (Chestny Znak crypto key / tail) was present.
+     *
+     * Marking-code contents (serial and crypto values) identify one physical pack and are discarded by the
+     * parser: they are parsed only to delimit the GTIN and are never returned, stored or logged (spec 3.5).
      */
     data class Product(
         val gtin14: String,
         val gtinDisplay: String,
-        val serial: String?,
+        val hasSerial: Boolean,
         val source: BarcodeSource,
         val hasCryptoKey: Boolean = false,
-    ) : BarcodeResult {
-        // Serial is deliberately omitted so accidental logging cannot leak it.
-        override fun toString(): String =
-            "Product(gtin14=$gtin14, source=$source, hasSerial=${serial != null}, hasCryptoKey=$hasCryptoKey)"
-    }
+    ) : BarcodeResult
 
     /** A valid code that does not identify a catalog product. */
     data class NotAProduct(
