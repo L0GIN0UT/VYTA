@@ -302,4 +302,34 @@ class PlanCalculatorTest {
         assertNull(PlanCalculator.daysToGoal(80.0, 75.0, 0.0))
         assertNull(PlanCalculator.daysToGoal(Double.NaN, 75.0, -0.5))
     }
+
+    @Test
+    fun rawBetweenUnroundedAndRoundedFloorRoundsUpWithoutWarning() {
+        // female light, r = -0.45 -> delta -495 -> raw 1829.09375 - 495 = 1334.09 (>= BMR 1330.25, < 1340)
+        val plan = plan(female, ActivityLevel.LIGHT, -0.45)
+        assertEquals(1340, plan.kcalTarget)
+        assertTrue(plan.warnings.none { it is PlanWarning.BelowFloor })
+        // exactly on the boundary: raw 1335 vs BMR 1330.25 -> 1340, no warning
+        val cfg = GoalsConfig()
+        assertEquals(TargetDecision(1340, emptyList()), decideTarget(1335.0, Sex.FEMALE, 1330.25, false, cfg))
+        // raw 1330 is below the unrounded floor 1330.25 -> warning
+        assertEquals(
+            TargetDecision(1340, listOf(PlanWarning.BelowFloor(1330, 1340, clamped = true))),
+            decideTarget(1330.0, Sex.FEMALE, 1330.25, false, cfg),
+        )
+    }
+
+    @Test
+    fun hardMinimumAppliesInInitialPlanEvenWhenAllowed() {
+        // 30 kg, 120 cm, 50y female: BMR = 300 + 750 - 250 - 161 = 639; sedentary TDEE = 766.8; r = 0 -> raw 767
+        val tiny = BodyProfile(Sex.FEMALE, ageYears = 50, heightCm = 120.0, weightKg = 30.0)
+        val allowed = plan(tiny, ActivityLevel.SEDENTARY, 0.0, allowBelowFloor = true)
+        assertEquals(1000, allowed.kcalTarget)
+        assertTrue(PlanWarning.BelowFloor(767, 1200, clamped = false) in allowed.warnings)
+        assertTrue(PlanWarning.BelowHardMinimum(767, 1000) in allowed.warnings)
+        // without the override the normal floor (1200) applies and the hard minimum is irrelevant
+        val normal = plan(tiny, ActivityLevel.SEDENTARY, 0.0)
+        assertEquals(1200, normal.kcalTarget)
+        assertTrue(normal.warnings.none { it is PlanWarning.BelowHardMinimum })
+    }
 }

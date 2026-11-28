@@ -52,6 +52,7 @@ class AdaptiveTdeeTest {
         bmr = bmr,
         sex = sex,
         rateKgPerWeek = rate,
+        previousTargetKcal = KcalRounding.toNearestTen(prev + rate * 7700.0 / 7.0),
         allowBelowFloor = allowBelowFloor,
     )
 
@@ -334,9 +335,12 @@ class AdaptiveTdeeTest {
                 rate = -0.75,
                 allowBelowFloor = true,
             )
-        // raw 738.05 -> 740
-        assertEquals(740, r.proposedTargetKcal)
-        assertEquals(listOf<PlanWarning>(PlanWarning.BelowFloor(738, 1340, clamped = false)), r.warnings)
+        // raw 738.05 -> 740 is below the hard minimum -> 1000 (never lower, even if allowed)
+        assertEquals(1000, r.proposedTargetKcal)
+        assertEquals(
+            listOf(PlanWarning.BelowFloor(738, 1340, clamped = false), PlanWarning.BelowHardMinimum(738, 1000)),
+            r.warnings,
+        )
         assertTrue(r.requiresConfirmation)
     }
 
@@ -438,5 +442,38 @@ class AdaptiveTdeeTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun hardMinimumAppliesEvenWhenBelowFloorIsAllowed() {
+        // BMR 800 -> range [880, 2000]; prev 1100, intake 2200: new = 770 + 0.3 * 2881.11 = 1634.33
+        // weekly clamp [950, 1250] -> 1250; r = -1.0 -> delta -1100 -> raw 150 -> hard minimum 1000
+        val r =
+            updated(diary(2200.0), prev = 1100.0, bmr = 800.0, sex = Sex.FEMALE, rate = -1.0, allowBelowFloor = true)
+        assertEquals(1000, r.proposedTargetKcal)
+        assertTrue(PlanWarning.BelowHardMinimum(150, 1000) in r.warnings)
+        assertTrue(r.requiresConfirmation)
+    }
+
+    @Test
+    fun previousTargetDrivesConfirmation() {
+        fun requires(active: Int) =
+            assertIs<TdeeResult.Updated>(
+                AdaptiveTdee.recompute(
+                    weighIns = weighIns,
+                    diary = diary(2200.0),
+                    windowEndDay = end,
+                    previousTdee = 2500.0,
+                    bmr = 1780.0,
+                    sex = Sex.MALE,
+                    rateKgPerWeek = -0.5,
+                    previousTargetKcal = active,
+                ),
+            ).requiresConfirmation
+        // proposal is 2060
+        assertTrue(requires(1800)) // change 260
+        assertTrue(requires(1900)) // change 160
+        assertFalse(requires(1910)) // change exactly 150
+        assertFalse(requires(2060))
     }
 }

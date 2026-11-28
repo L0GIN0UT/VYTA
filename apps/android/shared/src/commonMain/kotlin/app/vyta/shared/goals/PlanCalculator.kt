@@ -40,6 +40,12 @@ sealed interface PlanWarning {
         val clamped: Boolean,
     ) : PlanWarning
 
+    /** Target was raised to the absolute minimum ([minKcal]) even though below-floor was allowed. */
+    data class BelowHardMinimum(
+        val requestedKcal: Int,
+        val minKcal: Int,
+    ) : PlanWarning
+
     /** Protein and fat alone exceed the calorie target; carbs are set to 0. */
     data class CarbsNegative(
         val shortfallKcal: Int,
@@ -74,30 +80,46 @@ sealed interface PlanResult {
     ) : PlanResult
 }
 
-/** Result of applying the calorie floor and display rounding to a raw (unrounded) target. */
+/** Result of applying the calorie floor, hard minimum and display rounding to a raw (unrounded) target. */
 internal data class TargetDecision(
     val targetKcal: Int,
-    val warning: PlanWarning.BelowFloor?,
+    val warnings: List<PlanWarning>,
 )
 
 /**
- * Floor policy shared by the initial plan and the adaptive proposal. [floorKcal] is already rounded UP to
- * 10. If round(raw) is below it, the target becomes the floor (and a `BelowFloor(clamped = true)` warning is
- * raised) unless [allowBelowFloor], in which case the raw target is kept (nearest 10) and the warning has
- * `clamped = false`. Otherwise the target is raw rounded to the nearest 10 (ties up).
+ * Floor policy shared by the initial plan and the adaptive proposal.
+ *
+ * Clamping uses the floor rounded UP to 10 (so a target is never below max(BMR, 1200/1500)), but the
+ * `BelowFloor` warning is emitted only when the raw target is below the UNROUNDED floor (a raw 1335 vs BMR
+ * 1330.25 silently becomes 1340). When warned: the target becomes the floor (`clamped = true`) unless
+ * [allowBelowFloor], in which case the raw target is kept (nearest 10, `clamped = false`). Independently, a
+ * target below `config.hardMinKcal` is always raised to it, with `BelowHardMinimum`, even if allowed.
  */
 internal fun decideTarget(
     rawKcal: Double,
-    floorKcal: Int,
+    sex: Sex,
+    bmr: Double,
     allowBelowFloor: Boolean,
+    config: GoalsConfig,
 ): TargetDecision {
+    val floorKcal = config.displayFloorKcal(sex, bmr)
     val rawInt = rawKcal.roundToInt()
-    if (rawInt >= floorKcal) return TargetDecision(KcalRounding.toNearestTen(rawKcal), null)
-    val clamped = !allowBelowFloor
-    return TargetDecision(
-        targetKcal = if (clamped) floorKcal else KcalRounding.toNearestTen(rawKcal),
-        warning = PlanWarning.BelowFloor(requestedKcal = rawInt, floorKcal = floorKcal, clamped = clamped),
-    )
+    val warnings = mutableListOf<PlanWarning>()
+    var target = KcalRounding.toNearestTen(rawKcal)
+    if (rawInt < floorKcal) {
+        val belowRealFloor = rawKcal < config.floorKcal(sex, bmr)
+        if (belowRealFloor && allowBelowFloor) {
+            warnings += PlanWarning.BelowFloor(rawInt, floorKcal, clamped = false)
+        } else {
+            target = floorKcal
+            if (belowRealFloor) warnings += PlanWarning.BelowFloor(rawInt, floorKcal, clamped = true)
+        }
+    }
+    if (target < config.hardMinKcal) {
+        warnings += PlanWarning.BelowHardMinimum(requestedKcal = rawInt, minKcal = config.hardMinKcal)
+        target = config.hardMinKcal
+    }
+    return TargetDecision(target, warnings)
 }
 
 /**
@@ -127,8 +149,8 @@ object PlanCalculator {
 
         rateWarning(profile.weightKg, rateKgPerWeek, config)?.let(warnings::add)
 
-        val decision = decideTarget(tdee + delta, config.displayFloorKcal(profile.sex, bmr), allowBelowFloor)
-        decision.warning?.let(warnings::add)
+        val decision = decideTarget(tdee + delta, profile.sex, bmr, allowBelowFloor, config)
+        warnings += decision.warnings
         val target = decision.targetKcal
 
         val protein = macros.proteinGPerKg * profile.weightKg

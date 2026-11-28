@@ -118,7 +118,7 @@ object AdaptiveTdee {
      * >= completeDayMinKcal).
      *
      * [bmr] must be recomputed by the caller from the CURRENT trend weight and age. [previousTargetKcal] is
-     * the currently active target (defaults to the one implied by [previousTdee]).
+     * the currently active target (required).
      *
      * Checks: invalid input -> [TdeeResult.Invalid]; then window length, weigh-ins (distinct days), complete
      * days -> [TdeeResult.Insufficient]. Clamping: weekly change +-150 around [previousTdee] first, then the
@@ -135,7 +135,7 @@ object AdaptiveTdee {
         bmr: Double,
         sex: Sex,
         rateKgPerWeek: Double,
-        previousTargetKcal: Int? = null,
+        previousTargetKcal: Int,
         allowBelowFloor: Boolean = false,
         config: GoalsConfig = GoalsConfig(),
     ): TdeeResult {
@@ -194,10 +194,8 @@ object AdaptiveTdee {
         val overrode = abs(finalTdee - previousTdee) > config.maxWeeklyChangeKcal + EPS
 
         val delta = config.dailyDelta(rateKgPerWeek)
-        val floor = config.displayFloorKcal(sex, bmr)
-        val decision = decideTarget(finalTdee + delta, floor, allowBelowFloor)
-        val previousTarget =
-            previousTargetKcal ?: decideTarget(previousTdee + delta, floor, allowBelowFloor).targetKcal
+        val decision = decideTarget(finalTdee + delta, sex, bmr, allowBelowFloor, config)
+        val previousTarget = previousTargetKcal
         val bigTargetMove = abs(decision.targetKcal - previousTarget) > config.maxWeeklyChangeKcal + EPS
 
         return TdeeResult.Updated(
@@ -206,11 +204,11 @@ object AdaptiveTdee {
             tdeeNewKcal = finalTdee.roundToInt(),
             dailyDeltaKcal = delta,
             proposedTargetKcal = decision.targetKcal,
-            warnings = listOfNotNull(decision.warning),
+            warnings = decision.warnings,
             limitedByWeeklyChange = differsMaterially(smoothed, stepLimited),
             limitedByBmrRange = differsMaterially(stepLimited, finalTdee),
             bmrBoundOverrodeWeeklyLimit = overrode,
-            requiresConfirmation = decision.warning != null || overrode || bigTargetMove,
+            requiresConfirmation = decision.warnings.isNotEmpty() || overrode || bigTargetMove,
         )
     }
 

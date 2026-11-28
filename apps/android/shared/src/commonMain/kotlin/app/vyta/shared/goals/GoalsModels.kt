@@ -133,6 +133,7 @@ data class GoalsConfig(
     val maxWeeklyChangeKcal: Double = 150.0,
     val tdeeMinBmrMultiplier: Double = 1.1,
     val tdeeMaxBmrMultiplier: Double = 2.5,
+    val hardMinKcal: Int = 1000,
 ) {
     init {
         require(kcalPerKg > 0.0 && daysPerWeek > 0.0) { "kcalPerKg and daysPerWeek must be positive" }
@@ -145,6 +146,7 @@ data class GoalsConfig(
         require(tdeeMinBmrMultiplier > 0.0 && tdeeMinBmrMultiplier <= tdeeMaxBmrMultiplier) {
             "BMR multipliers must satisfy 0 < min <= max"
         }
+        require(hardMinKcal > 0) { "hardMinKcal must be positive" }
         require(minCompleteDays >= 1) { "minCompleteDays must be >= 1" }
     }
 
