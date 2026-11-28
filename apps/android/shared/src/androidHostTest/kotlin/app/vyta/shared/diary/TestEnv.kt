@@ -8,6 +8,7 @@ import app.vyta.shared.common.UuidV7Generator
 import app.vyta.shared.db.Outbox
 import app.vyta.shared.db.OutboxWriter
 import app.vyta.shared.db.SqlDelightLocalDataGuard
+import app.vyta.shared.db.SqlDelightSyncStateStore
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.food.ComputeRecipePer100
 import app.vyta.shared.food.Food
@@ -40,9 +41,10 @@ class TestEnv {
     val diary = SqlDelightDiaryRepository(database, outboxWriter, ids, clock, dispatcher)
     val slots = SqlDelightMealSlotRepository(database, outboxWriter, ids, clock, dispatcher)
     val guard = SqlDelightLocalDataGuard(database, dispatcher)
+    val syncState = SqlDelightSyncStateStore(database, dispatcher)
 
     val computeRecipePer100 = ComputeRecipePer100(foods)
-    val saveFood = SaveManualFood(foods, ids, clock)
+    val saveFood = SaveManualFood(foods, guard, ids, clock)
     val addEntry = AddDiaryEntry(diary, foods, recipes, slots, computeRecipePer100, ids, clock)
     val updateEntry = UpdateDiaryEntry(diary, foods, slots, clock)
     val copy = CopyDiaryEntries(diary, slots, ids, clock)

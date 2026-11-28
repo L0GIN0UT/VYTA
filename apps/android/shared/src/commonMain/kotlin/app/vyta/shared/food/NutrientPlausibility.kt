@@ -15,23 +15,36 @@ object NutrientPlausibility {
     private const val SUM_EPSILON = 0.5
     private const val KCAL_PER_G_PROTEIN_CARBS = 4.0
     private const val KCAL_PER_G_FAT = 9.0
+    private const val KCAL_PER_G_FIBER = 2.0
     private const val KCAL_TOLERANCE_ABS = 20.0
     private const val KCAL_TOLERANCE_REL = 0.2
 
     /**
      * Name of the first violated hard rule (usable as `DomainError.Invalid.field`), or null if plausible:
      * every value finite and >= 0; kcal <= 902; each of protein/fat/carbs/fiber/sugar/salt <= 100 g;
-     * protein + fat + carbs (+ fiber when known) <= 100.5 g ("macros"); sugar <= carbs.
+     * protein + fat + carbs (+ fiber when known) <= 100.5 g ("macros"); sugar <= carbs + 0.5.
+     *
+     * Note for a future Open Food Facts import: US-style labels report total carbohydrate *including* fiber.
+     * Normalize to carbs excluding fiber before saving, otherwise "macros" and the kcal check double count fiber.
      */
     fun violation(n: Nutrients): String? =
         fields(n).firstOrNull { (_, value) -> value != null && !(value.isFinite() && value >= 0.0) }?.first
             ?: fields(n).firstOrNull { (name, value) -> value != null && value > limit(name) }?.first
-            ?: "macros".takeIf { n.protein + n.fat + n.carbs + (n.fiber ?: 0.0) > MAX_GRAMS_PER_100G + SUM_EPSILON }
-            ?: "sugar".takeIf { (n.sugar ?: 0.0) > n.carbs }
+            ?: "macros".takeIf { macrosExceedWeight(n) }
+            ?: "sugar".takeIf { (n.sugar ?: 0.0) > n.carbs + SUM_EPSILON }
 
-    /** Soft check: label kcal differs from 4P + 4C + 9F by more than max(20 kcal, 20%). */
+    /** True if protein + fat + carbs (+ fiber when known) exceed 100 g (+0.5 epsilon) per 100 g. */
+    fun macrosExceedWeight(n: Nutrients): Boolean =
+        n.protein + n.fat + n.carbs + (n.fiber ?: 0.0) > MAX_GRAMS_PER_100G + SUM_EPSILON
+
+    /**
+     * Soft check: label kcal differs from 4P + 4C + 9F (+ 2 per g of fiber when known)
+     * by more than max(20 kcal, 20%).
+     */
     fun kcalMismatch(n: Nutrients): Boolean {
-        val computed = KCAL_PER_G_PROTEIN_CARBS * (n.protein + n.carbs) + KCAL_PER_G_FAT * n.fat
+        val computed =
+            KCAL_PER_G_PROTEIN_CARBS * (n.protein + n.carbs) + KCAL_PER_G_FAT * n.fat +
+                KCAL_PER_G_FIBER * (n.fiber ?: 0.0)
         return abs(n.kcal - computed) > maxOf(KCAL_TOLERANCE_ABS, KCAL_TOLERANCE_REL * n.kcal)
     }
 

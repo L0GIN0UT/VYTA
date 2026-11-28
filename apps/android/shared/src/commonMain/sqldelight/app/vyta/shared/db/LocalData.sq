@@ -28,3 +28,6 @@ DELETE FROM foods;
 
 wipeMealSlots:
 DELETE FROM meal_slots;
+
+wipeSyncState:
+DELETE FROM sync_state;

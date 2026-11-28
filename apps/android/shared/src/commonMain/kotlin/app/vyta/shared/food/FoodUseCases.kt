@@ -7,6 +7,7 @@ import app.vyta.shared.common.flatMap
 import app.vyta.shared.common.invalid
 import app.vyta.shared.common.map
 import app.vyta.shared.common.notFound
+import app.vyta.shared.db.LocalDataGuard
 
 data class UnitInput(
     val id: String? = null,
@@ -53,13 +54,15 @@ private fun validateUnits(units: List<UnitInput>): DomainResult.Failure? =
 /**
  * Creates or edits a user-defined food (source `user`, status `pending` until moderated).
  *
- * Catalog protection: only foods with source USER can be edited in place. Editing an OFF/ADMIN food creates
- * a new USER copy (new id, status PENDING). Editing an APPROVED user food sends it back to PENDING for
+ * Catalog protection: only foods with source USER that belong to the current local owner (`created_by`) can be
+ * edited in place. Editing any other food (OFF/ADMIN, or another user's) creates a new USER copy owned by the
+ * current user (new id, status PENDING). Editing an APPROVED user food sends it back to PENDING for
  * re-moderation. (The server additionally ignores client-sent source/status/created_by.)
  * Provided unit ids must belong to the edited food.
  */
 class SaveManualFood(
     private val foods: FoodRepository,
+    private val guard: LocalDataGuard,
     private val ids: IdGenerator,
     private val clock: AppClock,
 ) {
@@ -79,8 +82,9 @@ class SaveManualFood(
         }
 
     private suspend fun save(input: ManualFoodInput, existing: Food?): DomainResult<SavedFood> {
-        val copy = existing != null && existing.source != FoodSource.USER
-        val food = build(input, existing.takeUnless { copy }, clock.nowMillis())
+        val owner = guard.ownerUserId()
+        val copy = existing != null && !(existing.source == FoodSource.USER && existing.createdBy == owner)
+        val food = build(input, existing.takeUnless { copy }, owner, clock.nowMillis())
         return resolveUnits(food.id, input.units, existing, reuseIds = !copy).map { units ->
             foods.save(food, units)
             val warnings =
@@ -92,6 +96,7 @@ class SaveManualFood(
     private fun build(
         input: ManualFoodInput,
         edited: Food?,
+        owner: String?,
         now: Long,
     ) = Food(
         id = edited?.id ?: ids.newId(),
@@ -103,6 +108,7 @@ class SaveManualFood(
         status = if (edited == null || edited.status == FoodStatus.APPROVED) FoodStatus.PENDING else edited.status,
         createdAt = edited?.createdAt ?: now,
         updatedAt = now,
+        createdBy = owner,
     )
 
     /**
@@ -156,6 +162,9 @@ sealed interface RecipeWarning {
 
     /** More than 900 kcal per 100 g of the finished dish. */
     data object TooCalorieDense : RecipeWarning
+
+    /** Protein + fat + carbs (+ fiber) per 100 g of the dish exceed 100.5 g: the cooked weight is too low. */
+    data object MacrosExceedWeight : RecipeWarning
 }
 
 data class SavedRecipe(
@@ -181,12 +190,32 @@ class ComputeRecipePer100(
 
 private fun validate(input: RecipeInput): DomainResult.Failure? =
     when {
-        input.name.isBlank() -> invalid("name")
-        input.id?.isBlank() == true -> invalid("id")
-        !input.cookedWeightG.isFinite() || input.cookedWeightG <= 0.0 -> invalid("cookedWeightG")
-        input.items.isEmpty() -> invalid("items")
-        input.items.any { !it.grams.isFinite() || it.grams <= 0.0 || it.id?.isBlank() == true } -> invalid("items")
-        else -> null
+        input.name.isBlank() -> {
+            invalid("name")
+        }
+
+        input.id?.isBlank() == true -> {
+            invalid("id")
+        }
+
+        !input.cookedWeightG.isFinite() || input.cookedWeightG <= 0.0 -> {
+            invalid("cookedWeightG")
+        }
+
+        input.items.isEmpty() -> {
+            invalid("items")
+        }
+
+        input.items.any {
+            !it.grams.isFinite() || it.grams <= 0.0 || it.grams > Limits.MAX_ENTRY_GRAMS ||
+                it.id?.isBlank() == true
+        } -> {
+            invalid("items")
+        }
+
+        else -> {
+            null
+        }
     }
 
 private const val MIN_COOKED_RATIO = 0.3
@@ -255,5 +284,6 @@ class SaveRecipe(
         listOfNotNull(
             RecipeWarning.CookedWeightTooLow.takeIf { recipe.cookedWeightG < MIN_COOKED_RATIO * rawWeight(recipe) },
             RecipeWarning.TooCalorieDense.takeIf { per100.kcal > MAX_RECIPE_KCAL_PER_100G },
+            RecipeWarning.MacrosExceedWeight.takeIf { NutrientPlausibility.macrosExceedWeight(per100) },
         )
 }

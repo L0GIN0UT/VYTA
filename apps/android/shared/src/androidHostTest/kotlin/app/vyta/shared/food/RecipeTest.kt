@@ -132,7 +132,7 @@ class RecipeTest : DbTest() {
                         items = listOf(RecipeItemInput(foodId = fat.id, grams = 110.0)),
                     ),
                 )
-            assertEquals(listOf<RecipeWarning>(RecipeWarning.TooCalorieDense), dense.successOrFail().warnings)
+            assertTrue(RecipeWarning.TooCalorieDense in dense.successOrFail().warnings)
         }
 
     @Test
@@ -204,5 +204,60 @@ class RecipeTest : DbTest() {
             ).successOrFail()
 
             assertEquals(before, env.outbox().size)
+        }
+
+    @Test
+    fun macrosOverWeightIsAWarningAndIngredientGramsAreCapped() =
+        runTest {
+            val (rice, _) = ingredients()
+            val tooDry =
+                saveRecipe(
+                    RecipeInput(
+                        name = "Сухой",
+                        cookedWeightG = 100.0,
+                        items = listOf(RecipeItemInput(foodId = rice.id, grams = 200.0)),
+                    ),
+                )
+            assertTrue(RecipeWarning.MacrosExceedWeight in tooDry.successOrFail().warnings)
+
+            val huge =
+                saveRecipe(
+                    RecipeInput(
+                        name = "Много",
+                        cookedWeightG = 9000.0,
+                        items = listOf(RecipeItemInput(foodId = rice.id, grams = 5000.1)),
+                    ),
+                )
+            assertEquals(DomainError.Invalid("items"), failure(huge))
+            saveRecipe(
+                RecipeInput(
+                    name = "Ровно",
+                    cookedWeightG = 9000.0,
+                    items = listOf(RecipeItemInput(foodId = rice.id, grams = 5000.0)),
+                ),
+            ).successOrFail()
+        }
+
+    @Test
+    fun deletedRecipeAndItemsUseOneTimestampForDeletedAtAndUpdatedAt() =
+        runTest {
+            val (rice, _) = ingredients()
+            val recipe =
+                saveRecipe(
+                    RecipeInput(
+                        name = "Рис",
+                        cookedWeightG = 300.0,
+                        items = listOf(RecipeItemInput(foodId = rice.id, grams = 100.0)),
+                    ),
+                ).successOrFail().recipe
+            env.clock.millis += 10
+
+            env.recipes.delete(recipe.id)
+
+            for (op in outboxOf("recipe").takeLast(1) + outboxOf("recipe_item").takeLast(1)) {
+                val updated = Regex("\"updated_at\":([0-9]+)").find(op.payload)!!.groupValues[1]
+                val deleted = Regex("\"deleted_at\":([0-9]+)").find(op.payload)!!.groupValues[1]
+                assertEquals(updated, deleted)
+            }
         }
 }

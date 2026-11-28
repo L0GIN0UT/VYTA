@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.IdGenerator
 import app.vyta.shared.common.nextUpdatedAt
+import app.vyta.shared.db.MealSlotQueries
 import app.vyta.shared.db.Meal_slots
 import app.vyta.shared.db.OutboxEntity
 import app.vyta.shared.db.OutboxOp
@@ -61,20 +62,7 @@ class SqlDelightMealSlotRepository(
 
     override suspend fun ensureDefaults() {
         withContext(dispatcher) {
-            database.transaction {
-                DefaultMealSlot.defaults.forEach {
-                    queries.insertIfAbsent(
-                        Meal_slots(
-                            it.key,
-                            it.name,
-                            it.sortOrder.toLong(),
-                            it.defaultMinute.toLong(),
-                            0L,
-                            SEED_UPDATED_AT,
-                        ),
-                    )
-                }
-            }
+            database.transaction { queries.seedDefaults() }
         }
     }
 
@@ -146,10 +134,17 @@ class SqlDelightMealSlotRepository(
             ),
         )
     }
-
-    private companion object {
-        const val SEED_UPDATED_AT = 0L
-    }
 }
 
 private fun Meal_slots.toDomain() = MealSlot(key, name, sort_order.toInt(), default_minute.toInt(), hidden == 1L)
+
+private const val SEED_UPDATED_AT = 0L
+
+/** Inserts the default slots that are missing, with `updated_at = 0` so any server version wins LWW. */
+internal fun MealSlotQueries.seedDefaults() {
+    DefaultMealSlot.defaults.forEach {
+        insertIfAbsent(
+            Meal_slots(it.key, it.name, it.sortOrder.toLong(), it.defaultMinute.toLong(), 0L, SEED_UPDATED_AT),
+        )
+    }
+}

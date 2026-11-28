@@ -110,7 +110,8 @@ class SqlDelightFoodRepository(
         val existing = queries.selectFoodAnyById(food.id).executeAsOneOrNull()
         val row = food.toRow()
         val unchanged = existing != null && existing.copy(updated_at = row.updated_at) == row
-        if (!unchanged) {
+        val sticky = existing?.deleted_at != null
+        if (!unchanged && !sticky) {
             val written =
                 row.copy(
                     updated_at = nextUpdatedAt(maxOf(clock.nowMillis(), row.updated_at), existing?.updated_at),
@@ -128,7 +129,8 @@ class SqlDelightFoodRepository(
             .executeAsList()
             .filter { it.id !in keep && it.deleted_at == null }
             .forEach { stale ->
-                writeUnit(stale.copy(updated_at = nextUpdatedAt(now, stale.updated_at), deleted_at = now))
+                val at = nextUpdatedAt(now, stale.updated_at)
+                writeUnit(stale.copy(updated_at = at, deleted_at = at))
             }
         units.forEach { unit ->
             val existing = queries.selectUnitAnyById(unit.id).executeAsOneOrNull()
@@ -217,6 +219,7 @@ private fun Food.toRow() =
         salt = per100.salt,
         source = source.dbValue,
         status = status.dbValue,
+        created_by = createdBy,
         created_at = createdAt,
         updated_at = updatedAt,
         deleted_at = null,
@@ -246,6 +249,7 @@ private fun Foods.toDomain() =
         status = FoodStatus.fromDb(status),
         createdAt = created_at,
         updatedAt = updated_at,
+        createdBy = created_by,
     )
 
 private fun Food_units.toDomain() = FoodUnit(id, food_id, name, grams)

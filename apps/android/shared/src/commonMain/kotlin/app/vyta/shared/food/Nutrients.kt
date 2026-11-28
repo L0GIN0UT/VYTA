@@ -64,6 +64,9 @@ data class Nutrients(
 /**
  * Sum of an optional nutrient over several items. [sum] only covers the [known] items, so when
  * [unknown] > 0 it is a lower bound ("at least") and must not be shown as an exact number.
+ *
+ * UI rule: `known == 0` (and unknown > 0) shows "—"; `0 < known` with `unknown > 0` shows
+ * "≥ X г · нет данных для N из M" (N = unknown, M = known + unknown); a complete sum is shown exactly.
  */
 data class PartialSum(
     val sum: Double,

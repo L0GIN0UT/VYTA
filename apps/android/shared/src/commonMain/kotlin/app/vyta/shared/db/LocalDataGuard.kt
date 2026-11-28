@@ -1,17 +1,21 @@
 package app.vyta.shared.db
 
+import app.vyta.shared.diary.seedDefaults
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /** Outcome of [LocalDataGuard.onLogin]. */
 enum class LoginDataOutcome {
-    /** No owner yet: the local data (created while logged out) now belongs to this user. */
+    /** No owner yet: local data created while logged out now belongs to this user (user foods get `created_by`). */
     ADOPTED,
 
     /** Same user as before: local data kept. */
     UNCHANGED,
 
-    /** Different user: all local data and the outbox were wiped (schema kept); the caller must re-seed meal slots. */
+    /**
+     * Different user: all local data, the outbox and sync state were wiped (schema kept) and the default
+     * meal slots re-seeded in the same transaction.
+     */
     WIPED,
 }
 
@@ -41,6 +45,7 @@ class SqlDelightLocalDataGuard(
             database.transactionWithResult {
                 val owner = database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull()
                 if (owner != userId) database.appMetaQueries.upsert(OWNER_KEY, userId)
+                if (owner == null) database.foodQueries.adoptUserFoods(userId)
                 when (owner) {
                     userId -> {
                         LoginDataOutcome.UNCHANGED
@@ -72,7 +77,9 @@ class SqlDelightLocalDataGuard(
             wipeFoodUnits()
             wipeFoods()
             wipeMealSlots()
+            wipeSyncState()
         }
+        database.mealSlotQueries.seedDefaults()
     }
 
     private companion object {

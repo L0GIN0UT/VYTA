@@ -80,7 +80,10 @@ class SqlDelightRecipeRepository(
         val current = queries.selectAllItemsByRecipe(recipe.id).executeAsList().associateBy { it.id }
         current.values
             .filter { it.id !in keep && it.deleted_at == null }
-            .forEach { writeItem(it.copy(updated_at = nextUpdatedAt(now, it.updated_at), deleted_at = now)) }
+            .forEach {
+                val at = nextUpdatedAt(now, it.updated_at)
+                writeItem(it.copy(updated_at = at, deleted_at = at))
+            }
         recipe.items.forEach { item ->
             val existing = current[item.id]
             val row = Recipe_items(item.id, item.recipeId, item.foodId, item.grams, now, null)
@@ -136,9 +139,11 @@ class SqlDelightRecipeRepository(
                 if (row != null) {
                     val now = clock.nowMillis()
                     queries.selectItemsByRecipe(id).executeAsList().forEach {
-                        writeItem(it.copy(updated_at = nextUpdatedAt(now, it.updated_at), deleted_at = now))
+                        val at = nextUpdatedAt(now, it.updated_at)
+                        writeItem(it.copy(updated_at = at, deleted_at = at))
                     }
-                    writeRecipe(row.copy(updated_at = nextUpdatedAt(now, row.updated_at), deleted_at = now))
+                    val at = nextUpdatedAt(now, row.updated_at)
+                    writeRecipe(row.copy(updated_at = at, deleted_at = at))
                 }
                 row != null
             }

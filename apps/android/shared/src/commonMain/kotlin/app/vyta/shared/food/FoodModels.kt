@@ -39,6 +39,8 @@ data class Food(
     val status: FoodStatus,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Owning user id (local only, never sent to the server); null for OFF/admin foods. */
+    val createdBy: String? = null,
 )
 
 /** Household measure of a food: "1 piece = 55 g". */

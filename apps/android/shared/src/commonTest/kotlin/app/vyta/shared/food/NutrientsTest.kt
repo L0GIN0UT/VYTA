@@ -141,8 +141,18 @@ class NutrientPlausibilityTest {
     }
 
     @Test
-    fun sugarCannotExceedCarbs() {
-        assertEquals("sugar", NutrientPlausibility.violation(ok.copy(sugar = 61.0)))
+    fun sugarCannotExceedCarbsBeyondHalfGramTolerance() {
+        assertNull(NutrientPlausibility.violation(ok.copy(sugar = 60.5)))
+        assertEquals("sugar", NutrientPlausibility.violation(ok.copy(sugar = 60.6)))
+    }
+
+    @Test
+    fun kcalMismatchCountsTwoKcalPerGramOfFiber() {
+        // 4*10 + 4*50 + 9*5 = 285; fiber 40 g adds 80 kcal -> 365
+        val withFiber = Nutrients(kcal = 365.0, protein = 10.0, fat = 5.0, carbs = 50.0, fiber = 0.0)
+        assertTrue(NutrientPlausibility.kcalMismatch(withFiber.copy(kcal = 365.0)))
+        assertFalse(NutrientPlausibility.kcalMismatch(withFiber.copy(fiber = 30.0, kcal = 345.0)))
+        assertTrue(NutrientPlausibility.kcalMismatch(withFiber.copy(fiber = null, kcal = 365.0)))
     }
 
     @Test

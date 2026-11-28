@@ -12,7 +12,7 @@ CREATE TABLE recipe_items (
     id TEXT PRIMARY KEY NOT NULL,
     recipe_id TEXT NOT NULL REFERENCES recipes (id),
     food_id TEXT NOT NULL,
-    grams REAL NOT NULL CHECK (grams > 0),
+    grams REAL NOT NULL CHECK (grams > 0 AND grams <= 5000),
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER
 );

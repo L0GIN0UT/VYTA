@@ -11,6 +11,8 @@ import app.vyta.shared.common.UuidV7Generator
 import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.db.OutboxWriter
 import app.vyta.shared.db.SqlDelightLocalDataGuard
+import app.vyta.shared.db.SqlDelightSyncStateStore
+import app.vyta.shared.db.SyncStateStore
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.diary.AddDiaryEntry
 import app.vyta.shared.diary.AddMealSlot
@@ -71,12 +73,13 @@ val sharedModule =
         single<AppClock> { SystemAppClock }
         single<IdGenerator> { UuidV7Generator(get()) }
         single { OutboxWriter(get<VytaDatabase>().outboxQueries, get(), get()) }
+        single<SyncStateStore> { SqlDelightSyncStateStore(get(), get(DbDispatcher)) }
         single<LocalDataGuard> { SqlDelightLocalDataGuard(get(), get(DbDispatcher)) }
         single<FoodRepository> { SqlDelightFoodRepository(get(), get(), get(), get(DbDispatcher)) }
         single<RecipeRepository> { SqlDelightRecipeRepository(get(), get(), get(), get(DbDispatcher)) }
         single<DiaryRepository> { SqlDelightDiaryRepository(get(), get(), get(), get(), get(DbDispatcher)) }
         single<MealSlotRepository> { SqlDelightMealSlotRepository(get(), get(), get(), get(), get(DbDispatcher)) }
-        factory { SaveManualFood(get(), get(), get()) }
+        factory { SaveManualFood(get(), get(), get(), get()) }
         factory { ToggleFavorite(get()) }
         factory { ComputeRecipePer100(get()) }
         factory { SaveRecipe(get(), get(), get(), get(), get()) }

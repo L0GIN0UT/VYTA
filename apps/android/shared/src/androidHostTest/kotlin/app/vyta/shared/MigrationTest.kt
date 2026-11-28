@@ -24,6 +24,7 @@ class MigrationTest {
             "water_entries",
             "meal_slots",
             "outbox",
+            "sync_state",
         )
 
     private fun JdbcSqliteDriver.tables(): Set<String> =

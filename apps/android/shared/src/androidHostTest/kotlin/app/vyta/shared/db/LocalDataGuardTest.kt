@@ -46,6 +46,7 @@ class LocalDataGuardTest : DbTest() {
             env.diary.setCompleted(DAY, true)
             env.foods.toggleFavorite(oats.id)
             env.database.appMetaQueries.upsert("schema", "keep-me")
+            env.syncState.set(SyncStateStore.PULL_CURSOR, "42")
 
             assertEquals(LoginDataOutcome.WIPED, env.guard.onLogin("user-b"))
 
@@ -72,12 +73,14 @@ class LocalDataGuardTest : DbTest() {
                     .first()
                     .isEmpty(),
             )
-            assertTrue(
+            assertEquals(
+                4,
                 env.slots
                     .observeSlots()
                     .first()
-                    .isEmpty(),
-            )
+                    .size,
+            ) // re-seeded in the same transaction
+            assertNull(env.syncState.get(SyncStateStore.PULL_CURSOR))
             assertEquals(
                 "keep-me",
                 env.database.appMetaQueries
@@ -85,14 +88,6 @@ class LocalDataGuardTest : DbTest() {
                     .executeAsOne(),
             )
 
-            env.slots.ensureDefaults()
-            assertEquals(
-                4,
-                env.slots
-                    .observeSlots()
-                    .first()
-                    .size,
-            )
             add(food().id, 10.0) // the database is fully usable again
         }
 
@@ -103,5 +98,18 @@ class LocalDataGuardTest : DbTest() {
             env.guard.onLogin("user-a")
             assertTrue(env.guard.canSync("user-a"))
             assertFalse(env.guard.canSync("user-b"))
+        }
+
+    @Test
+    fun syncStateSurvivesSameUserLoginAndIsClearedOnAccountSwitch() =
+        runTest {
+            env.guard.onLogin("user-a")
+            env.syncState.set(SyncStateStore.PULL_CURSOR, "42")
+            env.guard.onLogin("user-a")
+            assertEquals("42", env.syncState.get(SyncStateStore.PULL_CURSOR))
+
+            env.guard.onLogin("user-b")
+
+            assertNull(env.syncState.get(SyncStateStore.PULL_CURSOR))
         }
 }

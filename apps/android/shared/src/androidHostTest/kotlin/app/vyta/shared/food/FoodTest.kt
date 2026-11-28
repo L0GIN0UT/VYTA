@@ -220,7 +220,7 @@ class FoodTest : DbTest() {
             assertEquals(DomainResult.Success(true), toggle(food.id))
             val ops = outboxOf("favorite")
             assertEquals(listOf("upsert", "delete", "upsert"), ops.map { it.op_type })
-            val stamps = ops.map { Regex("\"updated_at\":(\\d+)").find(it.payload)!!.groupValues[1].toLong() }
+            val stamps = ops.map { Regex("\"updated_at\":([0-9]+)").find(it.payload)!!.groupValues[1].toLong() }
             assertEquals(stamps.sorted().distinct(), stamps)
             assertEquals(DomainError.NotFound("food", "x"), failure(toggle("x")))
         }
@@ -263,5 +263,72 @@ class FoodTest : DbTest() {
             assertEquals(listOf("100% сок"), names("%"))
             assertEquals(listOf("Квас_лёгкий"), names("_"))
             assertEquals(emptyList(), names("^"))
+        }
+
+    @Test
+    fun foodOfAnotherUserIsCopiedNotEditedInPlace() =
+        runTest {
+            env.guard.onLogin("user-a")
+            val theirs =
+                Food(
+                    "theirs",
+                    null,
+                    "Чужая",
+                    null,
+                    oats,
+                    FoodSource.USER,
+                    FoodStatus.APPROVED,
+                    1,
+                    1,
+                    createdBy = "user-b",
+                )
+            env.foods.save(theirs, emptyList())
+
+            val saved = env.saveFood(ManualFoodInput(id = theirs.id, name = "Моя", per100 = oats)).successOrFail()
+
+            assertNotEquals(theirs.id, saved.food.id)
+            assertEquals(theirs.id, saved.copiedFromId)
+            assertEquals("user-a", saved.food.createdBy)
+            assertEquals("Чужая", env.foods.get(theirs.id)?.name)
+        }
+
+    @Test
+    fun ownFoodIsEditedInPlaceAndFoodsMadeWhileLoggedOutAreAdoptedOnFirstLogin() =
+        runTest {
+            val offline = food("Офлайн")
+            assertEquals(null, offline.createdBy)
+
+            env.guard.onLogin("user-a")
+
+            assertEquals("user-a", env.foods.get(offline.id)?.createdBy)
+            val saved = env.saveFood(ManualFoodInput(id = offline.id, name = "Офлайн 2", per100 = oats)).successOrFail()
+            assertEquals(offline.id, saved.food.id)
+            assertEquals(null, saved.copiedFromId)
+        }
+
+    @Test
+    fun savingNeverRevivesATombstonedFood() =
+        runTest {
+            val saved = food("Удалённая")
+            env.driver.execute(null, "UPDATE foods SET deleted_at = updated_at + 1, updated_at = updated_at + 1", 0)
+            val before = env.outbox().size
+
+            env.foods.save(saved.copy(name = "Воскресла"), emptyList())
+
+            assertEquals(null, env.foods.get(saved.id))
+            assertEquals(before, env.outbox().size)
+        }
+
+    @Test
+    fun removedUnitTombstoneUsesOneTimestampForDeletedAtAndUpdatedAt() =
+        runTest {
+            val egg = food("Яйцо", oats, listOf(UnitInput(name = "шт", grams = 55.0)))
+            env.clock.millis += 10
+            env.saveFood(ManualFoodInput(id = egg.id, name = "Яйцо", per100 = oats)).successOrFail()
+
+            val payload = outboxOf("food_unit").last().payload
+            val updated = Regex("\"updated_at\":([0-9]+)").find(payload)!!.groupValues[1]
+            val deleted = Regex("\"deleted_at\":([0-9]+)").find(payload)!!.groupValues[1]
+            assertEquals(updated, deleted)
         }
 }

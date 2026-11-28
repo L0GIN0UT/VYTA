@@ -187,6 +187,7 @@ class DiaryUseCasesTest : DbTest() {
         runTest {
             val oats = food()
             val a = add(oats.id, 100.0, YESTERDAY, MealSlotKeys.BREAKFAST)
+            env.clock.millis += 1 // distinct created_at: same-millisecond ties are ordered by random id
             val b = add(oats.id, 50.0, YESTERDAY, MealSlotKeys.BREAKFAST)
             add(oats.id, 70.0, YESTERDAY, MealSlotKeys.LUNCH)
             env.diary.insert(listOf(a.copy(id = env.ids.newId(), status = EntryStatus.DRAFT)))

@@ -13,6 +13,7 @@ CREATE TABLE foods (
     salt REAL CHECK (salt IS NULL OR salt >= 0),
     source TEXT NOT NULL CHECK (source IN ('off', 'user', 'admin')),
     status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'hidden')),
+    created_by TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
@@ -40,6 +41,9 @@ CREATE TABLE favorites (
 
 upsertFood:
 INSERT OR REPLACE INTO foods VALUES ?;
+
+adoptUserFoods:
+UPDATE foods SET created_by = :userId WHERE source = 'user' AND created_by IS NULL;
 
 selectFoodAnyById:
 SELECT * FROM foods WHERE id = ?;
