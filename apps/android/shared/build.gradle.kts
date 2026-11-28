@@ -26,6 +26,7 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.json)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.koin.core)
             implementation(libs.sqldelight.coroutines)
         }
@@ -33,6 +34,7 @@ kotlin {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
+            implementation(libs.turbine)
         }
         androidMain.dependencies {
             implementation(libs.sqldelight.android.driver)
@@ -52,6 +54,8 @@ sqldelight {
     databases {
         create("VytaDatabase") {
             packageName.set("app.vyta.shared.db")
+            schemaOutputDirectory.set(file("src/commonMain/sqldelight/databases"))
+            verifyMigrations.set(true)
         }
     }
 }

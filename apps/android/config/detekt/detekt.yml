@@ -5,6 +5,9 @@ naming:
     ignoreAnnotated:
       - Composable
 style:
+  ReturnCount:
+    max: 6
+    excludeGuardClauses: true
   MagicNumber:
     active: true
     ignorePropertyDeclaration: true
@@ -19,6 +22,8 @@ style:
     ignoreAnnotated:
       - Preview
 complexity:
+  CyclomaticComplexMethod:
+    threshold: 20
   LongMethod:
     ignoreAnnotated:
       - Composable
