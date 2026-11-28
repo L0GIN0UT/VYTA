@@ -4,7 +4,7 @@ package app.vyta.shared.barcode
 enum class Symbology { EAN_13, EAN_8, UPC_A, UPC_E, DATA_MATRIX, CODE_128, QR_CODE, OTHER }
 
 /** Where the product code came from. */
-enum class BarcodeSource { EAN13, EAN8, UPCA, UPCE, GS1_DATAMATRIX, GS1_128, GS1_QR, GTIN14 }
+enum class BarcodeSource { EAN13, EAN8, UPCA, UPCE, GS1_DATAMATRIX, GS1_128, GS1_QR, GS1_UNKNOWN, GTIN14 }
 
 enum class NotAProductReason {
     /** In-store / restricted circulation: EAN prefixes 02, 04, 20-29 (UPC number systems 2 and 4). */
@@ -12,6 +12,9 @@ enum class NotAProductReason {
 
     /** Coupons and refund receipts: EAN prefixes 05, 98, 99. */
     COUPON,
+
+    /** GTIN-14 with indicator digit 9: variable-measure trade item. */
+    VARIABLE_MEASURE,
 
     /** ISBN / ISMN / ISSN bookland: EAN prefixes 977, 978, 979. */
     BOOK,

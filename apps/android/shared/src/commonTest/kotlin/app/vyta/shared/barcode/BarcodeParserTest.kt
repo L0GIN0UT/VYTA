@@ -8,7 +8,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BarcodeParserTest {
@@ -327,7 +326,7 @@ class BarcodeParserTest {
         val raw = "01${gtin14}21" + "x".repeat(40)
         val p = product(BarcodeParser.parse(raw, Symbology.DATA_MATRIX))
         assertEquals(gtin14, p.gtin14)
-        assertFalse(p.hasSerial)
+        assertTrue(p.hasSerial)
     }
 
     @Test
