@@ -1,0 +1,211 @@
+import asyncio
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from alembic import command
+from fastapi import FastAPI
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.core import security
+from app.models import Invite, RefreshToken, User, UserRole
+from app.services.auth import create_user
+from tests.conftest import MutableClock, _alembic_config, alembic_downgrade, alembic_upgrade
+from tests.helpers import count_rows, fetch_all
+
+
+async def _scalar(engine: AsyncEngine, sql: str, **params: Any) -> Any:
+    async with engine.connect() as conn:
+        return (await conn.execute(text(sql), params)).scalar_one()
+
+
+CITEXT_COUNT = "SELECT count(*) FROM pg_extension WHERE extname='citext'"
+
+
+async def test_auth_schema_matches_models_and_roundtrips(clean_db: str) -> None:
+    engine = create_async_engine(clean_db, poolclass=NullPool)
+    try:
+        await alembic_upgrade()
+        # Raises if models and migrations drifted apart (incl. server defaults).
+        await asyncio.to_thread(command.check, _alembic_config())
+        assert await _scalar(engine, CITEXT_COUNT) == 1
+
+        async with engine.connect() as conn:
+            fks = {
+                (r[0], r[1], r[2])
+                for r in await conn.execute(
+                    text(
+                        "SELECT conrelid::regclass::text, a.attname, c.confdeltype::text "
+                        "FROM pg_constraint c JOIN pg_attribute a "
+                        "ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey) "
+                        "WHERE c.contype = 'f'"
+                    )
+                )
+            }
+            checks = {
+                r[0]
+                for r in await conn.execute(
+                    text("SELECT conname FROM pg_constraint WHERE contype = 'c'")
+                )
+            }
+            indexed = {
+                (r[0], r[1])
+                for r in await conn.execute(
+                    text(
+                        "SELECT tablename, regexp_replace(indexdef, '.*\\((\\w+)\\).*', '\\1') "
+                        "FROM pg_indexes WHERE schemaname='public'"
+                    )
+                )
+            }
+            partial_unique = (
+                await conn.execute(
+                    text(
+                        "SELECT indexdef FROM pg_indexes "
+                        "WHERE indexname = 'uq_refresh_tokens_replaced_by'"
+                    )
+                )
+            ).scalar_one()
+        assert fks == {
+            ("invites", "created_by", "c"),
+            ("invites", "used_by", "c"),
+            ("refresh_tokens", "user_id", "c"),
+            ("refresh_tokens", "replaced_by", "n"),
+        }
+        assert {(t, c) for t, c, _ in fks} <= indexed
+        assert {
+            "ck_invites_used_at_iff_used_by",
+            "ck_invites_used_xor_revoked",
+            "ck_invites_expires_after_created",
+            "ck_invites_code_hash_len",
+            "ck_refresh_tokens_replaced_requires_revoked",
+            "ck_refresh_tokens_expires_after_created",
+            "ck_refresh_tokens_token_hash_len",
+        } <= checks
+        assert "UNIQUE" in partial_unique
+        assert "WHERE (replaced_by IS NOT NULL)" in partial_unique
+
+        await alembic_downgrade("0001")
+        assert await _scalar(engine, "SELECT to_regclass('public.users') IS NULL") is True
+        for enum in ("user_role", "user_status"):
+            type_sql = "SELECT count(*) FROM pg_type WHERE typname = :n"
+            assert await _scalar(engine, type_sql, n=enum) == 0
+        assert await _scalar(engine, CITEXT_COUNT) == 0
+        await alembic_upgrade()
+    finally:
+        await engine.dispose()
+
+
+async def _user(app: FastAPI, email: str, role: UserRole = UserRole.USER) -> User:
+    async with app.state.sessionmaker() as session:
+        return await create_user(session, email=email, password="long enough password", role=role)
+
+
+def _invite(created_by: User, now: Any, **kw: Any) -> Invite:
+    return Invite(
+        code_hash=security.hash_invite_code(security.generate_invite_code()),
+        created_by=created_by.id,
+        created_at=now,
+        expires_at=now + timedelta(days=1),
+        **kw,
+    )
+
+
+def _token(user: User, now: Any, **kw: Any) -> RefreshToken:
+    raw = security.generate_refresh_token()
+    return RefreshToken(
+        user_id=user.id,
+        token_hash=security.hash_refresh_token(raw),
+        family_id=user.id,
+        created_at=now,
+        expires_at=now + timedelta(days=1),
+        **kw,
+    )
+
+
+async def test_deleting_user_cascades_tokens_and_invites(
+    api_app: FastAPI, clock: MutableClock, admin: User
+) -> None:
+    other = await _user(api_app, "other@example.com")
+    async with api_app.state.sessionmaker() as session:
+        spent = _invite(admin, clock.now, used_by=other.id, used_at=clock.now)
+        mine = _invite(other, clock.now)
+        session.add_all([spent, mine, _token(other, clock.now), _token(admin, clock.now)])
+        await session.commit()
+    assert await count_rows(api_app, "invites") == 2
+
+    async with api_app.state.engine.begin() as conn:
+        await conn.execute(text("DELETE FROM users WHERE email = 'other@example.com'"))
+    # `spent` (consumed by the deleted user) and `mine` (created by them) are gone; admin's
+    # token stays; the deleted user's token is gone.
+    assert await count_rows(api_app, "invites") == 0
+    rows = await fetch_all(api_app, "SELECT user_id FROM refresh_tokens")
+    assert [r[0] for r in rows] == [admin.id]
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        "used_at_without_used_by",
+        "used_by_without_used_at",
+        "used_and_revoked",
+        "expires_before_created",
+        "short_code_hash",
+    ],
+)
+async def test_invite_checks_reject_bad_rows(
+    api_app: FastAPI, clock: MutableClock, admin: User, build: str
+) -> None:
+    now = clock.now
+    kw: dict[str, Any] = {}
+    if build == "used_at_without_used_by":
+        kw = {"used_at": now}
+    elif build == "used_by_without_used_at":
+        kw = {"used_by": admin.id}
+    elif build == "used_and_revoked":
+        kw = {"used_by": admin.id, "used_at": now, "revoked_at": now}
+    invite = _invite(admin, now, **kw)
+    if build == "expires_before_created":
+        invite.expires_at = now - timedelta(seconds=1)
+    if build == "short_code_hash":
+        invite.code_hash = "abc"
+    async with api_app.state.sessionmaker() as session:
+        session.add(invite)
+        with pytest.raises(IntegrityError):
+            await session.commit()
+
+
+async def test_refresh_token_checks_and_rotation_uniqueness(
+    api_app: FastAPI, clock: MutableClock, admin: User
+) -> None:
+    now = clock.now
+    async with api_app.state.sessionmaker() as session:
+        parent, other = _token(admin, now), _token(admin, now)
+        session.add_all([parent, other])
+        await session.commit()
+        parent_id, other_id = parent.id, other.id
+
+    async def assert_rejected(row: RefreshToken) -> None:
+        async with api_app.state.sessionmaker() as s:
+            s.add(row)
+            with pytest.raises(IntegrityError):
+                await s.commit()
+
+    # replaced_by without revoked_at
+    await assert_rejected(_token(admin, now, replaced_by=parent_id))
+    # expires_at must be after created_at
+    bad_expiry = _token(admin, now)
+    bad_expiry.expires_at = now
+    await assert_rejected(bad_expiry)
+    # token_hash must be 64 chars
+    short_hash = _token(admin, now)
+    short_hash.token_hash = "abc"
+    await assert_rejected(short_hash)
+    # two rows cannot share the same successor
+    async with api_app.state.sessionmaker() as s:
+        s.add(_token(admin, now, revoked_at=now, replaced_by=parent_id))
+        await s.commit()
+    await assert_rejected(_token(admin, now, revoked_at=now, replaced_by=parent_id))
+    assert other_id != parent_id

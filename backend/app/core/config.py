@@ -1,18 +1,51 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
+class DatabaseSettings(BaseSettings):
+    """Only what Alembic and the CLI need; must not require auth secrets."""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     DATABASE_URL: str = "postgresql+asyncpg://vyta:vyta@localhost:5432/vyta"
+
+
+class Settings(DatabaseSettings):
     ENV: Literal["dev", "test", "prod"] = "dev"
     LOG_LEVEL: str = "INFO"
     PUBLIC_BASE_URL: str = "http://localhost:8000"
 
+    # Auth. JWT_SECRET has no default on purpose: the app must not start with a guessable key.
+    JWT_SECRET: SecretStr = Field(min_length=32)
+    JWT_ACCESS_TTL_S: int = Field(default=900, gt=0)
+    REFRESH_TTL_DAYS: int = Field(default=30, gt=0)
+    # Re-presenting a just-rotated refresh token within this window is treated as a client race
+    # (401 token_invalid, family kept). After it, the token is considered stolen.
+    REFRESH_REUSE_GRACE_S: int = Field(default=30, ge=0)
+    # Max parallel Argon2 hash/verify operations (each uses ~64 MiB).
+    ARGON2_MAX_CONCURRENCY: int = Field(default=3, gt=0)
+    MAX_REQUEST_BODY_BYTES: int = Field(default=64 * 1024, gt=0)
+
+    # Rate limits (in-memory, per process; see app/core/ratelimit.py).
+    LOGIN_IP_RATE_LIMIT: int = Field(default=30, gt=0)
+    LOGIN_IP_RATE_WINDOW_S: int = Field(default=15 * 60, gt=0)
+    LOGIN_RATE_LIMIT: int = Field(default=10, gt=0)
+    LOGIN_RATE_WINDOW_S: int = Field(default=15 * 60, gt=0)
+    REGISTER_RATE_LIMIT: int = Field(default=5, gt=0)
+    REGISTER_RATE_WINDOW_S: int = Field(default=3600, gt=0)
+    # Only enable behind a trusted reverse proxy (cloudflared) that sets CF-Connecting-IP and is
+    # the sole way to reach the app. Otherwise clients could spoof the header to dodge limits.
+    TRUST_PROXY_HEADERS: bool = False
+
+
+@lru_cache
+def get_database_settings() -> DatabaseSettings:
+    return DatabaseSettings()
+
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # JWT_SECRET comes from the environment

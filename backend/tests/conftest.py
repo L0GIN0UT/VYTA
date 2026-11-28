@@ -1,6 +1,7 @@
 import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -12,8 +13,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, get_database_settings, get_settings
 from app.main import create_app
+from app.models import User, UserRole
+from app.services.auth import create_user
+
+TEST_JWT_SECRET = "test-only-secret-" + "k" * 32
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 POSTGRES_IMAGE = "postgres:17"
@@ -56,8 +61,10 @@ async def clean_db(database_url: str, monkeypatch: pytest.MonkeyPatch) -> AsyncI
     await engine.dispose()
     monkeypatch.setenv("DATABASE_URL", database_url)
     get_settings.cache_clear()
+    get_database_settings.cache_clear()
     yield database_url
     get_settings.cache_clear()
+    get_database_settings.cache_clear()
 
 
 def _alembic_config() -> Config:
@@ -75,7 +82,7 @@ async def alembic_downgrade(revision: str) -> None:
 
 @pytest.fixture
 async def app(clean_db: str) -> AsyncIterator[FastAPI]:
-    application = create_app(Settings(DATABASE_URL=clean_db, ENV="test"))
+    application = create_app(make_settings(clean_db))
     async with application.router.lifespan_context(application):
         yield application
 
@@ -85,3 +92,69 @@ async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+class MutableClock:
+    """Injectable app clock; tests move time with `advance`."""
+
+    def __init__(self) -> None:
+        self.now = datetime.now(UTC)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **kwargs: float) -> None:
+        self.now += timedelta(**kwargs)
+
+
+@pytest.fixture
+def clock() -> MutableClock:
+    return MutableClock()
+
+
+def make_settings(database_url: str, **overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "DATABASE_URL": database_url,
+        "ENV": "test",
+        "JWT_SECRET": TEST_JWT_SECRET,
+        # High limits so ordinary tests are not throttled; rate-limit tests override these.
+        "LOGIN_RATE_LIMIT": 1000,
+        "REGISTER_RATE_LIMIT": 1000,
+    }
+    values.update(overrides)
+    return Settings(**values)  # type: ignore[arg-type]
+
+
+@pytest.fixture
+async def api_app(clean_db: str, clock: MutableClock) -> AsyncIterator[FastAPI]:
+    """App against a fully migrated database."""
+    await alembic_upgrade()
+    application = create_app(make_settings(clean_db), clock=clock)
+    async with application.router.lifespan_context(application):
+        yield application
+
+
+@pytest.fixture
+async def api(api_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=api_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+ADMIN_EMAIL = "admin@example.com"
+ADMIN_PASSWORD = "correct horse battery"
+
+
+@pytest.fixture
+async def admin(api_app: FastAPI) -> User:
+    async with api_app.state.sessionmaker() as session:
+        return await create_user(
+            session, email=ADMIN_EMAIL, password=ADMIN_PASSWORD, role=UserRole.ADMIN
+        )
+
+
+@pytest.fixture
+async def admin_h(api: httpx.AsyncClient, admin: User) -> dict[str, str]:
+    resp = await api.post("/v1/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
+    assert resp.status_code == 200
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}

@@ -1,0 +1,130 @@
+"""Domain exceptions and their single mapping to RFC 9457 problem+json responses."""
+
+from http import HTTPStatus
+from typing import Any, cast
+
+import structlog
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+PROBLEM_JSON = "application/problem+json"
+log = structlog.get_logger()
+
+
+class DomainError(Exception):
+    status = 500
+    code = "internal_error"
+    title = "Internal error"
+
+    def __init__(self, detail: str | None = None, headers: dict[str, str] | None = None) -> None:
+        super().__init__(detail or self.title)
+        self.detail = detail
+        self.headers = headers
+
+
+class InviteInvalid(DomainError):
+    status, code, title = 400, "invite_invalid", "Invite code is invalid"
+
+
+class EmailTaken(DomainError):
+    status, code, title = 409, "email_taken", "Email is already registered"
+
+
+class WeakPassword(DomainError):
+    status, code, title = 422, "weak_password", "Password must be 10 to 128 characters"
+
+
+class InvalidCredentials(DomainError):
+    status, code, title = 401, "invalid_credentials", "Invalid email or password"
+
+
+class AccountDisabled(DomainError):
+    status, code, title = 403, "account_disabled", "Account is disabled"
+
+
+class TokenInvalid(DomainError):
+    status, code, title = 401, "token_invalid", "Token is invalid or expired"
+
+    def __init__(self, detail: str | None = None, headers: dict[str, str] | None = None) -> None:
+        super().__init__(detail, headers or {"WWW-Authenticate": "Bearer"})
+
+
+class RefreshReused(DomainError):
+    status, code, title = 401, "refresh_reused", "Refresh token was already used"
+
+
+class Forbidden(DomainError):
+    status, code, title = 403, "forbidden", "Forbidden"
+
+
+class NotFound(DomainError):
+    status, code, title = 404, "not_found", "Not found"
+
+
+class InvalidCursor(DomainError):
+    status, code, title = 422, "invalid_cursor", "Invalid pagination cursor"
+
+
+class RateLimited(DomainError):
+    status, code, title = 429, "rate_limited", "Too many requests"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(headers={"Retry-After": str(retry_after_s)})
+
+
+def problem(
+    status: int,
+    code: str,
+    title: str,
+    detail: str | None = None,
+    headers: dict[str, str] | None = None,
+    **extra: Any,
+) -> JSONResponse:
+    body: dict[str, Any] = {"type": "about:blank", "title": title, "status": status, "code": code}
+    if detail is not None:
+        body["detail"] = detail
+    body.update(extra)
+    return JSONResponse(body, status_code=status, media_type=PROBLEM_JSON, headers=headers)
+
+
+async def _domain_error(_: Request, exc: Exception) -> JSONResponse:
+    exc = cast(DomainError, exc)
+    return problem(exc.status, exc.code, exc.title, exc.detail, exc.headers)
+
+
+async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
+    exc = cast(RequestValidationError, exc)
+    # Deliberately drops `input`/`ctx`: they can echo passwords or tokens back to the client.
+    errors = [{"loc": [str(p) for p in e["loc"]], "msg": e["msg"]} for e in exc.errors()]
+    return problem(422, "validation_error", "Request validation failed", errors=errors)
+
+
+_HTTP_CODES = {401: "token_invalid", 403: "forbidden", 404: "not_found", 405: "method_not_allowed"}
+
+
+def _status_title(status: int) -> str:
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:
+        return "Error"
+
+
+async def _http_error(_: Request, exc: Exception) -> JSONResponse:
+    exc = cast(StarletteHTTPException, exc)
+    code = _HTTP_CODES.get(exc.status_code, "http_error")
+    headers = dict(exc.headers) if exc.headers else None
+    return problem(exc.status_code, code, _status_title(exc.status_code), headers=headers)
+
+
+async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
+    log.error("unhandled_exception", exc_info=exc)
+    return problem(500, "internal_error", "Internal error")
+
+
+def register_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(DomainError, _domain_error)
+    app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(StarletteHTTPException, _http_error)
+    app.add_exception_handler(Exception, _unhandled)

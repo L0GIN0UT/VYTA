@@ -5,10 +5,13 @@ description = "VYTA backend API"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
     "asyncpg>=0.32.0",
+    "email-validator>=2.4.0",
     "fastapi>=0.165.0",
     "pydantic>=2",
     "pydantic-settings>=2.16.3",
+    "pyjwt>=2.15.1",
     "sqlalchemy[asyncio]>=2",
     "structlog>=26.1.0",
     "uvicorn[standard]>=0.55.0",
@@ -39,12 +42,12 @@ known-first-party = ["app"]
 known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S105", "S106"]
 
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app"]
+files = ["app", "tests"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
