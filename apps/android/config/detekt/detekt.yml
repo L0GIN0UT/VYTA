@@ -1,0 +1,27 @@
+# Minimal overrides on top of detekt defaults (buildUponDefaultConfig = true).
+naming:
+  FunctionNaming:
+    active: true
+    ignoreAnnotated:
+      - Composable
+style:
+  MagicNumber:
+    active: true
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreAnnotation: true
+    ignoreNamedArgument: true
+  MaxLineLength:
+    active: true
+    maxLineLength: 120
+  UnusedPrivateMember:
+    active: true
+    ignoreAnnotated:
+      - Preview
+complexity:
+  LongMethod:
+    ignoreAnnotated:
+      - Composable
+  LongParameterList:
+    ignoreAnnotated:
+      - Composable
