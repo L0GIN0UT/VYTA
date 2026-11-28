@@ -1,10 +1,11 @@
 CREATE TABLE recipes (
     id TEXT PRIMARY KEY NOT NULL,
-    name TEXT NOT NULL,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     cooked_weight_g REAL NOT NULL CHECK (cooked_weight_g > 0),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    CONSTRAINT recipes_updated_after_created CHECK (updated_at >= created_at)
 );
 
 CREATE TABLE recipe_items (
@@ -20,6 +21,9 @@ CREATE INDEX recipe_items_recipe_idx ON recipe_items (recipe_id);
 
 upsertRecipe:
 INSERT OR REPLACE INTO recipes VALUES ?;
+
+selectRecipeAnyById:
+SELECT * FROM recipes WHERE id = ?;
 
 selectRecipeById:
 SELECT * FROM recipes WHERE id = ? AND deleted_at IS NULL;

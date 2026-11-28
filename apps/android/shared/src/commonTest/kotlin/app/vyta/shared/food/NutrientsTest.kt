@@ -3,7 +3,9 @@ package app.vyta.shared.food
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private const val EPS = 1e-9
 
@@ -33,13 +35,14 @@ class NutrientsTest {
     }
 
     @Test
-    fun sumKeepsNullOnlyWhenAllNull() {
-        val a = Nutrients(10.0, 1.0, 1.0, 1.0, fiber = null, sugar = 2.0)
-        val b = Nutrients(20.0, 2.0, 2.0, 2.0, fiber = null, sugar = null)
+    fun strictSumIsNullWhenAnyItemIsUnknown() {
+        val a = Nutrients(10.0, 1.0, 1.0, 1.0, fiber = 1.0, sugar = 2.0)
+        val b = Nutrients(20.0, 2.0, 2.0, 2.0, fiber = null, sugar = 3.0)
         val sum = Nutrients.sum(listOf(a, b))
         assertEquals(30.0, sum.kcal, EPS)
         assertNull(sum.fiber)
-        assertEquals(2.0, sum.sugar ?: -1.0, EPS)
+        assertEquals(5.0, sum.sugar ?: -1.0, EPS)
+        assertNull(sum.salt)
     }
 
     @Test
@@ -56,21 +59,99 @@ class NutrientsTest {
     }
 }
 
+class PartialSumTest {
+    @Test
+    fun countsKnownAndUnknown() {
+        val sum = PartialSum.of(listOf(1.0, null, 2.0, null, null))
+        assertEquals(3.0, sum.sum, EPS)
+        assertEquals(2, sum.known)
+        assertEquals(3, sum.unknown)
+        assertFalse(sum.isComplete)
+        assertNull(sum.exactOrNull)
+    }
+
+    @Test
+    fun completeSumIsExact() {
+        val sum = PartialSum.of(listOf(1.5, 2.0))
+        assertTrue(sum.isComplete)
+        assertEquals(3.5, sum.exactOrNull ?: -1.0, EPS)
+    }
+
+    @Test
+    fun emptyIsCompleteZero() {
+        assertEquals(0.0, PartialSum.of(emptyList()).exactOrNull ?: -1.0, EPS)
+    }
+}
+
 class RecipeMathTest {
+    private val rice = Nutrients(350.0, 7.0, 1.0, 78.0, fiber = 1.0)
+    private val chicken = Nutrients(120.0, 22.0, 3.0, 0.0, fiber = 0.0)
+
     @Test
     fun per100AccountsForCookedWeight() {
-        // 200 g of rice (350 kcal/100 g) + 100 g chicken (120 kcal/100 g) = 820 kcal, cooked down to 500 g.
-        val rice = Nutrients(350.0, 7.0, 1.0, 78.0)
-        val chicken = Nutrients(120.0, 22.0, 3.0, 0.0, fiber = 0.0)
+        // 200 g rice + 100 g chicken = 820 kcal, cooked down to 500 g.
         val per100 = RecipeMath.per100(listOf(Ingredient(rice, 200.0), Ingredient(chicken, 100.0)), 500.0)
         assertEquals(164.0, per100.kcal, EPS)
         assertEquals(7.2, per100.protein, EPS) // (14 + 22) / 5
-        assertEquals(0.0, per100.fiber ?: -1.0, EPS)
+        assertEquals(0.4, per100.fiber ?: -1.0, EPS) // (2 + 0) / 5
         assertNull(per100.salt)
+    }
+
+    @Test
+    fun optionalValueIsKnownOnlyIfAllIngredientsKnowIt() {
+        val noFiber = chicken.copy(fiber = null)
+        val per100 = RecipeMath.per100(listOf(Ingredient(rice, 200.0), Ingredient(noFiber, 100.0)), 500.0)
+        assertNull(per100.fiber)
     }
 
     @Test
     fun cookedWeightMustBePositive() {
         assertFailsWith<IllegalArgumentException> { RecipeMath.per100(emptyList(), 0.0) }
+    }
+}
+
+class NutrientPlausibilityTest {
+    private val ok =
+        Nutrients(kcal = 370.0, protein = 13.0, fat = 7.0, carbs = 60.0, fiber = 10.0, sugar = 1.0, salt = 0.1)
+
+    @Test
+    fun plausibleFoodHasNoViolation() {
+        assertNull(NutrientPlausibility.violation(ok))
+    }
+
+    @Test
+    fun pureFatIsAllowedButNotMore() {
+        assertNull(NutrientPlausibility.violation(Nutrients(900.0, 0.0, 100.0, 0.0)))
+        assertEquals("kcal", NutrientPlausibility.violation(Nutrients(903.0, 0.0, 100.0, 0.0)))
+    }
+
+    @Test
+    fun rejectsNegativeNonFiniteAndOver100g() {
+        assertEquals("protein", NutrientPlausibility.violation(ok.copy(protein = -1.0)))
+        assertEquals("fat", NutrientPlausibility.violation(ok.copy(fat = Double.NaN)))
+        assertEquals("carbs", NutrientPlausibility.violation(ok.copy(carbs = 100.1)))
+        assertEquals("salt", NutrientPlausibility.violation(ok.copy(salt = 101.0)))
+    }
+
+    @Test
+    fun macroSumIncludingFiberMustFitIn100gWithEpsilon() {
+        assertNull(NutrientPlausibility.violation(Nutrients(400.0, 30.0, 30.0, 40.5)))
+        assertEquals("macros", NutrientPlausibility.violation(Nutrients(400.0, 30.0, 30.0, 40.6)))
+        assertEquals("macros", NutrientPlausibility.violation(Nutrients(400.0, 30.0, 30.0, 35.0, fiber = 6.0)))
+    }
+
+    @Test
+    fun sugarCannotExceedCarbs() {
+        assertEquals("sugar", NutrientPlausibility.violation(ok.copy(sugar = 61.0)))
+    }
+
+    @Test
+    fun kcalMismatchUsesMaxOf20kcalAnd20Percent() {
+        val computed = Nutrients(kcal = 4 * 10.0 + 4 * 50.0 + 9 * 5.0, protein = 10.0, fat = 5.0, carbs = 50.0) // 285
+        assertFalse(NutrientPlausibility.kcalMismatch(computed))
+        assertFalse(NutrientPlausibility.kcalMismatch(computed.copy(kcal = 285.0 + 50.0))) // within 20% of 335
+        assertTrue(NutrientPlausibility.kcalMismatch(computed.copy(kcal = 285.0 + 80.0)))
+        assertTrue(NutrientPlausibility.kcalMismatch(Nutrients(kcal = 100.0, protein = 0.0, fat = 0.0, carbs = 0.0)))
+        assertFalse(NutrientPlausibility.kcalMismatch(Nutrients(kcal = 10.0, protein = 0.0, fat = 0.0, carbs = 0.0)))
     }
 }

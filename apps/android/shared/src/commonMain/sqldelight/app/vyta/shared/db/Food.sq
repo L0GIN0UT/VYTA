@@ -1,7 +1,7 @@
 CREATE TABLE foods (
     id TEXT PRIMARY KEY NOT NULL,
     gtin TEXT,
-    name TEXT NOT NULL,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     brand TEXT,
     search_key TEXT NOT NULL,
     kcal REAL NOT NULL CHECK (kcal >= 0),
@@ -15,17 +15,17 @@ CREATE TABLE foods (
     status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'hidden')),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    deleted_at INTEGER,
+    CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at)
 );
 
 CREATE INDEX foods_gtin_idx ON foods (gtin);
-CREATE INDEX foods_search_key_idx ON foods (search_key);
 
 CREATE TABLE food_units (
     id TEXT PRIMARY KEY NOT NULL,
     food_id TEXT NOT NULL REFERENCES foods (id),
-    name TEXT NOT NULL,
-    grams REAL NOT NULL CHECK (grams > 0),
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    grams REAL NOT NULL CHECK (grams > 0 AND grams <= 2000),
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER
 );
@@ -41,12 +41,15 @@ CREATE TABLE favorites (
 upsertFood:
 INSERT OR REPLACE INTO foods VALUES ?;
 
+selectFoodAnyById:
+SELECT * FROM foods WHERE id = ?;
+
 selectFoodById:
 SELECT * FROM foods WHERE id = ? AND deleted_at IS NULL;
 
 searchFoods:
 SELECT * FROM foods
-WHERE deleted_at IS NULL AND search_key LIKE '%' || :query || '%'
+WHERE deleted_at IS NULL AND search_key LIKE '%' || :query || '%' ESCAPE '^'
 ORDER BY name
 LIMIT :limit;
 
@@ -58,6 +61,9 @@ SELECT * FROM food_units WHERE food_id = ? AND deleted_at IS NULL ORDER BY name,
 
 selectAllUnitsByFood:
 SELECT * FROM food_units WHERE food_id = ?;
+
+selectUnitAnyById:
+SELECT * FROM food_units WHERE id = ?;
 
 selectUnitById:
 SELECT * FROM food_units WHERE id = ? AND deleted_at IS NULL;

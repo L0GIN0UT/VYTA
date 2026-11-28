@@ -7,7 +7,7 @@ sealed interface DomainError {
         val id: String,
     ) : DomainError
 
-    /** [field] names the offending input, e.g. "grams", "name". */
+    /** [field] names the offending input, e.g. "grams", "name", "portion". */
     data class Invalid(
         val field: String,
     ) : DomainError
@@ -31,4 +31,16 @@ inline fun <T, R> DomainResult<T>.map(transform: (T) -> R): DomainResult<R> =
     when (this) {
         is DomainResult.Success -> DomainResult.Success(transform(value))
         is DomainResult.Failure -> this
+    }
+
+inline fun <T, R> DomainResult<T>.flatMap(transform: (T) -> DomainResult<R>): DomainResult<R> =
+    when (this) {
+        is DomainResult.Success -> transform(value)
+        is DomainResult.Failure -> this
+    }
+
+inline fun <T> DomainResult<T>.getOrElse(onFailure: (DomainResult.Failure) -> T): T =
+    when (this) {
+        is DomainResult.Success -> value
+        is DomainResult.Failure -> onFailure(this)
     }

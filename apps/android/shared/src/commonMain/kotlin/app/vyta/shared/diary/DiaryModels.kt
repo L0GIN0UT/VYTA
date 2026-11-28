@@ -1,6 +1,7 @@
 package app.vyta.shared.diary
 
 import app.vyta.shared.food.Nutrients
+import app.vyta.shared.food.PartialSum
 import kotlinx.datetime.LocalDate
 
 enum class EntryStatus(
@@ -12,7 +13,8 @@ enum class EntryStatus(
     ;
 
     companion object {
-        fun fromDb(value: String): EntryStatus = entries.first { it.dbValue == value }
+        /** Unknown values fall back to DRAFT, so the entry is shown but excluded from totals. */
+        fun fromDb(value: String): EntryStatus = entries.firstOrNull { it.dbValue == value } ?: DRAFT
     }
 }
 
@@ -36,29 +38,55 @@ data class DiaryEntry(
     val updatedAt: Long,
 )
 
-/** Day sums over confirmed entries only: drafts and recognizing entries are excluded. */
+/**
+ * Day sums over confirmed entries only: drafts and recognizing entries are excluded.
+ * kcal/protein/fat/carbs are always known. fiber/sugar/salt are [PartialSum]s: when `unknown > 0`
+ * the value is only a lower bound and must be shown as such ("at least X, no data for N of M").
+ */
 data class DayTotals(
-    val nutrients: Nutrients,
+    val kcal: Double,
+    val protein: Double,
+    val fat: Double,
+    val carbs: Double,
+    val fiber: PartialSum,
+    val sugar: PartialSum,
+    val salt: PartialSum,
     val confirmedCount: Int,
 ) {
     companion object {
         fun of(entries: List<DiaryEntry>): DayTotals {
-            val confirmed = entries.filter { it.status == EntryStatus.CONFIRMED }
+            val snapshots = entries.filter { it.status == EntryStatus.CONFIRMED }.mapNotNull { it.snapshot }
             return DayTotals(
-                nutrients = Nutrients.sum(confirmed.mapNotNull { it.snapshot }),
-                confirmedCount = confirmed.size,
+                kcal = snapshots.sumOf { it.kcal },
+                protein = snapshots.sumOf { it.protein },
+                fat = snapshots.sumOf { it.fat },
+                carbs = snapshots.sumOf { it.carbs },
+                fiber = PartialSum.of(snapshots.map { it.fiber }),
+                sugar = PartialSum.of(snapshots.map { it.sugar }),
+                salt = PartialSum.of(snapshots.map { it.salt }),
+                confirmedCount = snapshots.size,
             )
         }
     }
 }
 
+/** One glass/bottle of water. Append-only; undo tombstones the latest one. */
+data class WaterEntry(
+    val id: String,
+    val date: LocalDate,
+    val ml: Int,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
 data class DiaryDay(
     val date: LocalDate,
     val entries: List<DiaryEntry>,
-    val waterMl: Int,
+    val water: List<WaterEntry>,
     val completed: Boolean,
 ) {
-    val totals: DayTotals get() = DayTotals.of(entries)
+    val waterMl: Int = water.sumOf { it.ml }
+    val totals: DayTotals = DayTotals.of(entries)
 }
 
 data class MealSlot(

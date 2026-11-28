@@ -22,16 +22,23 @@ enum class OutboxOp(
     DELETE("delete"),
 }
 
-object OutboxEntity {
-    const val FOOD = "food"
-    const val FOOD_UNIT = "food_unit"
-    const val FAVORITE = "favorite"
-    const val RECIPE = "recipe"
-    const val RECIPE_ITEM = "recipe_item"
-    const val DIARY_ENTRY = "diary_entry"
-    const val DIARY_DAY = "diary_day"
-    const val MEAL_SLOT = "meal_slot"
+/** Synced entity kinds; [dbValue] is also the outbox `entity` CHECK list and the wire name. */
+enum class OutboxEntity(
+    val dbValue: String,
+) {
+    FOOD("food"),
+    FOOD_UNIT("food_unit"),
+    FAVORITE("favorite"),
+    RECIPE("recipe"),
+    RECIPE_ITEM("recipe_item"),
+    DIARY_ENTRY("diary_entry"),
+    DIARY_DAY("diary_day"),
+    WATER_ENTRY("water_entry"),
+    MEAL_SLOT("meal_slot"),
 }
+
+/** `delete` for a tombstoned row, `upsert` otherwise. */
+fun opFor(deletedAt: Long?): OutboxOp = if (deletedAt == null) OutboxOp.UPSERT else OutboxOp.DELETE
 
 /**
  * Appends sync operations to the local outbox. Must be called inside the same database transaction
@@ -44,7 +51,7 @@ class OutboxWriter(
     private val clock: AppClock,
 ) {
     fun <T> enqueue(
-        entity: String,
+        entity: OutboxEntity,
         entityId: String,
         op: OutboxOp,
         serializer: KSerializer<T>,
@@ -52,7 +59,7 @@ class OutboxWriter(
     ) {
         queries.insertOp(
             op_id = ids.newId(),
-            entity = entity,
+            entity = entity.dbValue,
             entity_id = entityId,
             op_type = op.dbValue,
             payload = VytaJson.encodeToString(serializer, payload),

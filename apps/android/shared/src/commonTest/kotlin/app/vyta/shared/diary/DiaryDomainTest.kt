@@ -1,9 +1,13 @@
 package app.vyta.shared.diary
 
+import app.vyta.shared.food.FoodSource
+import app.vyta.shared.food.FoodStatus
 import app.vyta.shared.food.Nutrients
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class DefaultMealSlotTest {
     private fun at(hour: Int, minute: Int = 0) = DefaultMealSlot.forMinuteOfDay(hour * 60 + minute)
@@ -40,34 +44,68 @@ class DefaultMealSlotTest {
     }
 }
 
+class EnumFallbackTest {
+    @Test
+    fun unknownDbValuesMapToSafeFallbacksInsteadOfThrowing() {
+        assertEquals(EntryStatus.DRAFT, EntryStatus.fromDb("from-the-future"))
+        assertEquals(FoodStatus.HIDDEN, FoodStatus.fromDb("x"))
+        assertEquals(FoodSource.USER, FoodSource.fromDb("x"))
+        assertEquals(EntryStatus.CONFIRMED, EntryStatus.fromDb("confirmed"))
+    }
+}
+
 class DayTotalsTest {
-    private fun entry(status: EntryStatus, kcal: Double) =
-        DiaryEntry(
-            id = "e$kcal$status",
-            date = LocalDate(2026, 1, 1),
-            mealSlot = MealSlotKeys.LUNCH,
-            foodId = "f",
-            recipeId = null,
-            grams = 100.0,
-            unitId = null,
-            snapshot = Nutrients(kcal, 0.0, 0.0, 0.0),
-            status = status,
-            createdAt = 0,
-            updatedAt = 0,
-        )
+    private fun entry(
+        status: EntryStatus,
+        snapshot: Nutrients,
+        id: String,
+    ) = DiaryEntry(
+        id = id,
+        date = LocalDate(2026, 1, 1),
+        mealSlot = MealSlotKeys.LUNCH,
+        foodId = "f",
+        recipeId = null,
+        grams = 100.0,
+        unitId = null,
+        snapshot = snapshot,
+        status = status,
+        createdAt = 0,
+        updatedAt = 0,
+    )
+
+    private val plain = Nutrients(100.0, 1.0, 1.0, 1.0)
 
     @Test
     fun excludesDraftsAndRecognizing() {
         val totals =
             DayTotals.of(
                 listOf(
-                    entry(EntryStatus.CONFIRMED, 100.0),
-                    entry(EntryStatus.CONFIRMED, 50.0),
-                    entry(EntryStatus.DRAFT, 999.0),
-                    entry(EntryStatus.RECOGNIZING, 777.0),
+                    entry(EntryStatus.CONFIRMED, plain, "a"),
+                    entry(EntryStatus.CONFIRMED, plain.copy(kcal = 50.0), "b"),
+                    entry(EntryStatus.DRAFT, plain.copy(kcal = 999.0), "c"),
+                    entry(EntryStatus.RECOGNIZING, plain.copy(kcal = 777.0), "d"),
                 ),
             )
-        assertEquals(150.0, totals.nutrients.kcal)
+        assertEquals(150.0, totals.kcal)
         assertEquals(2, totals.confirmedCount)
+    }
+
+    @Test
+    fun optionalNutrientsReportCompleteness() {
+        val totals =
+            DayTotals.of(
+                listOf(
+                    entry(EntryStatus.CONFIRMED, plain.copy(fiber = 3.0), "a"),
+                    entry(EntryStatus.CONFIRMED, plain, "b"),
+                    entry(EntryStatus.CONFIRMED, plain, "c"),
+                    entry(EntryStatus.DRAFT, plain.copy(fiber = 100.0), "d"),
+                ),
+            )
+        assertEquals(3.0, totals.fiber.sum)
+        assertEquals(1, totals.fiber.known)
+        assertEquals(2, totals.fiber.unknown)
+        assertFalse(totals.fiber.isComplete)
+        assertNull(totals.fiber.exactOrNull)
+        assertEquals(3, totals.salt.unknown)
     }
 }

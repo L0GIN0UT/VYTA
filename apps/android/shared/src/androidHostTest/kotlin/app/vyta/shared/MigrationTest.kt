@@ -5,8 +5,11 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.vyta.shared.db.VytaDatabase
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
+/**
+ * Structural equality of migrated vs freshly created schemas is enforced by the Gradle task
+ * `verifyCommonMainVytaDatabaseMigration`; these tests check data survival and the table list.
+ */
 class MigrationTest {
     private val expectedTables =
         setOf(
@@ -18,6 +21,7 @@ class MigrationTest {
             "recipe_items",
             "diary_entries",
             "diary_days",
+            "water_entries",
             "meal_slots",
             "outbox",
         )
@@ -35,7 +39,7 @@ class MigrationTest {
         ).value
 
     @Test
-    fun migratesV1DatabaseKeepingAppMetaData() {
+    fun migratingV1KeepsAppMetaDataAndAddsAllTables() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
         driver.execute(null, "INSERT INTO app_meta VALUES ('schema', '1')", 0)
@@ -48,11 +52,11 @@ class MigrationTest {
     }
 
     @Test
-    fun freshCreateAndMigrationProduceSameTables() {
+    fun freshCreateProducesAllTablesAtCurrentVersion() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
         assertEquals(expectedTables, driver.tables())
-        assertTrue(VytaDatabase.Schema.version >= 2)
+        assertEquals(2L, VytaDatabase.Schema.version)
         driver.close()
     }
 }

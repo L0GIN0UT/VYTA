@@ -3,12 +3,15 @@ package app.vyta.shared.food
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.vyta.shared.common.AppClock
+import app.vyta.shared.common.nextUpdatedAt
+import app.vyta.shared.db.Favorites
 import app.vyta.shared.db.Food_units
 import app.vyta.shared.db.Foods
 import app.vyta.shared.db.OutboxEntity
 import app.vyta.shared.db.OutboxOp
 import app.vyta.shared.db.OutboxWriter
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.db.opFor
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,7 +19,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 interface FoodRepository {
-    /** Inserts or updates [food] and replaces its household units with [units], in one transaction with the outbox. */
+    /**
+     * Inserts or updates [food] and replaces its household units with [units], in one transaction with the
+     * outbox. Unchanged rows are neither rewritten nor enqueued; `updated_at` is strictly increasing per row;
+     * a tombstoned unit id is never revived.
+     */
     suspend fun save(food: Food, units: List<FoodUnit>)
 
     suspend fun get(id: String): Food?
@@ -25,7 +32,7 @@ interface FoodRepository {
 
     suspend fun unit(unitId: String): FoodUnit?
 
-    /** Case-insensitive (incl. Cyrillic) substring search over name and brand. */
+    /** Case-insensitive (incl. Cyrillic, ё = е) substring search over name and brand; wildcards are literal. */
     fun observeSearch(query: String, limit: Int = DEFAULT_SEARCH_LIMIT): Flow<List<Food>>
 
     /** Foods most recently used in the diary first. */
@@ -33,7 +40,10 @@ interface FoodRepository {
 
     fun observeFavoriteIds(): Flow<Set<String>>
 
-    /** Flips the favorite flag; returns the new state. */
+    /**
+     * Flips the favorite flag; returns the new state. Favorites are a set keyed by food id, so unlike
+     * other entities a tombstone may be revived by favoriting again (last write wins).
+     */
     suspend fun toggleFavorite(foodId: String): Boolean
 
     companion object {
@@ -41,6 +51,12 @@ interface FoodRepository {
         const val DEFAULT_RECENT_LIMIT = 20
     }
 }
+
+/** Lowercase, ё -> е; applied to both the stored `search_key` and the user's query. */
+fun normalizeSearchText(text: String): String = text.trim().lowercase().replace('ё', 'е')
+
+/** `^` is the LIKE escape character (a backslash is mangled by the SQLDelight parser). */
+private fun escapeLike(text: String): String = text.replace("^", "^^").replace("%", "^%").replace("_", "^_")
 
 @Serializable
 internal data class FoodPayload(
@@ -72,6 +88,7 @@ internal data class FavoritePayload(
     val deletedAt: Long? = null,
 )
 
+@Suppress("TooManyFunctions") // one SQL-backed class implements the whole interface by design
 class SqlDelightFoodRepository(
     private val database: VytaDatabase,
     private val outbox: OutboxWriter,
@@ -83,14 +100,27 @@ class SqlDelightFoodRepository(
     override suspend fun save(food: Food, units: List<FoodUnit>) {
         withContext(dispatcher) {
             database.transaction {
-                queries.upsertFood(food.toRow())
-                outbox.enqueue(OutboxEntity.FOOD, food.id, OutboxOp.UPSERT, FoodPayload.serializer(), food.toPayload())
-                saveUnits(food.id, units)
+                writeFood(food)
+                writeUnits(food.id, units)
             }
         }
     }
 
-    private fun saveUnits(foodId: String, units: List<FoodUnit>) {
+    private fun writeFood(food: Food) {
+        val existing = queries.selectFoodAnyById(food.id).executeAsOneOrNull()
+        val row = food.toRow()
+        val unchanged = existing != null && existing.copy(updated_at = row.updated_at) == row
+        if (!unchanged) {
+            val written =
+                row.copy(
+                    updated_at = nextUpdatedAt(maxOf(clock.nowMillis(), row.updated_at), existing?.updated_at),
+                )
+            queries.upsertFood(written)
+            outbox.enqueue(OutboxEntity.FOOD, food.id, OutboxOp.UPSERT, FoodPayload.serializer(), written.toPayload())
+        }
+    }
+
+    private fun writeUnits(foodId: String, units: List<FoodUnit>) {
         val now = clock.nowMillis()
         val keep = units.map { it.id }.toSet()
         queries
@@ -98,30 +128,25 @@ class SqlDelightFoodRepository(
             .executeAsList()
             .filter { it.id !in keep && it.deleted_at == null }
             .forEach { stale ->
-                queries.upsertUnit(stale.copy(updated_at = now, deleted_at = now))
-                enqueueUnit(stale.id, stale.food_id, stale.name, stale.grams, now, now)
+                writeUnit(stale.copy(updated_at = nextUpdatedAt(now, stale.updated_at), deleted_at = now))
             }
         units.forEach { unit ->
-            queries.upsertUnit(Food_units(unit.id, unit.foodId, unit.name, unit.grams, now, null))
-            enqueueUnit(unit.id, unit.foodId, unit.name, unit.grams, now, null)
+            val existing = queries.selectUnitAnyById(unit.id).executeAsOneOrNull()
+            val row = Food_units(unit.id, unit.foodId, unit.name, unit.grams, now, null)
+            val sticky = existing?.deleted_at != null
+            val unchanged = existing != null && existing.copy(updated_at = now) == row
+            if (!sticky && !unchanged) writeUnit(row.copy(updated_at = nextUpdatedAt(now, existing?.updated_at)))
         }
     }
 
-    @Suppress("LongParameterList")
-    private fun enqueueUnit(
-        id: String,
-        foodId: String,
-        name: String,
-        grams: Double,
-        updatedAt: Long,
-        deletedAt: Long?,
-    ) {
+    private fun writeUnit(row: Food_units) {
+        queries.upsertUnit(row)
         outbox.enqueue(
             OutboxEntity.FOOD_UNIT,
-            id,
-            if (deletedAt == null) OutboxOp.UPSERT else OutboxOp.DELETE,
+            row.id,
+            opFor(row.deleted_at),
             FoodUnitPayload.serializer(),
-            FoodUnitPayload(id, foodId, name, grams, updatedAt, deletedAt),
+            FoodUnitPayload(row.id, row.food_id, row.name, row.grams, row.updated_at, row.deleted_at),
         )
     }
 
@@ -136,7 +161,7 @@ class SqlDelightFoodRepository(
 
     override fun observeSearch(query: String, limit: Int): Flow<List<Food>> =
         queries
-            .searchFoods(query.trim().lowercase(), limit.toLong())
+            .searchFoods(escapeLike(normalizeSearchText(query)), limit.toLong())
             .asFlow()
             .mapToList(dispatcher)
             .map { rows -> rows.map { it.toDomain() } }
@@ -161,17 +186,15 @@ class SqlDelightFoodRepository(
                 val now = clock.nowMillis()
                 val existing = queries.selectFavorite(foodId).executeAsOneOrNull()
                 val wasFavorite = existing != null && existing.deleted_at == null
-                val deletedAt = if (wasFavorite) now else null
-                queries.upsertFavorite(
-                    app.vyta.shared.db
-                        .Favorites(foodId, now, deletedAt),
-                )
+                val updatedAt = nextUpdatedAt(now, existing?.updated_at)
+                val deletedAt = if (wasFavorite) updatedAt else null
+                queries.upsertFavorite(Favorites(foodId, updatedAt, deletedAt))
                 outbox.enqueue(
                     OutboxEntity.FAVORITE,
                     foodId,
-                    if (wasFavorite) OutboxOp.DELETE else OutboxOp.UPSERT,
+                    opFor(deletedAt),
                     FavoritePayload.serializer(),
-                    FavoritePayload(foodId, now, deletedAt),
+                    FavoritePayload(foodId, updatedAt, deletedAt),
                 )
                 !wasFavorite
             }
@@ -184,7 +207,7 @@ private fun Food.toRow() =
         gtin = gtin,
         name = name,
         brand = brand,
-        search_key = listOfNotNull(name, brand).joinToString(" ").lowercase(),
+        search_key = normalizeSearchText(listOfNotNull(name, brand).joinToString(" ")),
         kcal = per100.kcal,
         protein = per100.protein,
         fat = per100.fat,
@@ -199,8 +222,18 @@ private fun Food.toRow() =
         deleted_at = null,
     )
 
-private fun Food.toPayload() =
-    FoodPayload(id, gtin, name, brand, per100, source.dbValue, status.dbValue, createdAt, updatedAt)
+private fun Foods.toPayload() =
+    FoodPayload(
+        id,
+        gtin,
+        name,
+        brand,
+        Nutrients(kcal, protein, fat, carbs, fiber, sugar, salt),
+        source,
+        status,
+        created_at,
+        updated_at,
+    )
 
 private fun Foods.toDomain() =
     Food(

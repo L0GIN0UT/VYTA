@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.IdGenerator
+import app.vyta.shared.common.nextUpdatedAt
 import app.vyta.shared.db.Meal_slots
 import app.vyta.shared.db.OutboxEntity
 import app.vyta.shared.db.OutboxOp
@@ -15,12 +16,18 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
+/** Raw storage of meal slots; input validation lives in the meal-slot use cases. */
 interface MealSlotRepository {
-    /** Seeds the four default slots if absent. Idempotent; does not enqueue sync ops. */
+    /**
+     * Seeds the four default slots if absent, with `updated_at = 0` so that any pulled server version
+     * (rename, hide, ...) wins last-write-wins over the seed. Idempotent; does not enqueue sync ops.
+     */
     suspend fun ensureDefaults()
 
     /** All slots (including hidden) ordered by `sortOrder`. */
     fun observeSlots(): Flow<List<MealSlot>>
+
+    suspend fun get(key: String): MealSlot?
 
     suspend fun rename(key: String, name: String): Boolean
 
@@ -55,10 +62,16 @@ class SqlDelightMealSlotRepository(
     override suspend fun ensureDefaults() {
         withContext(dispatcher) {
             database.transaction {
-                val now = clock.nowMillis()
                 DefaultMealSlot.defaults.forEach {
                     queries.insertIfAbsent(
-                        Meal_slots(it.key, it.name, it.sortOrder.toLong(), it.defaultMinute.toLong(), 0L, now),
+                        Meal_slots(
+                            it.key,
+                            it.name,
+                            it.sortOrder.toLong(),
+                            it.defaultMinute.toLong(),
+                            0L,
+                            SEED_UPDATED_AT,
+                        ),
                     )
                 }
             }
@@ -72,6 +85,9 @@ class SqlDelightMealSlotRepository(
             .mapToList(dispatcher)
             .map { rows -> rows.map { it.toDomain() } }
 
+    override suspend fun get(key: String): MealSlot? =
+        withContext(dispatcher) { queries.selectSlot(key).executeAsOneOrNull()?.toDomain() }
+
     override suspend fun rename(key: String, name: String): Boolean = modify(key) { it.copy(name = name) }
 
     override suspend fun setHidden(key: String, hidden: Boolean): Boolean =
@@ -81,7 +97,8 @@ class SqlDelightMealSlotRepository(
         withContext(dispatcher) {
             database.transactionWithResult {
                 val row = queries.selectSlot(key).executeAsOneOrNull()
-                if (row != null) write(change(row).copy(updated_at = clock.nowMillis()))
+                val changed = row?.let(change)
+                if (row != null && changed != null && changed != row) write(changed.stamped(row))
                 row != null
             }
         }
@@ -92,9 +109,8 @@ class SqlDelightMealSlotRepository(
                 val rows = queries.selectSlots().executeAsList()
                 val rank = keys.withIndex().associate { (index, key) -> key to index }
                 val ordered = rows.sortedWith(compareBy({ rank[it.key] ?: Int.MAX_VALUE }, { it.sort_order }))
-                val now = clock.nowMillis()
                 ordered.forEachIndexed { index, row ->
-                    if (row.sort_order != index.toLong()) write(row.copy(sort_order = index.toLong(), updated_at = now))
+                    if (row.sort_order != index.toLong()) write(row.copy(sort_order = index.toLong()).stamped(row))
                 }
             }
         }
@@ -109,6 +125,9 @@ class SqlDelightMealSlotRepository(
                 row.toDomain()
             }
         }
+
+    private fun Meal_slots.stamped(previous: Meal_slots) =
+        copy(updated_at = nextUpdatedAt(clock.nowMillis(), previous.updated_at))
 
     private fun write(row: Meal_slots) {
         queries.upsertSlot(row)
@@ -126,6 +145,10 @@ class SqlDelightMealSlotRepository(
                 row.updated_at,
             ),
         )
+    }
+
+    private companion object {
+        const val SEED_UPDATED_AT = 0L
     }
 }
 

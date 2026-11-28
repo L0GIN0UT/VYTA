@@ -1,6 +1,6 @@
 CREATE TABLE meal_slots (
     key TEXT PRIMARY KEY NOT NULL,
-    name TEXT NOT NULL,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     sort_order INTEGER NOT NULL,
     default_minute INTEGER NOT NULL CHECK (default_minute BETWEEN 0 AND 1439),
     hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),

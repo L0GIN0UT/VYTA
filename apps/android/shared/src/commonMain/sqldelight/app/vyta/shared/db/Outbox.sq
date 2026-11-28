@@ -1,21 +1,36 @@
 CREATE TABLE outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
     op_id TEXT NOT NULL UNIQUE,
-    entity TEXT NOT NULL,
+    entity TEXT NOT NULL CHECK (entity IN (
+        'food', 'food_unit', 'favorite', 'recipe', 'recipe_item',
+        'diary_entry', 'diary_day', 'water_entry', 'meal_slot'
+    )),
     entity_id TEXT NOT NULL,
     op_type TEXT NOT NULL CHECK (op_type IN ('upsert', 'delete')),
     payload TEXT NOT NULL,
-    created_at INTEGER NOT NULL
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dead'))
 );
 
 insertOp:
 INSERT INTO outbox (op_id, entity, entity_id, op_type, payload, created_at) VALUES (?, ?, ?, ?, ?, ?);
 
 selectPending:
+SELECT * FROM outbox WHERE status = 'pending' ORDER BY seq LIMIT ?;
+
+selectAll:
 SELECT * FROM outbox ORDER BY seq LIMIT ?;
 
 deleteByOpId:
 DELETE FROM outbox WHERE op_id = ?;
 
+recordFailure:
+UPDATE outbox SET attempts = attempts + 1, last_error = :error WHERE op_id = :opId;
+
+markDead:
+UPDATE outbox SET status = 'dead' WHERE op_id = ?;
+
 countPending:
-SELECT COUNT(*) FROM outbox;
+SELECT COUNT(*) FROM outbox WHERE status = 'pending';

@@ -22,5 +22,5 @@ val androidSharedModule =
         single { VytaDatabase(get()) }
         single<HttpClient> { createHttpClient(OkHttp.create(), get<ApiConfig>()) { get<SessionManager>() } }
         single<TokenStore> { createAndroidTokenStore(androidContext()) }
-        single<CoroutineDispatcher> { Dispatchers.IO }
+        single<CoroutineDispatcher>(DbDispatcher) { Dispatchers.IO }
     }

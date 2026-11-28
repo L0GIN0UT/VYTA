@@ -1,0 +1,50 @@
+package app.vyta.shared.food
+
+import kotlin.math.abs
+
+/** Size limits shared by use cases and the schema CHECKs. */
+object Limits {
+    const val MAX_ENTRY_GRAMS = 5000.0
+    const val MAX_UNIT_GRAMS = 2000.0
+}
+
+/** Sanity rules for per-100 g values entered by a user (or read from a label). */
+object NutrientPlausibility {
+    private const val MAX_KCAL_PER_100G = 902.0 // pure fat is 9 kcal/g, 100 g * 9.02
+    private const val MAX_GRAMS_PER_100G = 100.0
+    private const val SUM_EPSILON = 0.5
+    private const val KCAL_PER_G_PROTEIN_CARBS = 4.0
+    private const val KCAL_PER_G_FAT = 9.0
+    private const val KCAL_TOLERANCE_ABS = 20.0
+    private const val KCAL_TOLERANCE_REL = 0.2
+
+    /**
+     * Name of the first violated hard rule (usable as `DomainError.Invalid.field`), or null if plausible:
+     * every value finite and >= 0; kcal <= 902; each of protein/fat/carbs/fiber/sugar/salt <= 100 g;
+     * protein + fat + carbs (+ fiber when known) <= 100.5 g ("macros"); sugar <= carbs.
+     */
+    fun violation(n: Nutrients): String? =
+        fields(n).firstOrNull { (_, value) -> value != null && !(value.isFinite() && value >= 0.0) }?.first
+            ?: fields(n).firstOrNull { (name, value) -> value != null && value > limit(name) }?.first
+            ?: "macros".takeIf { n.protein + n.fat + n.carbs + (n.fiber ?: 0.0) > MAX_GRAMS_PER_100G + SUM_EPSILON }
+            ?: "sugar".takeIf { (n.sugar ?: 0.0) > n.carbs }
+
+    /** Soft check: label kcal differs from 4P + 4C + 9F by more than max(20 kcal, 20%). */
+    fun kcalMismatch(n: Nutrients): Boolean {
+        val computed = KCAL_PER_G_PROTEIN_CARBS * (n.protein + n.carbs) + KCAL_PER_G_FAT * n.fat
+        return abs(n.kcal - computed) > maxOf(KCAL_TOLERANCE_ABS, KCAL_TOLERANCE_REL * n.kcal)
+    }
+
+    private fun limit(field: String) = if (field == "kcal") MAX_KCAL_PER_100G else MAX_GRAMS_PER_100G
+
+    private fun fields(n: Nutrients): List<Pair<String, Double?>> =
+        listOf(
+            "kcal" to n.kcal,
+            "protein" to n.protein,
+            "fat" to n.fat,
+            "carbs" to n.carbs,
+            "fiber" to n.fiber,
+            "sugar" to n.sugar,
+            "salt" to n.salt,
+        )
+}

@@ -3,7 +3,9 @@ package app.vyta.shared.food
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.IdGenerator
+import app.vyta.shared.common.flatMap
 import app.vyta.shared.common.invalid
+import app.vyta.shared.common.map
 import app.vyta.shared.common.notFound
 
 data class UnitInput(
@@ -12,7 +14,7 @@ data class UnitInput(
     val grams: Double,
 )
 
-/** [id] null creates a new food, otherwise the existing food is edited. */
+/** [id] null creates a new food, otherwise the existing food is edited (see [SaveManualFood]). */
 data class ManualFoodInput(
     val id: String? = null,
     val name: String,
@@ -22,42 +24,108 @@ data class ManualFoodInput(
     val units: List<UnitInput> = emptyList(),
 )
 
-internal fun Nutrients.isValid(): Boolean =
-    listOfNotNull(kcal, protein, fat, carbs, fiber, sugar, salt).all { it.isFinite() && it >= 0.0 }
+sealed interface FoodWarning {
+    /** Label kcal differs from 4P + 4C + 9F by more than max(20 kcal, 20%); the user should double-check. */
+    data object KcalMismatch : FoodWarning
+}
 
-/** Creates or edits a user-defined food (source `user`, status `pending` until moderated). */
+/** [copiedFromId] is set when an edit of a non-user food produced a new user-owned copy. */
+data class SavedFood(
+    val food: Food,
+    val warnings: List<FoodWarning>,
+    val copiedFromId: String? = null,
+)
+
+private fun validate(input: ManualFoodInput): DomainResult.Failure? =
+    when {
+        input.name.isBlank() -> invalid("name")
+        input.id?.isBlank() == true -> invalid("id")
+        else -> NutrientPlausibility.violation(input.per100)?.let { invalid(it) } ?: validateUnits(input.units)
+    }
+
+private fun validateUnits(units: List<UnitInput>): DomainResult.Failure? =
+    if (units.any { it.name.isBlank() || it.id?.isBlank() == true || !it.grams.isFinite() }) {
+        invalid("units")
+    } else {
+        units.firstOrNull { it.grams <= 0.0 || it.grams > Limits.MAX_UNIT_GRAMS }?.let { invalid("units") }
+    }
+
+/**
+ * Creates or edits a user-defined food (source `user`, status `pending` until moderated).
+ *
+ * Catalog protection: only foods with source USER can be edited in place. Editing an OFF/ADMIN food creates
+ * a new USER copy (new id, status PENDING). Editing an APPROVED user food sends it back to PENDING for
+ * re-moderation. (The server additionally ignores client-sent source/status/created_by.)
+ * Provided unit ids must belong to the edited food.
+ */
 class SaveManualFood(
     private val foods: FoodRepository,
     private val ids: IdGenerator,
     private val clock: AppClock,
 ) {
-    suspend operator fun invoke(input: ManualFoodInput): DomainResult<Food> {
-        val failure =
-            when {
-                input.name.isBlank() -> invalid("name")
-                !input.per100.isValid() -> invalid("per100")
-                input.units.any { it.name.isBlank() || !it.grams.isFinite() || it.grams <= 0.0 } -> invalid("units")
-                else -> null
-            }
-        if (failure != null) return failure
-        val existing = input.id?.let { foods.get(it) ?: return notFound("food", it) }
-        val now = clock.nowMillis()
-        val food =
-            Food(
-                id = existing?.id ?: ids.newId(),
-                gtin = input.gtin?.takeIf { it.isNotBlank() },
-                name = input.name.trim(),
-                brand = input.brand?.trim()?.takeIf { it.isNotEmpty() },
-                per100 = input.per100,
-                source = existing?.source ?: FoodSource.USER,
-                status = existing?.status ?: FoodStatus.PENDING,
-                createdAt = existing?.createdAt ?: now,
-                updatedAt = now,
-            )
-        val units = input.units.map { FoodUnit(it.id ?: ids.newId(), food.id, it.name.trim(), it.grams) }
-        foods.save(food, units)
-        return DomainResult.Success(food)
+    suspend operator fun invoke(input: ManualFoodInput): DomainResult<SavedFood> {
+        validate(input)?.let { return it }
+        return load(input.id).flatMap { existing -> save(input, existing) }
     }
+
+    private suspend fun load(id: String?): DomainResult<Food?> =
+        if (id ==
+            null
+        ) {
+            DomainResult.Success(null)
+        } else {
+            foods.get(id)?.let { DomainResult.Success(it) }
+                ?: notFound("food", id)
+        }
+
+    private suspend fun save(input: ManualFoodInput, existing: Food?): DomainResult<SavedFood> {
+        val copy = existing != null && existing.source != FoodSource.USER
+        val food = build(input, existing.takeUnless { copy }, clock.nowMillis())
+        return resolveUnits(food.id, input.units, existing, reuseIds = !copy).map { units ->
+            foods.save(food, units)
+            val warnings =
+                listOfNotNull(FoodWarning.KcalMismatch.takeIf { NutrientPlausibility.kcalMismatch(food.per100) })
+            SavedFood(food, warnings, copiedFromId = existing?.id.takeIf { copy })
+        }
+    }
+
+    private fun build(
+        input: ManualFoodInput,
+        edited: Food?,
+        now: Long,
+    ) = Food(
+        id = edited?.id ?: ids.newId(),
+        gtin = input.gtin?.trim()?.takeIf { it.isNotEmpty() },
+        name = input.name.trim(),
+        brand = input.brand?.trim()?.takeIf { it.isNotEmpty() },
+        per100 = input.per100,
+        source = FoodSource.USER,
+        status = if (edited == null || edited.status == FoodStatus.APPROVED) FoodStatus.PENDING else edited.status,
+        createdAt = edited?.createdAt ?: now,
+        updatedAt = now,
+    )
+
+    /**
+     * Provided unit ids must belong to [existing] (the edited food, or the original of a copy). They are kept
+     * when editing in place ([reuseIds]) and replaced by new ids for a copy.
+     */
+    private suspend fun resolveUnits(
+        foodId: String,
+        inputs: List<UnitInput>,
+        existing: Food?,
+        reuseIds: Boolean,
+    ): DomainResult<List<FoodUnit>> {
+        val owned = existing?.let { foods.units(it.id).map { unit -> unit.id }.toSet() }.orEmpty()
+        return if (inputs.any { it.id != null && it.id !in owned }) {
+            invalid("units")
+        } else {
+            DomainResult.Success(
+                inputs.map { FoodUnit(unitId(it, reuseIds), foodId, it.name.trim(), it.grams) },
+            )
+        }
+    }
+
+    private fun unitId(input: UnitInput, reuse: Boolean): String = if (reuse) input.id ?: ids.newId() else ids.newId()
 }
 
 class ToggleFavorite(
@@ -82,38 +150,88 @@ data class RecipeInput(
     val items: List<RecipeItemInput>,
 )
 
+sealed interface RecipeWarning {
+    /** Cooked weight is below 30% of the raw ingredient weight: probably a typo. */
+    data object CookedWeightTooLow : RecipeWarning
+
+    /** More than 900 kcal per 100 g of the finished dish. */
+    data object TooCalorieDense : RecipeWarning
+}
+
+data class SavedRecipe(
+    val recipe: Recipe,
+    val per100: Nutrients,
+    val warnings: List<RecipeWarning>,
+)
+
 /** Per-100 g nutrients of a recipe from the *current* values of its ingredient foods. */
 class ComputeRecipePer100(
     private val foods: FoodRepository,
 ) {
     suspend operator fun invoke(recipe: Recipe): DomainResult<Nutrients> {
-        val ingredients =
-            recipe.items.map { item ->
-                val food = foods.get(item.foodId) ?: return notFound("food", item.foodId)
-                Ingredient(food.per100, item.grams)
-            }
-        return DomainResult.Success(RecipeMath.per100(ingredients, recipe.cookedWeightG))
+        val ingredients = recipe.items.map { item -> foods.get(item.foodId)?.let { Ingredient(it.per100, item.grams) } }
+        val missing = recipe.items.indices.firstOrNull { ingredients[it] == null }
+        return if (missing != null) {
+            notFound("food", recipe.items[missing].foodId)
+        } else {
+            DomainResult.Success(RecipeMath.per100(ingredients.filterNotNull(), recipe.cookedWeightG))
+        }
     }
 }
+
+private fun validate(input: RecipeInput): DomainResult.Failure? =
+    when {
+        input.name.isBlank() -> invalid("name")
+        input.id?.isBlank() == true -> invalid("id")
+        !input.cookedWeightG.isFinite() || input.cookedWeightG <= 0.0 -> invalid("cookedWeightG")
+        input.items.isEmpty() -> invalid("items")
+        input.items.any { !it.grams.isFinite() || it.grams <= 0.0 || it.id?.isBlank() == true } -> invalid("items")
+        else -> null
+    }
+
+private const val MIN_COOKED_RATIO = 0.3
+private const val MAX_RECIPE_KCAL_PER_100G = 900.0
 
 class SaveRecipe(
     private val recipes: RecipeRepository,
     private val foods: FoodRepository,
+    private val computePer100: ComputeRecipePer100,
     private val ids: IdGenerator,
     private val clock: AppClock,
 ) {
-    suspend operator fun invoke(input: RecipeInput): DomainResult<Recipe> {
-        val failure =
-            when {
-                input.name.isBlank() -> invalid("name")
-                !input.cookedWeightG.isFinite() || input.cookedWeightG <= 0.0 -> invalid("cookedWeightG")
-                input.items.isEmpty() -> invalid("items")
-                input.items.any { !it.grams.isFinite() || it.grams <= 0.0 } -> invalid("items")
-                else -> null
-            }
-        if (failure != null) return failure
-        input.items.forEach { if (foods.get(it.foodId) == null) return notFound("food", it.foodId) }
-        val existing = input.id?.let { recipes.get(it) ?: return notFound("recipe", it) }
+    suspend operator fun invoke(input: RecipeInput): DomainResult<SavedRecipe> {
+        validate(input)?.let { return it }
+        return load(input.id).flatMap { existing ->
+            checkItems(input, existing).flatMap { buildAndSave(input, existing) }
+        }
+    }
+
+    private suspend fun load(id: String?): DomainResult<Recipe?> =
+        if (id ==
+            null
+        ) {
+            DomainResult.Success(null)
+        } else {
+            recipes.get(id)?.let { DomainResult.Success(it) }
+                ?: notFound("recipe", id)
+        }
+
+    private suspend fun checkItems(input: RecipeInput, existing: Recipe?): DomainResult<Unit> {
+        val knownIds =
+            existing
+                ?.items
+                ?.map { it.id }
+                .orEmpty()
+                .toSet()
+        val missingFood = input.items.firstOrNull { foods.get(it.foodId) == null }
+        return when {
+            missingFood != null -> notFound("food", missingFood.foodId)
+            input.items.any { it.id != null && it.id !in knownIds } -> invalid("items")
+            else -> DomainResult.Success(Unit)
+        }
+    }
+
+    private suspend fun buildAndSave(input: RecipeInput, existing: Recipe?): DomainResult<SavedRecipe> {
         val id = existing?.id ?: ids.newId()
         val now = clock.nowMillis()
         val recipe =
@@ -125,7 +243,17 @@ class SaveRecipe(
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             )
-        recipes.save(recipe)
-        return DomainResult.Success(recipe)
+        return computePer100(recipe).map { per100 ->
+            recipes.save(recipe)
+            SavedRecipe(recipe, per100, warnings(recipe, per100))
+        }
     }
+
+    private fun rawWeight(recipe: Recipe) = recipe.items.sumOf { it.grams }
+
+    private fun warnings(recipe: Recipe, per100: Nutrients): List<RecipeWarning> =
+        listOfNotNull(
+            RecipeWarning.CookedWeightTooLow.takeIf { recipe.cookedWeightG < MIN_COOKED_RATIO * rawWeight(recipe) },
+            RecipeWarning.TooCalorieDense.takeIf { per100.kcal > MAX_RECIPE_KCAL_PER_100G },
+        )
 }

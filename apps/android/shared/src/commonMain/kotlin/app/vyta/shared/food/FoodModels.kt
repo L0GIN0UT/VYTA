@@ -9,7 +9,8 @@ enum class FoodSource(
     ;
 
     companion object {
-        fun fromDb(value: String): FoodSource = entries.first { it.dbValue == value }
+        /** Unknown values (e.g. written by a newer app version) fall back to the least privileged source. */
+        fun fromDb(value: String): FoodSource = entries.firstOrNull { it.dbValue == value } ?: USER
     }
 }
 
@@ -23,7 +24,8 @@ enum class FoodStatus(
     ;
 
     companion object {
-        fun fromDb(value: String): FoodStatus = entries.first { it.dbValue == value }
+        /** Unknown values fall back to HIDDEN so the food is not offered in search. */
+        fun fromDb(value: String): FoodStatus = entries.firstOrNull { it.dbValue == value } ?: HIDDEN
     }
 }
 
