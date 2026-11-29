@@ -241,36 +241,58 @@ erDiagram
     }
 ```
 
+## Сервер: профиль и нормы (есть, 4.2)
+
+Миграция `20261130_0008_profile_goal_plans` ([docs/api/sync.md](../api/sync.md)). Обе таблицы синхронизируются как остальные (`server_seq`, `last_op_id`, `server_updated_at`, `updated_at`), без tombstone. Профиль — синглтон (`entity_id = self`), планы — по дате `valid_from`; `id` плана — обычная колонка, а не часть ключа. CHECK зеркалят клиента (границы — в [api/sync.md](../api/sync.md)).
+
+```mermaid
+erDiagram
+    users ||--o| user_profiles : "владеет (одна строка)"
+    users ||--o{ goal_plans : "владеет (по valid_from)"
+
+    user_profiles {
+        uuid user_id PK
+        text sex "male, female"
+        int age_years "18..100"
+        date age_recorded_on
+        float8 height_cm "120..230"
+        float8 weight_kg "30..300"
+        text activity "sedentary..very_high"
+        bigint updated_at
+    }
+    goal_plans {
+        uuid user_id PK
+        date valid_from PK
+        uuid id "обычная колонка"
+        text goal_type "cut, maintain, gain"
+        float8 rate_kg_week "-1.5..1.0, знак как у goal_type"
+        float8 effective_rate_kg_week "до 3.0 по модулю"
+        float8 protein_g_kg "больше 0, до 5"
+        float8 fat_g_kg "больше 0, до 5"
+        float8 bmr
+        float8 tdee
+        int kcal_target "1000..10000"
+        int protein_g "0..2000"
+        int fat_g "0..2000"
+        int carb_g "0..2000"
+        bool below_floor_confirmed
+        float8 target_weight_kg "NULL, 30..300; NULL для maintain"
+        bigint created_at
+        bigint updated_at
+    }
+```
+
 ## Сервер: планируется
 
 Таблицы из архитектуры (§5), которых в коде ещё нет.
 
 ```mermaid
 erDiagram
-    users ||--|| profiles : "4.2"
-    users ||--o{ goals : "история норм, 4.2"
     users ||--o{ weight_entries : "4.6"
     users ||--o{ photo_jobs : "4.7"
     photo_jobs |o--o| diary_entries : "entry_id"
     users ||--o{ dataset_samples : "только opt-in, 4.7"
 
-    profiles {
-        uuid user_id PK
-        text sex
-        date birth_date
-        float8 height_cm
-        text activity_level
-        jsonb settings
-    }
-    goals {
-        uuid id PK
-        uuid user_id FK
-        text type "cut, bulk, maintain"
-        float8 rate_kg_week
-        int kcal_target
-        float8 tdee
-        date valid_from
-    }
     weight_entries {
         uuid id PK
         uuid user_id FK

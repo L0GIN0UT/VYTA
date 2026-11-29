@@ -18,7 +18,18 @@ from app.services.sync.seq import lock_sync_state
 from tests.catalog_support import insert_food, user_id_of
 from tests.conftest import ADMIN_EMAIL, ADMIN_PASSWORD, MutableClock
 from tests.helpers import PASSWORD, count_rows, fetch_all, fetch_scalar, make_invite, make_user
-from tests.sync_support import entry, entry_op, food, food_op, push, push_ok, water
+from tests.sync_support import (
+    entry,
+    entry_op,
+    food,
+    food_op,
+    goal_plan,
+    goal_plan_op,
+    profile_op,
+    push,
+    push_ok,
+    water,
+)
 
 Headers = dict[str, str]
 
@@ -57,6 +68,8 @@ async def populate(
         api,
         headers,
         food_op(f),
+        profile_op(),
+        goal_plan_op(goal_plan()),
         entry_op(entry(food_id=f["id"])),
         {
             "op_id": str(uuid.uuid4()),
@@ -130,6 +143,7 @@ async def test_deletion_removes_everything_and_anonymises_approved_foods(
     alice = await user_id_of(api_app, "alice@example.com")
     before = await user_tables_counts(api_app, alice)
     assert before["foods.created_by"] == 2 and before["email_codes.user_id"] == 1
+    assert before["user_profiles.user_id"] == 1 and before["goal_plans.user_id"] == 1
 
     resp = await delete(api, alice_h)
     assert resp.status_code == 204
