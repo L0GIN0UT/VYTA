@@ -1,16 +1,29 @@
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI
 
 from app.api import health
 from app.api.v1 import router as v1_router
+from app.core.body_limit import BodySizeLimitMiddleware
+from app.core.clock import utc_now
 from app.core.config import Settings, get_settings
+from app.core.errors import register_error_handlers
 from app.core.logging import RequestIdMiddleware, configure_logging
+from app.core.ratelimit import InMemoryRateLimiter, RateLimiter
+from app.core.security import configure_argon2_concurrency
 from app.db.session import create_engine, create_sessionmaker
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    clock: Callable[[], datetime] = utc_now,
+    rate_limiter: RateLimiter | None = None,
+) -> FastAPI:
+    """`clock` and `rate_limiter` are injectable for tests (time travel, fake limiter)."""
     settings = settings or get_settings()
     configure_logging(settings.LOG_LEVEL)
 
@@ -26,7 +39,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="VYTA API", lifespan=lifespan)
     app.state.settings = settings
+    app.state.clock = clock
+    app.state.rate_limiter = rate_limiter or InMemoryRateLimiter(time.monotonic)
+    configure_argon2_concurrency(settings.ARGON2_MAX_CONCURRENCY)
+    register_error_handlers(app)
     app.add_middleware(RequestIdMiddleware)
+    # Added last = outermost: oversized bodies are rejected before anything reads them.
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.MAX_REQUEST_BODY_BYTES)
     app.include_router(health.router)
     app.include_router(v1_router)
     return app

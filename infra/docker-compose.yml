@@ -27,8 +27,23 @@ services:
       ENV: ${ENV:-dev}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (>= 32 chars) in infra/.env}
+      JWT_ACCESS_TTL_S: ${JWT_ACCESS_TTL_S:-900}
+      REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-30}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
+      LOGIN_RATE_WINDOW_S: ${LOGIN_RATE_WINDOW_S:-900}
+      REGISTER_RATE_LIMIT: ${REGISTER_RATE_LIMIT:-5}
+      REGISTER_RATE_WINDOW_S: ${REGISTER_RATE_WINDOW_S:-3600}
+      REFRESH_REUSE_GRACE_S: ${REFRESH_REUSE_GRACE_S:-30}
+      LOGIN_IP_RATE_LIMIT: ${LOGIN_IP_RATE_LIMIT:-30}
+      LOGIN_IP_RATE_WINDOW_S: ${LOGIN_IP_RATE_WINDOW_S:-900}
+      ARGON2_MAX_CONCURRENCY: ${ARGON2_MAX_CONCURRENCY:-3}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
     ports:
-      - "8000:8000"
+      # Loopback only: the public entry point is cloudflared. TRUST_PROXY_HEADERS may be enabled
+      # in prod only because the app is reachable solely through cloudflared (otherwise clients
+      # could spoof CF-Connecting-IP and dodge rate limits).
+      - "127.0.0.1:8000:8000"
 
   # TODO(roadmap phase 4.7): ml-worker (photo jobs from the Postgres queue).
   # TODO(roadmap phase 4.7): vlm (GPU profile).

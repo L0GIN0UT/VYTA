@@ -17,11 +17,38 @@ uv run uvicorn app.main:create_app --factory --reload
 - `GET /health` - process is alive (no DB).
 - `GET /ready` - DB reachable and Alembic at head; 503 with a reason otherwise.
 
+## Auth configuration
+
+| Env var | Default | Notes |
+|---|---|---|
+| `JWT_SECRET` | required | HS256 key, min 32 chars. `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `JWT_ACCESS_TTL_S` | `900` | access token lifetime |
+| `REFRESH_TTL_DAYS` | `30` | refresh token lifetime |
+| `REFRESH_REUSE_GRACE_S` | `30` | replay of a just-rotated refresh token inside this window is refused without revoking the family |
+| `ARGON2_MAX_CONCURRENCY` | `3` | max parallel Argon2 operations |
+| `LOGIN_IP_RATE_LIMIT` / `LOGIN_IP_RATE_WINDOW_S` | `30` / `900` | per IP, checked first |
+| `LOGIN_RATE_LIMIT` / `LOGIN_RATE_WINDOW_S` | `10` / `900` | per IP + e-mail |
+| `REGISTER_RATE_LIMIT` / `REGISTER_RATE_WINDOW_S` | `5` / `3600` | per IP |
+| `TRUST_PROXY_HEADERS` | `false` | trust `CF-Connecting-IP` for the IP (only behind cloudflared) |
+
+API contract: `docs/api/auth.md`. Rate limiting is in-memory (per process).
+
+### First administrator
+
+```sh
+cd backend
+uv run python -m app.cli create-admin --email you@example.com   # prompts for the password
+VYTA_ADMIN_PASSWORD=... uv run python -m app.cli create-admin --email you@example.com
+# in Docker: docker compose exec backend python -m app.cli create-admin --email you@example.com
+```
+
+Then log in, and create invites via `POST /v1/admin/invites`.
+
 ## Run with Docker Compose
 
 ```sh
 cd infra
-cp .env.example .env        # then set POSTGRES_PASSWORD
+cp .env.example .env        # then set POSTGRES_PASSWORD and JWT_SECRET
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 curl localhost:8000/ready
 docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v
@@ -34,7 +61,7 @@ additionally publishes Postgres on `127.0.0.1:5432`.
 
 ```sh
 cd backend
-uv run ruff check . && uv run ruff format --check . && uv run mypy app && uv run pytest -q
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest -q
 ```
 
 DB tests use `TEST_DATABASE_URL` if set (for example

@@ -2,14 +2,13 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from app.core.config import Settings
 from app.main import create_app
-from tests.conftest import alembic_downgrade, alembic_upgrade
+from tests.conftest import alembic_downgrade, alembic_upgrade, make_settings
 
 
 async def test_health_ok_without_db() -> None:
     # Points at an unreachable DB: /health must not touch it (lifespan not started).
-    app = create_app(Settings(DATABASE_URL="postgresql+asyncpg://x:x@127.0.0.1:1/x", ENV="test"))
+    app = create_app(make_settings("postgresql+asyncpg://x:x@127.0.0.1:1/x"))
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         resp = await c.get("/health")
@@ -42,7 +41,7 @@ async def test_ready_200_after_upgrade_head(client: httpx.AsyncClient) -> None:
 
 
 async def test_ready_503_when_db_unreachable() -> None:
-    app = create_app(Settings(DATABASE_URL="postgresql+asyncpg://x:x@127.0.0.1:1/x", ENV="test"))
+    app = create_app(make_settings("postgresql+asyncpg://x:x@127.0.0.1:1/x"))
     transport = httpx.ASGITransport(app=app)
     async with (
         app.router.lifespan_context(app),
