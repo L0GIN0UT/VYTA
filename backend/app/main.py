@@ -29,7 +29,12 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        engine = create_engine(settings.DATABASE_URL)
+        engine = create_engine(
+            settings.DATABASE_URL,
+            pool_size=settings.DB_POOL_SIZE,
+            max_overflow=settings.DB_MAX_OVERFLOW,
+            pool_timeout=settings.DB_POOL_TIMEOUT_S,
+        )
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
         try:
@@ -40,12 +45,19 @@ def create_app(
     app = FastAPI(title="VYTA API", lifespan=lifespan)
     app.state.settings = settings
     app.state.clock = clock
+    # The in-flight push guard and the rate limiter are process-local: they assume a single
+    # uvicorn worker (the DB lock timeout is the cross-process backstop).
+    app.state.sync_push_inflight = set()  # user ids with a push running (see api/v1/sync.py)
     app.state.rate_limiter = rate_limiter or InMemoryRateLimiter(time.monotonic)
     configure_argon2_concurrency(settings.ARGON2_MAX_CONCURRENCY)
     register_error_handlers(app)
     app.add_middleware(RequestIdMiddleware)
     # Added last = outermost: oversized bodies are rejected before anything reads them.
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.MAX_REQUEST_BODY_BYTES)
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        max_bytes=settings.MAX_REQUEST_BODY_BYTES,
+        path_overrides={"/v1/sync/push": settings.SYNC_PUSH_MAX_BODY_BYTES},
+    )
     app.include_router(health.router)
     app.include_router(v1_router)
     return app

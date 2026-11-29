@@ -1,0 +1,221 @@
+"""Per-entity push payloads: exactly the shapes the client freezes in PayloadGoldenTest.kt.
+
+Validation is strict (no coercion) and mirrors the client's local CHECKs; unknown keys are
+ignored (e.g. the client's `source`/`status`/`created_by` for foods are never trusted).
+Failures carry the offending field name only, never the value (see app/services/sync/push.py).
+"""
+
+import datetime as dt
+import re
+import uuid
+from typing import Annotated, Literal
+
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic_core import PydanticCustomError
+
+from app.core.text import is_clean_text
+from app.models.diary import (
+    MAX_ENTRY_GRAMS,
+    MAX_MEAL_SLOT_KEY,
+    MAX_MEAL_SLOT_NAME,
+    MAX_MINUTE_OF_DAY,
+    MAX_WATER_ML,
+)
+from app.models.food import MAX_GTIN_LENGTH, MAX_UNIT_GRAMS
+from app.models.recipe import MAX_COOKED_WEIGHT_G, MAX_NAME_LENGTH
+from app.services.sync import nutrients
+
+MAX_EPOCH_MS = 2**53  # far beyond any real timestamp; keeps values inside JS-safe integers
+MAX_SORT_ORDER = 1_000_000
+
+EpochMs = Annotated[int, Field(ge=0, le=MAX_EPOCH_MS)]
+NonNegPer100 = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+# Upper bounds depend on the entry's grams and are checked in DiaryEntryPayload.
+SnapshotValue = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+
+
+def invalid(detail: str) -> PydanticCustomError:
+    """A validation failure whose message is just the field name (never a value)."""
+    return PydanticCustomError("sync_invalid", detail)
+
+
+_CANONICAL_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def _canonical_uuid(value: object) -> object:
+    """Ids are lowercase hyphenated UUID strings; anything else is rejected, not normalised."""
+    if not isinstance(value, str) or not _CANONICAL_UUID.match(value):
+        raise invalid("uuid")
+    return value
+
+
+Uid = Annotated[uuid.UUID, BeforeValidator(_canonical_uuid)]
+
+
+def _clean_text(value: str) -> str:
+    """No control, bidi-override or surrogate characters (see app/core/text.py)."""
+    if not is_clean_text(value):
+        raise invalid("text")
+    return value
+
+
+Clean = AfterValidator(_clean_text)
+
+
+def _not_blank(value: str) -> str:
+    if not value.strip():
+        raise invalid("blank")
+    return value
+
+
+Name = Annotated[
+    str, Field(min_length=1, max_length=MAX_NAME_LENGTH), Clean, AfterValidator(_not_blank)
+]
+SlotName = Annotated[
+    str, Field(min_length=1, max_length=MAX_MEAL_SLOT_NAME), Clean, AfterValidator(_not_blank)
+]
+
+
+class SyncPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True, frozen=True)
+
+    updated_at: EpochMs
+
+
+class TombstonePayload(SyncPayload):
+    deleted_at: EpochMs | None = None
+
+
+class Per100(BaseModel):
+    model_config = ConfigDict(extra="ignore", strict=True, frozen=True)
+
+    kcal: NonNegPer100
+    protein: NonNegPer100
+    fat: NonNegPer100
+    carbs: NonNegPer100
+    fiber: NonNegPer100 | None = None
+    sugar: NonNegPer100 | None = None
+    salt: NonNegPer100 | None = None
+
+
+class Snapshot(BaseModel):
+    """Absolute nutrient amounts for the entry's grams, frozen at logging time."""
+
+    model_config = ConfigDict(extra="ignore", strict=True, frozen=True)
+
+    kcal: SnapshotValue
+    protein: SnapshotValue
+    fat: SnapshotValue
+    carbs: SnapshotValue
+    fiber: SnapshotValue | None = None
+    sugar: SnapshotValue | None = None
+    salt: SnapshotValue | None = None
+
+
+class FoodPayload(SyncPayload):
+    id: Uid
+    gtin: Annotated[str, Field(max_length=MAX_GTIN_LENGTH), Clean] | None = None
+    name: Name
+    brand: Annotated[str, Field(max_length=MAX_NAME_LENGTH), Clean] | None = None
+    per100: Per100
+    created_at: EpochMs
+
+    @model_validator(mode="after")
+    def _check(self) -> "FoodPayload":
+        if self.updated_at < self.created_at:
+            raise invalid("updated_at")
+        problem = nutrients.violation(self.per100.model_dump())
+        if problem is not None:
+            raise invalid(problem if problem in {"macros", "sugar"} else f"per100.{problem}")
+        return self
+
+
+class FoodUnitPayload(TombstonePayload):
+    id: Uid
+    food_id: Uid
+    name: Name
+    grams: Annotated[float, Field(gt=0, le=MAX_UNIT_GRAMS, allow_inf_nan=False)]
+
+
+class FavoritePayload(TombstonePayload):
+    food_id: Uid
+
+
+class RecipePayload(TombstonePayload):
+    id: Uid
+    name: Name
+    cooked_weight_g: Annotated[float, Field(gt=0, le=MAX_COOKED_WEIGHT_G, allow_inf_nan=False)]
+    created_at: EpochMs
+
+    @model_validator(mode="after")
+    def _check(self) -> "RecipePayload":
+        if self.updated_at < self.created_at:
+            raise invalid("updated_at")
+        return self
+
+
+class RecipeItemPayload(TombstonePayload):
+    id: Uid
+    recipe_id: Uid
+    food_id: Uid
+    grams: Annotated[float, Field(gt=0, le=MAX_ENTRY_GRAMS, allow_inf_nan=False)]
+
+
+class DiaryEntryPayload(TombstonePayload):
+    id: Uid
+    date: dt.date
+    meal_slot: Annotated[str, Field(min_length=1, max_length=MAX_MEAL_SLOT_KEY), Clean]
+    food_id: Uid | None = None
+    recipe_id: Uid | None = None
+    unit_id: Uid | None = None
+    grams: Annotated[float, Field(gt=0, le=MAX_ENTRY_GRAMS, allow_inf_nan=False)]
+    nutrients_snapshot: Snapshot | None = None
+    status: Literal["draft", "recognizing", "confirmed"]
+    created_at: EpochMs
+
+    @model_validator(mode="after")
+    def _check(self) -> "DiaryEntryPayload":
+        if self.food_id is not None and self.recipe_id is not None:
+            raise invalid("recipe_id")
+        if self.updated_at < self.created_at:
+            raise invalid("updated_at")
+        if self.status == "confirmed":
+            if self.food_id is None and self.recipe_id is None:
+                raise invalid("food_id")
+            if self.nutrients_snapshot is None:
+                raise invalid("nutrients_snapshot")
+        if self.nutrients_snapshot is not None:
+            problem = nutrients.snapshot_violation(self.nutrients_snapshot.model_dump(), self.grams)
+            if problem is not None:
+                raise invalid(
+                    "nutrients_snapshot"
+                    if problem == nutrients.MACROS
+                    else f"nutrients_snapshot.{problem}"
+                )
+        return self
+
+
+class DiaryDayPayload(SyncPayload):
+    date: dt.date
+    completed: bool
+
+
+class WaterEntryPayload(TombstonePayload):
+    id: Uid
+    date: dt.date
+    ml: Annotated[int, Field(ge=1, le=MAX_WATER_ML)]
+    created_at: EpochMs
+
+    @model_validator(mode="after")
+    def _check(self) -> "WaterEntryPayload":
+        if self.updated_at < self.created_at:
+            raise invalid("updated_at")
+        return self
+
+
+class MealSlotPayload(SyncPayload):
+    key: Annotated[str, Field(min_length=1, max_length=MAX_MEAL_SLOT_KEY), Clean]
+    name: SlotName
+    sort_order: Annotated[int, Field(ge=0, le=MAX_SORT_ORDER)]
+    default_minute: Annotated[int, Field(ge=0, le=MAX_MINUTE_OF_DAY)]
+    hidden: bool

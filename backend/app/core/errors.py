@@ -67,6 +67,34 @@ class InvalidCursor(DomainError):
     status, code, title = 422, "invalid_cursor", "Invalid pagination cursor"
 
 
+class CursorReset(DomainError):
+    """Cursor is ahead of the server (e.g. restored backup): client must re-pull from scratch."""
+
+    status, code, title = 409, "cursor_reset", "Sync cursor is ahead of the server"
+
+
+class BatchInvalid(DomainError):
+    status, code, title = 422, "validation_error", "Request validation failed"
+
+
+class SyncBusy(DomainError):
+    """Another push of the same user is still running (the client retries later)."""
+
+    status, code, title = 429, "sync_busy", "A sync push is already in progress"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(headers={"Retry-After": str(retry_after_s)})
+
+
+class SyncUnavailable(DomainError):
+    """Transient database contention (lock timeout, deadlock, serialization failure)."""
+
+    status, code, title = 503, "sync_unavailable", "Sync is temporarily unavailable"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(headers={"Retry-After": str(retry_after_s)})
+
+
 class RateLimited(DomainError):
     status, code, title = 429, "rate_limited", "Too many requests"
 
