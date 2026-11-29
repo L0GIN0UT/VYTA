@@ -83,6 +83,8 @@ class SqlDelightLocalDataGuard(
             wipeFoods()
             wipeMealSlots()
             wipeSyncState()
+            wipeGoalPlans()
+            wipeProfile()
         }
         database.mealSlotQueries.seedDefaults()
     }

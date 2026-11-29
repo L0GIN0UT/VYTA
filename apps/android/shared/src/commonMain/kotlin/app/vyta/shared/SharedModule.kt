@@ -39,6 +39,13 @@ import app.vyta.shared.food.SaveRecipe
 import app.vyta.shared.food.SqlDelightFoodRepository
 import app.vyta.shared.food.SqlDelightRecipeRepository
 import app.vyta.shared.food.ToggleFavorite
+import app.vyta.shared.goals.AgeOn
+import app.vyta.shared.goals.ObserveCurrentPlan
+import app.vyta.shared.goals.ObservePlanFor
+import app.vyta.shared.goals.ObserveProfile
+import app.vyta.shared.goals.ProfileRepository
+import app.vyta.shared.goals.SavePlan
+import app.vyta.shared.goals.SqlDelightProfileRepository
 import app.vyta.shared.sync.SyncLock
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -97,6 +104,12 @@ val sharedModule =
         single<DiaryRepository> { SqlDelightDiaryRepository(get(), get(), get(), get(), get(DbDispatcher)) }
         single<MealSlotRepository> { SqlDelightMealSlotRepository(get(), get(), get(), get(), get(DbDispatcher)) }
         single { MealSlotEditGate(get(), get()) }
+        single<ProfileRepository> { SqlDelightProfileRepository(get(), get(DbDispatcher)) }
+        factory { SavePlan(get(), get(), get()) }
+        factory { ObserveCurrentPlan(get(), get()) }
+        factory { ObservePlanFor(get()) }
+        factory { ObserveProfile(get()) }
+        factory { AgeOn(get()) }
         factory { SaveManualFood(get(), get(), get(), get()) }
         factory { ToggleFavorite(get()) }
         factory { ComputeRecipePer100(get()) }

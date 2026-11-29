@@ -1,0 +1,124 @@
+package app.vyta.shared.goals
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOneOrNull
+import app.vyta.shared.db.Goal_plans
+import app.vyta.shared.db.User_profile
+import app.vyta.shared.db.VytaDatabase
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+
+/** Local profile and plan history. Not synced yet (see Profile.sq); validation lives in [SavePlan]. */
+interface ProfileRepository {
+    fun observeProfile(): Flow<UserProfile?>
+
+    /** The plan in force on [date]: the latest one with `validFrom <= date`, or null before the first plan. */
+    fun observePlanFor(date: LocalDate): Flow<SavedPlan?>
+
+    /** The whole history, oldest first. */
+    suspend fun plans(): List<SavedPlan>
+
+    /** Replaces the profile and the plan of the same `validFrom` day in one transaction. */
+    suspend fun save(profile: UserProfile, plan: SavedPlan)
+}
+
+class SqlDelightProfileRepository(
+    private val database: VytaDatabase,
+    private val dispatcher: CoroutineDispatcher,
+) : ProfileRepository {
+    private val queries get() = database.profileQueries
+
+    override fun observeProfile(): Flow<UserProfile?> =
+        queries
+            .selectProfile()
+            .asFlow()
+            .mapToOneOrNull(dispatcher)
+            .map { it?.toDomain() }
+
+    override fun observePlanFor(date: LocalDate): Flow<SavedPlan?> =
+        queries
+            .selectPlanFor(date.toString())
+            .asFlow()
+            .mapToOneOrNull(dispatcher)
+            .map { it?.toDomain() }
+
+    override suspend fun plans(): List<SavedPlan> =
+        withContext(dispatcher) { queries.selectPlans().executeAsList().map { it.toDomain() } }
+
+    override suspend fun save(profile: UserProfile, plan: SavedPlan) {
+        withContext(dispatcher) {
+            database.transaction {
+                queries.deletePlanValidFrom(plan.validFrom.toString())
+                queries.insertPlan(plan.toRow())
+                queries.upsertProfile(profile.toRow())
+            }
+        }
+    }
+}
+
+private const val SINGLE_PROFILE_ID = 1L
+
+private fun User_profile.toDomain() =
+    UserProfile(
+        sex = Sex.valueOf(sex.uppercase()),
+        ageYears = age_years.toInt(),
+        ageRecordedOn = LocalDate.parse(age_recorded_on),
+        heightCm = height_cm,
+        weightKg = weight_kg,
+        activity = ActivityLevel.valueOf(activity.uppercase()),
+        updatedAt = updated_at,
+    )
+
+private fun UserProfile.toRow() =
+    User_profile(
+        id = SINGLE_PROFILE_ID,
+        sex = sex.name.lowercase(),
+        age_years = ageYears.toLong(),
+        age_recorded_on = ageRecordedOn.toString(),
+        height_cm = heightCm,
+        weight_kg = weightKg,
+        activity = activity.name.lowercase(),
+        updated_at = updatedAt,
+    )
+
+private fun Goal_plans.toDomain() =
+    SavedPlan(
+        id = id,
+        validFrom = LocalDate.parse(valid_from),
+        goalType = GoalType.valueOf(goal_type.uppercase()),
+        rateKgPerWeek = rate_kg_week,
+        macros = MacroSettings(protein_g_kg, fat_g_kg),
+        bmr = bmr,
+        tdee = tdee,
+        kcalTarget = kcal_target.toInt(),
+        proteinG = protein_g.toInt(),
+        fatG = fat_g.toInt(),
+        carbG = carb_g.toInt(),
+        belowFloorConfirmed = below_floor_confirmed == 1L,
+        targetWeightKg = target_weight_kg,
+        createdAt = created_at,
+        updatedAt = updated_at,
+    )
+
+private fun SavedPlan.toRow() =
+    Goal_plans(
+        id = id,
+        valid_from = validFrom.toString(),
+        goal_type = goalType.name.lowercase(),
+        rate_kg_week = rateKgPerWeek,
+        protein_g_kg = macros.proteinGPerKg,
+        fat_g_kg = macros.fatGPerKg,
+        bmr = bmr,
+        tdee = tdee,
+        kcal_target = kcalTarget.toLong(),
+        protein_g = proteinG.toLong(),
+        fat_g = fatG.toLong(),
+        carb_g = carbG.toLong(),
+        below_floor_confirmed = if (belowFloorConfirmed) 1L else 0L,
+        target_weight_kg = targetWeightKg,
+        created_at = createdAt,
+        updated_at = updatedAt,
+    )

@@ -28,6 +28,8 @@ class MigrationTest {
             "meal_slots",
             "outbox",
             "sync_state",
+            "user_profile",
+            "goal_plans",
         )
 
     private fun JdbcSqliteDriver.tables(): Set<String> =
@@ -208,6 +210,41 @@ class MigrationTest {
     }
 
     @Test
+    fun migratingV3ToV4AddsProfileAndPlansAndKeepsExistingData() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, 3)
+        VytaDatabase(driver).outboxQueries.insertOp("op-1", "food", "f1", "upsert", "{}", 1L)
+        assertTrue("user_profile" !in driver.tables())
+
+        VytaDatabase.Schema.migrate(driver, 3, 4)
+
+        assertTrue("user_profile" in driver.tables() && "goal_plans" in driver.tables())
+        assertEquals(1L, VytaDatabase(driver).outboxQueries.countPending().executeAsOne())
+        driver.close()
+    }
+
+    @Test
+    fun planTablesRejectValuesOutsideTheDomainBounds() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        VytaDatabase.Schema.create(driver)
+
+        val badProfile =
+            "INSERT INTO user_profile VALUES (1, 'male', 17, '2026-03-10', 180.0, 80.0, 'light', 1)"
+        val badPlanKcal =
+            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'cut', -0.5, 1.8, 0.8, 1700.0, 2600.0, 999," +
+                " 140, 60, 200, 0, NULL, 1, 1)"
+        val badTarget =
+            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'cut', -0.5, 1.8, 0.8, 1700.0, 2600.0, 2000," +
+                " 140, 60, 200, 0, 20.0, 1, 1)"
+        listOf(badProfile, badPlanKcal, badTarget).forEach { sql ->
+            val rejected = runCatching { driver.execute(null, sql, 0) }.isFailure
+            assertTrue(rejected, "expected a CHECK violation for: $sql")
+        }
+        driver.close()
+    }
+
+    @Test
     fun foreignKeysAreOffBecauseReferencesBetweenSyncedRowsAreSoft() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         val enabled =
@@ -227,7 +264,7 @@ class MigrationTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
         assertEquals(expectedTables, driver.tables())
-        assertEquals(3L, VytaDatabase.Schema.version)
+        assertEquals(4L, VytaDatabase.Schema.version)
         assertTrue("outbox_entity_idx" in driver.indexes())
         driver.close()
     }
