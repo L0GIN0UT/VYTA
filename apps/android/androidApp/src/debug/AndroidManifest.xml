@@ -6,6 +6,7 @@
     <activity
       android:name=".ui.showcase.DesignShowcaseActivity"
       android:exported="true"
+      android:icon="@drawable/ic_showcase_launcher"
       android:label="@string/showcase_launcher_label">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

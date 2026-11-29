@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -56,13 +57,13 @@ fun Modifier.vytaHatch(
             }
         }
 
-/** Dashed outline for draft cards and chips ("not confirmed yet"). */
+/** Dashed outline for draft cards and chips ("not confirmed yet"). Path and stroke are cached per size. */
 fun Modifier.vytaDashedBorder(
     color: Color,
     shape: Shape,
     width: Dp = DashedStrokeDefault,
 ): Modifier =
-    this.drawBehind {
+    this.drawWithCache {
         val strokeWidth = width.toPx()
         val stroke =
             Stroke(
@@ -77,5 +78,5 @@ fun Modifier.vytaDashedBorder(
                 is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
                 is Outline.Generic -> outline.path
             }
-        translate(inset, inset) { drawPath(path, color, style = stroke) }
+        onDrawBehind { translate(inset, inset) { drawPath(path, color, style = stroke) } }
     }

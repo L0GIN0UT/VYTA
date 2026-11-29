@@ -33,14 +33,15 @@
 | `macro` | `#3A4045` | `#C9CED2` | полоски белков/жиров/углеводов |
 | `dockLine` | `#D5DAD7` | `#3A4045` | разделители дока |
 | `error` | `#B3261E` | `#F2B8B5` | только ошибки ввода/сети |
+| `snackBg` / `snackText` / `snackAction` | `#262B2F` / `#F4F6F5` / `#7FE0D4` | `#ECEEEF` / `#15181A` / `#0B706A` | снэкбар (inverse surface) |
 
-`VytaColors` отображается в `ColorScheme` Material 3 (`primary = accent`, `surface = surf`, `outline = line`, …), поэтому стандартные M3-компоненты наследуют бренд. Токены без аналога в M3 (`surf2`, `sec`, `track`, `hatch`, …) берутся через `VytaTheme.colors`.
+`VytaColors` отображается на все роли `ColorScheme` Material 3 (`primary = accent`, `surface = surf`, `outline = line`, `inverseSurface = snackBg`, контейнеры поверхностей = `surf`/`surf2`, …); тест следит, что ни одна роль не осталась на фиолетовой палитре M3 по умолчанию. Токены без аналога в M3 (`surf2`, `sec`, `track`, `hatch`, …) берутся через `VytaTheme.colors`.
 
-Контраст проверяется тестом `ContrastTest` (`apps/android/androidApp/src/test`): все пары «текст/фон» ≥ 4.5:1, границы и графика ≥ 3:1 — в обеих темах. Новый токен добавляйте в этот тест.
+Значения токенов закреплены тестом `VytaColorsTest` (golden-значения из макетов). Контраст проверяется тестом `ContrastTest` (`apps/android/androidApp/src/test`): все пары «текст/фон» ≥ 4.5:1, границы и графика ≥ 3:1 — в обеих темах. Новый токен добавляйте в этот тест.
 
 ### Типографика (`VytaTypography`, шрифт Onest)
 
-Onest (SIL OFL 1.1, кириллица) лежит в `res/font/onest.ttf` как вариативный шрифт (веса 400–800); лицензия — `assets/licenses/OFL-Onest.txt`.
+Onest (SIL OFL 1.1, кириллица) лежит в `res/font/onest.ttf` как вариативный шрифт (веса 400–800); лицензия — `assets/licenses/OFL-Onest.txt`. Иконки Phosphor — MIT, текст лицензии (Copyright (c) 2023 Phosphor Icons) — `assets/licenses/MIT-Phosphor.txt`.
 
 | Стиль M3 | Размер / вес | Использование |
 |---|---|---|
@@ -74,16 +75,18 @@ Onest (SIL OFL 1.1, кириллица) лежит в `res/font/onest.ttf` ка�
 | Компонент | Описание |
 |---|---|
 | `VytaPrimaryButton` | заливка `accent`, 56 dp; текст называет действие. Одна на экран |
-| `VytaSecondaryButton` | заливка `surf2`, 48 dp |
+| `VytaSecondaryButton` | заливка `surf2`, рамка `dockLine` 1 dp, 48 dp |
+| `VytaButtonSize.Dock` | 52 dp, 15 sp / 700 — ряд «Сканировать / Фото / Поиск» |
 | `VytaOutlineButton` | рамка `line` 1.5 dp, 48 dp |
-| `VytaStepper` | − значение +, кнопки 48/56 dp. Значение — один узел с `progressBarRangeInfo` и `setProgress` (озвучивается как регулируемый элемент, жесты вверх/вниз TalkBack меняют значение). Размеры `Hero`/`Compact` |
+| `VytaStepper` | − значение +, кнопки 48/56 dp. Значение — один узел с `progressBarRangeInfo` и `setProgress` (озвучивается как регулируемый элемент, жесты вверх/вниз TalkBack меняют значение). Размеры `Hero` (кнопки 56 dp, радиус 20, число 64 sp, ужимается до 36 sp на крупном шрифте) и `Compact` (кнопки 48 dp + поле значения с рамкой 1.5 dp, 18 sp / 800, как в редакторе приёма) |
 | `VytaChip` / `VytaDraftChip` | чип позиции; черновой — пунктир и серый текст |
-| `VytaRadioChip` | выбор из набора, 48 dp, `selectable(Role.RadioButton)`; выбранный — заливка `accent` |
+| `VytaRadioChip` / `VytaRadioChipRow` | выбор из набора, 48 dp, `selectable(Role.RadioButton)`; ряд — `selectableGroup`; выбранный — заливка `accent` |
 | `VytaChipRow` | переносимый ряд чипов |
 | `VytaMealCard` | подтверждённый приём пищи: название, время, ккал, позиции чипами |
-| `VytaDraftMealCard` | черновик по фото: пунктирная рамка, серый подзаголовок, кнопка «Проверить» |
-| `VytaEmptyMealCard` | пустой слот с кнопкой «+» (48 dp) |
-| `VytaDayProgress` | «Осталось на сегодня», число 64 sp и полоса дня: подтверждённое (`accent`), черновик (штриховка), остаток (`track`). При превышении — «Сверх плана». Геометрия считается в `shared` (`DayProgress`) |
+| `VytaDraftMealCard` | черновик по фото, `VytaDraftState.Processing` (спиннер, пульсирующие скелетоны, «Отменить», live region; без анимации при отключённых анимациях) или `Ready` (серый подзаголовок, пунктирные чипы, кнопка «Проверить») |
+| `VytaEmptyMealCard` | пустой слот с текстовым действием «Добавить» (48 dp) |
+| `VytaMacroRow` | белки/жиры/углеводы: три колонки с тонкой монохромной полоской; на масштабе ≥ 150 % колонки встают друг под другом |
+| `VytaDayProgress` | «Осталось на сегодня», число 64 sp и полоса дня: подтверждённое (`accent`), черновик (штриховка), остаток (`track`). При превышении — «Сверх плана», перебор показан отдельным сегментом с рамкой `ink` (не цветом ошибки); без цели (`goal = 0`) — состояние «Съедено сегодня» с пустой полосой. Весь блок — один узел TalkBack. Геометрия считается в `shared` (`DayProgress`) |
 | `VytaNumberText` | число + единица (одним `Text`), табличные цифры; перегрузка для `Int` с форматированием |
 | `Modifier.vytaHatch` | штриховка 45°, штрих 2 dp, шаг 6 dp |
 | `Modifier.vytaDashedBorder` | пунктирная рамка по любой форме |

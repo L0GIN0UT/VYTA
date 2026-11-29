@@ -6,9 +6,14 @@
   <!-- Day progress (diary hero). Numbers are pre-formatted with NBSP grouping. -->
   <string name="day_progress_remaining_label">Осталось на сегодня</string>
   <string name="day_progress_over_label">Сверх плана</string>
-  <string name="day_progress_of_goal">ккал из %1$s</string>
-  <string name="day_progress_eaten">съедено %1$s</string>
+  <string name="day_progress_no_goal_label">Съедено сегодня</string>
+  <string name="day_progress_unit">ккал</string>
+  <string name="day_progress_unit_of_goal">ккал из %1$s</string>
+  <string name="day_progress_eaten_label">съедено</string>
+  <string name="day_progress_plan">план %1$s</string>
   <string name="day_progress_draft">≈ %1$s в черновике</string>
-  <string name="day_progress_bar_description">Съедено %1$s ккал из %2$s</string>
-  <string name="day_progress_bar_description_draft">Съедено %1$s ккал, около %2$s по фото ждут проверки</string>
+  <string name="day_progress_description">Осталось %1$s ккал из %2$s. Съедено %3$s</string>
+  <string name="day_progress_description_draft">Осталось %1$s ккал из %2$s. Съедено %3$s, около %4$s по фото ждут проверки</string>
+  <string name="day_progress_description_over">Съедено %1$s ккал при плане %2$s, сверх плана %3$s</string>
+  <string name="day_progress_description_no_goal">Съедено %1$s ккал. Цель не задана</string>
 </resources>

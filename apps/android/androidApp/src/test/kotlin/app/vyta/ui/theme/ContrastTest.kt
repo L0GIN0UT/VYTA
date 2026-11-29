@@ -29,6 +29,9 @@ class ContrastTest {
             Case("onAccent/accent", c.onAccent, c.accent),
             Case("error/surf", c.error, c.surf),
             Case("error/bg", c.error, c.bg),
+            Case("sec/track", c.sec, c.track),
+            Case("snackText/snackBg", c.snackText, c.snackBg),
+            Case("snackAction/snackBg", c.snackAction, c.snackBg),
         )
 
     private fun graphicCases(c: VytaColors): List<Case> =
@@ -40,6 +43,8 @@ class ContrastTest {
             Case("accent/track", c.accent, c.track),
             Case("accent/surf", c.accent, c.surf),
             Case("macro/track", c.macro, c.track),
+            Case("line/surf2", c.line, c.surf2),
+            Case("hatch/bg", c.hatch, c.bg),
         )
 
     @Test

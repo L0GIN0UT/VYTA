@@ -20,6 +20,7 @@ class DayProgressTest {
         val p = DayProgress.of(goalKcal = 2000, eatenKcal = 500, draftKcal = 250)
         assertEquals(0.25, p.eatenFraction, eps)
         assertEquals(0.125, p.draftFraction, eps)
+        assertEquals(0.0, p.overFraction, eps)
     }
 
     @Test
@@ -32,24 +33,51 @@ class DayProgressTest {
     }
 
     @Test
-    fun overGoalReportsExcessAndFillsBar() {
+    fun overGoalSplitsBarIntoPlanAndExcess() {
         val p = DayProgress.of(goalKcal = 2150, eatenKcal = 2380, draftKcal = 0)
+        assertTrue(p.hasGoal)
         assertTrue(p.isOverGoal)
         assertEquals(-230, p.remainingKcal)
         assertEquals(230, p.overKcal)
+        assertEquals(2150.0 / 2380.0, p.eatenFraction, eps)
+        assertEquals(230.0 / 2380.0, p.overFraction, eps)
+        assertEquals(0.0, p.draftFraction, eps)
+        assertEquals(1.0, p.eatenFraction + p.overFraction, eps)
+    }
+
+    @Test
+    fun overGoalIgnoresDraftInTheBar() {
+        val p = DayProgress.of(goalKcal = 1000, eatenKcal = 1200, draftKcal = 300)
+        assertTrue(p.isOverGoal)
+        assertEquals(0.0, p.draftFraction, eps)
+        assertEquals(1.0, p.eatenFraction + p.overFraction, eps)
+    }
+
+    @Test
+    fun exactlyAtGoalIsNotOver() {
+        val p = DayProgress.of(goalKcal = 2000, eatenKcal = 2000, draftKcal = 0)
+        assertFalse(p.isOverGoal)
+        assertEquals(0, p.remainingKcal)
+        assertEquals(0.0, p.overFraction, eps)
         assertEquals(1.0, p.eatenFraction, eps)
     }
 
     @Test
-    fun zeroGoalYieldsEmptyBarWithoutDivisionByZero() {
+    fun zeroGoalMeansNoGoalStateNeverOver() {
         val p = DayProgress.of(goalKcal = 0, eatenKcal = 100, draftKcal = 0)
+        assertFalse(p.hasGoal)
+        assertFalse(p.isOverGoal)
+        assertEquals(0, p.remainingKcal)
+        assertEquals(0, p.overKcal)
         assertEquals(0.0, p.eatenFraction, eps)
         assertEquals(0.0, p.draftFraction, eps)
+        assertEquals(0.0, p.overFraction, eps)
     }
 
     @Test
     fun negativeInputsAreClampedToZero() {
         val p = DayProgress.of(goalKcal = 2000, eatenKcal = -5, draftKcal = -10)
+        assertTrue(p.hasGoal)
         assertEquals(0.0, p.eatenFraction, eps)
         assertEquals(0.0, p.draftFraction, eps)
         assertEquals(2000, p.remainingKcal)

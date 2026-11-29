@@ -15,6 +15,7 @@ object VytaRadius {
     val Sheet: Dp = 28.dp
     val ProgressOuter: Dp = 7.dp
     val ProgressInner: Dp = 3.dp
+    val ProgressTrack: Dp = 2.dp
 }
 
 object VytaShapes {
@@ -50,4 +51,7 @@ object VytaSpacing {
     val MinTouchTarget: Dp = 48.dp
     val ButtonLarge: Dp = 56.dp
     val ButtonMedium: Dp = 48.dp
+
+    /** Docked action row (scan / photo / search). */
+    val ButtonDock: Dp = 52.dp
 }

@@ -67,7 +67,7 @@ internal val VytaTypography: Typography =
         titleSmall = style(15.sp, WEIGHT_BOLD, lineHeight = 20.sp),
         bodyLarge = style(16.sp, lineHeight = 22.sp),
         bodyMedium = style(15.sp, lineHeight = 21.sp),
-        // Secondary text: 13 sp is the minimum text size in the system.
+        // Secondary text: 13 sp is the minimum for content text (12 sp is reserved for navigation labels).
         bodySmall = style(13.sp, lineHeight = 18.sp),
         // Primary button label.
         labelLarge = style(16.sp, WEIGHT_EXTRABOLD, lineHeight = 22.sp),

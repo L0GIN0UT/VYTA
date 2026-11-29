@@ -26,9 +26,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.theme.VytaColors
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -36,6 +38,8 @@ import app.vyta.ui.theme.VytaTheme
 private enum class ButtonKind { Primary, Secondary, Outline }
 
 private val OutlineWidth = 1.5.dp
+private val SecondaryBorderWidth = 1.dp
+private val DockLabelSize = 15.sp
 private val IconSize = 22.dp
 private val ContentPadding = 18.dp
 
@@ -72,6 +76,51 @@ fun VytaOutlineButton(
     @DrawableRes leadingIcon: Int? = null,
 ) = VytaButton(ButtonKind.Outline, text, onClick, modifier, size, enabled, leadingIcon)
 
+private fun containerColor(
+    kind: ButtonKind,
+    enabled: Boolean,
+    colors: VytaColors,
+): Color =
+    when {
+        kind == ButtonKind.Outline -> Color.Transparent
+        !enabled -> colors.track
+        kind == ButtonKind.Primary -> colors.accent
+        else -> colors.surf2
+    }
+
+private fun contentColor(
+    kind: ButtonKind,
+    enabled: Boolean,
+    colors: VytaColors,
+): Color =
+    when {
+        !enabled -> colors.sec
+        kind == ButtonKind.Primary -> colors.onAccent
+        else -> colors.ink
+    }
+
+private fun outlineModifier(
+    kind: ButtonKind,
+    enabled: Boolean,
+    colors: VytaColors,
+): Modifier =
+    when {
+        kind == ButtonKind.Outline -> {
+            Modifier.border(
+                BorderStroke(OutlineWidth, if (enabled) colors.line else colors.emptyLine),
+                VytaShapes.Button,
+            )
+        }
+
+        kind == ButtonKind.Secondary && enabled -> {
+            Modifier.border(BorderStroke(SecondaryBorderWidth, colors.dockLine), VytaShapes.Button)
+        }
+
+        else -> {
+            Modifier
+        }
+    }
+
 @Composable
 private fun VytaButton(
     kind: ButtonKind,
@@ -83,27 +132,14 @@ private fun VytaButton(
     @DrawableRes leadingIcon: Int?,
 ) {
     val colors = VytaTheme.colors
-    val container =
+    val container = containerColor(kind, enabled, colors)
+    val content = contentColor(kind, enabled, colors)
+    val outline = outlineModifier(kind, enabled, colors)
+    val labelStyle =
         when {
-            kind == ButtonKind.Outline -> Color.Transparent
-            !enabled -> colors.track
-            kind == ButtonKind.Primary -> colors.accent
-            else -> colors.surf2
-        }
-    val content =
-        when {
-            !enabled -> colors.sec
-            kind == ButtonKind.Primary -> colors.onAccent
-            else -> colors.ink
-        }
-    val outline =
-        if (kind == ButtonKind.Outline) {
-            Modifier.border(
-                BorderStroke(OutlineWidth, if (enabled) colors.line else colors.emptyLine),
-                VytaShapes.Button,
-            )
-        } else {
-            Modifier
+            kind == ButtonKind.Primary -> MaterialTheme.typography.labelLarge
+            size == VytaButtonSize.Dock -> MaterialTheme.typography.labelMedium.copy(fontSize = DockLabelSize)
+            else -> MaterialTheme.typography.labelMedium
         }
     Row(
         modifier =
@@ -128,12 +164,7 @@ private fun VytaButton(
         }
         Text(
             text = text,
-            style =
-                if (kind == ButtonKind.Primary) {
-                    MaterialTheme.typography.labelLarge
-                } else {
-                    MaterialTheme.typography.labelMedium
-                },
+            style = labelStyle,
             color = content,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(vertical = VytaSpacing.S),
@@ -154,6 +185,13 @@ private fun ButtonsPreview() {
                 enabled = false,
             )
             VytaSecondaryButton(text = "Фото", onClick = {}, leadingIcon = R.drawable.ic_ph_camera)
+            VytaSecondaryButton(
+                text = "Фото",
+                onClick = {},
+                modifier = Modifier.fillMaxWidth(),
+                size = VytaButtonSize.Dock,
+                leadingIcon = R.drawable.ic_ph_camera,
+            )
             VytaOutlineButton(text = "Поиск", onClick = {}, leadingIcon = R.drawable.ic_ph_magnifying_glass)
             VytaOutlineButton(text = "Поиск", onClick = {}, enabled = false)
         }

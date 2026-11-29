@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.vyta.ui.preview.VytaPreviewSurface
@@ -27,7 +30,8 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val ChipHorizontal = 10.dp
-private val ChipVertical = 5.dp
+private val ChipVertical = 6.dp
+private val DraftChipVertical = 5.dp
 private val RadioChipBorder = 1.5.dp
 private val ChipGap = 6.dp
 private val DraftChipBorder = 1.dp
@@ -51,9 +55,15 @@ fun VytaChip(text: String, modifier: Modifier = Modifier) {
 /**
  * Chip for an unconfirmed item from a photo draft: dashed outline and grey text, never filled,
  * so it cannot be mistaken for confirmed data.
+ *
+ * @param spokenText what screen readers say; spell out symbols ("около 150 граммов" instead of "~150 г").
  */
 @Composable
-fun VytaDraftChip(text: String, modifier: Modifier = Modifier) {
+fun VytaDraftChip(
+    text: String,
+    modifier: Modifier = Modifier,
+    spokenText: String = text,
+) {
     val colors = VytaTheme.colors
     Text(
         text = text,
@@ -62,7 +72,8 @@ fun VytaDraftChip(text: String, modifier: Modifier = Modifier) {
         modifier =
             modifier
                 .vytaDashedBorder(colors.hatch, VytaShapes.Chip, DraftChipBorder)
-                .padding(horizontal = ChipHorizontal, vertical = ChipVertical),
+                .padding(horizontal = ChipHorizontal, vertical = DraftChipVertical)
+                .semantics { contentDescription = spokenText },
     )
 }
 
@@ -77,9 +88,16 @@ fun VytaChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     ) { content() }
 }
 
+/** Wrapping row of [VytaRadioChip]s; marks them as one single-choice group for screen readers. */
+@Composable
+fun VytaRadioChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    VytaChipRow(modifier = modifier.selectableGroup(), content = content)
+}
+
 /**
- * Single-choice chip (unit, meal slot). 48 dp tall; selected state is conveyed by fill AND
- * weight/contrast of the label, and by `selected` semantics for screen readers.
+ * Single-choice chip (unit, meal slot). 48 dp tall; selected state is conveyed by the accent fill
+ * (unselected chips are outlined) and by `selected` semantics for screen readers.
+ * Place chips inside a [VytaRadioChipRow].
  */
 @Composable
 fun VytaRadioChip(
@@ -123,8 +141,10 @@ private fun ChipsPreview() {
         VytaChipRow {
             VytaChip("Овсянка на молоке 250 г")
             VytaChip("Банан 1 шт")
-            VytaDraftChip("гречка ~150 г")
-            VytaDraftChip("масло?")
+            VytaDraftChip("гречка ~150 г", spokenText = "гречка, около 150 граммов")
+            VytaDraftChip("масло?", spokenText = "возможно, масло")
+        }
+        VytaRadioChipRow {
             VytaRadioChip("Завтрак", selected = true, onClick = {})
             VytaRadioChip("Обед", selected = false, onClick = {})
             VytaRadioChip("Перекус", selected = false, onClick = {})
