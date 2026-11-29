@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -24,11 +25,20 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /**
+         * Test seam. Robolectric idles the main looper while a splash hold keeps vetoing the first draw, which
+         * never ends; unit tests switch the hold off. Always true in the real app.
+         */
+        @VisibleForTesting
+        internal var holdSplash = true
+    }
+
     // The splash stays until the session is restored and the stored theme is known, so the first frame is final.
     private var ready = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen().setKeepOnScreenCondition { !ready }
+        installSplashScreen().setKeepOnScreenCondition { holdSplash && !ready }
         super.onCreate(savedInstanceState)
         setContent {
             val destination by koinViewModel<AppStartViewModel>().state.collectAsStateWithLifecycle()

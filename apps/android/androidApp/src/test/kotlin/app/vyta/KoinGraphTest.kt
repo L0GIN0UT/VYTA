@@ -52,7 +52,11 @@ class KoinGraphTest {
 
     private val contextFreeOverrides =
         module {
-            single<SqlDriver> { JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { VytaDatabase.Schema.create(it) } }
+            single<SqlDriver> {
+                // Registers the driver for this class loader even after Robolectric tests registered it for theirs.
+                Class.forName("org.sqlite.JDBC")
+                JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { VytaDatabase.Schema.create(it) }
+            }
             single<TokenStore> {
                 object : TokenStore {
                     override suspend fun save(session: StoredSession) = Unit

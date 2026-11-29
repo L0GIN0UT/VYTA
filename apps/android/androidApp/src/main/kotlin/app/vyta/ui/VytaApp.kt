@@ -55,11 +55,13 @@ fun VytaApp(
     destination: AppDestination,
     userMessages: Flow<UserMessage>,
     modifier: Modifier = Modifier,
+    // Hoisted so a test can drive navigation; production always uses the default.
+    navController: NavHostController = rememberNavController(),
 ) {
     if (destination == AppDestination.Loading) {
         Box(modifier = modifier.fillMaxSize().background(VytaTheme.colors.bg))
     } else {
-        VytaAppContent(destination, userMessages, modifier)
+        VytaAppContent(destination, userMessages, navController, modifier)
     }
 }
 
@@ -67,9 +69,9 @@ fun VytaApp(
 private fun VytaAppContent(
     destination: AppDestination,
     userMessages: Flow<UserMessage>,
+    navController: NavHostController,
     modifier: Modifier,
 ) {
-    val navController = rememberNavController()
     val navigator = remember(navController) { VytaNavigator(navController) }
     val snackbarState = remember { SnackbarHostState() }
     // The graph first shown is the one that was resolved when the NavHost was created; later changes navigate.
@@ -98,7 +100,7 @@ private fun VytaAppContent(
 }
 
 @Composable
-private fun VytaNavHost(
+internal fun VytaNavHost(
     navController: NavHostController,
     navigator: VytaNavigator,
     startGraph: Any,
