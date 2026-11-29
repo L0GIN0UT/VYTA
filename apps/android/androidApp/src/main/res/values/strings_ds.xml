@@ -12,14 +12,33 @@
   <string name="day_progress_eaten_label">съедено</string>
   <string name="day_progress_plan">план %1$s</string>
   <string name="day_progress_draft">≈ %1$s в черновике</string>
+  <!-- Separator between several pending meals ("обед и ужин" is built by the diary; this joins spoken tails). -->
+  <string name="day_progress_join">", "</string>
   <!-- Spoken summaries: %1$s/%3$s/%4$s are kcal phrases ("1 730 килокалорий"), %2$s is a plain number. -->
-  <string name="day_progress_description">Осталось %1$s из %2$s. Съедено %3$s</string>
-  <string name="day_progress_description_draft">Осталось %1$s из %2$s. Съедено %3$s, около %4$s по фото ждут проверки</string>
+  <!-- %1$s of the remaining variants is a full phrase ("Осталось 1 730 килокалорий"); %4$s of the draft ones is genitive. -->
+  <string name="day_progress_description">%1$s из %2$s. Съедено %3$s</string>
+  <string name="day_progress_description_draft">%1$s из %2$s. Съедено %3$s, около %4$s по фото ждут проверки</string>
   <string name="day_progress_description_over">Съедено %1$s при плане %2$s, сверх плана %3$s</string>
   <string name="day_progress_description_over_draft">Съедено %1$s при плане %2$s, сверх плана %3$s. Около %4$s по фото ждут проверки</string>
   <string name="day_progress_description_no_goal">Съедено %1$s. Цель не задана</string>
-  <string name="day_progress_description_pending">Съедено %1$s, %2$s</string>
+  <!-- A meal is still being recognized: the remaining and the plan stay in the summary, %4$s says what is pending. -->
+  <string name="day_progress_description_pending">%1$s из %2$s. Съедено %3$s, %4$s</string>
+  <string name="day_progress_description_over_pending">Съедено %1$s при плане %2$s, сверх плана %3$s, %4$s</string>
 
+  <!-- The verb agrees with the number: "Осталась 1 килокалория", "Осталось 2 килокалории". -->
+  <plurals name="spoken_remaining_kcal">
+    <item quantity="one">Осталась %1$s килокалория</item>
+    <item quantity="few">Осталось %1$s килокалории</item>
+    <item quantity="many">Осталось %1$s килокалорий</item>
+    <item quantity="other">Осталось %1$s килокалории</item>
+  </plurals>
+  <!-- After "около": "около 1 килокалории", "около 490 килокалорий". -->
+  <plurals name="spoken_kcal_genitive">
+    <item quantity="one">%1$s килокалории</item>
+    <item quantity="few">%1$s килокалорий</item>
+    <item quantity="many">%1$s килокалорий</item>
+    <item quantity="other">%1$s килокалории</item>
+  </plurals>
   <plurals name="spoken_kcal">
     <item quantity="one">%1$s килокалория</item>
     <item quantity="few">%1$s килокалории</item>

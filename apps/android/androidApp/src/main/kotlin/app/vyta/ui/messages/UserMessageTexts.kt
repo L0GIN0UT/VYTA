@@ -27,6 +27,10 @@ fun UserMessage.toText(resources: Resources): String =
             resources.getString(R.string.message_sync_retried)
         }
 
+        UserMessage.SendStarted -> {
+            resources.getString(R.string.message_send_started)
+        }
+
         UserMessage.UndoFailed -> {
             resources.getString(R.string.message_undo_failed)
         }
@@ -40,7 +44,13 @@ fun UserMessage.toText(resources: Resources): String =
 fun UserMessage.actionLabel(resources: Resources): String? =
     when (this) {
         is UserMessage.EntryLogged -> resources.getString(R.string.action_undo)
-        UserMessage.EntryDeleted, UserMessage.SyncRetried, UserMessage.UndoFailed, UserMessage.PasswordChanged -> null
+
+        UserMessage.EntryDeleted,
+        UserMessage.SyncRetried,
+        UserMessage.SendStarted,
+        UserMessage.UndoFailed,
+        UserMessage.PasswordChanged,
+        -> null
     }
 
 private fun String.loggedHeadline(resources: Resources): String =

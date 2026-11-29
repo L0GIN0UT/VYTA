@@ -55,7 +55,8 @@ val onboardingUiModule =
         viewModel { (mode: OnboardingFlowMode) -> OnboardingViewModel(mode, get(), get(), get(), get(), get(), get()) }
     }
 
-val diaryUiModule = module { }
+// diaryUiModule lives in DiaryUiModule.kt (diary slice).
+// diaryUiModule lives in DiaryUiModule.kt (diary slice).
 val foodUiModule =
     module {
         factory { ObserveFoodSearch(get(), get(), get()) }

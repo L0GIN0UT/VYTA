@@ -51,11 +51,30 @@ interface DiaryRepository {
     /** Tombstones the latest non-deleted water entry of [date]; null if there is none. */
     suspend fun undoLastWater(date: LocalDate): WaterEntry?
 
+    /**
+     * Tombstones exactly the water entry [id] (undo of one specific glass). A glass that is already tombstoned (for
+     * instance removed on another device) is [WaterRemoval.AlreadyGone]; an id that never existed is
+     * [WaterRemoval.Missing].
+     */
+    suspend fun removeWater(id: String): WaterRemoval
+
     /** No-op if the flag already has the requested value. */
     suspend fun setCompleted(date: LocalDate, completed: Boolean)
 
     /** Emits again whenever entries, water entries or the completed flag of [date] change. */
     fun observeDay(date: LocalDate): Flow<DiaryDay>
+}
+
+/** Outcome of removing one specific water entry. */
+sealed interface WaterRemoval {
+    data class Removed(
+        val entry: WaterEntry,
+    ) : WaterRemoval
+
+    /** Already tombstoned (removed elsewhere): what the user wanted is true, so an undo counts as done. */
+    data object AlreadyGone : WaterRemoval
+
+    data object Missing : WaterRemoval
 }
 
 @Serializable
@@ -185,6 +204,29 @@ class SqlDelightDiaryRepository(
                     queries.tombstoneWater(at, last.id)
                     enqueueWater(last.copy(updated_at = at, deleted_at = at))
                     last.toDomain()
+                }
+            }
+        }
+
+    override suspend fun removeWater(id: String): WaterRemoval =
+        withContext(dispatcher) {
+            database.transactionWithResult {
+                val row = queries.selectWaterAnyById(id).executeAsOneOrNull()
+                when {
+                    row == null -> {
+                        WaterRemoval.Missing
+                    }
+
+                    row.deleted_at != null -> {
+                        WaterRemoval.AlreadyGone
+                    }
+
+                    else -> {
+                        val at = nextUpdatedAt(clock.nowMillis(), row.updated_at)
+                        queries.tombstoneWater(at, row.id)
+                        enqueueWater(row.copy(updated_at = at, deleted_at = at))
+                        WaterRemoval.Removed(row.toDomain())
+                    }
                 }
             }
         }

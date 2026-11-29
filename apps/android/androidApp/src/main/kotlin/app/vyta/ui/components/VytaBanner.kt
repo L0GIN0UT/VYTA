@@ -49,7 +49,9 @@ enum class VytaBannerTone { Calm, Error }
 
 /**
  * Status strip (offline, unsent records, a failed request). A live region, so a screen reader announces it when it
- * appears: polite for [VytaBannerTone.Calm], assertive for [VytaBannerTone.Error]. Calm is deliberately not an error
+ * appears: polite for [VytaBannerTone.Calm], assertive for [VytaBannerTone.Error] unless [assertive] says otherwise
+ * (a screen that already shows the error when it opens asks for polite, so it is not shouted at the user).
+ * Calm is deliberately not an error
  * style: the data is safe on the phone, nothing is lost. Error keeps the surface and gets a 1.5 dp error border and
  * an error icon, so it never relies on colour alone.
  *
@@ -63,6 +65,7 @@ fun VytaBanner(
     @DrawableRes icon: Int = R.drawable.ic_ph_wifi_slash,
     action: VytaBannerAction? = null,
     tone: VytaBannerTone = VytaBannerTone.Calm,
+    assertive: Boolean = tone == VytaBannerTone.Error,
 ) {
     val colors = VytaTheme.colors
     val isError = tone == VytaBannerTone.Error
@@ -80,7 +83,7 @@ fun VytaBanner(
                     shape,
                 ).padding(horizontal = BannerPaddingHorizontal, vertical = BannerPaddingVertical)
                 .semantics {
-                    liveRegion = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite
+                    liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
     ) {

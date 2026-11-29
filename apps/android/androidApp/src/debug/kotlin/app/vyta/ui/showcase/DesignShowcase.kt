@@ -198,9 +198,11 @@ fun DesignShowcase() {
                     VytaDayProgress(
                         DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 0),
                         pending =
-                            VytaPendingMeal(
-                                footer = stringResource(R.string.showcase_pending_footer),
-                                spoken = stringResource(R.string.showcase_pending_spoken),
+                            listOf(
+                                VytaPendingMeal(
+                                    footer = stringResource(R.string.showcase_pending_footer),
+                                    spoken = stringResource(R.string.showcase_pending_spoken),
+                                ),
                             ),
                     )
                     VytaDayProgress(

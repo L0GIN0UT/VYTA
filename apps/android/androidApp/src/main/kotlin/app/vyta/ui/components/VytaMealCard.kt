@@ -124,6 +124,7 @@ data class VytaRepeatAction(
  *
  * With [repeat] the card offers to copy the same meal from the previous day: the [hint] then describes that meal
  * ("Вчера: Овсянка 250 г, банан") and the card body itself still opens the add flow ([onAdd]).
+ * [usualTime] ("обычно в 19:30") follows the title as a secondary-colour regular span.
  */
 @Composable
 fun VytaEmptyMealCard(
@@ -134,6 +135,7 @@ fun VytaEmptyMealCard(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     repeat: VytaRepeatAction? = null,
+    usualTime: String? = null,
 ) {
     val colors = VytaTheme.colors
     // On a narrow screen or with a large font the pill would squeeze the text to nothing: it goes below it.
@@ -153,7 +155,8 @@ fun VytaEmptyMealCard(
             .padding(start = CardPaddingStart, top = VytaSpacing.Xs, end = VytaSpacing.Xs, bottom = VytaSpacing.Xs)
     val text: @Composable (Modifier) -> Unit = { textModifier ->
         Column(modifier = textModifier) {
-            Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            // The usual time is a quiet regular-weight span after the name, as the time on a logged meal.
+            MealTitle(title, usualTime.orEmpty())
             if (hint != null) {
                 Text(
                     text = hint,
