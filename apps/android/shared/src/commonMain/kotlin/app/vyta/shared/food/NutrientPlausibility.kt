@@ -23,7 +23,9 @@ object Limits {
 
 /** Sanity rules for per-100 g values entered by a user (or read from a label). */
 object NutrientPlausibility {
-    private const val MAX_KCAL_PER_100G = 902.0 // pure fat is 9 kcal/g, 100 g * 9.02
+    /** Most kcal 100 g of anything can hold: pure fat is 9 kcal/g, 100 g * 9.02. */
+    const val MAX_KCAL_PER_100G = 902.0
+
     private const val MAX_GRAMS_PER_100G = 100.0
     private const val SUM_EPSILON = 0.5
     private const val KCAL_PER_G_PROTEIN_CARBS = 4.0
@@ -53,6 +55,7 @@ object NutrientPlausibility {
     /**
      * Soft check: label kcal differs from 4P + 4C + 9F (+ 2 per g of fiber when known) by more than
      * max(20 kcal, 20% of the larger of the two), so the verdict is the same whichever side was mistyped.
+     * (The server cleaning of Open Food Facts data uses its own 15% rule on purpose: it judges imported labels.)
      */
     fun kcalMismatch(n: Nutrients): Boolean {
         val expected = expectedKcal(n)

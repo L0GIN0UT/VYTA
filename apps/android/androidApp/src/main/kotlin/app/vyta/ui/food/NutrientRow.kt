@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -110,10 +111,11 @@ internal fun NutrientRow(
 private fun UnitText(unit: String) {
     Text(
         unit,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
-        modifier = Modifier.width(UnitColumnWidth).padding(start = VytaSpacing.S),
+        modifier = Modifier.widthIn(min = UnitColumnWidth).padding(start = VytaSpacing.S),
         maxLines = 1,
+        softWrap = false,
     )
 }
 

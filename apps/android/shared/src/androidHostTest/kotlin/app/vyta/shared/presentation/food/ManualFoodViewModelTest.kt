@@ -212,8 +212,8 @@ class ManualFoodViewModelTest : DbTest() {
             vm.type(ManualFoodField.NAME, "Хлеб\nржаной\r")
             vm.type(ManualFoodField.BRAND, "Лавка\nржи")
 
-            assertEquals("Хлебржаной", vm.form.value.name)
-            assertEquals("Лавкаржи", vm.form.value.brand)
+            assertEquals("Хлеб ржаной ", vm.form.value.name)
+            assertEquals("Лавка ржи", vm.form.value.brand)
         }
 
     @Test

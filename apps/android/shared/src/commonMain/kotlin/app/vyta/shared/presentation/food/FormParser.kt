@@ -5,7 +5,9 @@ import app.vyta.shared.common.DomainError
 import app.vyta.shared.common.codePointLength
 import app.vyta.shared.common.hasForbiddenChars
 import app.vyta.shared.food.Limits
+import app.vyta.shared.food.NutrientPlausibility
 import app.vyta.shared.food.Nutrients
+import kotlin.math.roundToInt
 
 private const val EAN8_DIGITS = 8
 private const val EAN13_DIGITS = 13
@@ -135,3 +137,7 @@ internal object FormParser {
         return value
     }
 }
+
+/** The kcal the "fix" button offers: what the macros add up to, never above the physical limit. */
+internal fun suggestedKcal(expected: Double): Int =
+    expected.roundToInt().coerceAtMost(NutrientPlausibility.MAX_KCAL_PER_100G.roundToInt())

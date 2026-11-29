@@ -5,6 +5,7 @@ package app.vyta.ui.food
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -14,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -38,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,12 +83,12 @@ import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.vytaSpec
 
 private val IconSize = 24.dp
 private val CaretSize = 20.dp
 private val TileMinFontSize = 14.sp
 private val TileMaxFontSize = 18.sp
-private const val STACKED_TILES_FONT_SCALE = 1.3f
 private const val QUARTER_TURN = 90f
 private const val NAME_MAX_LINES = 4
 
@@ -237,8 +241,9 @@ private fun Header(state: ProductCardUiState.Ready) {
 }
 
 /**
- * The four per-100 g figures as tiles. A 2x2 grid from font scale 1.3: four tiles abreast would squeeze the
- * numbers. A figure never clips: it shrinks (down to 14 sp) on one line, while its label may wrap.
+ * The four per-100 g figures as tiles: four abreast when the longest label fits a tile without breaking inside a
+ * word (measured, not guessed from the font scale), otherwise a 2x2 grid. A figure never clips: it shrinks (down
+ * to 14 sp) on one line, while a label may wrap between words.
  */
 @Composable
 private fun PerHundredTiles(per100: Nutrients) {
@@ -249,16 +254,26 @@ private fun PerHundredTiles(per100: Nutrients) {
             formatAmount(per100.fat) to R.string.product_fat,
             formatAmount(per100.carbs) to R.string.product_carbs,
         )
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.bodySmall
+    val labels = tiles.map { stringResource(it.second) }
+    val density = LocalDensity.current
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
         Text(
             stringResource(R.string.product_per100_title),
             style = MaterialTheme.typography.bodySmall,
             color = VytaTheme.colors.sec,
         )
-        val columns = if (LocalDensity.current.fontScale >= STACKED_TILES_FONT_SCALE) 2 else tiles.size
-        tiles.chunked(columns).forEach { rowTiles ->
-            Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-                rowTiles.forEach { (value, label) -> Tile(value, label, Modifier.weight(1f)) }
+        BoxWithConstraints {
+            val longestLabel = labels.maxOf { measurer.measure(it, labelStyle, softWrap = false).size.width }
+            val needed = with(density) { longestLabel.toDp() } + VytaSpacing.S * 2
+            val fourAbreast = (maxWidth - VytaSpacing.S * (tiles.size - 1)) / tiles.size >= needed
+            Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+                tiles.chunked(if (fourAbreast) tiles.size else 2).forEach { rowTiles ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+                        rowTiles.forEach { (value, label) -> Tile(value, label, Modifier.weight(1f)) }
+                    }
+                }
             }
         }
     }
@@ -440,6 +455,7 @@ private fun Details(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent)
     val title = stringResource(R.string.product_details_title)
     val expandedState = stringResource(if (state.detailsExpanded) R.string.state_expanded else R.string.state_collapsed)
     val reduceMotion = LocalReduceMotion.current
+    val caretTurn by animateFloatAsState(if (state.detailsExpanded) QUARTER_TURN else 0f, vytaSpec(), label = "caret")
     Column(Modifier.fillMaxWidth().clip(VytaShapes.Card).background(colors.surf)) {
         Row(
             modifier =
@@ -457,11 +473,7 @@ private fun Details(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent)
                 painter = painterResource(R.drawable.ic_ph_caret_right),
                 contentDescription = null,
                 tint = colors.sec,
-                modifier =
-                    Modifier.size(CaretSize).graphicsLayer {
-                        rotationZ =
-                            if (state.detailsExpanded) QUARTER_TURN else 0f
-                    },
+                modifier = Modifier.size(CaretSize).graphicsLayer { rotationZ = caretTurn },
             )
         }
         // A critically damped spring (no bounce); with "remove animations" the rows only appear and disappear.

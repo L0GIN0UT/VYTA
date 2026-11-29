@@ -86,20 +86,19 @@ private fun ManualFoodDestination(entry: NavBackStackEntry, navigator: VytaNavig
     val date = LocalDate.parse(route.date)
     val viewModel = koinViewModel<ManualFoodViewModel> { parametersOf(ManualFoodArgs(route.prefillName)) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                is ManualFoodEffect.Saved -> {
-                    navigator.openProductReplacingManualFood(
-                        effect.foodId,
-                        date,
-                        route.slotKey,
-                    )
-                }
-            }
+    val form by viewModel.form.collectAsStateWithLifecycle()
+    val unitEditor by viewModel.unitEditor.collectAsStateWithLifecycle()
+    CollectEffects(viewModel.effects) { effect ->
+        when (effect) {
+            is ManualFoodEffect.Saved -> navigator.openProductReplacingManualFood(effect.foodId, date, route.slotKey)
         }
     }
-    ManualFoodScreen(state = state, onEvent = viewModel::onEvent, onBack = navigator::back)
+    ManualFoodScreen(
+        // Text fields read the form and the unit editor from their own flows (no lag behind a keystroke).
+        state = state.copy(form = form, unitEditor = unitEditor),
+        onEvent = viewModel::onEvent,
+        onBack = navigator::back,
+    )
 }
 
 /**

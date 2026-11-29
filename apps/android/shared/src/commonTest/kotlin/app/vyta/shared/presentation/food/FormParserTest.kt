@@ -48,8 +48,15 @@ class FormParserTest {
     }
 
     @Test
-    fun lineBreaksAreDropped() {
-        assertEquals("abc", "a\nb\r\nc".withoutLineBreaks())
+    fun theSuggestedKcalIsCappedAtThePhysicalLimit() {
+        assertEquals(902, suggestedKcal(904.5))
+        assertEquals(335, suggestedKcal(335.2))
+    }
+
+    @Test
+    fun lineBreaksBecomeASingleSpace() {
+        assertEquals("a b c", "a\nb\r\n c".withoutLineBreaks())
+        assertEquals("a  b", "a  b".withoutLineBreaks())
     }
 
     @Test

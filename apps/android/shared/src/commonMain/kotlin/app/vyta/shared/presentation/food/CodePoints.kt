@@ -13,5 +13,5 @@ internal fun String.takeCodePoints(max: Int): String {
     return this
 }
 
-/** Line breaks cannot be typed into single-line fields but can be pasted; they are dropped. */
-internal fun String.withoutLineBreaks(): String = filterNot { it == '\n' || it == '\r' }
+/** Line breaks cannot be typed into single-line fields but can be pasted; each run becomes one space. */
+internal fun String.withoutLineBreaks(): String = replace(Regex("""\s*[\r\n]+\s*"""), " ")

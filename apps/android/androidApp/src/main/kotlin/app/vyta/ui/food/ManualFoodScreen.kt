@@ -5,6 +5,7 @@ package app.vyta.ui.food
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +85,7 @@ import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.vytaSpec
 
 private const val STACK_FONT_SCALE = 1.5f
 private const val NAME_MAX_LINES = 3
@@ -105,7 +108,10 @@ fun ManualFoodScreen(
     // A rejected save moves focus to the first wrong field, every time (the counter changes even for equal errors).
     LaunchedEffect(state.failedSaves) {
         if (state.failedSaves > 0) {
-            ManualFoodField.entries.firstOrNull { it in state.errors }?.let { requesters.getValue(it).requestFocus() }
+            ManualFoodField.entries.firstOrNull { it in state.errors }?.let { field ->
+                // A requester whose field is not on screen (a closed editor) must not crash the screen.
+                runCatching { requesters.getValue(field).requestFocus() }
+            }
         }
     }
     Column(
@@ -352,8 +358,7 @@ private fun MismatchPrompt(prompt: KcalMismatchPrompt, onEvent: (ManualFoodEvent
                     if (prompt.canFix) {
                         stringResource(R.string.manual_mismatch_body, suggestedText, enteredText)
                     } else {
-                        stringResource(R.string.manual_mismatch_body_more, suggestedText, enteredText) + " " +
-                            stringResource(R.string.manual_mismatch_alcohol)
+                        stringResource(R.string.manual_mismatch_body_more, suggestedText, enteredText)
                     }
                 Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.sec)
             }
@@ -400,6 +405,7 @@ private fun DetailsSection(
     val colors = VytaTheme.colors
     val expandedState = stringResource(if (state.detailsExpanded) R.string.state_expanded else R.string.state_collapsed)
     val reduceMotion = LocalReduceMotion.current
+    val caretTurn by animateFloatAsState(if (state.detailsExpanded) QUARTER_TURN else 0f, vytaSpec(), label = "caret")
     Column(Modifier.fillMaxWidth().clip(VytaShapes.Card).background(colors.surf)) {
         Row(
             modifier =
@@ -428,11 +434,7 @@ private fun DetailsSection(
                 painter = painterResource(R.drawable.ic_ph_caret_right),
                 contentDescription = null,
                 tint = colors.sec,
-                modifier =
-                    Modifier.size(CaretSize).graphicsLayer {
-                        rotationZ =
-                            if (state.detailsExpanded) QUARTER_TURN else 0f
-                    },
+                modifier = Modifier.size(CaretSize).graphicsLayer { rotationZ = caretTurn },
             )
         }
         AnimatedVisibility(

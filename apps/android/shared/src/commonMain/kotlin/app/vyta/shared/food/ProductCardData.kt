@@ -61,14 +61,10 @@ class LoadCardItem(
 }
 
 /** Same refusal as AddDiaryEntry: impossible per-100 g values (a wrong cooked weight) are not offered. */
-private fun cardOf(recipe: Recipe, per100: Nutrients): DomainResult<CardItem> =
-    if (NutrientPlausibility.violation(per100) !=
-        null
-    ) {
-        invalid("recipe")
-    } else {
-        DomainResult.Success(CardItem.OfRecipe(recipe, per100))
-    }
+private fun cardOf(recipe: Recipe, per100: Nutrients): DomainResult<CardItem> {
+    val impossible = NutrientPlausibility.violation(per100) != null
+    return if (impossible) invalid("recipe") else DomainResult.Success(CardItem.OfRecipe(recipe, per100))
+}
 
 class ObserveFavoriteIds(
     private val foods: FoodRepository,

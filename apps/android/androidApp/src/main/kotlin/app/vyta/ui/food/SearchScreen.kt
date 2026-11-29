@@ -56,6 +56,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -80,7 +81,6 @@ import app.vyta.shared.presentation.food.SearchContent
 import app.vyta.shared.presentation.food.SearchEvent
 import app.vyta.shared.presentation.food.SearchUiState
 import app.vyta.ui.components.VytaOutlineButton
-import app.vyta.ui.components.VytaSecondaryButton
 import app.vyta.ui.components.vytaDashedBorder
 import app.vyta.ui.theme.VytaRadius
 import app.vyta.ui.theme.VytaShapes
@@ -99,6 +99,7 @@ private val SkeletonHeight = 64.dp
 private const val SKELETON_DELAY_MILLIS = 150L
 private const val SKELETON_ROWS = 4
 private const val QUOTED_QUERY_LIMIT = 40
+private const val SEPARATE_KCAL_FONT_SCALE = 1.5f
 
 /**
  * Product search. Stateless: [state] comes from the ViewModel, every action goes out as an event or a callback.
@@ -427,21 +428,36 @@ private fun ResultRow(
                         )
                     }
                 }
-                // The brand gives way (one line, ellipsis); the energy figure is never cut.
-                Row {
+                // The brand gives way (one line, ellipsis); the energy figure is never cut and, at large fonts, has
+                // its own line.
+                val separate = LocalDensity.current.fontScale >= SEPARATE_KCAL_FONT_SCALE
+                val brandText: @Composable (Modifier) -> Unit = {
                     Text(
                         brand,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.sec,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = it,
                     )
+                }
+                val kcalText = formatKcal(item.kcalPer100)
+                if (separate) {
+                    brandText(Modifier)
                     Text(
-                        stringResource(R.string.search_row_kcal, formatKcal(item.kcalPer100)),
+                        stringResource(R.string.search_row_kcal_line, kcalText),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.sec,
                     )
+                } else {
+                    Row {
+                        brandText(Modifier.weight(1f, fill = false))
+                        Text(
+                            stringResource(R.string.search_row_kcal, kcalText),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.sec,
+                        )
+                    }
                 }
             }
             Box(
@@ -483,10 +499,10 @@ private fun NotFoundCard(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-            VytaSecondaryButton(
+            SoftAccentButton(
                 text = stringResource(R.string.search_scan),
+                icon = R.drawable.ic_ph_barcode,
                 onClick = onScan,
-                leadingIcon = R.drawable.ic_ph_barcode,
                 modifier = Modifier.weight(1f),
             )
             VytaOutlineButton(
@@ -588,5 +604,30 @@ private fun ManualEntryCard(onClick: () -> Unit) {
             )
         }
         Icon(painterResource(R.drawable.ic_ph_caret_right), null, Modifier.size(IconSize), colors.sec)
+    }
+}
+
+/** The scan button of the "not in the base" card: soft accent fill as in the mockup, 48 dp. */
+@Composable
+private fun SoftAccentButton(
+    text: String,
+    icon: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VytaTheme.colors
+    Row(
+        modifier =
+            modifier
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .clip(VytaShapes.Button)
+                .background(colors.accentSoft)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = VytaSpacing.M),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(IconSize), colors.ink)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = colors.ink, maxLines = 1)
     }
 }

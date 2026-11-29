@@ -385,7 +385,7 @@ class ManualFoodViewModel(
         val prompt =
             KcalMismatchPrompt(
                 entered = per100.kcal,
-                suggested = expected.roundToInt().coerceAtMost(MAX_KCAL_PER_100G),
+                suggested = suggestedKcal(expected),
                 canFix = expected >= per100.kcal,
             )
         model.update { it.copy(mismatch = prompt) }
@@ -453,8 +453,6 @@ class ManualFoodViewModel(
         /** Per food, to keep the form short; the data model allows more. */
         const val MAX_UNITS = 10
 
-        /** The physical limit of kcal per 100 g (pure fat), the same bound as the plausibility rule. */
-        private const val MAX_KCAL_PER_100G = 902
         private const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
