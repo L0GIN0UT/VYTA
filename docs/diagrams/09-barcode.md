@@ -54,7 +54,7 @@ flowchart TD
     Label -- "да" --> Vlm["VLM читает таблицу пищевой ценности<br/>(4.7) → предзаполненная форма"]
     Label -- "нет" --> Manual["Ручной ввод продукта"]
     Draft --> NewFood
-    Vlm --> NewFood["Новый продукт: source = user,<br/>status = pending (виден автору сразу)"]
+    Vlm --> NewFood["Новый продукт: source = user,<br/>status = private (виден только автору);<br/>pending — только если автор предложил его в каталог"]
     Manual --> NewFood
     Store --> Card
     NewFood --> Card
@@ -84,4 +84,4 @@ flowchart TD
     Quar --> NR
 ```
 
-Чужой `pending` продукт с тем же GTIN в цепочку не попадает: он виден только автору.
+Чужой `private`/`pending` продукт с тем же GTIN в цепочку не попадает: он виден только автору.

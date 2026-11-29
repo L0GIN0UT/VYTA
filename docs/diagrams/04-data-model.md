@@ -133,7 +133,8 @@ erDiagram
         text name
         float8 kcal "на 100 г"
         enum source "off, user, admin"
-        enum status "pending, approved, rejected, hidden"
+        enum status "private, pending, approved, rejected, hidden"
+        bool share_requested "просьба автора; только user"
         uuid created_by FK "SET NULL"
     }
     food_units {
