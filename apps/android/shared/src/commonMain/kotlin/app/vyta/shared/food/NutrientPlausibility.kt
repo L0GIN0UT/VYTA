@@ -54,12 +54,13 @@ object NutrientPlausibility {
      * Soft check: label kcal differs from 4P + 4C + 9F (+ 2 per g of fiber when known)
      * by more than max(20 kcal, 20%).
      */
-    fun kcalMismatch(n: Nutrients): Boolean {
-        val computed =
-            KCAL_PER_G_PROTEIN_CARBS * (n.protein + n.carbs) + KCAL_PER_G_FAT * n.fat +
-                KCAL_PER_G_FIBER * (n.fiber ?: 0.0)
-        return abs(n.kcal - computed) > maxOf(KCAL_TOLERANCE_ABS, KCAL_TOLERANCE_REL * n.kcal)
-    }
+    fun kcalMismatch(n: Nutrients): Boolean =
+        abs(n.kcal - expectedKcal(n)) > maxOf(KCAL_TOLERANCE_ABS, KCAL_TOLERANCE_REL * n.kcal)
+
+    /** What the label kcal should be by the macros: 4 per g of protein and carbs, 9 per g of fat, 2 per g of fibre. */
+    fun expectedKcal(n: Nutrients): Double =
+        KCAL_PER_G_PROTEIN_CARBS * (n.protein + n.carbs) + KCAL_PER_G_FAT * n.fat +
+            KCAL_PER_G_FIBER * (n.fiber ?: 0.0)
 
     private fun limit(field: String) = if (field == "kcal") MAX_KCAL_PER_100G else MAX_GRAMS_PER_100G
 

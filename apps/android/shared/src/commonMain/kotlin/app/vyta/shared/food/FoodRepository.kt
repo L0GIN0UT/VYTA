@@ -40,6 +40,9 @@ interface FoodRepository {
 
     fun observeFavoriteIds(): Flow<Set<String>>
 
+    /** Favorite foods ordered by name; a favorite whose food is gone is skipped. */
+    fun observeFavorites(): Flow<List<Food>>
+
     /**
      * Flips the favorite flag; returns the new state. Favorites are a set keyed by food id, so unlike
      * other entities a tombstone may be revived by favoriting again (last write wins).
@@ -181,6 +184,13 @@ class SqlDelightFoodRepository(
             .asFlow()
             .mapToList(dispatcher)
             .map { it.toSet() }
+
+    override fun observeFavorites(): Flow<List<Food>> =
+        queries
+            .selectFavoriteFoods()
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun toggleFavorite(foodId: String): Boolean =
         withContext(dispatcher) {

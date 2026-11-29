@@ -80,3 +80,9 @@ SELECT * FROM favorites WHERE food_id = ?;
 
 selectFavoriteIds:
 SELECT food_id FROM favorites WHERE deleted_at IS NULL;
+
+selectFavoriteFoods:
+SELECT f.* FROM foods f
+JOIN favorites v ON v.food_id = f.id
+WHERE f.deleted_at IS NULL AND v.deleted_at IS NULL
+ORDER BY f.name, f.id;
