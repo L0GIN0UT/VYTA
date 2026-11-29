@@ -44,6 +44,7 @@ fun UserMessage.toText(resources: Resources): String =
 fun UserMessage.actionLabel(resources: Resources): String? =
     when (this) {
         is UserMessage.EntryLogged -> resources.getString(R.string.action_undo)
+
         UserMessage.EntryDeleted,
         UserMessage.SyncRetried,
         UserMessage.SendStarted,
