@@ -51,11 +51,13 @@ object NutrientPlausibility {
         n.protein + n.fat + n.carbs + (n.fiber ?: 0.0) > MAX_GRAMS_PER_100G + SUM_EPSILON
 
     /**
-     * Soft check: label kcal differs from 4P + 4C + 9F (+ 2 per g of fiber when known)
-     * by more than max(20 kcal, 20%).
+     * Soft check: label kcal differs from 4P + 4C + 9F (+ 2 per g of fiber when known) by more than
+     * max(20 kcal, 20% of the larger of the two), so the verdict is the same whichever side was mistyped.
      */
-    fun kcalMismatch(n: Nutrients): Boolean =
-        abs(n.kcal - expectedKcal(n)) > maxOf(KCAL_TOLERANCE_ABS, KCAL_TOLERANCE_REL * n.kcal)
+    fun kcalMismatch(n: Nutrients): Boolean {
+        val expected = expectedKcal(n)
+        return abs(n.kcal - expected) > maxOf(KCAL_TOLERANCE_ABS, KCAL_TOLERANCE_REL * maxOf(n.kcal, expected))
+    }
 
     /** What the label kcal should be by the macros: 4 per g of protein and carbs, 9 per g of fat, 2 per g of fibre. */
     fun expectedKcal(n: Nutrients): Double =

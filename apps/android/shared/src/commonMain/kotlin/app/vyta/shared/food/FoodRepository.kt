@@ -32,7 +32,11 @@ interface FoodRepository {
 
     suspend fun unit(unitId: String): FoodUnit?
 
-    /** Case-insensitive (incl. Cyrillic, ё = е) substring search over name and brand; wildcards are literal. */
+    /**
+     * Case-insensitive (incl. Cyrillic, ё = е) substring search over name and brand; wildcards are literal.
+     * Foods that start with the query come first, then by name; hidden and rejected foods are never returned (the
+     * filter runs before the limit, so they cannot push real matches out of the list).
+     */
     fun observeSearch(query: String, limit: Int = DEFAULT_SEARCH_LIMIT): Flow<List<Food>>
 
     /** Foods most recently used in the diary first. */

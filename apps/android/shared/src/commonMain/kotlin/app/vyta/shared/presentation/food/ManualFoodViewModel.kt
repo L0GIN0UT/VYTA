@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -89,10 +91,15 @@ data class UnitEditor(
     val grams: String = "",
 )
 
-/** The entered kcal does not fit the macros; [suggested] is what the macros add up to. */
+/**
+ * The entered kcal does not fit the macros; [suggested] is what the macros add up to (at most 902, the physical
+ * limit). [canFix] is false when the macros give *less* than the label says: alcohol and sugar substitutes carry
+ * energy the macros do not show, so "correcting" the label to the macros would be wrong.
+ */
 data class KcalMismatchPrompt(
     val entered: Double,
     val suggested: Int,
+    val canFix: Boolean = true,
 )
 
 data class ManualFoodUiState(
@@ -104,6 +111,8 @@ data class ManualFoodUiState(
     val unitEditor: UnitEditor?,
     val mismatch: KcalMismatchPrompt?,
     val saving: Boolean,
+    /** Counts rejected saves, so the screen can move focus to the first wrong field every time, not only once. */
+    val failedSaves: Int = 0,
 ) {
     val canAddUnit: Boolean get() = units.size < ManualFoodViewModel.MAX_UNITS
 }
@@ -151,14 +160,14 @@ sealed interface ManualFoodEffect {
 }
 
 private data class Model(
-    val form: ManualFoodForm,
     val errors: Map<ManualFoodField, FieldError> = emptyMap(),
     val formError: FormError? = null,
+    /** Null follows the "always show details" setting; a tap or an error in the details fixes it. */
     val detailsOverride: Boolean? = null,
     val units: List<ManualUnit> = emptyList(),
-    val unitEditor: UnitEditor? = null,
     val mismatch: KcalMismatchPrompt? = null,
     val saving: Boolean = false,
+    val failedSaves: Int = 0,
 )
 
 @Suppress("TooManyFunctions") // one small handler per user action
@@ -167,21 +176,46 @@ class ManualFoodViewModel(
     private val saveFood: SaveManualFood,
     settings: SettingsStore,
 ) : ViewModel() {
-    private val model =
-        MutableStateFlow(Model(ManualFoodForm(name = args.prefillName.orEmpty().take(Limits.MAX_NAME_LENGTH))))
+    private val formFlow =
+        MutableStateFlow(
+            ManualFoodForm(
+                name =
+                    args.prefillName
+                        .orEmpty()
+                        .withoutLineBreaks()
+                        .takeCodePoints(Limits.MAX_NAME_LENGTH),
+            ),
+        )
+    private val editorFlow = MutableStateFlow<UnitEditor?>(null)
+    private val model = MutableStateFlow(Model())
+    private val detailsSetting = settings.settings.map { it.alwaysShowDetailedNutrients }
     private val effectChannel = Channel<ManualFoodEffect>(Channel.BUFFERED)
-    private var detailsFromSetting = false
+
+    /** What the text fields show: straight from the source, so a keystroke is never rendered from a stale copy. */
+    val form: StateFlow<ManualFoodForm> = formFlow.asStateFlow()
+
+    /** The unit being added, with the same direct path for its two text fields. */
+    val unitEditor: StateFlow<UnitEditor?> = editorFlow.asStateFlow()
 
     val effects: Flow<ManualFoodEffect> = effectChannel.receiveAsFlow()
 
     val state: StateFlow<ManualFoodUiState> =
-        combine(model, settings.settings.map { it.alwaysShowDetailedNutrients }) { current, setting ->
-            detailsFromSetting = setting
-            current.toUiState(setting)
+        combine(model, formFlow, editorFlow, detailsSetting) { current, typed, editor, setting ->
+            ManualFoodUiState(
+                form = typed,
+                errors = current.errors,
+                formError = current.formError,
+                detailsExpanded = current.detailsOverride ?: setting,
+                units = current.units,
+                unitEditor = editor,
+                mismatch = current.mismatch,
+                saving = current.saving,
+                failedSaves = current.failedSaves,
+            )
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            model.value.toUiState(false),
+            ManualFoodUiState(formFlow.value, emptyMap(), null, false, emptyList(), null, null, false),
         )
 
     fun onEvent(event: ManualFoodEvent) {
@@ -191,7 +225,7 @@ class ManualFoodViewModel(
             }
 
             ManualFoodEvent.ToggleDetails -> {
-                model.update { it.copy(detailsOverride = !expanded(it)) }
+                toggleDetails()
             }
 
             ManualFoodEvent.OpenUnitEditor -> {
@@ -199,11 +233,13 @@ class ManualFoodViewModel(
             }
 
             ManualFoodEvent.CloseUnitEditor -> {
-                model.update { it.closeEditor() }
+                closeEditor()
             }
 
             is ManualFoodEvent.UnitNameChanged -> {
-                editUnit(ManualFoodField.UNIT_NAME) { it.copy(name = event.text) }
+                editUnit(ManualFoodField.UNIT_NAME) {
+                    it.copy(name = event.text.withoutLineBreaks())
+                }
             }
 
             is ManualFoodEvent.UnitGramsChanged -> {
@@ -215,15 +251,7 @@ class ManualFoodViewModel(
             }
 
             is ManualFoodEvent.RemoveUnit -> {
-                model.update {
-                    it.copy(
-                        units =
-                            it.units.filterIndexed { i, _ ->
-                                i !=
-                                    event.index
-                            },
-                    )
-                }
+                removeUnit(event.index)
             }
 
             ManualFoodEvent.Save -> {
@@ -240,13 +268,11 @@ class ManualFoodViewModel(
         }
     }
 
-    private fun expanded(current: Model) = current.detailsOverride ?: detailsFromSetting
-
     private fun ManualFoodForm.with(field: ManualFoodField, text: String): ManualFoodForm =
         when (field) {
-            ManualFoodField.NAME -> copy(name = text)
-            ManualFoodField.BRAND -> copy(brand = text)
-            ManualFoodField.GTIN -> copy(gtin = text)
+            ManualFoodField.NAME -> copy(name = text.withoutLineBreaks())
+            ManualFoodField.BRAND -> copy(brand = text.withoutLineBreaks())
+            ManualFoodField.GTIN -> copy(gtin = text.withoutLineBreaks())
             ManualFoodField.KCAL -> copy(kcal = text)
             ManualFoodField.PROTEIN -> copy(protein = text)
             ManualFoodField.FAT -> copy(fat = text)
@@ -258,165 +284,177 @@ class ManualFoodViewModel(
         }
 
     private fun change(field: ManualFoodField, text: String) {
+        formFlow.update { it.with(field, text) }
         model.update {
-            it.copy(
-                form = it.form.with(field, text),
-                errors = it.errors - field,
-                // Any edit makes the earlier "do the macros fit" question and the macros error stale.
-                formError = null,
-                mismatch = null,
-            )
+            // Any edit makes the earlier "do the macros fit" question and the macros error stale.
+            it.copy(errors = it.errors - field, formError = null, mismatch = null)
+        }
+    }
+
+    private fun toggleDetails() {
+        viewModelScope.launch {
+            val setting = detailsSetting.first()
+            model.update { it.copy(detailsOverride = !(it.detailsOverride ?: setting)) }
         }
     }
 
     private fun openUnitEditor() {
-        model.update { if (it.units.size < MAX_UNITS) it.copy(unitEditor = UnitEditor()) else it }
+        if (model.value.units.size < MAX_UNITS) editorFlow.value = UnitEditor()
     }
 
-    private fun Model.closeEditor() =
-        copy(unitEditor = null, errors = errors - ManualFoodField.UNIT_NAME - ManualFoodField.UNIT_GRAMS)
+    private fun closeEditor() {
+        editorFlow.value = null
+        model.update { it.copy(errors = it.errors - ManualFoodField.UNIT_NAME - ManualFoodField.UNIT_GRAMS) }
+    }
 
     private fun editUnit(field: ManualFoodField, change: (UnitEditor) -> UnitEditor) {
-        model.update { current ->
-            current.unitEditor?.let { current.copy(unitEditor = change(it), errors = current.errors - field) }
-                ?: current
-        }
+        if (editorFlow.value == null) return
+        editorFlow.update { it?.let(change) }
+        model.update { it.copy(errors = it.errors - field) }
+    }
+
+    private fun removeUnit(index: Int) {
+        model.update { it.copy(units = it.units.filterIndexed { position, _ -> position != index }) }
     }
 
     private fun confirmUnit() {
-        val current = model.value
-        val editor = current.unitEditor ?: return
+        val editor = editorFlow.value ?: return
+        val units = model.value.units
         val name = editor.name.trim()
         val grams = parseDecimal(editor.grams)
-        val errors =
-            buildMap {
-                when {
-                    name.isEmpty() -> {
-                        put(ManualFoodField.UNIT_NAME, FieldError.REQUIRED)
-                    }
-
-                    name.length > Limits.MAX_NAME_LENGTH -> {
-                        put(ManualFoodField.UNIT_NAME, FieldError.TOO_LONG)
-                    }
-
-                    current.units.any { it.name.equals(name, ignoreCase = true) } -> {
-                        put(ManualFoodField.UNIT_NAME, FieldError.DUPLICATE_UNIT)
-                    }
-                }
-                when {
-                    editor.grams.isBlank() -> put(ManualFoodField.UNIT_GRAMS, FieldError.REQUIRED)
-                    grams == null -> put(ManualFoodField.UNIT_GRAMS, FieldError.NOT_A_NUMBER)
-                    grams <= 0.0 -> put(ManualFoodField.UNIT_GRAMS, FieldError.NOT_POSITIVE)
-                    grams > Limits.MAX_UNIT_GRAMS -> put(ManualFoodField.UNIT_GRAMS, FieldError.UNIT_TOO_HEAVY)
-                }
-            }
+        val errors = unitErrors(editor, name, grams, units)
         if (errors.isNotEmpty() || grams == null) {
             model.update { it.copy(errors = it.errors + errors) }
         } else {
-            model.update { it.closeEditor().copy(units = it.units + ManualUnit(name, grams)) }
+            closeEditor()
+            model.update { it.copy(units = it.units + ManualUnit(name, grams)) }
         }
     }
 
+    private fun unitErrors(
+        editor: UnitEditor,
+        name: String,
+        grams: Double?,
+        units: List<ManualUnit>,
+    ): Map<ManualFoodField, FieldError> =
+        buildMap {
+            FormParser.textError(name, required = true)?.let { put(ManualFoodField.UNIT_NAME, it) }
+            if (!containsKey(ManualFoodField.UNIT_NAME) && units.any { it.name.equals(name, ignoreCase = true) }) {
+                put(ManualFoodField.UNIT_NAME, FieldError.DUPLICATE_UNIT)
+            }
+            when {
+                editor.grams.isBlank() -> put(ManualFoodField.UNIT_GRAMS, FieldError.REQUIRED)
+                grams == null -> put(ManualFoodField.UNIT_GRAMS, FieldError.NOT_A_NUMBER)
+                grams <= 0.0 -> put(ManualFoodField.UNIT_GRAMS, FieldError.NOT_POSITIVE)
+                grams > Limits.MAX_UNIT_GRAMS -> put(ManualFoodField.UNIT_GRAMS, FieldError.UNIT_TOO_HEAVY)
+            }
+        }
+
     private fun fixKcal() {
-        val prompt = model.value.mismatch ?: return
-        model.update { it.copy(form = it.form.copy(kcal = prompt.suggested.toString()), mismatch = null) }
+        val prompt = model.value.mismatch?.takeIf { it.canFix } ?: return
+        formFlow.update { it.copy(kcal = prompt.suggested.toString()) }
+        model.update { it.copy(mismatch = null) }
     }
 
     private fun save(mismatchConfirmed: Boolean) {
-        val current = model.value
-        val parsed = FormParser.parse(current.form)
+        val form = formFlow.value
+        val parsed = FormParser.parse(form)
         val per100 = parsed.per100
-        if (current.saving) return
-        if (per100 == null) {
-            showErrors(parsed.errors)
-            return
+        when {
+            model.value.saving -> Unit
+            per100 == null -> showErrors(parsed.errors)
+            else -> check(per100, form, mismatchConfirmed)
         }
+    }
+
+    private fun check(
+        per100: Nutrients,
+        form: ManualFoodForm,
+        mismatchConfirmed: Boolean,
+    ) {
         val violation = NutrientPlausibility.violation(per100)
         when {
-            violation != null -> {
-                showViolation(violation)
-            }
-
-            !mismatchConfirmed && NutrientPlausibility.kcalMismatch(per100) -> {
-                val suggested = NutrientPlausibility.expectedKcal(per100).roundToInt()
-                model.update { it.copy(mismatch = KcalMismatchPrompt(per100.kcal, suggested)) }
-            }
-
-            else -> {
-                store(per100, current)
-            }
+            violation != null -> showViolation(violation)
+            !mismatchConfirmed && NutrientPlausibility.kcalMismatch(per100) -> askAboutKcal(per100)
+            else -> store(per100, form)
         }
+    }
+
+    private fun askAboutKcal(per100: Nutrients) {
+        val expected = NutrientPlausibility.expectedKcal(per100)
+        val prompt =
+            KcalMismatchPrompt(
+                entered = per100.kcal,
+                suggested = expected.roundToInt().coerceAtMost(MAX_KCAL_PER_100G),
+                canFix = expected >= per100.kcal,
+            )
+        model.update { it.copy(mismatch = prompt) }
     }
 
     private fun showErrors(errors: Map<ManualFoodField, FieldError>) {
         model.update {
             val reveal = if (errors.keys.any { field -> field.isDetail }) true else it.detailsOverride
-            it.copy(errors = errors, formError = null, mismatch = null, detailsOverride = reveal)
+            it.copy(
+                errors = errors,
+                formError = null,
+                mismatch = null,
+                detailsOverride = reveal,
+                failedSaves =
+                    it.failedSaves + 1,
+            )
         }
     }
 
     private fun showViolation(violation: String) {
-        val error: Pair<ManualFoodField, FieldError>? =
-            when (violation) {
-                "kcal" -> ManualFoodField.KCAL to FieldError.KCAL_TOO_HIGH
-                "protein" -> ManualFoodField.PROTEIN to FieldError.OVER_100_G
-                "fat" -> ManualFoodField.FAT to FieldError.OVER_100_G
-                "carbs" -> ManualFoodField.CARBS to FieldError.OVER_100_G
-                "fiber" -> ManualFoodField.FIBER to FieldError.OVER_100_G
-                "salt" -> ManualFoodField.SALT to FieldError.OVER_100_G
-                "sugar" -> ManualFoodField.SUGAR to FieldError.SUGAR_ABOVE_CARBS
-                else -> null
-            }
+        val error = plausibilityError(violation)
         model.update {
             it.copy(
                 errors = error?.let { (field, kind) -> mapOf(field to kind) }.orEmpty(),
                 formError = FormError.MACROS_EXCEED_WEIGHT.takeIf { error == null },
                 mismatch = null,
                 detailsOverride = if (error?.first?.isDetail == true) true else it.detailsOverride,
+                failedSaves = it.failedSaves + 1,
             )
         }
     }
 
-    private fun store(per100: Nutrients, current: Model) {
+    private fun store(per100: Nutrients, form: ManualFoodForm) {
         model.update { it.copy(saving = true, errors = emptyMap(), formError = null, mismatch = null) }
-        val form = current.form
         val input =
             ManualFoodInput(
                 name = form.name,
                 brand = form.brand.ifBlank { null },
                 gtin = form.gtin.ifBlank { null },
                 per100 = per100,
-                units = current.units.map { UnitInput(name = it.name, grams = it.grams) },
+                units = model.value.units.map { UnitInput(name = it.name, grams = it.grams) },
             )
         viewModelScope.launch {
             when (val result = saveFood(input)) {
-                is DomainResult.Success -> {
-                    effectChannel.send(ManualFoodEffect.Saved(result.value.food.id))
-                }
-
-                is DomainResult.Failure -> {
-                    // The form was validated first: this is a rule only the domain knows (e.g. forbidden characters).
-                    model.update { it.copy(saving = false, formError = FormError.SAVE_FAILED) }
-                }
+                is DomainResult.Success -> effectChannel.send(ManualFoodEffect.Saved(result.value.food.id))
+                is DomainResult.Failure -> showFailure(result.error.toSaveFailure())
             }
         }
     }
 
-    private fun Model.toUiState(setting: Boolean) =
-        ManualFoodUiState(
-            form = form,
-            errors = errors,
-            formError = formError,
-            detailsExpanded = detailsOverride ?: setting,
-            units = units,
-            unitEditor = unitEditor,
-            mismatch = mismatch,
-            saving = saving,
-        )
+    private fun showFailure(failure: SaveFailure) {
+        model.update {
+            val reveal = if (failure.errors.keys.any { field -> field.isDetail }) true else it.detailsOverride
+            it.copy(
+                saving = false,
+                errors = failure.errors,
+                formError = failure.formError,
+                detailsOverride = reveal,
+                failedSaves = it.failedSaves + 1,
+            )
+        }
+    }
 
     companion object {
         /** Per food, to keep the form short; the data model allows more. */
         const val MAX_UNITS = 10
+
+        /** The physical limit of kcal per 100 g (pure fat), the same bound as the plausibility rule. */
+        private const val MAX_KCAL_PER_100G = 902
         private const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

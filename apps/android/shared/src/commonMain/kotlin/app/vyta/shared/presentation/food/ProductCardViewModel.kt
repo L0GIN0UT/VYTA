@@ -32,7 +32,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -65,6 +66,9 @@ sealed interface ProductCardUiState {
     data object Loading : ProductCardUiState
 
     data object NotFound : ProductCardUiState
+
+    /** A recipe whose values are impossible (usually a wrong cooked weight): it cannot be logged until fixed. */
+    data object Unavailable : ProductCardUiState
 
     @Suppress("LongParameterList") // a flat immutable screen state
     data class Ready(
@@ -142,13 +146,47 @@ private data class Context(
     val budget: DayBudget,
 )
 
-@Suppress("LongParameterList") // constructor-injected collaborators
+private sealed interface Loaded {
+    data object Loading : Loaded
+
+    data object Missing : Loaded
+
+    data object Impossible : Loaded
+
+    data class Found(
+        val item: CardItem,
+    ) : Loaded
+}
+
+/** The amount rules of a card; pure, and read from the latest input so a fast second tap never sees stale state. */
+private class Amounts(
+    item: CardItem,
+    unitId: String?,
+) {
+    val unit: FoodUnit? = (item as? CardItem.OfFood)?.units?.firstOrNull { it.id == unitId }
+    val default = if (unit == null) DEFAULT_GRAMS else DEFAULT_UNIT_QUANTITY
+    val step = if (unit == null) GRAMS_STEP else UNIT_STEP
+    val min = if (unit == null) MIN_GRAMS else MIN_UNIT_QUANTITY
+    val max = if (unit == null) Limits.MAX_ENTRY_GRAMS else floor(Limits.MAX_ENTRY_GRAMS / unit.grams * TENTHS) / TENTHS
+
+    private companion object {
+        const val DEFAULT_GRAMS = 100.0
+        const val DEFAULT_UNIT_QUANTITY = 1.0
+        const val GRAMS_STEP = 10.0
+        const val UNIT_STEP = 0.5
+        const val MIN_GRAMS = 1.0
+        const val MIN_UNIT_QUANTITY = 0.1
+        const val TENTHS = 10.0
+    }
+}
+
+@Suppress("LongParameterList", "TooManyFunctions") // constructor-injected collaborators; one handler per action
 class ProductCardViewModel(
     private val args: ProductCardArgs,
     private val clock: AppClock,
     loadItem: LoadCardItem,
     observeFavoriteIds: ObserveFavoriteIds,
-    observeSlots: ObserveLoggableSlots,
+    private val observeSlots: ObserveLoggableSlots,
     observeBudget: ObserveDayBudget,
     settings: SettingsStore,
     private val addEntry: AddDiaryEntry,
@@ -156,13 +194,20 @@ class ProductCardViewModel(
     private val messages: UserMessages,
 ) : ViewModel() {
     private val input = MutableStateFlow(CardInput())
+    private val loaded = MutableStateFlow<Loaded>(Loaded.Loading)
     private val effectChannel = Channel<ProductCardEffect>(Channel.BUFFERED)
-    private var item: CardItem? = null
 
     val effects: Flow<ProductCardEffect> = effectChannel.receiveAsFlow()
 
-    private val loaded: Flow<CardItem?> =
-        flow { emit((loadItem(args.itemId) as? DomainResult.Success)?.value) }
+    init {
+        viewModelScope.launch {
+            loaded.value =
+                when (val result = loadItem(args.itemId)) {
+                    is DomainResult.Success -> Loaded.Found(result.value)
+                    is DomainResult.Failure -> missingOrImpossible(result.error)
+                }
+        }
+    }
 
     val state: StateFlow<ProductCardUiState> =
         combine(
@@ -170,14 +215,18 @@ class ProductCardViewModel(
             combine(observeFavoriteIds(), observeSlots(), observeBudget(args.date), ::Context),
             combine(input, settings.settings.map { it.alwaysShowDetailedNutrients }, ::Pair),
         ) { loadedItem, context, (cardInput, showDetails) ->
-            item = loadedItem
-            loadedItem?.let { build(it, context, cardInput, showDetails) } ?: ProductCardUiState.NotFound
+            when (loadedItem) {
+                Loaded.Loading -> ProductCardUiState.Loading
+                Loaded.Missing -> ProductCardUiState.NotFound
+                Loaded.Impossible -> ProductCardUiState.Unavailable
+                is Loaded.Found -> build(loadedItem.item, context, cardInput, showDetails)
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProductCardUiState.Loading)
 
     fun onEvent(event: ProductCardEvent) {
         when (event) {
-            is ProductCardEvent.Step -> step(event.direction)
-            is ProductCardEvent.QuantityChanged -> changeQuantity(event.value)
+            is ProductCardEvent.Step -> changeAmount { amounts, current -> stepped(amounts, current, event.direction) }
+            is ProductCardEvent.QuantityChanged -> changeAmount { amounts, _ -> typed(amounts, event.value) }
             is ProductCardEvent.UnitSelected -> input.update { it.copy(unitId = event.unitId, quantity = null) }
             is ProductCardEvent.SlotSelected -> input.update { it.copy(slotKey = event.slotKey) }
             ProductCardEvent.ToggleDetails -> input.update { it.copy(detailsToggled = !it.detailsToggled) }
@@ -186,81 +235,111 @@ class ProductCardViewModel(
         }
     }
 
-    private fun ready(): ProductCardUiState.Ready? = state.value as? ProductCardUiState.Ready
+    private fun foundItem(): CardItem? = (loaded.value as? Loaded.Found)?.item
 
-    private fun step(direction: Int) {
-        val ready = ready() ?: return
-        val next = ready.quantity + direction * ready.quantityStep
-        when {
-            direction > 0 -> input.update { it.copy(quantity = next.coerceAtMost(ready.quantityMax)) }
-            next >= ready.quantityMin -> input.update { it.copy(quantity = next) }
+    /** Applies [change] to the latest input atomically: two quick taps are two steps, not one stale step twice. */
+    private fun changeAmount(change: (Amounts, Double) -> Double?) {
+        val item = foundItem() ?: return
+        input.update { current ->
+            val amounts = Amounts(item, current.unitId)
+            val next = change(amounts, current.quantity ?: amounts.default)
+            if (next == null) current else current.copy(quantity = next)
         }
     }
 
-    private fun changeQuantity(value: Double) {
-        val ready = ready() ?: return
-        if (value.isFinite()) input.update { it.copy(quantity = value.coerceIn(0.0, ready.quantityMax)) }
+    private fun stepped(
+        amounts: Amounts,
+        current: Double,
+        direction: Int,
+    ): Double? {
+        val next = current + direction * amounts.step
+        return when {
+            direction > 0 -> next.coerceAtMost(amounts.max)
+            next >= amounts.min -> next
+            else -> null
+        }
     }
 
+    private fun typed(amounts: Amounts, value: Double): Double? =
+        value.takeIf { it.isFinite() }?.coerceIn(0.0, amounts.max)
+
     private fun toggleFavoriteOfFood() {
-        val ready = ready() ?: return
-        if (ready.canFavorite) viewModelScope.launch { toggleFavorite(args.itemId) }
+        val item = foundItem() as? CardItem.OfFood ?: return
+        viewModelScope.launch { toggleFavorite(item.id) }
     }
 
     private fun save() {
-        val ready = ready() ?: return
-        val loadedItem = item ?: return
-        if (ready.saving || ready.preview == null) return
-        input.update { it.copy(saving = true, error = null) }
-        val portion =
-            ready.selectedUnitId?.let { Portion.OfUnit(it, ready.quantity) } ?: Portion.Grams(ready.quantity)
-        val target =
-            when (loadedItem) {
-                is CardItem.OfFood -> EntryTarget.OfFood(loadedItem.id)
-                is CardItem.OfRecipe -> EntryTarget.OfRecipe(loadedItem.id)
-            }
+        val item = foundItem() ?: return
+        // Claimed on the latest input, not on the rendered state: a second tap before the first one is rendered
+        // finds `saving` already set.
+        val claimed = input.getAndUpdate { if (it.saving) it else it.copy(saving = true, error = null) }
+        if (claimed.saving) return
         viewModelScope.launch {
-            when (val result = addEntry(AddEntryRequest(args.date, ready.slotKey, target, portion))) {
-                is DomainResult.Success -> {
-                    messages.post(UserMessage.EntryLogged(result.value.id, ready.slotKey, ready.preview.kcalRounded))
-                    effectChannel.send(ProductCardEffect.Logged)
-                }
+            val amounts = Amounts(item, claimed.unitId)
+            val quantity = claimed.quantity ?: amounts.default
+            val portion = amounts.unit?.let { Portion.OfUnit(it.id, quantity) } ?: Portion.Grams(quantity)
+            val preview = PortionPreview.of(item.per100, portion, amounts.unit)
+            if (preview == null) {
+                input.update { it.copy(saving = false) }
+            } else {
+                log(item, claimed, portion, preview)
+            }
+        }
+    }
 
-                is DomainResult.Failure -> {
-                    input.update { it.copy(saving = false, error = result.error.toCardError()) }
-                }
+    private suspend fun log(
+        item: CardItem,
+        claimed: CardInput,
+        portion: Portion,
+        preview: PortionPreview,
+    ) {
+        val slotKey = effectiveSlot(claimed.slotKey ?: args.slotKey, observeSlots().first())
+        val target =
+            when (item) {
+                is CardItem.OfFood -> EntryTarget.OfFood(item.id)
+                is CardItem.OfRecipe -> EntryTarget.OfRecipe(item.id)
+            }
+        when (val result = addEntry(AddEntryRequest(args.date, slotKey, target, portion))) {
+            is DomainResult.Success -> {
+                messages.post(UserMessage.EntryLogged(result.value.id, slotKey, preview.kcalRounded))
+                effectChannel.send(ProductCardEffect.Logged)
+            }
+
+            is DomainResult.Failure -> {
+                input.update { it.copy(saving = false, error = result.error.toCardError()) }
             }
         }
     }
 
     private fun build(
-        loaded: CardItem,
+        item: CardItem,
         context: Context,
         cardInput: CardInput,
         showDetails: Boolean,
     ): ProductCardUiState.Ready {
-        val units = (loaded as? CardItem.OfFood)?.units.orEmpty()
-        val unit = units.firstOrNull { it.id == cardInput.unitId }
-        val quantity = cardInput.quantity ?: if (unit == null) DEFAULT_GRAMS else DEFAULT_UNIT_QUANTITY
-        val portion = unit?.let { Portion.OfUnit(it.id, quantity) } ?: Portion.Grams(quantity)
-        val preview = PortionPreview.of(loaded.per100, portion, unit)
+        val amounts = Amounts(item, cardInput.unitId)
+        val units = (item as? CardItem.OfFood)?.units.orEmpty()
+        val quantity = cardInput.quantity ?: amounts.default
+        val portion = amounts.unit?.let { Portion.OfUnit(it.id, quantity) } ?: Portion.Grams(quantity)
+        val preview = PortionPreview.of(item.per100, portion, amounts.unit)
         val budget = context.budget
         return ProductCardUiState.Ready(
-            name = loaded.name,
-            brand = (loaded as? CardItem.OfFood)?.food?.brand,
-            per100 = loaded.per100,
-            isFavorite = loaded.id in context.favorites,
-            canFavorite = loaded is CardItem.OfFood,
+            name = item.name,
+            brand = (item as? CardItem.OfFood)?.food?.brand,
+            per100 = item.per100,
+            isFavorite = item.id in context.favorites,
+            canFavorite = item is CardItem.OfFood,
             units = units.map { UnitOption(it.id, it.name, it.grams) },
-            selectedUnitId = unit?.id,
+            selectedUnitId = amounts.unit?.id,
             quantity = quantity,
-            quantityStep = if (unit == null) GRAMS_STEP else UNIT_STEP,
-            quantityMin = if (unit == null) MIN_GRAMS else MIN_UNIT_QUANTITY,
-            quantityMax = maxQuantity(unit),
+            quantityStep = amounts.step,
+            quantityMin = amounts.min,
+            quantityMax = amounts.max,
             preview = preview,
             slots = context.slots.map { SlotOption(it.key, it.name) },
             slotKey = effectiveSlot(cardInput.slotKey ?: args.slotKey, context.slots),
             remainingAfterKcal = budget.planKcal?.let { plan -> preview?.remainingKcalAfter(plan, budget.eatenKcal) },
+            // XOR: the setting is the default and a tap flips it, without writing anything while combining.
             detailsExpanded = showDetails != cardInput.detailsToggled,
             saving = cardInput.saving,
             error = cardInput.error,
@@ -274,8 +353,8 @@ class ProductCardViewModel(
         return listOf(wanted, byTime).firstOrNull { it in keys } ?: keys.firstOrNull() ?: wanted
     }
 
-    private fun maxQuantity(unit: FoodUnit?): Double =
-        if (unit == null) Limits.MAX_ENTRY_GRAMS else floor(Limits.MAX_ENTRY_GRAMS / unit.grams * TENTHS) / TENTHS
+    private fun missingOrImpossible(error: DomainError): Loaded =
+        if (error is DomainError.Invalid) Loaded.Impossible else Loaded.Missing
 
     private fun DomainError.toCardError(): ProductCardError =
         when (this) {
@@ -285,13 +364,6 @@ class ProductCardViewModel(
         }
 
     private companion object {
-        const val DEFAULT_GRAMS = 100.0
-        const val DEFAULT_UNIT_QUANTITY = 1.0
-        const val GRAMS_STEP = 10.0
-        const val UNIT_STEP = 0.5
-        const val MIN_GRAMS = 1.0
-        const val MIN_UNIT_QUANTITY = 0.1
-        const val TENTHS = 10.0
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

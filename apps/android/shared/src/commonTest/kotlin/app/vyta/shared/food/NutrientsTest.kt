@@ -156,6 +156,17 @@ class NutrientPlausibilityTest {
     }
 
     @Test
+    fun kcalMismatchToleranceIsTheSameWhicheverSideIsLarger() {
+        // 100 kcal entered for macros worth 125: 25 off, 20% of the larger value is 25, so no mismatch.
+        val entered100 = Nutrients(100.0, 0.0, 0.0, 31.25)
+        // The reverse: 125 entered for macros worth 100.
+        val entered125 = Nutrients(125.0, 25.0, 0.0, 0.0)
+        assertFalse(NutrientPlausibility.kcalMismatch(entered100))
+        assertFalse(NutrientPlausibility.kcalMismatch(entered125))
+        assertTrue(NutrientPlausibility.kcalMismatch(entered100.copy(kcal = 99.0)))
+    }
+
+    @Test
     fun kcalMismatchUsesMaxOf20kcalAnd20Percent() {
         val computed = Nutrients(kcal = 4 * 10.0 + 4 * 50.0 + 9 * 5.0, protein = 10.0, fat = 5.0, carbs = 50.0) // 285
         assertFalse(NutrientPlausibility.kcalMismatch(computed))

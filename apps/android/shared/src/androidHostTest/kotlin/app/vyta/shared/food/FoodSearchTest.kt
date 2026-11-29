@@ -57,6 +57,22 @@ class FoodSearchTest : DbTest() {
         }
 
     @Test
+    fun hiddenFoodsCannotPushRealMatchesOutOfTheLimit() =
+        runTest {
+            seed("Аа каша скрытая 1", FoodStatus.HIDDEN)
+            seed("Аб каша скрытая 2", FoodStatus.HIDDEN)
+            seed("Вв каша", FoodStatus.APPROVED)
+
+            assertEquals(
+                listOf("Вв каша"),
+                env.foods
+                    .observeSearch("каша", limit = 2)
+                    .first()
+                    .map { it.name },
+            )
+        }
+
+    @Test
     fun aBlankQueryOnTheAllTabSuggestsWhatWasEatenRecently() =
         runTest {
             val oats = food("Овсянка")

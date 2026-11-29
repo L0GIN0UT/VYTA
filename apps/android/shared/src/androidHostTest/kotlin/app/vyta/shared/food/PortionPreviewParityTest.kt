@@ -2,6 +2,8 @@
 
 package app.vyta.shared.food
 
+import app.vyta.shared.common.DomainError
+import app.vyta.shared.common.DomainResult
 import app.vyta.shared.diary.AddEntryRequest
 import app.vyta.shared.diary.DbTest
 import app.vyta.shared.diary.EntryTarget
@@ -59,10 +61,26 @@ class PortionPreviewParityTest : DbTest() {
                 val result = env.addEntry(AddEntryRequest(DAY, "lunch", EntryTarget.OfFood(saved.id), portion))
 
                 assertEquals(
-                    result is app.vyta.shared.common.DomainResult.Failure,
+                    result is DomainResult.Failure,
                     PortionPreview.of(per100, portion, chosen) == null,
                     "$portion",
                 )
             }
+        }
+
+    @Test
+    fun aRecipeWithImpossibleValuesIsRefusedByTheCardAndByTheUseCase() =
+        runTest {
+            val oats = food("Овсянка", Nutrients(400.0, 10.0, 5.0, 70.0))
+            // 100 g of oats "cooked" down to 10 g: 4000 kcal per 100 g.
+            env.recipes.save(
+                Recipe("r1", "Каша", 10.0, listOf(RecipeItem("i1", "r1", oats.id, 100.0)), 1, 1),
+            )
+
+            val card = LoadCardItem(env.foods, env.recipes, env.computeRecipePer100)("r1")
+            val entry = env.addEntry(AddEntryRequest(DAY, "lunch", EntryTarget.OfRecipe("r1"), Portion.Grams(100.0)))
+
+            assertEquals(DomainResult.Failure(DomainError.Invalid("recipe")), card)
+            assertEquals(DomainResult.Failure(DomainError.Invalid("recipe")), entry)
         }
 }

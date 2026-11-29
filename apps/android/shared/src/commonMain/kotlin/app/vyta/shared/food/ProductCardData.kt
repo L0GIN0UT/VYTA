@@ -1,7 +1,8 @@
 package app.vyta.shared.food
 
 import app.vyta.shared.common.DomainResult
-import app.vyta.shared.common.map
+import app.vyta.shared.common.flatMap
+import app.vyta.shared.common.invalid
 import app.vyta.shared.common.notFound
 import app.vyta.shared.diary.MealSlot
 import app.vyta.shared.diary.MealSlotRepository
@@ -53,11 +54,21 @@ class LoadCardItem(
         val recipe = if (food == null) recipes.get(id) else null
         return when {
             food != null -> DomainResult.Success(CardItem.OfFood(food, foods.units(id)))
-            recipe != null -> computePer100(recipe).map { CardItem.OfRecipe(recipe, it) }
+            recipe != null -> computePer100(recipe).flatMap { cardOf(recipe, it) }
             else -> notFound("food", id)
         }
     }
 }
+
+/** Same refusal as AddDiaryEntry: impossible per-100 g values (a wrong cooked weight) are not offered. */
+private fun cardOf(recipe: Recipe, per100: Nutrients): DomainResult<CardItem> =
+    if (NutrientPlausibility.violation(per100) !=
+        null
+    ) {
+        invalid("recipe")
+    } else {
+        DomainResult.Success(CardItem.OfRecipe(recipe, per100))
+    }
 
 class ObserveFavoriteIds(
     private val foods: FoodRepository,

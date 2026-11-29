@@ -43,8 +43,7 @@ class ObserveFoodSearch(
             recipeRows,
             favorites,
             ->
-            val ranked = if (tab == SearchTab.ALL && key.isNotEmpty()) foodRows.startingWith(key) else foodRows
-            ranked.filter { it.status.isOffered() }.map { it.toItem(it.id in favorites) } + recipeRows
+            foodRows.filter { it.status.isOffered() }.map { it.toItem(it.id in favorites) } + recipeRows
         }
     }
 
@@ -82,10 +81,5 @@ class ObserveFoodSearch(
 private fun FoodStatus.isOffered() = this != FoodStatus.HIDDEN && this != FoodStatus.REJECTED
 
 private fun Food.matches(key: String) = normalizeSearchText(listOfNotNull(name, brand).joinToString(" ")).contains(key)
-
-private fun List<Food>.startingWith(key: String): List<Food> =
-    sortedBy {
-        if (normalizeSearchText(it.name).startsWith(key)) 0 else 1
-    }
 
 private fun Food.toItem(favorite: Boolean) = FoodListItem(id, ListedKind.FOOD, name, brand, per100.kcal, favorite)

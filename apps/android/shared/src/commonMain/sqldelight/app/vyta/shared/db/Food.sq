@@ -53,8 +53,10 @@ SELECT * FROM foods WHERE id = ? AND deleted_at IS NULL;
 
 searchFoods:
 SELECT * FROM foods
-WHERE deleted_at IS NULL AND search_key LIKE '%' || :query || '%' ESCAPE '^'
-ORDER BY name
+WHERE deleted_at IS NULL
+    AND status NOT IN ('hidden', 'rejected')
+    AND search_key LIKE '%' || :query || '%' ESCAPE '^'
+ORDER BY CASE WHEN search_key LIKE :query || '%' ESCAPE '^' THEN 0 ELSE 1 END, name
 LIMIT :limit;
 
 upsertUnit:

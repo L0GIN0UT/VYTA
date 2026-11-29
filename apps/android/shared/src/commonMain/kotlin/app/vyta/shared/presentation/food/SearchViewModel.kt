@@ -15,6 +15,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -82,14 +83,17 @@ class SearchViewModel(
     private val toggleFavorite: ToggleFavorite,
 ) : ViewModel() {
     private val slotKey = args.slotKey ?: DefaultMealSlot.forMinuteOfDay(clock.minuteOfDay())
-    private val query = MutableStateFlow("")
+    private val queryFlow = MutableStateFlow("")
     private val tab = MutableStateFlow(SearchTab.ALL)
+
+    /** What the search box shows: straight from the source, so typing is never rendered from a stale copy. */
+    val query: StateFlow<String> = queryFlow.asStateFlow()
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     private val content =
         combine(
             // A cleared box goes back to the suggestions at once; typing waits for a pause.
-            query.map { it.trim() }.debounce { if (it.isEmpty()) 0L else DEBOUNCE_MILLIS }.distinctUntilChanged(),
+            queryFlow.map { it.trim() }.debounce { if (it.isEmpty()) 0L else DEBOUNCE_MILLIS }.distinctUntilChanged(),
             tab,
         ) { text, selected -> text to selected }
             .flatMapLatest { (text, selected) ->
@@ -97,7 +101,7 @@ class SearchViewModel(
             }
 
     val state: StateFlow<SearchUiState> =
-        combine(query, tab, content) { text, selected, rows -> SearchUiState(text, selected, slotKey, rows) }
+        combine(queryFlow, tab, content) { text, selected, rows -> SearchUiState(text, selected, slotKey, rows) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -106,14 +110,23 @@ class SearchViewModel(
 
     fun onEvent(event: SearchEvent) {
         when (event) {
-            is SearchEvent.QueryChanged -> query.value = event.text.take(Limits.MAX_NAME_LENGTH)
+            is SearchEvent.QueryChanged -> {
+                queryFlow.value =
+                    event.text.withoutLineBreaks().takeCodePoints(Limits.MAX_NAME_LENGTH)
+            }
 
-            SearchEvent.ClearQuery -> query.value = ""
+            SearchEvent.ClearQuery -> {
+                queryFlow.value = ""
+            }
 
-            is SearchEvent.TabSelected -> tab.value = event.tab
+            is SearchEvent.TabSelected -> {
+                tab.value = event.tab
+            }
 
             // A food that vanished meanwhile is NotFound: the list refreshes by itself, so there is nothing to tell.
-            is SearchEvent.ToggleFavorite -> viewModelScope.launch { toggleFavorite(event.foodId) }
+            is SearchEvent.ToggleFavorite -> {
+                viewModelScope.launch { toggleFavorite(event.foodId) }
+            }
         }
     }
 

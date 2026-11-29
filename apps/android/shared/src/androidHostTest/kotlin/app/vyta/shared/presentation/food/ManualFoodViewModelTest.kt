@@ -192,6 +192,78 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
+    fun aKcalAboveWhatTheMacrosGiveCannotBeFixedDownBecauseOfAlcoholAndSweeteners() =
+        runTest {
+            val vm = viewModel()
+            vm.fillValid(kcal = "600")
+
+            vm.onEvent(ManualFoodEvent.Save)
+
+            assertEquals(KcalMismatchPrompt(entered = 600.0, suggested = 335, canFix = false), vm.state.value.mismatch)
+            vm.onEvent(ManualFoodEvent.FixKcal)
+            assertEquals("600", vm.form.value.kcal)
+        }
+
+    @Test
+    fun pastedLineBreaksNeverReachTheNameOrBrand() =
+        runTest {
+            val vm = viewModel()
+
+            vm.type(ManualFoodField.NAME, "Хлеб\nржаной\r")
+            vm.type(ManualFoodField.BRAND, "Лавка\nржи")
+
+            assertEquals("Хлебржаной", vm.form.value.name)
+            assertEquals("Лавкаржи", vm.form.value.brand)
+        }
+
+    @Test
+    fun aNameWithAControlCharacterIsAFieldErrorNotAGenericFailure() =
+        runTest {
+            val vm = viewModel()
+            vm.fillValid()
+            vm.type(ManualFoodField.NAME, "Хлеб\u0007")
+
+            vm.onEvent(ManualFoodEvent.Save)
+
+            assertEquals(FieldError.INVALID_TEXT, vm.errors()[ManualFoodField.NAME])
+            assertNull(vm.state.value.formError)
+        }
+
+    @Test
+    fun theTextFieldsAreServedStraightFromTheSourceFlow() =
+        runTest {
+            val vm = viewModel("чиа")
+
+            vm.type(ManualFoodField.BRAND, "Б")
+
+            assertEquals("чиа", vm.form.value.name)
+            assertEquals("Б", vm.form.value.brand)
+        }
+
+    @Test
+    fun aLongPrefillIsCutByCodePointsNotByUtf16Units() =
+        runTest {
+            val bread = "🍞"
+
+            assertEquals(
+                200,
+                viewModel(bread.repeat(300))
+                    .form.value.name.length / 2,
+            )
+        }
+
+    @Test
+    fun everyRejectedSaveCountsSoTheScreenCanMoveFocusEachTime() =
+        runTest {
+            val vm = viewModel()
+
+            vm.onEvent(ManualFoodEvent.Save)
+            vm.onEvent(ManualFoodEvent.Save)
+
+            assertEquals(2, vm.state.value.failedSaves)
+        }
+
+    @Test
     fun fixingTheKcalPutsTheComputedValueInTheFieldAndSavesNothingYet() =
         runTest {
             val vm = viewModel()
