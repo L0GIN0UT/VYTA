@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,6 +18,7 @@ import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.shared.sync.SyncLogger
+import app.vyta.ui.food.FoodTags
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.theme.VytaTheme
@@ -62,6 +64,10 @@ class VytaAppNavigationTest {
     private fun assertShown(
         @StringRes id: Int,
     ) = compose.onNodeWithText(text(id)).assertExists()
+
+    private fun assertTagShown(tag: String) {
+        compose.waitUntil { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    }
 
     private fun assertNotShown(
         @StringRes id: Int,
@@ -110,7 +116,7 @@ class VytaAppNavigationTest {
         compose.onNodeWithText(text(R.string.nav_progress)).assertExists()
 
         compose.runOnIdle { navigator.openSearch(date, "lunch") }
-        assertShown(R.string.search_stub_title)
+        assertTagShown(FoodTags.SEARCH_FIELD)
         compose.onAllNodesWithText(text(R.string.nav_progress)).assertCountEquals(0)
 
         compose.runOnIdle { navigator.back() }
@@ -135,15 +141,15 @@ class VytaAppNavigationTest {
     fun everyPushedRouteOpensItsScreenAndBackReturns() {
         start(AppDestination.Main)
         val opens =
-            listOf<Pair<() -> Unit, Int>>(
+            listOf<Pair<() -> Unit, Any>>(
                 { navigator.openMealEdit(date, "lunch") } to R.string.meal_edit_stub_title,
-                { navigator.openSearch(date, null) } to R.string.search_stub_title,
-                { navigator.openProduct("food-1", date, "lunch") } to R.string.product_stub_title,
-                { navigator.openManualFood(date, "lunch", "Борщ") } to R.string.manual_food_stub_title,
+                { navigator.openSearch(date, null) } to FoodTags.SEARCH_FIELD,
+                { navigator.openProduct("food-1", date, "lunch") } to FoodTags.PRODUCT_NOT_FOUND,
+                { navigator.openManualFood(date, "lunch", "Борщ") } to FoodTags.MANUAL_SCREEN,
             )
         opens.forEach { (open, title) ->
             compose.runOnIdle(open)
-            assertShown(title)
+            if (title is String) assertTagShown(title) else assertShown(title as Int)
             compose.runOnIdle { navigator.back() }
             assertShown(R.string.diary_stub_title)
         }
@@ -189,7 +195,7 @@ class VytaAppNavigationTest {
         compose.onNodeWithText(text(R.string.coming_soon_search)).performClick()
         compose.waitForIdle()
 
-        assertShown(R.string.search_stub_title)
+        assertTagShown(FoodTags.SEARCH_FIELD)
         assertNotShown(R.string.coming_soon_scanner)
     }
 
@@ -214,7 +220,7 @@ class VytaAppNavigationTest {
         }
         compose.waitForIdle()
 
-        assertShown(R.string.search_stub_title)
+        assertTagShown(FoodTags.SEARCH_FIELD)
     }
 
     @Test
@@ -260,7 +266,7 @@ class VytaAppNavigationTest {
         destination.value = AppDestination.Loading
         compose.waitForIdle()
 
-        assertShown(R.string.search_stub_title)
+        assertTagShown(FoodTags.SEARCH_FIELD)
     }
 
     @Test

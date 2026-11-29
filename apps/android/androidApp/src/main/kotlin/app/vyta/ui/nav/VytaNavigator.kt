@@ -48,6 +48,21 @@ class VytaNavigator(
         prefillName: String? = null,
     ) = go(ManualFoodRoute(date.toString(), slotKey, prefillName))
 
+    /**
+     * After a manual food was saved: its card replaces the form, so back from the card does not return to a form
+     * whose food already exists (saving again would create a duplicate).
+     */
+    fun openProductReplacingManualFood(
+        foodId: String,
+        date: LocalDate,
+        slotKey: String,
+    ) {
+        if (!isResumed) return
+        controller.navigate(ProductCardRoute(foodId, date.toString(), slotKey)) {
+            popUpTo<ManualFoodRoute> { inclusive = true }
+        }
+    }
+
     /** [date] and [slotKey] let the sheet offer search and manual entry for the meal the user was adding to. */
     fun openComingSoon(
         feature: ComingSoonFeature,
