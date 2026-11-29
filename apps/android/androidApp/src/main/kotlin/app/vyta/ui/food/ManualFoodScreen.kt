@@ -110,7 +110,11 @@ fun ManualFoodScreen(
         if (state.failedSaves > 0) {
             ManualFoodField.entries.firstOrNull { it in state.errors }?.let { field ->
                 // A requester whose field is not on screen (a closed editor) must not crash the screen.
-                runCatching { requesters.getValue(field).requestFocus() }
+                try {
+                    requesters.getValue(field).requestFocus()
+                } catch (_: IllegalStateException) {
+                    // FocusRequester throws ISE when its node is not attached; focus simply stays where it is.
+                }
             }
         }
     }
