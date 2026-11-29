@@ -5,7 +5,7 @@ import uuid
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel
 
 from app.api.deps import CurrentUser, RateLimiterDep, SessionDep, SettingsDep
@@ -28,7 +28,6 @@ from app.services.catalog.wire import food_dto, load_units
 log = structlog.get_logger()
 router = APIRouter(prefix="/foods", tags=["catalog"])
 
-MAX_GTIN_PARAM = 64  # longer than any GTIN: oversized input is a 422 invalid_gtin, not a 404
 QUERY_MIN_LENGTH = 2
 QUERY_MAX_LENGTH = 64
 SEARCH_DEFAULT_LIMIT = 20
@@ -96,11 +95,10 @@ def _matches(if_none_match: str | None, etag: str) -> bool:
     responses={304: {"description": "Not modified"}},
 )
 async def by_gtin(
-    gtin: Annotated[str, Path(max_length=MAX_GTIN_PARAM)],
+    gtin: str,
     user: CurrentUser,
     session: SessionDep,
     catalog: CatalogDep,
-    background: BackgroundTasks,
     response: Response,
     if_none_match: Annotated[str | None, Header()] = None,
 ) -> FoodFound | FoodNeedsReview | Response:
@@ -117,9 +115,9 @@ async def by_gtin(
         response.headers["Cache-Control"] = CACHE_NEVER
         return _needs_review(parsed.gtin14, result)
     if not isinstance(result, Found):
-        raise FoodNotFound
+        raise FoodNotFound(headers={"Cache-Control": CACHE_NEVER})
     if result.refresh_due:
-        background.add_task(catalog.refresh, parsed)
+        catalog.schedule_refresh(parsed)
     body = FoodFound(food=food_dto(result.food, result.units, user_id))
     etag = _etag(body)
     headers = {"ETag": etag, "Cache-Control": CACHE_REVALIDATE}

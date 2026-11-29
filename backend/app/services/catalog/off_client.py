@@ -50,6 +50,8 @@ RATE_LIMIT_KEY = "off-global"
 DEV_USER_AGENT = "VYTA-dev/0.1"
 # Suggested client back-off when the failure itself gives no hint.
 DEFAULT_RETRY_AFTER_S = 30
+MAX_RETRY_AFTER_S = 300  # never let upstream park us for longer
+HTTP_TOO_MANY_REQUESTS = 429
 HTTP_OK = 200
 HTTP_NOT_FOUND = 404
 
@@ -76,9 +78,25 @@ OffResult = OffFound | OffNotFound | OffUnavailable
 class _UpstreamError(Exception):
     """Any response or transport problem that must not be treated as an answer."""
 
+    def __init__(self, message: str, retry_after_s: int | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+
+
+def parse_retry_after(value: str | None) -> int | None:
+    """Delay-seconds form of Retry-After, bounded to 1..MAX_RETRY_AFTER_S; None if unusable."""
+    if value is None or not value.strip().isdigit():
+        return None
+    seconds = int(value.strip())
+    return min(seconds, MAX_RETRY_AFTER_S) if seconds > 0 else None
+
 
 class CircuitBreaker:
-    """Opens after N consecutive failures for a fixed time, then lets a trial request through."""
+    """Opens after N consecutive failures; after the pause one trial request probes upstream.
+
+    States: closed, open (until `open_until`), half-open (pause over, failures still at the
+    threshold: exactly one request may be in flight until it reports success or failure).
+    """
 
     def __init__(self, failures: int, open_s: int, clock: Callable[[], float]) -> None:
         self._threshold = failures
@@ -86,19 +104,36 @@ class CircuitBreaker:
         self._clock = clock
         self._failures = 0
         self._open_until = 0.0
+        self._trial_running = False
 
-    def retry_after_s(self) -> int:
-        """Seconds until requests are allowed again; 0 when closed (or a trial may go)."""
+    def acquire(self) -> int:
+        """0 = the request may go (and must report back); else seconds to wait."""
         remaining = self._open_until - self._clock()
-        return math.ceil(remaining) if remaining > 0 else 0
+        if remaining > 0:
+            return math.ceil(remaining)
+        if self._failures >= self._threshold:
+            if self._trial_running:
+                return 1
+            self._trial_running = True
+        return 0
+
+    def release(self) -> None:
+        """The request ended without an upstream verdict (e.g. cancelled)."""
+        self._trial_running = False
 
     def record_success(self) -> None:
         self._failures = 0
         self._open_until = 0.0
+        self._trial_running = False
 
-    def record_failure(self) -> None:
+    def record_failure(self, open_for_s: int | None = None) -> None:
+        """`open_for_s`: upstream told us how long to stay away (Retry-After)."""
+        self._trial_running = False
         self._failures += 1
-        if self._failures >= self._threshold:
+        if open_for_s is not None:
+            self._failures = max(self._failures, self._threshold)
+            self._open_until = self._clock() + open_for_s
+        elif self._failures >= self._threshold:
             self._open_until = self._clock() + self._open_s
 
 
@@ -121,6 +156,8 @@ class OffClient:
             headers={
                 "User-Agent": settings.OFF_USER_AGENT.strip() or DEV_USER_AGENT,
                 "Accept": "application/json",
+                # Identity only: a compressed body could expand far past our size cap.
+                "Accept-Encoding": "identity",
             },
             timeout=httpx.Timeout(
                 settings.OFF_TOTAL_TIMEOUT_S, connect=settings.OFF_CONNECT_TIMEOUT_S
@@ -136,23 +173,28 @@ class OffClient:
         await self._http.aclose()
 
     async def fetch(self, gtin: Gtin) -> OffResult:
-        retry_after = self._breaker.retry_after_s()
-        if retry_after:
-            return OffUnavailable(retry_after, "circuit_open")
+        wait = self._breaker.acquire()
+        if wait:
+            return OffUnavailable(wait, "circuit_open")
         s = self._settings
-        allowed = await self._limiter.hit(
-            RATE_LIMIT_KEY, limit=s.OFF_GLOBAL_RATE_LIMIT, window_s=s.OFF_GLOBAL_RATE_WINDOW_S
-        )
-        if not allowed.allowed:
-            return OffUnavailable(allowed.retry_after_s, "rate_limited")
         try:
+            allowed = await self._limiter.hit(
+                RATE_LIMIT_KEY, limit=s.OFF_GLOBAL_RATE_LIMIT, window_s=s.OFF_GLOBAL_RATE_WINDOW_S
+            )
+            if not allowed.allowed:
+                self._breaker.release()
+                return OffUnavailable(allowed.retry_after_s, "rate_limited")
             async with asyncio.timeout(s.OFF_TOTAL_TIMEOUT_S):
                 result = await self._request(gtin.off_code)
         except (TimeoutError, httpx.HTTPError, _UpstreamError) as exc:
-            self._breaker.record_failure()
+            retry_after = exc.retry_after_s if isinstance(exc, _UpstreamError) else None
+            self._breaker.record_failure(retry_after)
             reason = type(exc).__name__
             log.warning("off_unavailable", reason=reason)
-            return OffUnavailable(DEFAULT_RETRY_AFTER_S, reason)
+            return OffUnavailable(retry_after or DEFAULT_RETRY_AFTER_S, reason)
+        except BaseException:
+            self._breaker.release()
+            raise
         self._breaker.record_success()
         return result
 
@@ -162,6 +204,10 @@ class OffClient:
         ) as response:
             if response.status_code == HTTP_NOT_FOUND:
                 return OffNotFound()
+            if response.status_code == HTTP_TOO_MANY_REQUESTS:
+                raise _UpstreamError(
+                    "rate limited", parse_retry_after(response.headers.get("retry-after"))
+                )
             if response.status_code != HTTP_OK:
                 raise _UpstreamError(f"status {response.status_code}")
             body = await self._read_capped(response)

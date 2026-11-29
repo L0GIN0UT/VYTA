@@ -77,6 +77,11 @@ class Settings(DatabaseSettings):
     OFF_GLOBAL_RATE_WINDOW_S: int = Field(default=60, gt=0)
     OFF_CIRCUIT_FAILURES: int = Field(default=5, gt=0)
     OFF_CIRCUIT_OPEN_S: int = Field(default=60, gt=0)
+    # Per-user budget of lookups that really reach OFF (cache hits are free): a single user
+    # cannot spend the global budget by scanning random codes.
+    OFF_USER_RATE_LIMIT: int = Field(default=10, gt=0)
+    OFF_USER_RATE_WINDOW_S: int = Field(default=60, gt=0)
+    OFF_USER_DAILY_LIMIT: int = Field(default=200, gt=0)
     CATALOG_NOT_FOUND_TTL_H: int = Field(default=168, gt=0)
     CATALOG_REFRESH_DAYS: int = Field(default=30, gt=0)
     CATALOG_IDS_MAX: int = Field(default=100, gt=0)
@@ -93,8 +98,11 @@ class Settings(DatabaseSettings):
 
     @model_validator(mode="after")
     def _require_off_user_agent_in_prod(self) -> "Settings":
-        if self.ENV == "prod" and self.OFF_ENABLED and not self.OFF_USER_AGENT.strip():
-            raise ValueError("OFF_USER_AGENT is required in prod when OFF_ENABLED")
+        if self.ENV == "prod" and self.OFF_ENABLED:
+            if not self.OFF_USER_AGENT.strip():
+                raise ValueError("OFF_USER_AGENT is required in prod when OFF_ENABLED")
+            if not self.OFF_BASE_URL.lower().startswith("https://"):
+                raise ValueError("OFF_BASE_URL must use https in prod")
         return self
 
 

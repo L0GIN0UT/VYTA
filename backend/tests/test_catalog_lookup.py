@@ -1,8 +1,5 @@
 """GET /v1/foods/by-gtin/{gtin}: lookup order, Open Food Facts integration, caching, failures."""
 
-import asyncio
-from datetime import timedelta
-
 import httpx
 import pytest
 from fastapi import FastAPI
@@ -39,7 +36,9 @@ async def test_requires_auth(capi: httpx.AsyncClient, off_stub: OffStub) -> None
     assert off_stub.calls == 0
 
 
-@pytest.mark.parametrize("code", ["abc", "123", "4006381333932", "123456789012345", "9" * 40, "٤٠"])
+@pytest.mark.parametrize(
+    "code", ["abc", "123", "4006381333932", "123456789012345", "9" * 40, "9" * 65, "9" * 300, "٤٠"]
+)
 async def test_invalid_gtin_is_422_without_upstream_call(
     capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub, code: str
 ) -> None:
@@ -142,6 +141,18 @@ async def test_upstream_request_is_anonymous(
     assert request.headers.get("x-request-id") is None
 
 
+async def test_errors_are_never_cacheable(
+    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub
+) -> None:
+    missing = await capi.get(url(GTIN_A), headers=alice_c)
+    assert missing.status_code == 404
+    assert missing.headers["cache-control"] == "no-store"
+    off_stub.responses[GTIN_B] = httpx.Response(500)
+    down = await capi.get(url(GTIN_B), headers=alice_c)
+    assert down.status_code == 503
+    assert down.headers["cache-control"] == "no-store"
+
+
 async def test_etag_and_conditional_get(
     capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub
 ) -> None:
@@ -235,86 +246,6 @@ async def test_implausible_product_is_stored_in_quarantine_and_invisible(
     for headers in (alice_c, bob_c):
         assert (await capi.get(url(GTIN_A), headers=headers)).json()["result"] == "needs_review"
     assert off_stub.calls == 1
-
-
-async def test_nothing_is_cached_when_upstream_is_unavailable(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub, catalog_app: FastAPI
-) -> None:
-    off_stub.responses[GTIN_A] = httpx.Response(500)
-    resp = await capi.get(url(GTIN_A), headers=alice_c)
-    assert resp.status_code == 503
-    assert resp.json()["code"] == "upstream_unavailable"
-    assert int(resp.headers["retry-after"]) > 0
-    assert await count_rows(catalog_app, "barcode_lookups") == 0
-    assert await count_rows(catalog_app, "foods") == 0
-
-    off_stub.set_product(GTIN_A, off_product())  # recovered: the next scan works at once
-    assert (await lookup(capi, alice_c))["result"] == "found"
-
-
-async def test_timeout_is_503(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub, catalog_app: FastAPI
-) -> None:
-    def boom(request: httpx.Request) -> httpx.Response:
-        raise httpx.ReadTimeout("slow", request=request)
-
-    off_stub.responses[GTIN_A] = boom
-    assert (await capi.get(url(GTIN_A), headers=alice_c)).status_code == 503
-    assert await count_rows(catalog_app, "barcode_lookups") == 0
-
-
-@pytest.mark.parametrize("catalog_settings", [{"OFF_CIRCUIT_FAILURES": 2}])
-async def test_open_circuit_answers_503_without_calling_upstream(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub
-) -> None:
-    off_stub.responses[GTIN_A] = httpx.Response(500)
-    for _ in range(2):
-        assert (await capi.get(url(GTIN_A), headers=alice_c)).status_code == 503
-    assert off_stub.calls == 2
-    resp = await capi.get(url(GTIN_B), headers=alice_c)
-    assert resp.status_code == 503
-    assert off_stub.calls == 2
-
-
-async def test_oversized_upstream_body_is_503(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub, catalog_app: FastAPI
-) -> None:
-    off_stub.set_product(GTIN_A, off_product(product_name="я" * (2 * 1024 * 1024)))
-    assert (await capi.get(url(GTIN_A), headers=alice_c)).status_code == 503
-    assert await count_rows(catalog_app, "foods") == 0
-
-
-async def test_concurrent_scans_share_one_upstream_request(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], bob_c: dict[str, str], off_stub: OffStub
-) -> None:
-    off_stub.set_product(GTIN_A, off_product())
-    off_stub.delay_s = 0.2
-    responses = await asyncio.gather(
-        *(capi.get(url(GTIN_A), headers=alice_c if i % 2 else bob_c) for i in range(5))
-    )
-    assert [r.status_code for r in responses] == [200] * 5
-    assert {r.json()["food"]["id"] for r in responses}.__len__() == 1
-    assert off_stub.calls == 1
-
-
-async def test_concurrent_failures_share_one_upstream_request(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub
-) -> None:
-    off_stub.responses[GTIN_A] = httpx.Response(500)
-    off_stub.delay_s = 0.1
-    responses = await asyncio.gather(*(capi.get(url(GTIN_A), headers=alice_c) for _ in range(5)))
-    assert [r.status_code for r in responses] == [503] * 5
-    assert off_stub.calls == 1
-
-
-async def test_no_database_connection_is_held_during_the_upstream_call(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub, catalog_app: FastAPI
-) -> None:
-    held: list[int] = []
-    off_stub.on_request = lambda: held.append(catalog_app.state.engine.pool.checkedout())
-    off_stub.set_product(GTIN_A, off_product())
-    await lookup(capi, alice_c)
-    assert held == [0]
 
 
 async def test_source_priority_and_catalog_poisoning(
@@ -423,94 +354,14 @@ async def test_logs_never_pair_user_and_gtin(
     alice_c: dict[str, str],
     off_stub: OffStub,
     capsys: pytest.CaptureFixture[str],
+    catalog_app: FastAPI,
 ) -> None:
+    alice = await user_id_of(catalog_app, "alice@example.com")
     off_stub.set_product(GTIN_A, off_product())
     await lookup(capi, alice_c)
     out = capsys.readouterr().out
     assert "off_lookup" in out
+    assert GTIN_A.rjust(14, "0") in out  # the code is logged, the person never
+    assert str(alice) not in out
     assert "alice" not in out
     assert "user_id" not in out
-
-
-# ---- refresh ----
-
-
-async def _stale_off_food(app: FastAPI, clock: MutableClock, **kw: object) -> None:
-    await insert_food(
-        app,
-        name="Старое имя",
-        source=FoodSource.OFF,
-        gtin=GTIN_A,
-        fetched_at=clock.now - timedelta(days=31),
-        **kw,  # type: ignore[arg-type]
-    )
-
-
-async def test_stale_off_food_is_served_then_refreshed(
-    capi: httpx.AsyncClient,
-    alice_c: dict[str, str],
-    off_stub: OffStub,
-    catalog_app: FastAPI,
-    clock: MutableClock,
-) -> None:
-    await _stale_off_food(catalog_app, clock)
-    off_stub.set_product(GTIN_A, off_product(product_name="Новое имя"))
-    first = await lookup(capi, alice_c)
-    assert first["food"]["name"] == "Старое имя"  # the response is not delayed by the refresh
-    assert off_stub.calls == 1  # background refresh ran after the response
-    assert (await lookup(capi, alice_c))["food"]["name"] == "Новое имя"
-    assert off_stub.calls == 1  # fresh now
-
-
-async def test_locked_food_is_never_refreshed(
-    capi: httpx.AsyncClient,
-    alice_c: dict[str, str],
-    off_stub: OffStub,
-    catalog_app: FastAPI,
-    clock: MutableClock,
-) -> None:
-    await _stale_off_food(catalog_app, clock, locked_at=1)
-    off_stub.set_product(GTIN_A, off_product(product_name="Новое имя"))
-    assert (await lookup(capi, alice_c))["food"]["name"] == "Старое имя"
-    assert off_stub.calls == 0
-
-
-async def test_failed_refresh_keeps_the_food_and_backs_off(
-    capi: httpx.AsyncClient,
-    alice_c: dict[str, str],
-    off_stub: OffStub,
-    clock: MutableClock,
-) -> None:
-    off_stub.set_product(GTIN_A, off_product())
-    await lookup(capi, alice_c)
-    assert off_stub.calls == 1
-
-    clock.advance(days=31)
-    off_stub.responses[GTIN_A] = httpx.Response(500)
-    for _ in range(3):
-        assert (await lookup(capi, alice_c))["food"]["name"] == "Йогурт"
-    assert off_stub.calls == 2  # one failed refresh, then deferred
-
-    clock.advance(hours=25)
-    off_stub.set_product(GTIN_A, off_product(product_name="Новое имя"))
-    assert (await lookup(capi, alice_c))["food"]["name"] == "Йогурт"
-    assert off_stub.calls == 3
-    assert (await lookup(capi, alice_c))["food"]["name"] == "Новое имя"
-
-
-async def test_refresh_does_not_replace_good_data_with_bad_data(
-    capi: httpx.AsyncClient,
-    alice_c: dict[str, str],
-    off_stub: OffStub,
-    catalog_app: FastAPI,
-    clock: MutableClock,
-) -> None:
-    off_stub.set_product(GTIN_A, off_product())
-    await lookup(capi, alice_c)
-    clock.advance(days=31)
-    off_stub.set_product(GTIN_A, broken_off_product())
-    served = await lookup(capi, alice_c)
-    assert served["food"]["name"] == "Йогурт"
-    after = await lookup(capi, alice_c)
-    assert after["food"]["name"] == "Йогурт"
-    assert after["food"]["per100"]["protein"] == 5.0

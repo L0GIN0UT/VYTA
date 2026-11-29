@@ -13,6 +13,9 @@ class SingleFlight[T]:
     def __init__(self) -> None:
         self._tasks: dict[str, asyncio.Task[T]] = {}
 
+    def in_flight(self, key: str) -> bool:
+        return key in self._tasks
+
     async def run(self, key: str, factory: Callable[[], Awaitable[T]]) -> T:
         task = self._tasks.get(key)
         if task is None:

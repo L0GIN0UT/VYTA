@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -84,15 +84,54 @@ async def record_lookup(
 
 
 async def defer_refresh(
-    sessionmaker: async_sessionmaker[AsyncSession], gtin14: str, until: datetime
+    sessionmaker: async_sessionmaker[AsyncSession], gtin14: str, now: datetime, until: datetime
 ) -> None:
-    """After a failed refresh: do not try again before `until` (the stale row keeps serving)."""
+    """After a failed refresh: do not try again before `until` (the stale row keeps serving).
+
+    Upserts: a food inserted or imported without a lookup row still gets its back-off.
+    """
     async with sessionmaker() as session, session.begin():
-        await session.execute(
-            update(BarcodeLookup)
-            .where(BarcodeLookup.gtin14 == gtin14)
-            .values(next_attempt_at=until)
+        food_id = await session.scalar(
+            select(Food.id).where(Food.gtin14 == gtin14, Food.source == FoodSource.OFF)
         )
+        stmt = insert(BarcodeLookup).values(
+            gtin14=gtin14,
+            outcome=LookupOutcome.FOUND,
+            food_id=food_id,
+            fetched_at=now,
+            next_attempt_at=until,
+            attempts=1,
+        )
+        await session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[BarcodeLookup.gtin14],
+                set_={
+                    "outcome": LookupOutcome.FOUND,
+                    "food_id": food_id,
+                    "fetched_at": now,
+                    "next_attempt_at": until,
+                    "attempts": BarcodeLookup.attempts + 1,
+                },
+            )
+        )
+
+
+async def store_not_found(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    gtin14: str,
+    now: datetime,
+    ttl: timedelta,
+    negative_ttl: timedelta,
+) -> None:
+    """OFF does not know the code. An approved row we already serve is kept (and its refresh
+    pushed out); only a code with no usable row becomes a negative-cache entry."""
+    async with sessionmaker() as session, session.begin():
+        row = await _lock_off_row(session, gtin14)
+        if row is not None and row.status is FoodStatus.APPROVED:
+            row.fetched_at = now
+            await record_lookup(session, gtin14, LookupOutcome.FOUND, now, ttl, food_id=row.id)
+        else:
+            await record_lookup(session, gtin14, LookupOutcome.NOT_FOUND, now, negative_ttl)
 
 
 def _row_values(cleaned: CleanedProduct, status: FoodStatus, now: datetime) -> dict[str, Any]:
@@ -154,47 +193,79 @@ async def _replace_units(
     )
 
 
+_BLOCKED = (FoodStatus.HIDDEN, FoodStatus.REJECTED)
+
+
+class _LostInsertRace:
+    """Another transaction inserted the row first: decide again with its row."""
+
+
 async def store_off_product(
     sessionmaker: async_sessionmaker[AsyncSession],
     gtin14: str,
     cleaned: CleanedProduct,
     now: datetime,
     ttl: timedelta,
-    review_ttl: timedelta,
+    negative_ttl: timedelta,
 ) -> StoreOutcome:
     async with sessionmaker() as session, session.begin():
         row = await _lock_off_row(session, gtin14)
-        if row is not None and row.status in (FoodStatus.HIDDEN, FoodStatus.REJECTED):
-            await record_lookup(session, gtin14, LookupOutcome.NOT_FOUND, now, review_ttl)
-            return OffMissing()
-        if row is not None and row.status is FoodStatus.APPROVED:
-            # Refresh: keep moderator-fixed rows and never replace good data with bad data.
-            if row.locked_at is None and cleaned.approved:
-                await _apply(session, row, cleaned, FoodStatus.APPROVED, now)
-            else:
-                row.fetched_at = now
-            await record_lookup(session, gtin14, LookupOutcome.FOUND, now, ttl, food_id=row.id)
-            return OffStored(row.id)
-        if cleaned.approved:
-            approved = await _upsert(session, row, gtin14, cleaned, FoodStatus.APPROVED, now)
-            await record_lookup(session, gtin14, LookupOutcome.FOUND, now, ttl, food_id=approved.id)
-            return OffStored(approved.id)
-        payload = review_payload(cleaned)
-        food: Food | None = (
-            await _upsert(session, row, gtin14, cleaned, FoodStatus.PENDING, now)
-            if cleaned.storable
-            else row
-        )
-        await record_lookup(
-            session,
-            gtin14,
-            LookupOutcome.NEEDS_REVIEW,
-            now,
-            review_ttl,
-            food_id=None if food is None else food.id,
-            payload=payload,
-        )
-        return OffReview(payload)
+        outcome = await _decide(session, row, gtin14, cleaned, now, ttl, negative_ttl)
+        if isinstance(outcome, _LostInsertRace):
+            # Waits for the winner's commit, then applies the same rules on top of its row.
+            row = await _lock_off_row(session, gtin14)
+            outcome = await _decide(session, row, gtin14, cleaned, now, ttl, negative_ttl)
+        if isinstance(outcome, _LostInsertRace):
+            raise RuntimeError("off row vanished during upsert")
+        return outcome
+
+
+async def _decide(
+    session: AsyncSession,
+    row: Food | None,
+    gtin14: str,
+    cleaned: CleanedProduct,
+    now: datetime,
+    ttl: timedelta,
+    negative_ttl: timedelta,
+) -> StoreOutcome | _LostInsertRace:
+    """The one place that decides what an upstream product does to the catalog."""
+    if row is not None and row.status in _BLOCKED:  # a moderator's decision wins over imports
+        await record_lookup(session, gtin14, LookupOutcome.NOT_FOUND, now, negative_ttl)
+        return OffMissing()
+    if row is not None and row.status is FoodStatus.APPROVED:
+        # Refresh: keep hand-fixed rows and never replace good data with bad data.
+        if row.locked_at is None and cleaned.approved:
+            await _apply(session, row, cleaned, FoodStatus.APPROVED, now)
+        else:
+            row.fetched_at = now
+        await record_lookup(session, gtin14, LookupOutcome.FOUND, now, ttl, food_id=row.id)
+        return OffStored(row.id)
+    status = FoodStatus.APPROVED if cleaned.approved else FoodStatus.PENDING
+    food = row
+    if cleaned.storable:
+        if row is None:
+            food = await _insert_off_row(session, gtin14, cleaned, status, now)
+            if food is None:
+                return _LostInsertRace()
+            await _replace_units(session, food, cleaned, now)
+        else:
+            await _apply(session, row, cleaned, status, now)
+    if cleaned.approved:
+        assert food is not None  # noqa: S101  (approved implies storable)
+        await record_lookup(session, gtin14, LookupOutcome.FOUND, now, ttl, food_id=food.id)
+        return OffStored(food.id)
+    payload = review_payload(cleaned)
+    await record_lookup(
+        session,
+        gtin14,
+        LookupOutcome.NEEDS_REVIEW,
+        now,
+        negative_ttl,
+        food_id=None if food is None else food.id,
+        payload=payload,
+    )
+    return OffReview(payload)
 
 
 async def _apply(
@@ -204,27 +275,3 @@ async def _apply(
         setattr(food, column, value)
     await session.flush()
     await _replace_units(session, food, cleaned, now)
-
-
-async def _upsert(
-    session: AsyncSession,
-    row: Food | None,
-    gtin14: str,
-    cleaned: CleanedProduct,
-    status: FoodStatus,
-    now: datetime,
-) -> Food:
-    if row is not None:
-        await _apply(session, row, cleaned, status, now)
-        return row
-    inserted = await _insert_off_row(session, gtin14, cleaned, status, now)
-    if inserted is not None:
-        await _replace_units(session, inserted, cleaned, now)
-        return inserted
-    # Lost the insert race: take the winner's row (waits for its commit) and apply on top.
-    winner = await _lock_off_row(session, gtin14)
-    if winner is None:
-        raise RuntimeError("off row vanished during upsert")
-    if winner.status not in (FoodStatus.HIDDEN, FoodStatus.REJECTED):
-        await _apply(session, winner, cleaned, status, now)
-    return winner

@@ -5,19 +5,22 @@ Concurrent lookups of one GTIN share a single OFF request (single-flight). Trans
 failures raise `UpstreamUnavailable` and are never cached.
 """
 
+import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, assert_never
 
 import structlog
 from sqlalchemy import case, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.clock import Clock
 from app.core.config import Settings
-from app.core.errors import UpstreamUnavailable
+from app.core.errors import RateLimited, UpstreamUnavailable
 from app.core.gtin import Gtin
+from app.core.ratelimit import RateLimiter
 from app.models import BarcodeLookup, Food, FoodSource, FoodStatus, FoodUnit, LookupOutcome
 from app.services.catalog.off_cleaning import clean_product
 from app.services.catalog.off_client import OffClient, OffFound, OffNotFound, OffUnavailable
@@ -28,7 +31,7 @@ from app.services.catalog.store import (
     OffStored,
     StoreOutcome,
     defer_refresh,
-    record_lookup,
+    store_not_found,
     store_off_product,
 )
 from app.services.catalog.visibility import visible_to
@@ -36,6 +39,7 @@ from app.services.catalog.wire import load_units
 
 log = structlog.get_logger()
 
+SECONDS_PER_DAY = 86_400
 # After a failed refresh the stale (still valid) row keeps serving; retry no sooner than this.
 REFRESH_RETRY = timedelta(hours=24)
 # Source priority when several visible foods share a GTIN: own first, then moderator-curated,
@@ -78,11 +82,14 @@ class CatalogLookup:
         settings: Settings,
         off: OffClient,
         clock: Clock,
+        limiter: RateLimiter,
     ) -> None:
         self._sessions = sessionmaker
         self._settings = settings
         self._off = off
         self._clock = clock
+        self._limiter = limiter
+        self._refreshes: set[asyncio.Task[None]] = set()
         self._flights: SingleFlight[_Fetched] = SingleFlight()
 
     def _ttl(self) -> timedelta:
@@ -102,6 +109,8 @@ class CatalogLookup:
             return cached
         if not self._settings.OFF_ENABLED:
             return NotFound()
+        if not self._flights.in_flight(gtin.gtin14):  # joiners cost OFF nothing
+            await self._charge_user_budget(user_id)
         fetched = await self._flights.run(gtin.gtin14, lambda: self._fetch_and_store(gtin))
         match fetched:
             case _Unavailable(retry_after_s=retry_after):
@@ -111,15 +120,57 @@ class CatalogLookup:
             case OffStored(food_id=food_id):
                 found = await self._by_id(user_id, food_id)
                 return found if found is not None else NotFound()
-            case _:
+            case OffMissing():
                 return NotFound()
+            case _ as unreachable:
+                assert_never(unreachable)
+
+    async def _charge_user_budget(self, user_id: uuid.UUID) -> None:
+        """Lookups that really reach OFF are budgeted per user, far below the global limit."""
+        s = self._settings
+        for kind, limit, window_s in (
+            ("min", s.OFF_USER_RATE_LIMIT, s.OFF_USER_RATE_WINDOW_S),
+            ("day", s.OFF_USER_DAILY_LIMIT, SECONDS_PER_DAY),
+        ):
+            result = await self._limiter.hit(
+                f"off-user-{kind}:{user_id}", limit=limit, window_s=window_s
+            )
+            if not result.allowed:
+                raise RateLimited(result.retry_after_s)
+
+    def schedule_refresh(self, gtin: Gtin) -> None:
+        """Start a background refresh; tracked so shutdown can cancel it."""
+        task = asyncio.create_task(self.refresh(gtin))
+        self._refreshes.add(task)
+        task.add_done_callback(self._refreshes.discard)
+
+    async def join_refreshes(self) -> None:
+        """Wait for running background refreshes (tests, graceful shutdown)."""
+        if self._refreshes:
+            await asyncio.gather(*self._refreshes, return_exceptions=True)
+
+    async def aclose(self) -> None:
+        """Cancel background refreshes: called before the OFF client and the engine go away."""
+        tasks = list(self._refreshes)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def refresh(self, gtin: Gtin) -> None:
-        """Background refresh of a stale approved row; failures only defer the next attempt."""
-        fetched = await self._flights.run(gtin.gtin14, lambda: self._fetch_and_store(gtin))
-        if isinstance(fetched, _Unavailable):
-            until = self._clock() + max(REFRESH_RETRY, timedelta(seconds=fetched.retry_after_s))
-            await defer_refresh(self._sessions, gtin.gtin14, until)
+        """Refresh a stale approved row; any failure only defers the next attempt."""
+        retry = REFRESH_RETRY
+        try:
+            fetched = await self._flights.run(gtin.gtin14, lambda: self._fetch_and_store(gtin))
+            if not isinstance(fetched, _Unavailable):
+                return
+            retry = max(retry, timedelta(seconds=fetched.retry_after_s))
+        except (SQLAlchemyError, RuntimeError):
+            log.error("off_refresh_failed", gtin=gtin.gtin14, exc_info=True)
+        now = self._clock()
+        try:
+            await defer_refresh(self._sessions, gtin.gtin14, now, now + retry)
+        except SQLAlchemyError:
+            log.error("off_refresh_defer_failed", gtin=gtin.gtin14, exc_info=True)
 
     async def _local(self, user_id: uuid.UUID, gtin14: str) -> Found | None:
         rank = case(
@@ -189,10 +240,9 @@ class CatalogLookup:
             case OffUnavailable(retry_after_s=retry_after):
                 return _Unavailable(retry_after)
             case OffNotFound():
-                async with self._sessions() as session, session.begin():
-                    await record_lookup(
-                        session, gtin.gtin14, LookupOutcome.NOT_FOUND, now, self._not_found_ttl()
-                    )
+                await store_not_found(
+                    self._sessions, gtin.gtin14, now, self._ttl(), self._not_found_ttl()
+                )
                 log.info("off_lookup", gtin=gtin.gtin14, outcome="not_found")
                 return OffMissing()
             case OffFound(product=product):

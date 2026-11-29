@@ -43,10 +43,13 @@ def create_app(
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
         off = OffClient(settings, app.state.rate_limiter, transport=off_transport)
-        app.state.catalog = CatalogLookup(app.state.sessionmaker, settings, off, clock)
+        app.state.catalog = CatalogLookup(
+            app.state.sessionmaker, settings, off, clock, app.state.rate_limiter
+        )
         try:
             yield
         finally:
+            await app.state.catalog.aclose()  # cancel background refreshes first
             await off.aclose()
             await engine.dispose()
 

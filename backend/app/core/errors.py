@@ -109,7 +109,8 @@ class UpstreamUnavailable(DomainError):
     status, code, title = 503, "upstream_unavailable", "Product source is temporarily unavailable"
 
     def __init__(self, retry_after_s: int) -> None:
-        super().__init__(headers={"Retry-After": str(retry_after_s)})
+        # Never cached: an outage must not stick in a client or proxy cache.
+        super().__init__(headers={"Retry-After": str(retry_after_s), "Cache-Control": "no-store"})
 
 
 class RateLimited(DomainError):

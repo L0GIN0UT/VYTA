@@ -206,6 +206,16 @@ def test_prod_requires_an_identifying_user_agent() -> None:
     make_settings(url, ENV="dev")  # dev and test fall back to a dev User-Agent
 
 
+def test_prod_requires_https_for_off() -> None:
+    url = "postgresql+asyncpg://unused"
+    with pytest.raises(ValueError, match="OFF_BASE_URL"):
+        make_settings(url, ENV="prod", OFF_USER_AGENT=USER_AGENT, OFF_BASE_URL="http://off.local")
+    make_settings(
+        url, ENV="prod", OFF_USER_AGENT=USER_AGENT, OFF_BASE_URL="https://world.openfoodfacts.org"
+    )
+    make_settings(url, ENV="dev", OFF_BASE_URL="http://localhost:9999")
+
+
 async def test_not_found_does_not_count_as_failure(make_client: Callable[..., OffClient]) -> None:
     client = make_client(lambda _: httpx.Response(404, json={"status": 0}), OFF_CIRCUIT_FAILURES=2)
     for _ in range(5):
@@ -226,3 +236,63 @@ async def test_global_rate_limit_protects_upstream(make_client: Callable[..., Of
     limited = await client.fetch(GTIN)
     assert isinstance(limited, OffUnavailable)
     assert calls == 2
+
+
+async def test_requests_ask_for_uncompressed_bodies(make_client: Callable[..., OffClient]) -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=OK_BODY)
+
+    await make_client(handler).fetch(GTIN)
+    assert seen[0].headers["accept-encoding"] == "identity"  # no decompression bombs
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"), [("120", 120), ("99999", 300), ("0", 30), ("soon", 30), (None, 30)]
+)
+async def test_429_retry_after_is_honoured_and_bounded(
+    make_client: Callable[..., OffClient], header: str | None, expected: int
+) -> None:
+    calls = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(429, headers={"Retry-After": header} if header else {})
+
+    client = make_client(handler)
+    result = await client.fetch(GTIN)
+    assert isinstance(result, OffUnavailable)
+    assert result.retry_after_s == expected
+    if header in {"120", "99999"}:  # the breaker backs off for as long as OFF asked
+        blocked = await client.fetch(GTIN)
+        assert isinstance(blocked, OffUnavailable)
+        assert blocked.reason == "circuit_open"
+        assert 0 < blocked.retry_after_s <= expected
+        assert calls == 1
+
+
+async def test_half_open_circuit_lets_a_single_trial_through(
+    make_client: Callable[..., OffClient],
+) -> None:
+    clock = Clock()
+    calls = 0
+    healthy = False
+
+    async def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return httpx.Response(200, json=OK_BODY) if healthy else httpx.Response(500)
+
+    client = make_client(handler, clock, OFF_CIRCUIT_FAILURES=2, OFF_CIRCUIT_OPEN_S=60)
+    for _ in range(2):
+        await client.fetch(GTIN)
+    clock.now += 61
+    healthy = True
+    results = await asyncio.gather(client.fetch(GTIN), client.fetch(GTIN), client.fetch(GTIN))
+    assert sum(isinstance(r, OffFound) for r in results) == 1
+    assert calls == 3  # two failures + exactly one trial
+    assert isinstance(await client.fetch(GTIN), OffFound)  # trial succeeded: closed again
