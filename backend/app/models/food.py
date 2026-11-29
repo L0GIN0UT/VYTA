@@ -94,6 +94,14 @@ class Food(Base):
         CheckConstraint(
             "source <> 'off' OR (created_by IS NULL AND server_seq IS NULL)", name="off_unowned"
         ),
+        # Admin moderation queue: filter by status, page by (created_at, id); approved is the bulk.
+        Index(
+            "ix_foods_moderation_queue",
+            "status",
+            "created_at",
+            "id",
+            postgresql_where=text("status <> 'approved'"),
+        ),
         Index("ix_foods_gtin", "gtin"),
         Index("ix_foods_gtin14", "gtin14"),
         Index(

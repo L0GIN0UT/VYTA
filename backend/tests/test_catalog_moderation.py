@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
-from app.core.errors import FoodNotFound
+from app.core.errors import FoodNotFound, ModerationConflict
 from app.core.ids import uuid7
 from app.models import Food, FoodSource, FoodStatus
 from app.services.catalog import moderation
@@ -24,7 +24,7 @@ from tests.catalog_support import (
     user_id_of,
 )
 from tests.conftest import MutableClock, OffStub
-from tests.helpers import fetch_all
+from tests.helpers import fetch_all, make_user
 from tests.sync_support import food, food_op, push_ok
 
 H = dict[str, str]
@@ -45,11 +45,14 @@ async def apply(
     *,
     fixes: dict[str, Any] | None = None,
     expected: int | None = None,
+    expected_status: FoodStatus | None = None,
 ) -> None:
     """Run one moderation action as a reviewer who has just looked at the current version."""
-    if expected is None:
-        expected = (await reload(app, food_id)).updated_at
-    args: list[Any] = [food_id, expected]
+    if expected is None or expected_status is None:
+        current = await reload(app, food_id)
+        expected = current.updated_at if expected is None else expected
+        expected_status = current.status if expected_status is None else expected_status
+    args: list[Any] = [food_id, expected, expected_status]
     if fixes is not None:
         args.append(fixes)
     args.append(clock.now)
@@ -62,7 +65,14 @@ async def apply(
 async def test_unknown_food_is_not_found(catalog_app: FastAPI, clock: MutableClock) -> None:
     for action in ("approve", "reject", "hide"):
         with pytest.raises(FoodNotFound):
-            await apply(catalog_app, clock, action, uuid7(), expected=0)
+            await apply(
+                catalog_app,
+                clock,
+                action,
+                uuid7(),
+                expected=0,
+                expected_status=FoodStatus.PENDING,
+            )
 
 
 async def test_approve_reject_hide_change_status(catalog_app: FastAPI, clock: MutableClock) -> None:
@@ -83,9 +93,9 @@ async def test_decision_on_a_reviewed_version_only(
     clock.advance(minutes=1)
     await apply(catalog_app, clock, "reject", food_id, expected=reviewed)  # decision 1 bumps
     for action in ("approve", "reject", "hide"):
-        with pytest.raises(ModerationError, match="changed since review"):
+        with pytest.raises(ModerationConflict):
             await apply(catalog_app, clock, action, food_id, expected=reviewed)
-    with pytest.raises(ModerationError, match="changed since review"):
+    with pytest.raises(ModerationConflict):
         await apply(catalog_app, clock, "lock_and_fix", food_id, expected=reviewed, fixes={})
     assert (await reload(catalog_app, food_id)).status is FoodStatus.REJECTED
 
@@ -245,7 +255,7 @@ async def test_moderation_and_push_of_the_same_food_do_not_deadlock(
         async def moderate(food_id: uuid.UUID = food_id, reviewed: int = reviewed) -> str:
             try:
                 await apply(catalog_app, clock, "approve", food_id, expected=reviewed)
-            except ModerationError:
+            except ModerationConflict:
                 return "changed"
             return "approved"
 
@@ -257,3 +267,124 @@ async def test_moderation_and_push_of_the_same_food_do_not_deadlock(
         final = await reload(catalog_app, food_id)
         # An edit always sends the food back to moderation, whichever order the two ran in.
         assert final.name.endswith("v2") or final.status is FoodStatus.APPROVED
+
+
+@pytest.mark.parametrize("action", ["approve", "reject", "hide"])
+async def test_repeating_a_decision_on_a_user_food_is_a_noop(
+    catalog_app: FastAPI, clock: MutableClock, action: str
+) -> None:
+    owner = (await make_user(catalog_app, "noop@example.com")).id
+    status = {
+        "approve": FoodStatus.APPROVED,
+        "reject": FoodStatus.REJECTED,
+        "hide": FoodStatus.HIDDEN,
+    }[action]
+    food_id = await insert_food(catalog_app, owner=owner, status=FoodStatus.PENDING)
+    await apply(catalog_app, clock, action, food_id)
+    first = await reload(catalog_app, food_id)
+    (state,) = await fetch_all(
+        catalog_app,
+        f"SELECT last_seq FROM user_sync_state WHERE user_id = '{owner}'",  # noqa: S608
+    )
+    assert first.status is status
+
+    clock.advance(minutes=1)
+    await apply(catalog_app, clock, action, food_id)
+    second = await reload(catalog_app, food_id)
+    (state_after,) = await fetch_all(
+        catalog_app,
+        f"SELECT last_seq FROM user_sync_state WHERE user_id = '{owner}'",  # noqa: S608
+    )
+    assert (second.server_seq, second.updated_at, second.server_updated_at) == (
+        first.server_seq,
+        first.updated_at,
+        first.server_updated_at,
+    )
+    assert tuple(state_after) == tuple(state)
+
+
+async def test_noop_decision_on_a_catalog_row_does_not_bump_updated_at(
+    catalog_app: FastAPI, clock: MutableClock
+) -> None:
+    food_id = await insert_food(catalog_app, source=FoodSource.OFF, status=FoodStatus.PENDING)
+    await apply(catalog_app, clock, "approve", food_id)
+    approved = await reload(catalog_app, food_id)
+    clock.advance(minutes=1)
+    await apply(catalog_app, clock, "approve", food_id)
+    assert (await reload(catalog_app, food_id)).updated_at == approved.updated_at
+
+
+async def test_stale_noop_is_still_a_conflict(catalog_app: FastAPI, clock: MutableClock) -> None:
+    food_id = await insert_food(catalog_app, source=FoodSource.OFF, status=FoodStatus.PENDING)
+    await apply(catalog_app, clock, "approve", food_id, expected=T0)
+    clock.advance(minutes=1)
+    with pytest.raises(ModerationConflict):
+        await apply(catalog_app, clock, "approve", food_id, expected=T0)
+
+
+async def test_conflict_changes_nothing(catalog_app: FastAPI, clock: MutableClock) -> None:
+    food_id = await insert_food(catalog_app, source=FoodSource.OFF, status=FoodStatus.PENDING)
+    with pytest.raises(ModerationConflict):
+        await apply(catalog_app, clock, "reject", food_id, expected=T0 - 1)
+    found = await reload(catalog_app, food_id)
+    assert (found.status, found.updated_at) == (FoodStatus.PENDING, T0)
+
+
+async def test_two_moderators_on_the_same_user_food_do_not_overwrite_each_other(
+    catalog_app: FastAPI, clock: MutableClock
+) -> None:
+    owner = (await make_user(catalog_app, "race@example.com")).id
+    food_id = await insert_food(catalog_app, owner=owner, status=FoodStatus.PENDING)
+    seen = await reload(catalog_app, food_id)
+    await apply(
+        catalog_app,
+        clock,
+        "approve",
+        food_id,
+        expected=seen.updated_at,
+        expected_status=FoodStatus.PENDING,
+    )
+    for action in ("reject", "hide"):
+        with pytest.raises(ModerationConflict):
+            await apply(
+                catalog_app,
+                clock,
+                action,
+                food_id,
+                expected=seen.updated_at,
+                expected_status=FoodStatus.PENDING,
+            )
+    assert (await reload(catalog_app, food_id)).status is FoodStatus.APPROVED
+    # A repeat of the winning decision with the same reviewed version is still a no-op.
+    await apply(
+        catalog_app,
+        clock,
+        "approve",
+        food_id,
+        expected=seen.updated_at,
+        expected_status=FoodStatus.PENDING,
+    )
+    # A moderator who reviewed the approved version may reverse it.
+    await apply(
+        catalog_app,
+        clock,
+        "reject",
+        food_id,
+        expected=seen.updated_at,
+        expected_status=FoodStatus.APPROVED,
+    )
+    assert (await reload(catalog_app, food_id)).status is FoodStatus.REJECTED
+
+
+async def test_fix_requires_the_reviewed_status(catalog_app: FastAPI, clock: MutableClock) -> None:
+    food_id = await insert_food(catalog_app, source=FoodSource.OFF, status=FoodStatus.PENDING)
+    with pytest.raises(ModerationConflict):
+        await apply(
+            catalog_app,
+            clock,
+            "lock_and_fix",
+            food_id,
+            fixes={"name": "X"},
+            expected_status=FoodStatus.HIDDEN,
+        )
+    assert (await reload(catalog_app, food_id)).name == "Овсянка"
