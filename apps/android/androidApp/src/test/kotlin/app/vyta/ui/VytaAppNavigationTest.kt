@@ -79,7 +79,7 @@ class VytaAppNavigationTest {
     fun nothingIsShownWhileTheSessionIsStillBeingRestored() {
         start(AppDestination.Loading)
 
-        assertNotShown(R.string.auth_stub_title)
+        assertNotShown(R.string.welcome_title)
         assertNotShown(R.string.diary_stub_title)
     }
 
@@ -88,18 +88,18 @@ class VytaAppNavigationTest {
         start(AppDestination.Main)
 
         assertShown(R.string.diary_stub_title)
-        assertNotShown(R.string.auth_stub_title)
+        assertNotShown(R.string.welcome_title)
     }
 
     @Test
     fun theRootGraphFollowsTheDerivedDestinationAndDropsTheOldBackStack() {
         start(AppDestination.Auth)
-        assertShown(R.string.auth_stub_title)
+        assertShown(R.string.welcome_title)
 
         destination.value = AppDestination.Onboarding
         compose.waitForIdle()
-        assertShown(R.string.onboarding_stub_title)
-        assertNotShown(R.string.auth_stub_title)
+        assertShown(R.string.about_title)
+        assertNotShown(R.string.welcome_title)
 
         destination.value = AppDestination.Main
         compose.waitForIdle()
@@ -108,7 +108,7 @@ class VytaAppNavigationTest {
 
         destination.value = AppDestination.Auth
         compose.waitForIdle()
-        assertShown(R.string.auth_stub_title)
+        assertShown(R.string.welcome_title)
         assertNotShown(R.string.diary_stub_title)
     }
 
@@ -162,12 +162,12 @@ class VytaAppNavigationTest {
         start(AppDestination.Main)
 
         compose.runOnIdle { navigator.openEditGoal() }
-        assertShown(R.string.onboarding_stub_title)
+        assertShown(R.string.about_title)
 
         // The plan is saved while editing: the derived destination is Main again, which must keep the editor open.
         destination.value = AppDestination.Main
         compose.waitForIdle()
-        assertShown(R.string.onboarding_stub_title)
+        assertShown(R.string.about_title)
 
         compose.runOnIdle { navigator.back() }
         assertShown(R.string.diary_stub_title)

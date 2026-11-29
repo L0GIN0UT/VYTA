@@ -65,7 +65,7 @@ class MainActivityFlowTest {
 
         launch()
 
-        assertShown(R.string.auth_stub_title)
+        assertShown(R.string.welcome_title)
         assertNotShown(R.string.diary_stub_title)
     }
 
@@ -78,8 +78,8 @@ class MainActivityFlowTest {
         launch()
 
         assertShown(R.string.diary_stub_title)
-        assertNotShown(R.string.auth_stub_title)
-        assertNotShown(R.string.onboarding_stub_title)
+        assertNotShown(R.string.welcome_title)
+        assertNotShown(R.string.about_title)
     }
 
     @Test
@@ -89,15 +89,15 @@ class MainActivityFlowTest {
 
         launch()
 
-        assertShown(R.string.onboarding_stub_title)
-        assertNotShown(R.string.auth_stub_title)
+        assertShown(R.string.about_title)
+        assertNotShown(R.string.welcome_title)
     }
 
     @Test
     fun theThemeSwitchesLiveWhenTheStoredSettingChanges() {
         TestApp.boot()
         launch()
-        assertShown(R.string.auth_stub_title)
+        assertShown(R.string.welcome_title)
         assertEquals(VytaLightColors.bg.toArgb(), backgroundPixel())
 
         runBlocking { TestApp.get<SettingsStore>().setThemeMode(ThemeMode.DARK) }

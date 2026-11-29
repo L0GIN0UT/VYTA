@@ -1,0 +1,317 @@
+@file:Suppress("TooManyFunctions")
+
+package app.vyta.ui.onboarding
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import app.vyta.R
+import app.vyta.shared.format.NumberFormat
+import app.vyta.shared.goals.Sex
+import app.vyta.shared.presentation.onboarding.BmiNote
+import app.vyta.shared.presentation.onboarding.GoalChoice
+import app.vyta.shared.presentation.onboarding.GoalHint
+import app.vyta.shared.presentation.onboarding.OnboardingEvent
+import app.vyta.shared.presentation.onboarding.OnboardingUiState
+import app.vyta.shared.presentation.onboarding.PaceNote
+import app.vyta.shared.presentation.onboarding.StepBlock
+import app.vyta.ui.auth.AuthFrame
+import app.vyta.ui.auth.AuthHeader
+import app.vyta.ui.components.VytaPrimaryButton
+import app.vyta.ui.components.VytaStepper
+import app.vyta.ui.components.VytaStepperSize
+import app.vyta.ui.components.VytaStepperTyping
+import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.theme.VytaSpacing
+import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.LocalDate
+
+private const val TARGET_STEP = 0.5
+private const val MIN_TARGET = 40.0
+private const val MAX_TARGET = 200.0
+
+@Composable
+fun GoalScreen(
+    state: OnboardingUiState,
+    onEvent: (OnboardingEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val block = state.goalBlock
+    AuthFrame(
+        onBack = { onEvent(OnboardingEvent.Back) },
+        modifier = modifier,
+        topBar = { StepTopBar(STEP_GOAL) { onEvent(OnboardingEvent.Back) } },
+        bottomBar = {
+            VytaPrimaryButton(
+                text = stringResource(R.string.goal_calculate),
+                onClick = { onEvent(OnboardingEvent.Calculate) },
+                enabled = block == null,
+                disabledReason = block?.let { blockReason(it) },
+                modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.GOAL_CALCULATE),
+            )
+        },
+    ) {
+        val maintain = state.goal == GoalChoice.MAINTAIN
+        AuthHeader(
+            title = stringResource(R.string.goal_title),
+            subtitle = stringResource(if (maintain) R.string.goal_subtitle_hold else R.string.goal_subtitle_target),
+        )
+        GoalChoices(state, onEvent)
+        if (maintain) {
+            HoldNote()
+        } else {
+            TargetSection(state, onEvent)
+            PaceSection(state, onEvent)
+        }
+        if (state.saveError != null) {
+            Text(
+                text = stringResource(R.string.goal_save_error),
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.error,
+            )
+        }
+    }
+    state.floorDialog?.let { FloorDialogView(it, onEvent) }
+}
+
+@Composable
+private fun blockReason(block: StepBlock): String =
+    when (block) {
+        StepBlock.TARGET_WRONG_SIDE -> stringResource(R.string.goal_wrong_side_reason)
+        StepBlock.PACE_UNCONFIRMED -> stringResource(R.string.pace_acknowledge_reason)
+        StepBlock.SEX_REQUIRED -> stringResource(R.string.sex_reason)
+    }
+
+@Composable
+private fun GoalChoices(state: OnboardingUiState, onEvent: (OnboardingEvent) -> Unit) {
+    FormSection(stringResource(R.string.goal_group)) {
+        ChoiceGroup { cell ->
+            GoalChoice.entries.forEach { goal ->
+                ChoiceCard(
+                    title =
+                        stringResource(
+                            when (goal) {
+                                GoalChoice.CUT -> R.string.goal_cut
+                                GoalChoice.MAINTAIN -> R.string.goal_maintain
+                                GoalChoice.GAIN -> R.string.goal_gain
+                            },
+                        ),
+                    selected = state.goal == goal,
+                    onClick = { onEvent(OnboardingEvent.GoalSelected(goal)) },
+                    modifier = cell.testTag(OnboardingTags.goal(goal)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HoldNote() {
+    Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+        Text(
+            text = stringResource(R.string.hold_head),
+            style = MaterialTheme.typography.titleMedium,
+            color = VytaTheme.colors.ink,
+        )
+        Text(
+            text = stringResource(R.string.hold_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = VytaTheme.colors.sec,
+        )
+    }
+}
+
+@Composable
+private fun TargetSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> Unit) {
+    val target = state.targetWeightKg ?: return
+    VytaStepper(
+        label = stringResource(R.string.target_label),
+        valueText = kgText(target),
+        unit = stringResource(R.string.target_unit),
+        decrementDescription = stringResource(R.string.target_decrement),
+        incrementDescription = stringResource(R.string.target_increment),
+        onDecrement = { onEvent(OnboardingEvent.TargetChanged(target - TARGET_STEP)) },
+        onIncrement = { onEvent(OnboardingEvent.TargetChanged(target + TARGET_STEP)) },
+        rangeInfo = ProgressBarRangeInfo(target.toFloat(), MIN_TARGET.toFloat()..MAX_TARGET.toFloat()),
+        size = VytaStepperSize.Compact,
+        canDecrement = target > MIN_TARGET,
+        canIncrement = target < MAX_TARGET,
+        typing =
+            VytaStepperTyping(
+                MIN_TARGET,
+                MAX_TARGET,
+                { onEvent(OnboardingEvent.TargetChanged(it)) },
+                stringResource(R.string.target_typing),
+            ),
+        modifier = Modifier.testTag(OnboardingTags.GOAL_TARGET),
+    )
+    GoalHintText(state)
+}
+
+@Composable
+private fun GoalHintText(state: OnboardingUiState) {
+    val colors = VytaTheme.colors
+    val sign = if (state.goal == GoalChoice.CUT) "−" else "+"
+    val (text, isError) =
+        when (val hint = state.goalHint) {
+            is GoalHint.WrongSide -> {
+                stringResource(
+                    if (hint.goal == GoalChoice.CUT) R.string.goal_wrong_side_cut else R.string.goal_wrong_side_gain,
+                    kgText(hint.currentKg),
+                ) to true
+            }
+
+            is GoalHint.Estimate -> {
+                estimateText(hint, sign, state) to false
+            }
+
+            null -> {
+                return
+            }
+        }
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = if (isError) colors.error else colors.sec)
+}
+
+@Composable
+private fun estimateText(
+    hint: GoalHint.Estimate,
+    sign: String,
+    state: OnboardingUiState,
+): String {
+    val pace = sign + paceText(state.effectivePace)
+    val base =
+        hint.date?.let {
+            stringResource(
+                R.string.goal_estimate,
+                kgText(hint.diffKg),
+                pace,
+                goalDateText(it, hint.showYear),
+            )
+        }
+            ?: stringResource(R.string.goal_estimate_no_date, kgText(hint.diffKg), pace)
+    val bmi =
+        when (hint.bmiNote) {
+            BmiNote.TARGET_BELOW_RANGE -> stringResource(R.string.goal_bmi_below, state.heightCm)
+            BmiNote.TARGET_ABOVE_RANGE -> stringResource(R.string.goal_bmi_above, state.heightCm)
+            null -> null
+        }
+    return listOfNotNull(base, bmi).joinToString(" ")
+}
+
+@Composable
+private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> Unit) {
+    val sign = if (state.goal == GoalChoice.CUT) "−" else "+"
+    FormSection(stringResource(R.string.pace_label)) {
+        ChoiceGroup { cell ->
+            state.paceOptions.forEach { option ->
+                ChoiceCard(
+                    title = sign + paceText(option.kgPerWeek),
+                    description = paceTagText(option.tag),
+                    selected = option.kgPerWeek == state.effectivePace,
+                    onClick = { onEvent(OnboardingEvent.PaceSelected(option.kgPerWeek)) },
+                    modifier = cell.testTag(OnboardingTags.pace(option.kgPerWeek)),
+                )
+            }
+        }
+    }
+    val note = state.paceNote ?: return
+    PaceNoteView(note, state, onEvent)
+}
+
+@Composable
+private fun PaceNoteView(
+    note: PaceNote,
+    state: OnboardingUiState,
+    onEvent: (OnboardingEvent) -> Unit,
+) {
+    val cut = state.goal == GoalChoice.CUT
+    val kcal = NumberFormat.integer(note.kcalPerDay)
+    val head =
+        if (cut) {
+            stringResource(
+                R.string.pace_cut_head,
+                paceText(note.kgPerWeek),
+                kcal,
+            )
+        } else {
+            stringResource(R.string.pace_gain_head, paceText(note.kgPerWeek), kcal)
+        }
+    val advice =
+        when {
+            cut && note.atTopOfRange -> R.string.pace_cut_top
+            cut -> R.string.pace_cut_calm
+            note.aggressive -> R.string.pace_gain_fast
+            else -> R.string.pace_gain_calm
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
+        Text(text = head, style = MaterialTheme.typography.titleSmall, color = VytaTheme.colors.ink)
+        Text(
+            text =
+                stringResource(R.string.pace_percent, kgText(state.weightKg), paceText(note.percentOfWeightPerWeek)) +
+                    " " + stringResource(advice),
+            style = MaterialTheme.typography.bodySmall,
+            color = VytaTheme.colors.sec,
+        )
+    }
+    if (note.aggressive) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = state.paceAcknowledged,
+                        role = Role.Checkbox,
+                        onValueChange = { onEvent(OnboardingEvent.PaceAcknowledged(it)) },
+                    ).testTag(OnboardingTags.PACE_ACK),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        ) {
+            Checkbox(checked = state.paceAcknowledged, onCheckedChange = null)
+            Text(
+                text = stringResource(R.string.pace_acknowledge),
+                style = MaterialTheme.typography.bodyMedium,
+                color = VytaTheme.colors.ink,
+            )
+        }
+    }
+}
+
+private val previewToday = LocalDate(2026, 11, 29)
+private val previewState =
+    OnboardingUiState(sex = Sex.MALE, ageYears = 34, heightCm = 180, weightKg = 78.4, today = previewToday)
+
+@VytaPreviews
+@Composable
+private fun GoalCutPreview() {
+    VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 72.0), {}) }
+}
+
+@VytaPreviews
+@Composable
+private fun GoalWrongSidePreview() {
+    VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 80.0), {}) }
+}
+
+@VytaPreviews
+@Composable
+private fun GoalFastGainPreview() {
+    VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.GAIN, paceKgPerWeek = 0.5), {}) }
+}
+
+@VytaPreviews
+@Composable
+private fun GoalHoldPreview() {
+    VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.MAINTAIN), {}) }
+}

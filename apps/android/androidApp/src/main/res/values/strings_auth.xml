@@ -1,4 +1,129 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="auth_stub_title">Экран входа</string>
+  <!-- Welcome -->
+  <string name="welcome_brand_description">VYTA</string>
+  <string name="welcome_title">Сфотографируйте тарелку — остальное посчитаем</string>
+  <string name="welcome_body">Калории и БЖУ по фото. Вы проверяете и поправляете — в дневник попадает только подтверждённое.</string>
+  <string name="welcome_invite_only">Регистрация только по приглашению</string>
+  <string name="welcome_have_invite">У меня есть приглашение</string>
+  <string name="welcome_login">Войти</string>
+
+  <!-- Shared -->
+  <string name="auth_password_show">Показать пароль</string>
+  <string name="auth_password_hide">Скрыть пароль</string>
+  <string name="auth_email_label">Почта</string>
+  <string name="auth_email_error_empty">Введите почту</string>
+  <string name="auth_email_error_invalid">Проверьте адрес: он должен быть вида name@mail.ru</string>
+  <string name="auth_network_title">Не удалось связаться с сервером</string>
+  <string name="auth_retry">Повторить</string>
+
+  <!-- Login -->
+  <string name="login_title">С возвращением</string>
+  <string name="login_subtitle">Войдите, чтобы продолжить дневник.</string>
+  <string name="login_password_label">Пароль</string>
+  <string name="login_password_placeholder">Ваш пароль</string>
+  <string name="login_password_error_empty">Введите пароль</string>
+  <string name="login_forgot">Забыли пароль?</string>
+  <string name="login_submit">Войти</string>
+  <string name="login_no_account">Нет аккаунта? Нужен инвайт</string>
+  <string name="login_error_credentials_title">Почта или пароль не подошли</string>
+  <string name="login_error_credentials_body">Проверьте пароль значком глаза и попробуйте ещё раз.</string>
+  <string name="login_error_disabled_title">Аккаунт отключён</string>
+  <string name="login_error_disabled_body">Обратитесь к администратору, который выдал приглашение.</string>
+  <string name="login_error_unknown_title">Не получилось войти</string>
+  <string name="login_error_unknown_body">Что-то пошло не так. Попробуйте ещё раз чуть позже.</string>
+  <string name="login_network_body">Проверьте интернет и попробуйте ещё раз. Почта и пароль остались в полях.</string>
+  <string name="login_limited_title">Слишком много попыток</string>
+  <string name="login_limited_body">Подождите %1$s и попробуйте снова. Пароль можно проверить значком глаза.</string>
+  <string name="login_limited_reason">Войти можно через %1$s</string>
+
+  <!-- Register / reset: first step -->
+  <string name="register_title">Создайте аккаунт</string>
+  <string name="register_subtitle">Нужен код приглашения от администратора. На почту придёт код подтверждения.</string>
+  <string name="invite_label">Код приглашения</string>
+  <string name="invite_support">12 символов. Дефисы и регистр подставятся сами</string>
+  <string name="invite_error_incomplete">Не хватает символов: нужно 12</string>
+  <string name="invite_error_invalid">Проверьте код приглашения</string>
+  <string name="register_email_support">Пришлём на неё 6-значный код. Позже по ней можно восстановить пароль</string>
+  <string name="register_send_code">Отправить код</string>
+  <string name="register_have_account">Уже есть аккаунт? Войти</string>
+  <string name="start_banner_network_title">Не удалось отправить код</string>
+  <string name="start_banner_network_body">Нет связи с сервером. Проверьте интернет и нажмите «Отправить код» ещё раз.</string>
+  <string name="start_banner_unknown_body">Что-то пошло не так. Попробуйте ещё раз чуть позже.</string>
+  <string name="start_banner_cooldown_body">Код уже отправляли. Новый можно запросить через %1$s.</string>
+  <string name="start_banner_cooldown_body_unknown">Код уже отправляли. Новый можно запросить чуть позже.</string>
+  <string name="reset_title">Восстановление пароля</string>
+  <string name="reset_subtitle">Укажите почту, с которой вы регистрировались. Если такой аккаунт есть, мы отправим код.</string>
+  <string name="reset_email_support">Мы не сообщаем, зарегистрирована ли почта: так чужие аккаунты остаются защищёнными.</string>
+  <string name="reset_back_to_login">Вспомнили пароль? Войти</string>
+
+  <!-- Code step -->
+  <string name="code_title">Код из письма</string>
+  <string name="code_subtitle_register">Код отправлен на %1$s</string>
+  <string name="code_subtitle_reset">Если такой аккаунт есть, код отправлен на %1$s</string>
+  <string name="code_field_description">Код из письма, 6 цифр</string>
+  <string name="code_cell_description">Цифра %1$d из 6</string>
+  <string name="code_hint">Скопируйте код из письма — он вставится целиком.</string>
+  <string name="code_checking">Проверяем…</string>
+  <plurals name="code_attempts_left">
+    <item quantity="one">Неверный код. Осталась %1$d попытка</item>
+    <item quantity="few">Неверный код. Осталось %1$d попытки</item>
+    <item quantity="many">Неверный код. Осталось %1$d попыток</item>
+    <item quantity="other">Неверный код. Осталось %1$d попытки</item>
+  </plurals>
+  <string name="code_dead_title">Код больше не действует</string>
+  <string name="code_dead_body">Неверный код введён 5 раз. Запросите новый: прежний уже не подойдёт.</string>
+  <string name="code_expired_title">Код устарел</string>
+  <string name="code_expired_body">Он действовал 15 минут. Запросите новый: прежний больше не подойдёт.</string>
+  <string name="code_locked_title">Слишком много попыток</string>
+  <string name="code_locked_body">Ввод кода временно закрыт, чтобы защитить аккаунт. Можно снова через час, после %1$s.</string>
+  <string name="code_locked_reason">Ввод закрыт до %1$s</string>
+  <string name="code_network_body">Проверьте интернет и нажмите «Повторить». Код остался в полях, попытка не потрачена.</string>
+  <string name="code_resend_network_body">Не удалось запросить новый код. Проверьте интернет и попробуйте ещё раз.</string>
+  <string name="code_resend">Отправить код ещё раз</string>
+  <string name="code_resend_new">Отправить новый код</string>
+  <string name="code_resend_in">Отправить код ещё раз через %1$s</string>
+  <string name="code_resent">Новый код отправлен на %1$s · старый больше не действует</string>
+  <string name="code_spam_hint">Письмо не пришло? Проверьте «Спам» или запросите код ещё раз</string>
+  <string name="code_change_email">Изменить почту</string>
+
+  <!-- Password step -->
+  <string name="password_title_register">Придумайте пароль</string>
+  <string name="password_subtitle_register">Он нужен, чтобы входить в VYTA с любого телефона.</string>
+  <string name="password_title_reset">Новый пароль</string>
+  <string name="password_subtitle_reset">Прежний пароль перестанет работать. Другие устройства выйдут из аккаунта.</string>
+  <string name="password_email_confirmed">Почта %1$s подтверждена</string>
+  <string name="password_label">Пароль</string>
+  <string name="password_support">Не короче 10 символов. Длинная фраза тоже подойдёт</string>
+  <string name="password_too_short">Пароль короче 10 символов: сейчас %1$d</string>
+  <string name="password_repeat_label">Повторите пароль</string>
+  <string name="password_repeat_placeholder">Тот же пароль ещё раз</string>
+  <string name="password_mismatch">Пароли не совпадают. Нажмите на значок глаза, чтобы увидеть пароль</string>
+  <string name="password_match">Пароли совпадают</string>
+  <string name="password_submit_register">Создать аккаунт</string>
+  <string name="password_submit_reset">Сохранить пароль</string>
+  <string name="password_reason_short">Введите пароль не короче 10 символов</string>
+  <string name="password_reason_repeat">Повторите пароль в нижнем поле</string>
+  <string name="password_reason_mismatch">Повторите пароль так же, как выше</string>
+  <string name="password_error_weak">Сервер счёл пароль слишком простым. Придумайте другой.</string>
+  <string name="password_error_expired_title">Время вышло</string>
+  <string name="password_error_expired_body">Подтверждение почты действует недолго. Запросите код заново.</string>
+  <string name="password_error_expired_action">Начать заново</string>
+  <string name="password_error_unknown_body">Что-то пошло не так. Попробуйте ещё раз чуть позже.</string>
+  <string name="password_error_network_body">Проверьте интернет и попробуйте ещё раз. Пароль остался в полях.</string>
+
+  <!-- Leave dialog -->
+  <string name="leave_title_register">Прервать регистрацию?</string>
+  <string name="leave_title_reset">Прервать восстановление?</string>
+  <string name="leave_message_register">Почта подтверждена, но аккаунт ещё не создан. Если выйти сейчас, придётся начать заново. Код уже использован — придётся запросить новый.</string>
+  <string name="leave_message_reset">Почта подтверждена, но пароль ещё не изменён. Если выйти сейчас, придётся начать заново. Код уже использован — придётся запросить новый.</string>
+  <string name="leave_continue_register">Продолжить регистрацию</string>
+  <string name="leave_continue_reset">Продолжить</string>
+  <string name="leave_confirm">Прервать</string>
+
+  <!-- Reset done -->
+  <string name="done_title">Пароль обновлён</string>
+  <string name="done_body">Теперь можно войти в VYTA с новым паролем. Ваши записи на месте.</string>
+  <string name="done_note">Мы вышли из аккаунта на других устройствах.</string>
+  <string name="done_action">Войти</string>
 </resources>

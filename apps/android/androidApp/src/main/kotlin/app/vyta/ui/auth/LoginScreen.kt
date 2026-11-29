@@ -1,0 +1,182 @@
+package app.vyta.ui.auth
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import app.vyta.R
+import app.vyta.shared.presentation.auth.EmailError
+import app.vyta.shared.presentation.auth.LoginEvent
+import app.vyta.shared.presentation.auth.LoginFailure
+import app.vyta.shared.presentation.auth.LoginUiState
+import app.vyta.ui.components.VytaBanner
+import app.vyta.ui.components.VytaBannerAction
+import app.vyta.ui.components.VytaBannerTone
+import app.vyta.ui.components.VytaPasswordToggle
+import app.vyta.ui.components.VytaPrimaryButton
+import app.vyta.ui.components.VytaTextButton
+import app.vyta.ui.components.VytaTextField
+import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.theme.VytaTheme
+
+@Composable
+fun LoginScreen(
+    state: LoginUiState,
+    onEvent: (LoginEvent) -> Unit,
+    onBack: () -> Unit,
+    onForgot: () -> Unit,
+    onRegister: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var passwordShown by rememberSaveable { mutableStateOf(false) }
+    val locked = state.lockSecondsLeft > 0
+    val submit = { onEvent(LoginEvent.Submit) }
+    AuthFrame(
+        onBack = onBack,
+        modifier = modifier,
+        bottomBar = {
+            VytaPrimaryButton(
+                text = stringResource(R.string.login_submit),
+                onClick = submit,
+                enabled = !state.busy && !locked,
+                disabledReason =
+                    if (locked) {
+                        stringResource(
+                            R.string.login_limited_reason,
+                            formatCountdown(state.lockSecondsLeft),
+                        )
+                    } else {
+                        null
+                    },
+                modifier = Modifier.fillMaxWidth().testTag(AuthTags.LOGIN_SUBMIT),
+            )
+            VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
+        },
+    ) {
+        AuthHeader(title = stringResource(R.string.login_title), subtitle = stringResource(R.string.login_subtitle))
+        LoginBanner(state, onRetry = submit)
+        VytaTextField(
+            value = state.email,
+            onValueChange = { onEvent(LoginEvent.EmailChanged(it)) },
+            label = stringResource(R.string.auth_email_label),
+            errorText = emailErrorText(state.emailError),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+            contentType = ContentType.EmailAddress,
+            modifier = Modifier.testTag(AuthTags.LOGIN_EMAIL),
+        )
+        VytaTextField(
+            value = state.password,
+            onValueChange = { onEvent(LoginEvent.PasswordChanged(it)) },
+            label = stringResource(R.string.login_password_label),
+            placeholder = stringResource(R.string.login_password_placeholder),
+            errorText = if (state.passwordEmpty) stringResource(R.string.login_password_error_empty) else null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            passwordToggle =
+                VytaPasswordToggle(
+                    shown = passwordShown,
+                    showDescription = stringResource(R.string.auth_password_show),
+                    hideDescription = stringResource(R.string.auth_password_hide),
+                    onToggle = { passwordShown = !passwordShown },
+                ),
+            modifier = Modifier.testTag(AuthTags.LOGIN_PASSWORD),
+        )
+        VytaTextButton(
+            text = stringResource(R.string.login_forgot),
+            onClick = onForgot,
+            modifier = Modifier.testTag(AuthTags.LOGIN_FORGOT),
+        )
+    }
+}
+
+@Composable
+private fun LoginBanner(state: LoginUiState, onRetry: () -> Unit) {
+    val modifier = Modifier.fillMaxWidth().testTag(AuthTags.LOGIN_BANNER)
+    val retry = VytaBannerAction(stringResource(R.string.auth_retry), onRetry)
+    when {
+        state.lockSecondsLeft > 0 -> {
+            VytaBanner(
+                title = stringResource(R.string.login_limited_title),
+                text = stringResource(R.string.login_limited_body, formatCountdown(state.lockSecondsLeft)),
+                tone = VytaBannerTone.Error,
+                modifier = modifier,
+            )
+        }
+
+        state.failure == LoginFailure.NETWORK -> {
+            VytaBanner(
+                title = stringResource(R.string.auth_network_title),
+                text = stringResource(R.string.login_network_body),
+                action = retry,
+                tone = VytaBannerTone.Error,
+                modifier = modifier,
+            )
+        }
+
+        state.failure == LoginFailure.INVALID_CREDENTIALS -> {
+            VytaBanner(
+                title = stringResource(R.string.login_error_credentials_title),
+                text = stringResource(R.string.login_error_credentials_body),
+                tone = VytaBannerTone.Error,
+                modifier = modifier,
+            )
+        }
+
+        state.failure == LoginFailure.DISABLED -> {
+            VytaBanner(
+                title = stringResource(R.string.login_error_disabled_title),
+                text = stringResource(R.string.login_error_disabled_body),
+                tone = VytaBannerTone.Error,
+                modifier = modifier,
+            )
+        }
+
+        state.failure == LoginFailure.UNKNOWN -> {
+            VytaBanner(
+                title = stringResource(R.string.login_error_unknown_title),
+                text = stringResource(R.string.login_error_unknown_body),
+                action = retry,
+                tone = VytaBannerTone.Error,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun emailErrorText(error: EmailError?): String? =
+    when (error) {
+        EmailError.EMPTY -> stringResource(R.string.auth_email_error_empty)
+        EmailError.INVALID -> stringResource(R.string.auth_email_error_invalid)
+        null -> null
+    }
+
+private val filledLogin = LoginUiState(email = "demo@example.com", password = "secret-password")
+
+@VytaPreviews
+@Composable
+private fun LoginPreview() {
+    VytaTheme { LoginScreen(LoginUiState(), {}, {}, {}, {}) }
+}
+
+@VytaPreviews
+@Composable
+private fun LoginLimitedPreview() {
+    VytaTheme { LoginScreen(filledLogin.copy(lockSecondsLeft = 899), {}, {}, {}, {}) }
+}
+
+@VytaPreviews
+@Composable
+private fun LoginNetworkErrorPreview() {
+    VytaTheme { LoginScreen(filledLogin.copy(failure = LoginFailure.NETWORK), {}, {}, {}, {}) }
+}
