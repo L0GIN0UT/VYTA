@@ -20,23 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AuthRepositoryTest {
-    private val goodCode = "ABCD-EFGH-JKMN"
     private val goodPassword = "correct horse"
-
-    @Test
-    fun registerPersistsSessionAndSendsNormalizedBody() =
-        runTest {
-            val fixture =
-                AuthFixture(InMemoryTokenStore()) { request ->
-                    assertEquals("/v1/auth/register", request.url.encodedPath)
-                    json(sessionJson("acc", "ref"), HttpStatusCode.Created)
-                }
-            val result = fixture.repository.register(" abcd-efgh-jkmn ", " A@B.ru ", goodPassword)
-            assertEquals(AuthResult.Success(testUser), result)
-            assertEquals("acc", fixture.store.session?.accessToken)
-            assertEquals("ref", fixture.store.session?.refreshToken)
-            assertEquals(SessionState.SignedIn(testUser), fixture.repository.currentUser.value)
-        }
 
     @Test
     fun loginPersistsSession() =
@@ -63,9 +47,6 @@ class AuthRepositoryTest {
         runTest {
             val fixture = AuthFixture(InMemoryTokenStore()) { error("network must not be used") }
             val repo = fixture.repository
-            assertEquals(AuthResult.Failure(AuthError.InviteInvalid), repo.register("short", "a@b.ru", goodPassword))
-            assertEquals(AuthResult.Failure(AuthError.InvalidEmail), repo.register(goodCode, "nope", goodPassword))
-            assertEquals(AuthResult.Failure(AuthError.WeakPassword), repo.register(goodCode, "a@b.ru", "short"))
             assertEquals(AuthResult.Failure(AuthError.InvalidEmail), repo.login("nope", "pw"))
             assertEquals(0, fixture.requests.size)
         }
@@ -284,7 +265,9 @@ class AuthRepositoryTest {
             assertEquals("acc", fixture.store.session?.accessToken)
 
             fixture.journal.clear()
-            assertIs<AuthResult.Success<User>>(fixture.repository.register(goodCode, "a@b.ru", goodPassword))
+            assertIs<AuthResult.Success<User>>(
+                fixture.repository.registerComplete(VerifiedToken("tok", 600), goodPassword),
+            )
             assertEquals(listOf("onLogin(u-1)", "requestSync"), fixture.journal)
         }
 

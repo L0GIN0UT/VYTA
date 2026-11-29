@@ -7,3 +7,11 @@ sealed interface SessionState {
         val user: User,
     ) : SessionState
 }
+
+/** Single-use token that carries a verified e-mail code to the last step of registration or password reset. */
+data class VerifiedToken(
+    val value: String,
+    val expiresInSeconds: Long,
+) {
+    override fun toString() = "VerifiedToken(<redacted>)"
+}

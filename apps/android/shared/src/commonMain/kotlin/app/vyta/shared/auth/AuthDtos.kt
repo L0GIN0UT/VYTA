@@ -39,12 +39,59 @@ data class MeResponse(
 )
 
 @Serializable
-data class RegisterRequest(
+data class RegisterStartRequest(
     @SerialName("invite_code") val inviteCode: String,
     val email: String,
+) {
+    override fun toString() = "RegisterStartRequest(<redacted>)"
+}
+
+/** Used for both `register/verify` and `password/verify`: the 6-digit code that was mailed to [email]. */
+@Serializable
+data class VerifyCodeRequest(
+    val email: String,
+    val code: String,
+) {
+    override fun toString() = "VerifyCodeRequest(<redacted>)"
+}
+
+@Serializable
+data class RegistrationTokenResponse(
+    @SerialName("registration_token") val registrationToken: String,
+    @SerialName("expires_in_s") val expiresInSeconds: Long,
+) {
+    override fun toString() = "RegistrationTokenResponse(<redacted>)"
+}
+
+@Serializable
+data class ResetTokenResponse(
+    @SerialName("reset_token") val resetToken: String,
+    @SerialName("expires_in_s") val expiresInSeconds: Long,
+) {
+    override fun toString() = "ResetTokenResponse(<redacted>)"
+}
+
+@Serializable
+data class RegisterCompleteRequest(
+    @SerialName("registration_token") val registrationToken: String,
     val password: String,
 ) {
-    override fun toString() = "RegisterRequest(<redacted>)"
+    override fun toString() = "RegisterCompleteRequest(<redacted>)"
+}
+
+@Serializable
+data class ForgotPasswordRequest(
+    val email: String,
+) {
+    override fun toString() = "ForgotPasswordRequest(<redacted>)"
+}
+
+@Serializable
+data class ResetPasswordRequest(
+    @SerialName("reset_token") val resetToken: String,
+    @SerialName("new_password") val newPassword: String,
+) {
+    override fun toString() = "ResetPasswordRequest(<redacted>)"
 }
 
 @Serializable

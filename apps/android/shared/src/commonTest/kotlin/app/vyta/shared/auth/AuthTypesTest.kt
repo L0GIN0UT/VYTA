@@ -23,8 +23,18 @@ class AuthTypesTest {
     @Test
     fun requestsEncodeSnakeCase() {
         assertEquals(
-            """{"invite_code":"C","email":"e","password":"p"}""",
-            json.encodeToString(RegisterRequest("C", "e", "p")),
+            """{"invite_code":"C","email":"e"}""",
+            json.encodeToString(RegisterStartRequest("C", "e")),
+        )
+        assertEquals("""{"email":"e","code":"123456"}""", json.encodeToString(VerifyCodeRequest("e", "123456")))
+        assertEquals(
+            """{"registration_token":"t","password":"p"}""",
+            json.encodeToString(RegisterCompleteRequest("t", "p")),
+        )
+        assertEquals("""{"email":"e"}""", json.encodeToString(ForgotPasswordRequest("e")))
+        assertEquals(
+            """{"reset_token":"t","new_password":"p"}""",
+            json.encodeToString(ResetPasswordRequest("t", "p")),
         )
         assertEquals("""{"email":"e","password":"p"}""", json.encodeToString(LoginRequest("e", "p")))
         assertEquals("""{"refresh_token":"r"}""", json.encodeToString(RefreshRequest("r")))

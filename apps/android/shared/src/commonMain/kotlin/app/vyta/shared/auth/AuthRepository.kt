@@ -22,11 +22,22 @@ interface AuthRepository {
     /** Suspends until [restore] has finished (successfully or not); background work waits for it. */
     suspend fun awaitRestored()
 
-    suspend fun register(
-        inviteCode: String,
-        email: String,
-        password: String,
-    ): AuthResult<User>
+    /** Step 1 of registration: sends a 6-digit code to [email]. Succeeds the same way for a taken address. */
+    suspend fun registerStart(inviteCode: String, email: String): AuthResult<Unit>
+
+    /** Step 2: trades the mailed code for a one-time token that [registerComplete] needs. */
+    suspend fun registerVerify(email: String, code: String): AuthResult<VerifiedToken>
+
+    /** Step 3: creates the account with the chosen password and signs in. */
+    suspend fun registerComplete(token: VerifiedToken, password: String): AuthResult<User>
+
+    /** Sends a recovery code if the address has an account; always succeeds, so addresses cannot be probed. */
+    suspend fun passwordForgot(email: String): AuthResult<Unit>
+
+    suspend fun passwordVerify(email: String, code: String): AuthResult<VerifiedToken>
+
+    /** All sessions are revoked server-side; the user signs in again with the new password. */
+    suspend fun passwordReset(token: VerifiedToken, newPassword: String): AuthResult<Unit>
 
     suspend fun login(email: String, password: String): AuthResult<User>
 
@@ -40,6 +51,7 @@ interface AuthRepository {
  * push can mix two accounts. Both steps wait for a running sync of the previous session ([SyncLock]).
  */
 @Suppress("LongParameterList") // injected collaborators
+@Suppress("TooManyFunctions")
 class DefaultAuthRepository(
     private val api: AuthApi,
     private val sessions: SessionManager,
@@ -65,22 +77,77 @@ class DefaultAuthRepository(
 
     override suspend fun awaitRestored() = restored.await()
 
-    override suspend fun register(
-        inviteCode: String,
-        email: String,
-        password: String,
-    ): AuthResult<User> {
+    override suspend fun registerStart(inviteCode: String, email: String): AuthResult<Unit> {
         val code = InviteCode.normalize(inviteCode)
         val mail = AuthValidation.normalizeEmail(email)
-        val rejected =
-            when {
-                !InviteCode.isValid(code) -> AuthError.InviteInvalid
-                !AuthValidation.isValidEmail(mail) -> AuthError.InvalidEmail
-                !AuthValidation.isValidNewPassword(password) -> AuthError.WeakPassword
-                else -> null
+        return when {
+            !InviteCode.isValid(code) -> AuthResult.Failure(AuthError.InviteInvalid)
+            !AuthValidation.isValidEmail(mail) -> AuthResult.Failure(AuthError.InvalidEmail)
+            else -> api.registerStart(RegisterStartRequest(code, mail))
+        }
+    }
+
+    override suspend fun registerVerify(email: String, code: String): AuthResult<VerifiedToken> =
+        verified(email, code) { mail, digits ->
+            when (val result = api.registerVerify(VerifyCodeRequest(mail, digits))) {
+                is AuthResult.Success -> {
+                    AuthResult.Success(VerifiedToken(result.value.registrationToken, result.value.expiresInSeconds))
+                }
+
+                is AuthResult.Failure -> {
+                    result
+                }
             }
-        if (rejected != null) return AuthResult.Failure(rejected)
-        return establish(api.register(RegisterRequest(code, mail, password)))
+        }
+
+    override suspend fun registerComplete(token: VerifiedToken, password: String): AuthResult<User> =
+        if (!AuthValidation.isValidNewPassword(password)) {
+            AuthResult.Failure(AuthError.WeakPassword)
+        } else {
+            establish(api.registerComplete(RegisterCompleteRequest(token.value, password)))
+        }
+
+    override suspend fun passwordForgot(email: String): AuthResult<Unit> {
+        val mail = AuthValidation.normalizeEmail(email)
+        return if (AuthValidation.isValidEmail(mail)) {
+            api.passwordForgot(ForgotPasswordRequest(mail))
+        } else {
+            AuthResult.Failure(AuthError.InvalidEmail)
+        }
+    }
+
+    override suspend fun passwordVerify(email: String, code: String): AuthResult<VerifiedToken> =
+        verified(email, code) { mail, digits ->
+            when (val result = api.passwordVerify(VerifyCodeRequest(mail, digits))) {
+                is AuthResult.Success -> {
+                    AuthResult.Success(VerifiedToken(result.value.resetToken, result.value.expiresInSeconds))
+                }
+
+                is AuthResult.Failure -> {
+                    result
+                }
+            }
+        }
+
+    override suspend fun passwordReset(token: VerifiedToken, newPassword: String): AuthResult<Unit> =
+        if (AuthValidation.isValidNewPassword(newPassword)) {
+            api.passwordReset(ResetPasswordRequest(token.value, newPassword))
+        } else {
+            AuthResult.Failure(AuthError.WeakPassword)
+        }
+
+    /** A malformed address or code never costs a network call (and never an attempt on the server). */
+    private suspend inline fun verified(
+        email: String,
+        code: String,
+        call: (mail: String, digits: String) -> AuthResult<VerifiedToken>,
+    ): AuthResult<VerifiedToken> {
+        val mail = AuthValidation.normalizeEmail(email)
+        return when {
+            !AuthValidation.isValidEmail(mail) -> AuthResult.Failure(AuthError.InvalidEmail)
+            !AuthValidation.isValidCode(code) -> AuthResult.Failure(AuthError.CodeInvalid)
+            else -> call(mail, code)
+        }
     }
 
     override suspend fun login(email: String, password: String): AuthResult<User> {
