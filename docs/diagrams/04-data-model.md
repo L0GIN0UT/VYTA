@@ -177,6 +177,49 @@ erDiagram
 
 `barcode_lookups` намеренно без столбца пользователя: не хранится, кто что сканировал. Временные сбои не кэшируются. Частичный индекс `ix_barcode_lookups_food_id` — по внешнему ключу.
 
+## Сервер: администрирование и жизненный цикл данных (схема, 4.8/4.9)
+
+Миграция `20261129_0005_admin_and_lifecycle`. `password_resets.created_by` — `ON DELETE SET NULL`: удаление админа не должно ни стирать, ни воскрешать запись. Хранится только SHA-256 кода.
+
+```mermaid
+erDiagram
+    users ||--o{ password_resets : "для (user_id, CASCADE)"
+    users |o--o{ password_resets : "выдал (created_by, SET NULL)"
+
+    password_resets {
+        uuid id PK "UUIDv7"
+        uuid user_id FK
+        varchar code_hash UK "SHA-256, 64 символа"
+        uuid created_by FK "nullable"
+        timestamptz created_at
+        timestamptz expires_at "больше created_at"
+        timestamptz used_at "не вместе с revoked_at"
+        timestamptz revoked_at
+    }
+    server_state {
+        smallint id PK "всегда 1"
+        bigint sync_epoch "не меньше 1"
+    }
+    job_runs {
+        text name PK
+        timestamptz last_started_at
+        timestamptz last_finished_at
+        timestamptz last_success_at
+        varchar last_status "ok, error, running"
+        varchar last_error "до 500 символов"
+        bigint last_rows
+    }
+    pending_file_deletions {
+        uuid id PK
+        text storage_key UK
+        varchar reason
+        timestamptz created_at
+        int attempts
+        timestamptz next_attempt_at "индекс"
+        varchar last_error
+    }
+```
+
 ## Сервер: планируется
 
 Таблицы из архитектуры (§5), которых в коде ещё нет.

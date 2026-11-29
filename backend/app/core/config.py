@@ -29,6 +29,12 @@ class Settings(DatabaseSettings):
     ARGON2_MAX_CONCURRENCY: int = Field(default=3, gt=0)
     MAX_REQUEST_BODY_BYTES: int = Field(default=64 * 1024, gt=0)
 
+    # Admin: password reset codes and worker liveness (docs/api/admin.md).
+    PASSWORD_RESET_TTL_H: int = Field(default=24, gt=0)
+    PASSWORD_RESET_RATE_LIMIT: int = Field(default=5, gt=0)
+    PASSWORD_RESET_RATE_WINDOW_S: int = Field(default=3600, gt=0)
+    WORKER_ONLINE_WINDOW_S: int = Field(default=60, gt=0)
+
     DB_POOL_SIZE: int = Field(default=5, gt=0)
     DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
     DB_POOL_TIMEOUT_S: float = Field(default=10.0, gt=0)
@@ -60,6 +66,19 @@ class Settings(DatabaseSettings):
     SYNC_PUSH_RATE_WINDOW_S: int = Field(default=60, gt=0)
     SYNC_PULL_RATE_LIMIT: int = Field(default=120, gt=0)
     SYNC_PULL_RATE_WINDOW_S: int = Field(default=60, gt=0)
+
+    # Data lifecycle: export, account deletion, retention, backups.
+    EXPORT_RATE_LIMIT: int = Field(default=5, gt=0)
+    EXPORT_RATE_WINDOW_S: int = Field(default=3600, gt=0)
+    ACCOUNT_DELETE_RATE_LIMIT: int = Field(default=5, gt=0)
+    ACCOUNT_DELETE_RATE_WINDOW_S: int = Field(default=900, gt=0)
+    EXPORT_STATEMENT_TIMEOUT_MS: int = Field(default=30_000, gt=0)
+    # Append-only list of deleted user ids kept outside the database so a restored backup can
+    # re-apply deletions; contains ids and timestamps only.
+    ACCOUNT_DELETION_LEDGER_DIR: str = "./data/ledger"
+    BARCODE_LOOKUP_RETENTION_DAYS: int = Field(default=30, gt=0)
+    REFRESH_TOKEN_PURGE_GRACE_DAYS: int = Field(default=1, ge=0)
+    BACKUP_RETENTION_DAYS: int = Field(default=14, gt=0)
 
     # Catalog and Open Food Facts (docs/adr/0010-catalog-open-food-facts.md). The server is the
     # only caller of OFF; clients never talk to it. OFF asks for an identifying User-Agent:

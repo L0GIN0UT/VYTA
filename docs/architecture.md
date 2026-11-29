@@ -172,6 +172,10 @@ sequenceDiagram
 | `dataset_samples` | id, user_id, photo_key, prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in |
 | `user_sync_state` | user_id (PK), last_seq | Счётчик `server_seq` пользователя; строка блокируется на время push |
 | `sync_ops` | (user_id, op_id) PK, entity, entity_id, request_hash, result (jsonb), received_at | Журнал операций для идемпотентности; хранение 90 дней |
+| `password_resets` | id, user_id (CASCADE), code_hash (SHA-256, unique), created_by (SET NULL), created_at, expires_at, used_at, revoked_at | Одноразовый код сброса пароля, выданный админом; код в открытом виде не хранится; не может быть и использован, и отозван |
+| `server_state` | id (всегда 1), sync_epoch | Единственная строка; эпоха синхронизации растёт после восстановления из бэкапа, старые курсоры pull сбрасываются |
+| `job_runs` | name (PK), last_started_at, last_finished_at, last_success_at, last_status (ok/error/running), last_error, last_rows | Последний запуск фоновой задачи; без пользовательских данных |
+| `pending_file_deletions` | id, storage_key (unique), reason, created_at, attempts, next_attempt_at, last_error | Очередь удаления файлов, ставится в той же транзакции, что и удаление владельца |
 
 Ограничения — в схеме, а не только в коде: `CHECK (grams > 0)`, `grams <= 5000` для записи дневника и `<= 2000` для бытовой меры (мл и г считаются 1:1), `date GLOB 'YYYY-MM-DD'`, `updated_at >= created_at`, непустые имена, `CHECK (kg BETWEEN 20 AND 400)`, внешние ключи с индексами, первичный ключ `(user_id, date)` для `diary_days`, `cooked_weight_g <= 50000`, `ml BETWEEN 1 AND 5000`.
 
@@ -252,7 +256,7 @@ sequenceDiagram
 - Фото без opt-in удаляются после обработки; удаление аккаунта каскадно удаляет данные и файлы.
 - Секреты — только через переменные окружения / docker secrets, не в репозитории.
 - Наружу открыт только `cloudflared`; PostgreSQL, воркер и VLM не публикуются.
-- Удаление аккаунта (`DELETE /v1/me`, ещё не реализовано): `refresh_tokens` и `invites` связаны с `users` через `ON DELETE CASCADE`. Чтобы не получить взаимную блокировку с конкурирующим refresh (он берёт advisory-lock семейства, затем блокирует строку токена), порядок такой: сначала `SELECT ... FROM refresh_tokens WHERE user_id = :id ORDER BY id FOR UPDATE`, затем `DELETE FROM users`; при ошибке `40P01` (deadlock) — повторить транзакцию.
+- Удаление аккаунта (`POST /v1/me/delete`, ещё не реализовано): `refresh_tokens` и `invites` связаны с `users` через `ON DELETE CASCADE`. Чтобы не получить взаимную блокировку с конкурирующим refresh (он берёт advisory-lock семейства, затем блокирует строку токена), порядок такой: сначала `SELECT ... FROM refresh_tokens WHERE user_id = :id ORDER BY id FOR UPDATE`, затем `DELETE FROM users`; при ошибке `40P01` (deadlock) — повторить транзакцию.
 
 ## 9. Развёртывание
 

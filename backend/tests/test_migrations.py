@@ -370,3 +370,67 @@ async def test_sync_checks_reject_bad_rows(api_app: FastAPI, admin: User) -> Non
     # Catalog (non-user) rows may be implausible: upstream data is noisy.
     async with api_app.state.engine.begin() as conn:
         await conn.execute(text(render(k=950, p=0, f=0, c=0, fi="NULL", s="NULL", src="off")))
+
+
+def test_single_alembic_head() -> None:
+    from alembic.script import ScriptDirectory
+
+    heads = ScriptDirectory.from_config(_alembic_config()).get_heads()
+    assert heads == ["0005"]
+
+
+@pytest.mark.filterwarnings("ignore:Computed default on:UserWarning")  # alembic check
+async def test_lifecycle_schema_matches_models_and_roundtrips(clean_db: str) -> None:
+    engine = create_async_engine(clean_db, poolclass=NullPool)
+    try:
+        await alembic_upgrade()
+        await asyncio.to_thread(command.check, _alembic_config())
+        assert await _scalar(engine, "SELECT sync_epoch FROM server_state WHERE id = 1") == 1
+        assert await _scalar(engine, "SELECT count(*) FROM server_state") == 1
+        fk_action = await _scalar(
+            engine,
+            "SELECT confdeltype::text FROM pg_constraint "
+            "WHERE conrelid = 'password_resets'::regclass AND contype = 'f' "
+            "AND conname LIKE '%created_by%'",
+        )
+        assert fk_action == "n"
+
+        await alembic_downgrade("0004")
+        for table in ("password_resets", "server_state", "job_runs", "pending_file_deletions"):
+            assert await _scalar(engine, "SELECT to_regclass(:t) IS NULL", t=table) is True
+        await alembic_upgrade()
+    finally:
+        await engine.dispose()
+
+
+async def test_lifecycle_checks_reject_bad_rows(api_app: FastAPI, admin: User) -> None:
+    uid = str(admin.id)
+    h = "a" * 64
+    bad = [
+        "INSERT INTO password_resets (id, user_id, code_hash, created_at, expires_at) "
+        "VALUES (gen_random_uuid(), CAST(:u AS uuid), 'short', now(), now() + interval '1 day')",
+        "INSERT INTO password_resets (id, user_id, code_hash, created_at, expires_at) "
+        "VALUES (gen_random_uuid(), CAST(:u AS uuid), :h, now(), now())",
+        "INSERT INTO password_resets (id, user_id, code_hash, created_at, expires_at, used_at, "
+        "revoked_at) VALUES (gen_random_uuid(), CAST(:u AS uuid), :h, now(), "
+        "now() + interval '1 day', now(), now())",
+        "INSERT INTO server_state (id, sync_epoch) VALUES (2, 1)",
+        "UPDATE server_state SET sync_epoch = 0",
+        "INSERT INTO job_runs (name, last_status) VALUES ('x', 'weird')",
+        "INSERT INTO pending_file_deletions (id, storage_key, reason) "
+        "VALUES (gen_random_uuid(), 'k', 'r'), (gen_random_uuid(), 'k', 'r')",
+    ]
+    for sql in bad:
+        async with api_app.state.engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(text(sql), {"u": uid, "h": h})
+    async with api_app.state.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO password_resets (id, user_id, code_hash, created_at, expires_at) "
+                "VALUES (gen_random_uuid(), CAST(:u AS uuid), :h, now(), now() + interval '1 day')"
+            ),
+            {"u": uid, "h": h},
+        )
+        await conn.execute(text("DELETE FROM users WHERE id = CAST(:u AS uuid)"), {"u": uid})
+    assert await count_rows(api_app, "password_resets") == 0

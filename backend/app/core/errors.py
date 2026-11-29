@@ -22,6 +22,8 @@ class DomainError(Exception):
         super().__init__(detail or self.title)
         self.detail = detail
         self.headers = headers
+        # Extra problem+json members (machine-readable, never user data).
+        self.extra: dict[str, Any] = {}
 
 
 class InviteInvalid(DomainError):
@@ -72,6 +74,11 @@ class CursorReset(DomainError):
 
     status, code, title = 409, "cursor_reset", "Sync cursor is ahead of the server"
 
+    def __init__(self, reason: str | None = None) -> None:
+        super().__init__()
+        if reason is not None:
+            self.extra = {"reason": reason}
+
 
 class BatchInvalid(DomainError):
     status, code, title = 422, "validation_error", "Request validation failed"
@@ -113,6 +120,32 @@ class UpstreamUnavailable(DomainError):
         super().__init__(headers={"Retry-After": str(retry_after_s), "Cache-Control": "no-store"})
 
 
+class ModerationConflict(DomainError):
+    """The moderator decided on a stale version of the food (it changed in the meantime)."""
+
+    status, code, title = 409, "moderation_conflict", "The food was changed; reload and retry"
+
+
+class ResetCodeInvalid(DomainError):
+    """Uniform for unknown, expired, used, revoked codes and disabled accounts."""
+
+    status, code, title = 400, "reset_code_invalid", "Reset code is invalid or expired"
+
+
+class LastAdmin(DomainError):
+    status, code, title = 409, "last_admin", "The last active administrator cannot be removed"
+
+
+class CannotModifySelf(DomainError):
+    status, code, title = 409, "cannot_modify_self", "You cannot do this to your own account"
+
+
+class PasswordMismatch(DomainError):
+    # 403, not 401: the session is valid, only the re-confirmation failed (a 401 would make the
+    # client drop its tokens and log the user out).
+    status, code, title = 403, "invalid_password", "Password is incorrect"
+
+
 class RateLimited(DomainError):
     status, code, title = 429, "rate_limited", "Too many requests"
 
@@ -137,7 +170,7 @@ def problem(
 
 async def _domain_error(_: Request, exc: Exception) -> JSONResponse:
     exc = cast(DomainError, exc)
-    return problem(exc.status, exc.code, exc.title, exc.detail, exc.headers)
+    return problem(exc.status, exc.code, exc.title, exc.detail, exc.headers, **exc.extra)
 
 
 async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
