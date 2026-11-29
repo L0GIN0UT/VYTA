@@ -20,6 +20,7 @@ import app.vyta.shared.presentation.auth.LoginViewModel
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchViewModel
+import app.vyta.shared.presentation.onboarding.OnboardingFlowMode
 import app.vyta.shared.presentation.onboarding.OnboardingViewModel
 import app.vyta.shared.presentation.profile.ChangePasswordViewModel
 import app.vyta.shared.presentation.profile.DefaultProfileSync
@@ -51,7 +52,7 @@ val authUiModule =
 
 val onboardingUiModule =
     module {
-        viewModelOf(::OnboardingViewModel)
+        viewModel { (mode: OnboardingFlowMode) -> OnboardingViewModel(mode, get(), get(), get(), get(), get()) }
     }
 
 val diaryUiModule = module { }

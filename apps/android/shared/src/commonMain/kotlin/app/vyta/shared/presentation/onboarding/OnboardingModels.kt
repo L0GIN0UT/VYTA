@@ -9,6 +9,9 @@ enum class OnboardingStep { ABOUT, UNDER18, ACTIVITY, GOAL, RESULT }
 
 enum class GoalChoice { CUT, MAINTAIN, GAIN }
 
+/** First run (no plan yet) or editing the goal over the main graph; the route decides, not a guess. */
+enum class OnboardingFlowMode { FIRST_RUN, EDIT_GOAL }
+
 /** The label of a pace chip; the UI turns it into "мягко" / "обычно" / "быстро". */
 enum class PaceTag { SOFT, USUAL, FAST }
 
@@ -39,6 +42,11 @@ sealed interface GoalHint {
         val currentKg: Double,
     ) : GoalHint
 
+    /** A cut is impossible: the weight is already at (or under) the lowest target the app accepts. */
+    data class NoRoomToCut(
+        val minTargetKg: Double,
+    ) : GoalHint
+
     data class Estimate(
         val diffKg: Double,
         val date: LocalDate?,
@@ -55,6 +63,9 @@ enum class StepBlock { SEX_REQUIRED, TARGET_WRONG_SIDE, PACE_UNCONFIRMED }
 data class FloorDialog(
     val requestedKcal: Int,
     val floorKcal: Int,
+    /** The absolute minimum (from the goals config), for the "we do not offer less" sentence. */
+    val hardMinKcal: Int,
+    val goal: GoalChoice,
     /** Below the absolute minimum: the requested norm cannot be kept at all. */
     val hard: Boolean,
     /** The floor is the user's resting expenditure rather than the fixed 1 200 / 1 500. */
@@ -62,7 +73,7 @@ data class FloorDialog(
     val tdeeKcal: Int,
     /** Signed pace the user asked for, kg per week. */
     val requestedKgPerWeek: Double,
-    /** Signed pace that the floor norm gives, kg per week. */
+    /** Signed pace that the floor norm gives, kg per week; zero or positive when the floor is at or above TDEE. */
     val floorKgPerWeek: Double,
 )
 
@@ -74,6 +85,8 @@ data class PlanPreview(
     val goal: GoalChoice,
     /** Signed requested pace, kg per week (0 for maintain). */
     val kgPerWeek: Double,
+    /** The pace the final norm really gives (the calorie floor can change it); the date is based on this one. */
+    val effectiveKgPerWeek: Double,
     val targetWeightKg: Double?,
     val goalDate: LocalDate?,
     val goalDateShowYear: Boolean,
@@ -130,7 +143,7 @@ data class OnboardingUiState(
     val goalBlock: StepBlock?
         get() =
             when {
-                goalHint is GoalHint.WrongSide -> StepBlock.TARGET_WRONG_SIDE
+                goalHint is GoalHint.WrongSide || goalHint is GoalHint.NoRoomToCut -> StepBlock.TARGET_WRONG_SIDE
                 paceNote?.aggressive == true && !paceAcknowledged -> StepBlock.PACE_UNCONFIRMED
                 else -> null
             }

@@ -2,6 +2,7 @@
 
 package app.vyta.shared.presentation.onboarding
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.vyta.shared.auth.FakeAuthRepository
 import app.vyta.shared.common.IdGenerator
@@ -308,7 +309,7 @@ class OnboardingViewModelTest {
             seed.onEvent(OnboardingEvent.Calculate)
             seed.onEvent(OnboardingEvent.StartDiary)
 
-            val vm = vm()
+            val vm = vm(OnboardingFlowMode.EDIT_GOAL)
             assertTrue(vm.current.editing)
             assertEquals(Sex.MALE, vm.current.sex)
             assertEquals(34, vm.current.ageYears)
@@ -335,7 +336,7 @@ class OnboardingViewModelTest {
             seed.fillBriefExample()
             seed.onEvent(OnboardingEvent.Calculate)
             seed.onEvent(OnboardingEvent.StartDiary)
-            val vm = vm()
+            val vm = vm(OnboardingFlowMode.EDIT_GOAL)
             vm.effects.test {
                 vm.onEvent(OnboardingEvent.Back)
                 assertEquals(OnboardingEffect.Close, awaitItem())

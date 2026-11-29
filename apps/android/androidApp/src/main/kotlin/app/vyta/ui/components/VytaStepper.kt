@@ -16,6 +16,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -63,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
@@ -80,6 +87,10 @@ private val CompactIconSize = 20.dp
 private val HeroUnitGap = 6.dp
 private val FieldBorderWidth = 1.5.dp
 private val ButtonBorderWidth = 1.dp
+private val FormRowHeight = 80.dp
+private val FormValueMinWidth = 72.dp
+private val FormValueSize = 32.sp
+private val FormUnitSize = 14.sp
 
 /**
  * Tap-to-type for a stepper: tapping the value opens a numeric field; the typed number is clamped into
@@ -106,6 +117,8 @@ data class VytaStepperTyping(
  * @param unit short unit shown next to the value ("кг"); empty to hide.
  * @param rangeInfo current/range for the adjustable semantics.
  * @param typing enables tap-to-type on the value; null keeps the value read-only.
+ * @param showLabel Compact only: a form row on `surf` (80 dp) with the label printed on the left (15 sp / 600) and the
+ * value at 32 sp / 800 with a 14 sp secondary unit, as in the onboarding mockups. Off keeps the bordered list-row field.
  */
 @Composable
 fun VytaStepper(
@@ -122,6 +135,7 @@ fun VytaStepper(
     canDecrement: Boolean = true,
     canIncrement: Boolean = true,
     typing: VytaStepperTyping? = null,
+    showLabel: Boolean = false,
 ) {
     val hero = size == VytaStepperSize.Hero
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -139,11 +153,30 @@ fun VytaStepper(
                 true
             }
         }
+    val formRow = showLabel && !hero
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier =
+            if (formRow) {
+                modifier
+                    .fillMaxWidth()
+                    .heightIn(min = FormRowHeight)
+                    .clip(VytaShapes.Button)
+                    .background(VytaTheme.colors.surf)
+                    .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S)
+            } else {
+                modifier.fillMaxWidth()
+            },
         horizontalArrangement = if (hero) Arrangement.SpaceBetween else Arrangement.spacedBy(VytaSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (formRow) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = VytaTheme.colors.ink,
+                modifier = Modifier.weight(1f).clearAndSetSemantics {},
+            )
+        }
         StepperButton(
             icon = R.drawable.ic_ph_minus,
             description = decrementDescription,
@@ -151,7 +184,7 @@ fun VytaStepper(
             enabled = canDecrement && !editing,
             onClick = onDecrement,
         )
-        val valueModifier = valueSemantics.then(Modifier.weight(1f))
+        val valueModifier = valueSemantics.then(if (formRow) Modifier.widthIn(min = FormValueMinWidth) else Modifier.weight(1f))
         when {
             editing && typing != null -> {
                 StepperValueEditor(
@@ -162,6 +195,10 @@ fun VytaStepper(
                     onDone = { editing = false },
                     modifier = Modifier.weight(1f),
                 )
+            }
+
+            formRow -> {
+                FormValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
             }
 
             hero -> {
@@ -221,6 +258,30 @@ private fun HeroValue(
             )
         }
     }
+}
+
+/** The value of a labelled form row: 32 sp / 800 digits and a 14 sp secondary unit. */
+@Composable
+private fun FormValue(
+    valueText: String,
+    unit: String,
+    modifier: Modifier,
+) {
+    val colors = VytaTheme.colors
+    Text(
+        text =
+            buildAnnotatedString {
+                append(valueText)
+                if (unit.isNotEmpty()) {
+                    append(' ')
+                    withStyle(SpanStyle(color = colors.sec, fontSize = FormUnitSize, fontWeight = FontWeight.Normal)) { append(unit) }
+                }
+            },
+        style = MaterialTheme.typography.displaySmall.copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold),
+        color = colors.ink,
+        textAlign = TextAlign.Center,
+        modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
+    )
 }
 
 /** Bordered value field of list rows ("250 г"), 18 sp / 800 as in the meal editor mockup. */

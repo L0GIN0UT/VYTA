@@ -1,6 +1,7 @@
 package app.vyta.shared.presentation.onboarding
 
 import app.vyta.shared.goals.ExpectedGoalDate
+import app.vyta.shared.goals.GoalsConfig
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlin.math.abs
@@ -8,16 +9,13 @@ import kotlin.math.roundToInt
 
 /** Pure rules of the goal step: which paces are offered, the default target and the estimate under it. */
 internal object GoalMath {
+    private val config = GoalsConfig()
     private val cutPaces = listOf(0.25 to PaceTag.SOFT, 0.5 to PaceTag.USUAL, 0.75 to PaceTag.FAST)
     private val gainPaces = listOf(0.25 to PaceTag.SOFT, 0.5 to PaceTag.FAST)
 
-    /** A cut faster than this share of body weight per week is not offered (spec 3.1, nutrition review). */
-    private const val CUT_LIMIT_PERCENT = 1.0
-
-    /** A gain faster than this share is offered with a warning that has to be acknowledged. */
-    private const val GAIN_LIMIT_PERCENT = 0.5
+    /** Floating-point slack so exactly 1 % (0.75 kg at 75 kg) counts as allowed. */
+    private const val EPSILON = 1e-9
     private const val PERCENT = 100.0
-    private const val KCAL_PER_KG_WEEK_PER_DAY = 1100.0
     private const val KCAL_STEP = 5.0
     private const val HALF_KG = 2.0
     private const val CUT_TARGET_FACTOR = 0.92
@@ -25,6 +23,8 @@ internal object GoalMath {
     const val MIN_TARGET_KG = 40.0
     const val MAX_TARGET_KG = 200.0
     private const val FAR_DATE_DAYS = 300
+
+    // WHO adult BMI classes: below 18.5 is underweight, from 25.0 is overweight.
     private const val BMI_LOW = 18.5
     private const val BMI_HIGH = 25.0
     private const val CM_PER_M = 100.0
@@ -41,7 +41,7 @@ internal object GoalMath {
             if (goal ==
                 GoalChoice.CUT
             ) {
-                all.filter { percent(it.kgPerWeek, weightKg) <= CUT_LIMIT_PERCENT }
+                all.filter { percent(it.kgPerWeek, weightKg) <= config.maxCutPercentPerWeek + EPSILON }
             } else {
                 all
             }
@@ -82,12 +82,12 @@ internal object GoalMath {
         pace: Double,
     ): PaceNote {
         val percent = percent(pace, weightKg)
-        val limit = if (goal == GoalChoice.GAIN) GAIN_LIMIT_PERCENT else CUT_LIMIT_PERCENT
+        val limit = if (goal == GoalChoice.GAIN) config.maxGainPercentPerWeek else config.maxCutPercentPerWeek
         return PaceNote(
             kgPerWeek = pace,
-            kcalPerDay = ((pace * KCAL_PER_KG_WEEK_PER_DAY / KCAL_STEP).roundToInt() * KCAL_STEP).toInt(),
+            kcalPerDay = ((config.dailyDelta(pace) / KCAL_STEP).roundToInt() * KCAL_STEP).toInt(),
             percentOfWeightPerWeek = percent,
-            aggressive = percent > limit,
+            aggressive = percent > limit + EPSILON,
             atTopOfRange = goal == GoalChoice.CUT && pace == paceOptions(goal, weightKg).last().kgPerWeek,
         )
     }
@@ -95,6 +95,7 @@ internal object GoalMath {
     fun hint(state: OnboardingUiState): GoalHint? {
         val target = state.targetWeightKg ?: return null
         val weight = state.weightKg
+        if (state.goal == GoalChoice.CUT && weight <= MIN_TARGET_KG) return GoalHint.NoRoomToCut(MIN_TARGET_KG)
         val diff = ((target - weight) * TENTH).roundToInt() / TENTH
         val wrongSide = (state.goal == GoalChoice.CUT && diff >= 0.0) || (state.goal == GoalChoice.GAIN && diff <= 0.0)
         if (wrongSide) return GoalHint.WrongSide(state.goal, weight)
