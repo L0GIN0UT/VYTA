@@ -1,0 +1,188 @@
+{
+  "changes": [
+    {
+      "entity": "diary_day",
+      "entity_id": "2025-11-24",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000010",
+      "data": {
+        "date": "2025-11-24",
+        "completed": true,
+        "updated_at": 1764000070000
+      }
+    },
+    {
+      "entity": "diary_entry",
+      "entity_id": "019ab697-e805-7a50-8a50-5f0000000005",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000006",
+      "data": {
+        "id": "019ab697-e805-7a50-8a50-5f0000000005",
+        "date": "2025-11-24",
+        "meal_slot": "breakfast",
+        "food_id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "unit_id": "019ab697-e802-7a20-8a20-5f0000000002",
+        "grams": 150.0,
+        "nutrients_snapshot": {
+          "fat": 10.5,
+          "kcal": 555.0,
+          "carbs": 90.0,
+          "fiber": 15.0,
+          "protein": 19.5
+        },
+        "status": "confirmed",
+        "created_at": 1764000030000,
+        "updated_at": 1764000030000
+      }
+    },
+    {
+      "entity": "diary_entry",
+      "entity_id": "019ab697-e806-7a60-8a60-5f0000000006",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000007",
+      "data": {
+        "id": "019ab697-e806-7a60-8a60-5f0000000006",
+        "date": "2025-11-24",
+        "meal_slot": "lunch",
+        "recipe_id": "019ab697-e803-7a30-8a30-5f0000000003",
+        "grams": 250.0,
+        "nutrients_snapshot": {
+          "fat": 7.0,
+          "kcal": 370.0,
+          "carbs": 60.0,
+          "protein": 13.0
+        },
+        "status": "confirmed",
+        "created_at": 1764000040000,
+        "updated_at": 1764000040000
+      }
+    },
+    {
+      "entity": "diary_entry",
+      "entity_id": "019ab697-e807-7a70-8a70-5f0000000007",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000009",
+      "data": {
+        "id": "019ab697-e807-7a70-8a70-5f0000000007",
+        "date": "2025-11-24",
+        "meal_slot": "snack",
+        "food_id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "grams": 80.0,
+        "nutrients_snapshot": {
+          "fat": 5.6,
+          "kcal": 296.0,
+          "carbs": 48.0,
+          "protein": 10.4
+        },
+        "status": "confirmed",
+        "created_at": 1764000050000,
+        "updated_at": 1764000060000,
+        "deleted_at": 1764000060000
+      }
+    },
+    {
+      "entity": "favorite",
+      "entity_id": "019ab697-e801-7a10-8a10-5f0000000001",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000014",
+      "data": {
+        "food_id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "updated_at": 1764000100000,
+        "deleted_at": 1764000100000
+      }
+    },
+    {
+      "entity": "food",
+      "entity_id": "019ab697-e801-7a10-8a10-5f0000000001",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000001",
+      "data": {
+        "id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "gtin": "4601234567893",
+        "name": "Овсянка",
+        "brand": "Мистраль",
+        "per100": {
+          "kcal": 370.0,
+          "protein": 13.0,
+          "fat": 7.0,
+          "carbs": 60.0,
+          "fiber": 10.0,
+          "sugar": 1.0,
+          "salt": 0.01
+        },
+        "source": "user",
+        "status": "pending",
+        "created_at": 1764000000000,
+        "updated_at": 1764000000000
+      }
+    },
+    {
+      "entity": "food_unit",
+      "entity_id": "019ab697-e802-7a20-8a20-5f0000000002",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000002",
+      "data": {
+        "id": "019ab697-e802-7a20-8a20-5f0000000002",
+        "food_id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "name": "ложка",
+        "grams": 15.0,
+        "updated_at": 1764000000000
+      }
+    },
+    {
+      "entity": "meal_slot",
+      "entity_id": "019ab697-e809-7a90-8a90-5f0000000009",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000013",
+      "data": {
+        "key": "019ab697-e809-7a90-8a90-5f0000000009",
+        "name": "Тренировка",
+        "sort_order": 4,
+        "default_minute": 1080,
+        "hidden": true,
+        "updated_at": 1764000090000
+      }
+    },
+    {
+      "entity": "meal_slot",
+      "entity_id": "breakfast",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000012",
+      "data": {
+        "key": "breakfast",
+        "name": "Завтрак",
+        "sort_order": 0,
+        "default_minute": 480,
+        "hidden": false,
+        "updated_at": 0
+      }
+    },
+    {
+      "entity": "recipe",
+      "entity_id": "019ab697-e803-7a30-8a30-5f0000000003",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000004",
+      "data": {
+        "id": "019ab697-e803-7a30-8a30-5f0000000003",
+        "name": "Каша на молоке",
+        "cooked_weight_g": 500.0,
+        "created_at": 1764000020000,
+        "updated_at": 1764000020000
+      }
+    },
+    {
+      "entity": "recipe_item",
+      "entity_id": "019ab697-e804-7a40-8a40-5f0000000004",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000005",
+      "data": {
+        "id": "019ab697-e804-7a40-8a40-5f0000000004",
+        "recipe_id": "019ab697-e803-7a30-8a30-5f0000000003",
+        "food_id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "grams": 200.0,
+        "updated_at": 1764000020000
+      }
+    },
+    {
+      "entity": "water_entry",
+      "entity_id": "019ab697-e808-7a80-8a80-5f0000000008",
+      "op_id": "019ab697-e810-7b10-8c10-a10000000011",
+      "data": {
+        "id": "019ab697-e808-7a80-8a80-5f0000000008",
+        "date": "2025-11-24",
+        "ml": 250,
+        "created_at": 1764000080000,
+        "updated_at": 1764000080000
+      }
+    }
+  ]
+}
