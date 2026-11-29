@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AuthRepositoryTest {
     private val goodCode = "ABCD-EFGH-JKMN"
@@ -120,8 +121,13 @@ class AuthRepositoryTest {
             results.forEach { assertIs<AuthResult.Success<MeResponse>>(it) }
             assertEquals(1, fixture.count("/v1/auth/refresh"))
             val meCalls = fixture.requests.filter { it.url.encodedPath == "/v1/me" }
-            assertEquals(5, meCalls.count { it.headers[HttpHeaders.Authorization] == "Bearer old" })
+            // The mock engine dispatches on real threads, so a call may start after the refresh
+            // finished and go out with the new token directly. What matters: one refresh, every
+            // call ends with the new token, and every rejected call is retried exactly once.
+            val oldCalls = meCalls.count { it.headers[HttpHeaders.Authorization] == "Bearer old" }
+            assertTrue(oldCalls in 1..5, "expected 1..5 calls with the old token, got $oldCalls")
             assertEquals(5, meCalls.count { it.headers[HttpHeaders.Authorization] == "Bearer new" })
+            assertEquals(5 + oldCalls, meCalls.size)
             assertEquals("refresh-new", fixture.store.session?.refreshToken)
         }
 
