@@ -57,7 +57,7 @@ class VytaNavigator(
         date: LocalDate,
         slotKey: String,
     ) {
-        if (!isResumed) return
+        // No resumed check: this is the result of a finished save (an effect), not a tap that might arrive twice.
         controller.navigate(ProductCardRoute(foodId, date.toString(), slotKey)) {
             popUpTo<ManualFoodRoute> { inclusive = true }
         }

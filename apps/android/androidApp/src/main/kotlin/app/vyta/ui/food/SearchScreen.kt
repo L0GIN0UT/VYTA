@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +17,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,6 +31,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -40,12 +46,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -61,6 +69,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vyta.R
@@ -70,20 +79,26 @@ import app.vyta.shared.food.SearchTab
 import app.vyta.shared.presentation.food.SearchContent
 import app.vyta.shared.presentation.food.SearchEvent
 import app.vyta.shared.presentation.food.SearchUiState
-import app.vyta.ui.components.VytaChipRow
 import app.vyta.ui.components.VytaOutlineButton
-import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaSecondaryButton
+import app.vyta.ui.components.vytaDashedBorder
 import app.vyta.ui.theme.VytaRadius
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.coroutines.delay
 
 private val SearchBoxBorder = 2.dp
+private val TabBorder = 1.5.dp
 private val RowMinHeight = 64.dp
 private val StarSize = 16.dp
 private val IconSize = 20.dp
-private val StatusBadge = 56.dp
+private val StatusBadge = 64.dp
+private val StatusIcon = 30.dp
+private val SkeletonHeight = 64.dp
+private const val SKELETON_DELAY_MILLIS = 150L
+private const val SKELETON_ROWS = 4
+private const val QUOTED_QUERY_LIMIT = 40
 
 /**
  * Product search. Stateless: [state] comes from the ViewModel, every action goes out as an event or a callback.
@@ -112,7 +127,7 @@ fun SearchScreen(
         SearchBar(state.query, onEvent, onBack, requestFocus)
         SearchTabs(state.tab) { onEvent(SearchEvent.TabSelected(it)) }
         when (val content = state.content) {
-            SearchContent.Loading -> Box(Modifier.fillMaxSize())
+            SearchContent.Loading -> LoadingSkeleton()
             is SearchContent.Results -> ResultsList(content, state.query, onEvent, onOpenItem, onManual, onScan)
             is SearchContent.Empty -> EmptyContent(content, onManual)
         }
@@ -138,37 +153,39 @@ private fun SearchBar(
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
     ) {
         TapTarget(R.drawable.ic_ph_caret_left, stringResource(R.string.search_back), onBack)
-        val searchLabel = stringResource(R.string.search_field_label)
-        BasicTextField(
-            value = query,
-            onValueChange = { onEvent(SearchEvent.QueryChanged(it)) },
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
-            cursorBrush = SolidColor(colors.accent),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-            interactionSource = interaction,
+        // The border and the clear button live outside the text field's own node, so the field's accessibility
+        // node is only the text and the clear button is a separate control.
+        Row(
             modifier =
                 Modifier
                     .weight(1f)
-                    .focusRequester(focusRequester)
-                    .testTag(FoodTags.SEARCH_FIELD)
-                    .semantics { contentDescription = searchLabel },
-            decorationBox = { inner ->
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = VytaSpacing.MinTouchTarget)
-                            .clip(CircleShape)
-                            .background(colors.surf)
-                            .border(SearchBoxBorder, if (focused) colors.accent else colors.line, CircleShape)
-                            .padding(start = VytaSpacing.M),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
-                ) {
-                    Icon(painterResource(R.drawable.ic_ph_magnifying_glass), null, Modifier.size(IconSize), colors.sec)
-                    Box(Modifier.weight(1f).padding(vertical = VytaSpacing.S)) {
+                    .heightIn(min = VytaSpacing.MinTouchTarget)
+                    .clip(CircleShape)
+                    .background(colors.surf)
+                    .border(SearchBoxBorder, if (focused) colors.accent else colors.line, CircleShape)
+                    .padding(start = VytaSpacing.M),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        ) {
+            Icon(painterResource(R.drawable.ic_ph_magnifying_glass), null, Modifier.size(IconSize), colors.sec)
+            val searchLabel = stringResource(R.string.search_field_label)
+            BasicTextField(
+                value = query,
+                onValueChange = { onEvent(SearchEvent.QueryChanged(it)) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                interactionSource = interaction,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .testTag(FoodTags.SEARCH_FIELD)
+                        .semantics { contentDescription = searchLabel },
+                decorationBox = { inner ->
+                    Box(Modifier.padding(vertical = VytaSpacing.S)) {
                         if (query.isEmpty()) {
                             Text(
                                 stringResource(R.string.search_placeholder),
@@ -180,14 +197,12 @@ private fun SearchBar(
                         }
                         inner()
                     }
-                    if (query.isNotEmpty()) {
-                        TapTarget(R.drawable.ic_ph_x, stringResource(R.string.search_clear)) {
-                            onEvent(SearchEvent.ClearQuery)
-                        }
-                    }
-                }
-            },
-        )
+                },
+            )
+            if (query.isNotEmpty()) {
+                TapTarget(R.drawable.ic_ph_x, stringResource(R.string.search_clear)) { onEvent(SearchEvent.ClearQuery) }
+            }
+        }
     }
 }
 
@@ -210,6 +225,7 @@ private fun TapTarget(
     }
 }
 
+/** One scrolling row of tabs: at large fonts nothing wraps or clips, the row just scrolls. */
 @Composable
 private fun SearchTabs(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
     val labels =
@@ -220,19 +236,72 @@ private fun SearchTabs(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
             SearchTab.RECIPES to R.string.search_tab_recipes,
         )
     val groupLabel = stringResource(R.string.search_tabs_label)
-    VytaChipRow(
+    Row(
         modifier =
             Modifier
-                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M)
-                .semantics { contentDescription = groupLabel },
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup()
+                .semantics { contentDescription = groupLabel }
+                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
     ) {
         labels.forEachIndexed { index, (tab, label) ->
-            VytaRadioChip(
-                text = stringResource(label),
-                selected = tab == selected,
-                onClick = { onSelect(tab) },
-                modifier = Modifier.testTag(FoodTags.tab(index)),
-            )
+            TabChip(stringResource(label), tab == selected, { onSelect(tab) }, Modifier.testTag(FoodTags.tab(index)))
+        }
+    }
+}
+
+@Composable
+private fun TabChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VytaTheme.colors
+    Box(
+        modifier =
+            modifier
+                .defaultMinSize(minHeight = VytaSpacing.MinTouchTarget, minWidth = VytaSpacing.MinTouchTarget)
+                .clip(VytaShapes.Control)
+                .background(if (selected) colors.accent else Color.Transparent)
+                .then(if (selected) Modifier else Modifier.border(TabBorder, colors.line, VytaShapes.Control))
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .padding(horizontal = VytaSpacing.M),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onAccent else colors.ink,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun LoadingSkeleton() {
+    // Local reads take a few milliseconds: a skeleton that appears at once would only flash.
+    val visible by produceState(false) {
+        delay(SKELETON_DELAY_MILLIS)
+        value = true
+    }
+    if (visible) {
+        Column(
+            modifier = Modifier.padding(horizontal = VytaSpacing.L),
+            verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        ) {
+            repeat(SKELETON_ROWS) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(
+                            SkeletonHeight,
+                        ).clip(VytaShapes.Card)
+                        .background(VytaTheme.colors.surf2),
+                )
+            }
         }
     }
 }
@@ -268,7 +337,7 @@ private fun ResultsList(
             }
         }
         itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-            ResultRow(item, rowShape(index, items.size), onOpenItem, onEvent)
+            ResultRow(item, rowShape(index, items.size), isLast = index == items.lastIndex, onOpenItem, onEvent)
         }
         item(key = "not-found") {
             NotFoundCard(
@@ -295,21 +364,18 @@ private fun rowShape(index: Int, count: Int): Shape {
 private fun ResultRow(
     item: FoodListItem,
     shape: Shape,
+    isLast: Boolean,
     onOpenItem: (String) -> Unit,
     onEvent: (SearchEvent) -> Unit,
 ) {
     val colors = VytaTheme.colors
     val favoriteAction =
         stringResource(if (item.isFavorite) R.string.search_favorite_remove else R.string.search_favorite_add)
-    val subtitle =
-        stringResource(
-            R.string.search_row_subtitle,
-            when {
-                item.kind == ListedKind.RECIPE -> stringResource(R.string.search_recipe)
-                else -> item.brand ?: stringResource(R.string.search_no_brand)
-            },
-            formatKcal(item.kcalPer100),
-        )
+    val brand =
+        when {
+            item.kind == ListedKind.RECIPE -> stringResource(R.string.search_recipe)
+            else -> item.brand ?: stringResource(R.string.search_no_brand)
+        }
     val canFavorite = item.kind == ListedKind.FOOD
     Column(Modifier.background(colors.surf, shape).clip(shape)) {
         Row(
@@ -342,7 +408,7 @@ private fun ResultRow(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
                 ) {
                     Text(
                         item.name,
@@ -361,27 +427,31 @@ private fun ResultRow(
                         )
                     }
                 }
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.sec, maxLines = 2)
+                // The brand gives way (one line, ellipsis); the energy figure is never cut.
+                Row {
+                    Text(
+                        brand,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.sec,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        stringResource(R.string.search_row_kcal, formatKcal(item.kcalPer100)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.sec,
+                    )
+                }
             }
             Box(
-                modifier =
-                    Modifier
-                        .padding(horizontal = VytaSpacing.S)
-                        .size(VytaSpacing.MinTouchTarget)
-                        .clip(CircleShape)
-                        .background(colors.accentSoft)
-                        .clickable(role = Role.Button) { onOpenItem(item.id) },
+                Modifier.size(VytaSpacing.MinTouchTarget).padding(end = VytaSpacing.S),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_ph_plus),
-                    stringResource(R.string.search_add_description, item.name),
-                    Modifier.size(IconSize),
-                    colors.ink,
-                )
+                Icon(painterResource(R.drawable.ic_ph_caret_right), null, Modifier.size(IconSize), colors.sec)
             }
         }
-        HorizontalDivider(color = colors.dockLine)
+        if (!isLast) HorizontalDivider(color = colors.dockLine)
     }
 }
 
@@ -396,7 +466,7 @@ private fun NotFoundCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .border(1.5.dp, colors.emptyLine, VytaShapes.Card)
+                .vytaDashedBorder(colors.emptyLine, VytaShapes.Card, TabBorder)
                 .padding(VytaSpacing.L),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
@@ -431,19 +501,17 @@ private fun NotFoundCard(
 
 @Composable
 private fun EmptyContent(content: SearchContent.Empty, onManual: (String?) -> Unit) {
-    val (title, body, manualQuery) =
+    val (title, body) =
         when (content) {
             is SearchContent.Empty.NoMatches -> {
-                Triple(
-                    stringResource(R.string.search_nothing_title),
-                    stringResource(R.string.search_nothing_body, content.query),
-                    content.query,
-                )
+                val quoted =
+                    content.query.take(QUOTED_QUERY_LIMIT) + if (content.query.length > QUOTED_QUERY_LIMIT) "…" else ""
+                stringResource(R.string.search_nothing_title) to stringResource(R.string.search_nothing_body, quoted)
             }
 
             is SearchContent.Empty.NothingYet -> {
                 val (titleRes, bodyRes) = content.tab.emptyTexts()
-                Triple(stringResource(titleRes), stringResource(bodyRes), null)
+                stringResource(titleRes) to stringResource(bodyRes)
             }
         }
     Column(
@@ -451,7 +519,7 @@ private fun EmptyContent(content: SearchContent.Empty, onManual: (String?) -> Un
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
     ) {
         StatusBlock(title, body)
-        if (content is SearchContent.Empty.NoMatches) ManualEntryCard(onClick = { onManual(manualQuery) })
+        if (content is SearchContent.Empty.NoMatches) ManualEntryCard(onClick = { onManual(content.query.trim()) })
     }
 }
 
@@ -467,27 +535,21 @@ private fun SearchTab.emptyTexts(): Pair<Int, Int> =
 private fun StatusBlock(title: String, body: String) {
     val colors = VytaTheme.colors
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = VytaSpacing.Xxl)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.fillMaxWidth().padding(top = VytaSpacing.Xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
     ) {
-        Box(
-            Modifier.size(StatusBadge).clip(CircleShape).background(colors.surf2),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_ph_magnifying_glass), null, Modifier.size(28.dp), colors.sec)
+        Box(Modifier.size(StatusBadge).clip(CircleShape).background(colors.surf), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_ph_magnifying_glass), null, Modifier.size(StatusIcon), colors.sec)
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, color = colors.ink)
+        // Only the title is announced when the state appears; the body is read when the user reaches it.
         Text(
-            body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.sec,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.ink,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.sec, textAlign = TextAlign.Center)
     }
 }
 
@@ -511,7 +573,7 @@ private fun ManualEntryCard(onClick: () -> Unit) {
             Modifier.size(VytaSpacing.MinTouchTarget).clip(CircleShape).background(colors.accentSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_ph_plus), null, Modifier.size(IconSize), colors.ink)
+            Icon(painterResource(R.drawable.ic_ph_plus), null, Modifier.size(IconSize), colors.accent)
         }
         Column(Modifier.weight(1f)) {
             Text(

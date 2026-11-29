@@ -2,6 +2,14 @@
 
 package app.vyta.ui.food
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -21,6 +30,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,18 +42,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.format.NumberFormat
@@ -54,16 +70,23 @@ import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaRadioChipRow
+import app.vyta.ui.components.VytaSecondaryButton
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperTyping
 import app.vyta.ui.components.VytaTopBar
 import app.vyta.ui.nav.reportsBottomObstruction
+import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val IconSize = 24.dp
 private val CaretSize = 20.dp
+private val TileMinFontSize = 14.sp
+private val TileMaxFontSize = 18.sp
+private const val STACKED_TILES_FONT_SCALE = 1.3f
+private const val QUARTER_TURN = 90f
+private const val NAME_MAX_LINES = 4
 
 /** Product (or recipe) card: pick the amount and the meal, see what it adds, log it. Stateless. */
 @Composable
@@ -80,18 +103,29 @@ fun ProductCardScreen(
                 .background(VytaTheme.colors.bg)
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                ),
+                ).imePadding(),
     ) {
         when (state) {
             ProductCardUiState.Loading -> {
-                VytaTopBar(
-                    onBack = onBack,
-                    backDescription = stringResource(R.string.product_back),
-                )
+                VytaTopBar(onBack = onBack, backDescription = stringResource(R.string.product_back))
             }
 
             ProductCardUiState.NotFound -> {
-                NotFound(onBack)
+                Unreachable(
+                    R.string.product_not_found_title,
+                    R.string.product_not_found_body,
+                    onBack,
+                    FoodTags.PRODUCT_NOT_FOUND,
+                )
+            }
+
+            ProductCardUiState.Unavailable -> {
+                Unreachable(
+                    R.string.product_unavailable_title,
+                    R.string.product_unavailable_body,
+                    onBack,
+                    FoodTags.PRODUCT_UNAVAILABLE,
+                )
             }
 
             is ProductCardUiState.Ready -> {
@@ -102,24 +136,32 @@ fun ProductCardScreen(
 }
 
 @Composable
-private fun NotFound(onBack: () -> Unit) {
+private fun Unreachable(
+    title: Int,
+    body: Int,
+    onBack: () -> Unit,
+    tag: String,
+) {
     VytaTopBar(onBack = onBack, backDescription = stringResource(R.string.product_back))
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = VytaSpacing.Xxl).testTag(FoodTags.PRODUCT_NOT_FOUND),
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterVertically),
+        modifier = Modifier.fillMaxSize().padding(horizontal = VytaSpacing.Xxl).testTag(tag),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.M, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            stringResource(R.string.product_not_found_title),
+            stringResource(title),
             style = MaterialTheme.typography.headlineMedium,
             color = VytaTheme.colors.ink,
+            textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            stringResource(R.string.product_not_found_body),
+            stringResource(body),
             style = MaterialTheme.typography.bodyMedium,
             color = VytaTheme.colors.sec,
+            textAlign = TextAlign.Center,
         )
+        VytaSecondaryButton(text = stringResource(R.string.product_to_search), onClick = onBack)
     }
 }
 
@@ -134,22 +176,18 @@ private fun ColumnScope.ReadyContent(
         backDescription = stringResource(R.string.product_back),
         actions = {
             if (state.canFavorite) {
-                FavoriteButton(
+                FavoriteSwitch(
                     state.isFavorite,
                 ) { onEvent(ProductCardEvent.ToggleFavorite) }
             }
         },
     )
     Column(
-        modifier =
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = VytaSpacing.L),
+        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = VytaSpacing.L),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
     ) {
         Header(state)
-        PerHundredCard(state.per100)
+        PerHundredTiles(state.per100)
         PortionCard(state, onEvent)
         SlotPicker(state, onEvent)
         Details(state, onEvent)
@@ -157,19 +195,17 @@ private fun ColumnScope.ReadyContent(
     BottomBar(state, onEvent)
 }
 
+/** The star is a switch with a fixed name ("В избранном"); its on/off state is what changes, not its label. */
 @Composable
-private fun FavoriteButton(isFavorite: Boolean, onClick: () -> Unit) {
-    val label = stringResource(if (isFavorite) R.string.search_favorite_remove else R.string.search_favorite_add)
+private fun FavoriteSwitch(isFavorite: Boolean, onToggle: () -> Unit) {
+    val label = stringResource(R.string.product_favorite_label)
     Box(
         modifier =
             Modifier
                 .size(VytaSpacing.MinTouchTarget)
                 .clip(VytaShapes.Control)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics {
-                    contentDescription = label
-                    selected = isFavorite
-                },
+                .toggleable(value = isFavorite, role = Role.Switch) { onToggle() }
+                .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -184,10 +220,13 @@ private fun FavoriteButton(isFavorite: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Header(state: ProductCardUiState.Ready) {
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
+        // Four lines at most; the full name stays in the node's text for screen readers.
         Text(
             state.name,
             style = MaterialTheme.typography.headlineLarge,
             color = VytaTheme.colors.ink,
+            maxLines = NAME_MAX_LINES,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.semantics { heading() },
         )
         val subtitle = state.brand ?: if (!state.canFavorite) stringResource(R.string.product_recipe_subtitle) else null
@@ -197,45 +236,63 @@ private fun Header(state: ProductCardUiState.Ready) {
     }
 }
 
+/**
+ * The four per-100 g figures as tiles. A 2x2 grid from font scale 1.3: four tiles abreast would squeeze the
+ * numbers. A figure never clips: it shrinks (down to 14 sp) on one line, while its label may wrap.
+ */
 @Composable
-private fun PerHundredCard(per100: Nutrients) {
-    val colors = VytaTheme.colors
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(VytaShapes.Card)
-                .background(colors.surf)
-                .padding(VytaSpacing.L),
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
-    ) {
+private fun PerHundredTiles(per100: Nutrients) {
+    val tiles =
+        listOf(
+            formatKcal(per100.kcal) to R.string.product_kcal_unit,
+            formatAmount(per100.protein) to R.string.product_protein,
+            formatAmount(per100.fat) to R.string.product_fat,
+            formatAmount(per100.carbs) to R.string.product_carbs,
+        )
+    Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
         Text(
             stringResource(R.string.product_per100_title),
             style = MaterialTheme.typography.bodySmall,
-            color = colors.sec,
+            color = VytaTheme.colors.sec,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
-            Figure(formatKcal(per100.kcal), R.string.product_kcal_unit, Modifier.weight(1f))
-            Figure(formatAmount(per100.protein), R.string.product_protein, Modifier.weight(1f))
-            Figure(formatAmount(per100.fat), R.string.product_fat, Modifier.weight(1f))
-            Figure(formatAmount(per100.carbs), R.string.product_carbs, Modifier.weight(1f))
+        val columns = if (LocalDensity.current.fontScale >= STACKED_TILES_FONT_SCALE) 2 else tiles.size
+        tiles.chunked(columns).forEach { rowTiles ->
+            Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+                rowTiles.forEach { (value, label) -> Tile(value, label, Modifier.weight(1f)) }
+            }
         }
     }
 }
 
 @Composable
-private fun Figure(
+private fun Tile(
     value: String,
     label: Int,
     modifier: Modifier,
 ) {
-    Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleLarge, color = VytaTheme.colors.ink, maxLines = 1)
+    val colors = VytaTheme.colors
+    Column(
+        modifier =
+            modifier
+                .clip(
+                    VytaShapes.Control,
+                ).background(colors.surf)
+                .padding(horizontal = VytaSpacing.S, vertical = VytaSpacing.M),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+            color = colors.ink,
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = TileMinFontSize, maxFontSize = TileMaxFontSize),
+        )
         Text(
             stringResource(label),
             style = MaterialTheme.typography.bodySmall,
-            color = VytaTheme.colors.sec,
-            maxLines = 1,
+            color = colors.sec,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -319,7 +376,7 @@ private fun PortionCard(state: ProductCardUiState.Ready, onEvent: (ProductCardEv
         }
         if (unit != null) {
             Text(
-                stringResource(R.string.product_unit_hint, unit.name, NumberFormat.integer(unit.grams.toInt())),
+                stringResource(R.string.product_unit_hint, unit.name, formatQuantity(unit.grams)),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.sec,
             )
@@ -332,22 +389,24 @@ private fun PortionResult(state: ProductCardUiState.Ready) {
     val colors = VytaTheme.colors
     val preview = state.preview
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // A live region: the new total is announced (politely) as the amount changes.
         VytaNumberText(
             value = preview?.kcalRounded?.let { NumberFormat.integer(it) } ?: "—",
             unit = stringResource(R.string.product_kcal_unit),
             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
             unitStyle = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         )
         if (preview != null) {
+            val protein = formatAmount(preview.nutrients.protein)
+            val fat = formatAmount(preview.nutrients.fat)
+            val carbs = formatAmount(preview.nutrients.carbs)
+            val spoken = stringResource(R.string.product_macros_spoken, protein, fat, carbs)
             Text(
-                stringResource(
-                    R.string.product_macros_line,
-                    formatAmount(preview.nutrients.protein),
-                    formatAmount(preview.nutrients.fat),
-                    formatAmount(preview.nutrients.carbs),
-                ),
+                stringResource(R.string.product_macros_line, protein, fat, carbs),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.sec,
+                modifier = Modifier.semantics { contentDescription = spoken },
             )
         }
     }
@@ -380,6 +439,7 @@ private fun Details(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent)
     val colors = VytaTheme.colors
     val title = stringResource(R.string.product_details_title)
     val expandedState = stringResource(if (state.detailsExpanded) R.string.state_expanded else R.string.state_collapsed)
+    val reduceMotion = LocalReduceMotion.current
     Column(Modifier.fillMaxWidth().clip(VytaShapes.Card).background(colors.surf)) {
         Row(
             modifier =
@@ -404,7 +464,12 @@ private fun Details(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent)
                     },
             )
         }
-        if (state.detailsExpanded) {
+        // A critically damped spring (no bounce); with "remove animations" the rows only appear and disappear.
+        AnimatedVisibility(
+            visible = state.detailsExpanded,
+            enter = if (reduceMotion) EnterTransition.None else expandVertically(spring()) + fadeIn(spring()),
+            exit = if (reduceMotion) ExitTransition.None else shrinkVertically(spring()) + fadeOut(spring()),
+        ) {
             val nutrients = state.preview?.nutrients
             Column(Modifier.padding(start = VytaSpacing.L, end = VytaSpacing.L, bottom = VytaSpacing.M)) {
                 DetailRow(R.string.product_fiber, nutrients?.fiber, nutrients != null)
@@ -414,8 +479,6 @@ private fun Details(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent)
         }
     }
 }
-
-private const val QUARTER_TURN = 90f
 
 @Composable
 private fun DetailRow(
@@ -437,7 +500,7 @@ private fun DetailRow(
             when {
                 !known -> "—"
                 value == null -> stringResource(R.string.product_no_data)
-                else -> "${formatAmount(value)} ${stringResource(R.string.product_grams_unit)}"
+                else -> formatGrams(value)
             }
         Text(text, style = MaterialTheme.typography.titleSmall, color = VytaTheme.colors.ink)
     }
@@ -469,15 +532,10 @@ private fun BottomBar(state: ProductCardUiState.Ready, onEvent: (ProductCardEven
                     }
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.sec)
             }
-            val slotName = state.slots.firstOrNull { it.key == state.slotKey }?.name
+            val slot = state.slots.firstOrNull { it.key == state.slotKey }
             val kcal = preview?.let { NumberFormat.integer(it.kcalRounded) } ?: "—"
             VytaPrimaryButton(
-                text =
-                    when {
-                        state.saving -> stringResource(R.string.product_saving)
-                        slotName != null -> stringResource(R.string.product_record, slotName.lowercase(), kcal)
-                        else -> stringResource(R.string.product_record_generic, kcal)
-                    },
+                text = if (state.saving) stringResource(R.string.product_saving) else recordButtonText(slot, kcal),
                 onClick = { onEvent(ProductCardEvent.Save) },
                 enabled = preview != null && !state.saving,
                 disabledReason = if (preview == null) stringResource(R.string.product_record_disabled) else null,

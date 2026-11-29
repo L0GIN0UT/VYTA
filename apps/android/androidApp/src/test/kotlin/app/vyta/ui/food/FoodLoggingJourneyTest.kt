@@ -27,6 +27,7 @@ import app.vyta.shared.food.ManualFoodInput
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.SaveManualFood
 import app.vyta.shared.food.UnitInput
+import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.testing.TestApp
@@ -162,8 +163,8 @@ class FoodLoggingJourneyTest {
         waitForTag(FoodTags.PRODUCT_RECORD)
         tapInScroll(FoodTags.unit(pack.id))
         tapInScroll(FoodTags.slot(MealSlotKeys.DINNER))
-        val kcal = "2" + " " + "744"
-        waitForText(text(R.string.product_record, "ужин", kcal))
+        val kcal = NumberFormat.integer(PACK_KCAL)
+        waitForText(text(R.string.product_record_dinner, kcal))
         tap(FoodTags.PRODUCT_RECORD)
         assertBackOnDiary()
 
@@ -182,7 +183,9 @@ class FoodLoggingJourneyTest {
     fun aFoodIsLoggedInThreeTapsFromTheDiary() {
         seed("Овсянка", Nutrients(370.0, 13.0, 7.0, 60.0))
 
-        // Dock "Поиск" (1) -> the food row (2) -> "Записать" (3); typing is not a tap.
+        // Interim: the dock "Поиск" tap (1) is simulated with the navigator because the diary screen is not
+        // built yet; switch to a real dock click once it is. Then the food row (2) and "Записать" (3).
+        // Typing is not a tap.
         taps++
         compose.runOnIdle { navigator.openSearch(date, null) }
         waitForTag(FoodTags.SEARCH_FIELD)
@@ -268,5 +271,8 @@ class FoodLoggingJourneyTest {
     private companion object {
         const val TIMEOUT_MILLIS = 10_000L
         const val MAX_TAPS = 3
+
+        /** 800 g of food at 343 kcal per 100 g. */
+        const val PACK_KCAL = 2744
     }
 }

@@ -6,8 +6,12 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -25,6 +29,7 @@ import app.vyta.ui.nav.ManualFoodRoute
 import app.vyta.ui.nav.ProductCardRoute
 import app.vyta.ui.nav.SearchRoute
 import app.vyta.ui.nav.VytaNavigator
+import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -42,8 +47,10 @@ private fun SearchDestination(entry: NavBackStackEntry, navigator: VytaNavigator
     val date = LocalDate.parse(route.date)
     val viewModel = koinViewModel<SearchViewModel> { parametersOf(SearchArgs(route.slotKey)) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // The text of the box comes straight from its own flow, not from the combined state.
+    val query by viewModel.query.collectAsStateWithLifecycle()
     SearchScreen(
-        state = state,
+        state = state.copy(query = query),
         onEvent = viewModel::onEvent,
         onBack = navigator::back,
         onOpenItem = { id -> navigator.openProduct(id, date, state.slotKey) },
@@ -62,13 +69,11 @@ private fun ProductCardDestination(entry: NavBackStackEntry, navigator: VytaNavi
         }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val view = LocalView.current
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                ProductCardEffect.Logged -> {
-                    view.confirmHaptic()
-                    navigator.backToDiary()
-                }
+    CollectEffects(viewModel.effects) { effect ->
+        when (effect) {
+            ProductCardEffect.Logged -> {
+                view.confirmHaptic()
+                navigator.backToDiary()
             }
         }
     }
@@ -95,6 +100,19 @@ private fun ManualFoodDestination(entry: NavBackStackEntry, navigator: VytaNavig
         }
     }
     ManualFoodScreen(state = state, onEvent = viewModel::onEvent, onBack = navigator::back)
+}
+
+/**
+ * Handles one-shot effects only while the screen is at least started: an effect that arrives in the background
+ * waits in the buffered channel and is handled when the user is back, so navigation never happens on a hidden screen.
+ */
+@Composable
+private fun <T> CollectEffects(effects: Flow<T>, handle: (T) -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val current by rememberUpdatedState(handle)
+    LaunchedEffect(effects, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { effects.collect { current(it) } }
+    }
 }
 
 /** The "done" tick of the design: only on a meaningful commit (an entry was saved). */

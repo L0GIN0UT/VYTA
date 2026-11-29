@@ -195,6 +195,12 @@ private fun ProductCardNoPlanInvalidPreview() {
 
 @VytaPreviews
 @Composable
+private fun ProductCardUnavailablePreview() {
+    VytaTheme { ProductCardScreen(ProductCardUiState.Unavailable, onEvent = {}, onBack = {}) }
+}
+
+@VytaPreviews
+@Composable
 private fun ProductCardNotFoundPreview() {
     VytaTheme { ProductCardScreen(ProductCardUiState.NotFound, onEvent = {}, onBack = {}) }
 }

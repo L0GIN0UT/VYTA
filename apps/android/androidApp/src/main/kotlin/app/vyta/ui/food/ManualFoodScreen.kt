@@ -2,10 +2,19 @@
 
 package app.vyta.ui.food
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -28,9 +38,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -49,8 +63,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.vyta.R
-import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.FormError
+import app.vyta.shared.presentation.food.KcalMismatchPrompt
 import app.vyta.shared.presentation.food.ManualFoodEvent
 import app.vyta.shared.presentation.food.ManualFoodField
 import app.vyta.shared.presentation.food.ManualFoodUiState
@@ -65,6 +79,7 @@ import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.components.VytaTextField
 import app.vyta.ui.components.VytaTopBar
 import app.vyta.ui.nav.reportsBottomObstruction
+import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -73,7 +88,9 @@ private const val STACK_FONT_SCALE = 1.5f
 private const val NAME_MAX_LINES = 3
 private const val QUARTER_TURN = 90f
 private val CaretSize = 20.dp
-private val ChipRemoveSize = 20.dp
+private val ChipRemoveIcon = 20.dp
+private val MessageIcon = 24.dp
+private val WarnBorder = 1.5.dp
 
 /** Manual food form: name, per-100 g values, optional details and household units. Stateless. */
 @Composable
@@ -84,6 +101,13 @@ fun ManualFoodScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = VytaTheme.colors
+    val requesters = remember { ManualFoodField.entries.associateWith { FocusRequester() } }
+    // A rejected save moves focus to the first wrong field, every time (the counter changes even for equal errors).
+    LaunchedEffect(state.failedSaves) {
+        if (state.failedSaves > 0) {
+            ManualFoodField.entries.firstOrNull { it in state.errors }?.let { requesters.getValue(it).requestFocus() }
+        }
+    }
     Column(
         modifier =
             modifier
@@ -104,12 +128,12 @@ fun ManualFoodScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.sec,
             )
-            IdentityFields(state, onEvent)
-            NutrientFields(state, onEvent)
-            state.mismatch?.let { MismatchPrompt(it.suggested, it.entered, onEvent) }
+            IdentityFields(state, onEvent, requesters)
+            NutrientFields(state, onEvent, requesters)
+            state.mismatch?.let { MismatchPrompt(it, onEvent) }
             state.formError?.let { FormErrorBanner(it) }
-            DetailsSection(state, onEvent)
-            UnitsSection(state, onEvent)
+            DetailsSection(state, onEvent, requesters)
+            UnitsSection(state, onEvent, requesters)
         }
         SaveBar(state, onEvent)
     }
@@ -122,34 +146,43 @@ private fun ManualField(
     value: String,
     label: String,
     onEvent: (ManualFoodEvent) -> Unit,
+    requester: FocusRequester,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
-    supportingText: String? = null,
-    numeric: Boolean = true,
+    keyboard: KeyboardType = KeyboardType.Text,
     maxLines: Int = 1,
-    ime: ImeAction = ImeAction.Next,
 ) {
     val resources = LocalResources.current
     VytaTextField(
         value = value,
         onValueChange = { onEvent(ManualFoodEvent.FieldChanged(field, it)) },
         label = label,
-        modifier = modifier.testTag(FoodTags.field(field)),
+        modifier = modifier.focusRequester(requester).testTag(FoodTags.field(field)),
         placeholder = placeholder,
         errorText = state.errors[field]?.let { resources.fieldErrorText(field, it) },
-        supportingText = supportingText,
         maxLines = maxLines,
         keyboardOptions =
             KeyboardOptions(
-                keyboardType = if (numeric) KeyboardType.Decimal else KeyboardType.Text,
-                capitalization = if (numeric) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
-                imeAction = ime,
+                keyboardType = keyboard,
+                capitalization =
+                    if (keyboard ==
+                        KeyboardType.Text
+                    ) {
+                        KeyboardCapitalization.Sentences
+                    } else {
+                        KeyboardCapitalization.None
+                    },
+                imeAction = ImeAction.Next,
             ),
     )
 }
 
 @Composable
-private fun IdentityFields(state: ManualFoodUiState, onEvent: (ManualFoodEvent) -> Unit) {
+private fun IdentityFields(
+    state: ManualFoodUiState,
+    onEvent: (ManualFoodEvent) -> Unit,
+    requesters: Map<ManualFoodField, FocusRequester>,
+) {
     val stacked = LocalDensity.current.fontScale >= STACK_FONT_SCALE
     ManualField(
         state,
@@ -157,8 +190,8 @@ private fun IdentityFields(state: ManualFoodUiState, onEvent: (ManualFoodEvent) 
         state.form.name,
         stringResource(R.string.manual_name),
         onEvent,
+        requesters.getValue(ManualFoodField.NAME),
         placeholder = stringResource(R.string.manual_name_placeholder),
-        numeric = false,
         maxLines = NAME_MAX_LINES,
     )
     val brand: @Composable (Modifier) -> Unit = {
@@ -168,8 +201,8 @@ private fun IdentityFields(state: ManualFoodUiState, onEvent: (ManualFoodEvent) 
             state.form.brand,
             stringResource(R.string.manual_brand),
             onEvent,
+            requesters.getValue(ManualFoodField.BRAND),
             modifier = it,
-            numeric = false,
         )
     }
     val gtin: @Composable (Modifier) -> Unit = {
@@ -179,8 +212,10 @@ private fun IdentityFields(state: ManualFoodUiState, onEvent: (ManualFoodEvent) 
             state.form.gtin,
             stringResource(R.string.manual_gtin),
             onEvent,
+            requesters.getValue(ManualFoodField.GTIN),
             modifier = it,
             placeholder = stringResource(R.string.manual_gtin_placeholder),
+            keyboard = KeyboardType.Number,
         )
     }
     if (stacked) {
@@ -195,16 +230,47 @@ private fun IdentityFields(state: ManualFoodUiState, onEvent: (ManualFoodEvent) 
 }
 
 @Composable
-private fun NutrientFields(state: ManualFoodUiState, onEvent: (ManualFoodEvent) -> Unit) {
+private fun NumberRow(
+    state: ManualFoodUiState,
+    field: ManualFoodField,
+    value: String,
+    rows: Triple<Int, Int, Int>,
+    onEvent: (ManualFoodEvent) -> Unit,
+    requester: FocusRequester,
+    ime: ImeAction,
+    note: String? = null,
+) {
+    val resources = LocalResources.current
+    NutrientRow(
+        label = stringResource(rows.first),
+        unit = stringResource(rows.third),
+        spokenLabel = stringResource(rows.second),
+        value = value,
+        onValueChange = { onEvent(ManualFoodEvent.FieldChanged(field, it)) },
+        focusRequester = requester,
+        imeAction = ime,
+        modifier = Modifier.testTag(FoodTags.field(field)),
+        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it) },
+        note = note,
+    )
+}
+
+@Composable
+private fun NutrientFields(
+    state: ManualFoodUiState,
+    onEvent: (ManualFoodEvent) -> Unit,
+    requesters: Map<ManualFoodField, FocusRequester>,
+) {
     val colors = VytaTheme.colors
+    val lastIme = if (state.detailsExpanded) ImeAction.Next else ImeAction.Done
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(VytaShapes.Card)
-                .background(colors.surf)
+                .background(colors.surf2)
                 .padding(VytaSpacing.L),
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
     ) {
         Column {
             Text(
@@ -218,64 +284,87 @@ private fun NutrientFields(state: ManualFoodUiState, onEvent: (ManualFoodEvent) 
                 color = colors.sec,
             )
         }
-        ManualField(
+        val unitG = R.string.manual_unit_g
+        NumberRow(
             state,
             ManualFoodField.KCAL,
             state.form.kcal,
-            stringResource(R.string.manual_kcal),
+            Triple(R.string.manual_row_kcal, R.string.manual_kcal, R.string.manual_unit_kcal),
             onEvent,
-            supportingText = stringResource(R.string.manual_kcal_note).takeIf { state.mismatch != null },
+            requesters.getValue(ManualFoodField.KCAL),
+            ImeAction.Next,
+            note = stringResource(R.string.manual_kcal_note).takeIf { state.mismatch != null },
         )
-        ManualField(
+        NumberRow(
             state,
             ManualFoodField.PROTEIN,
             state.form.protein,
-            stringResource(R.string.manual_protein),
+            Triple(R.string.manual_row_protein, R.string.manual_protein, unitG),
             onEvent,
+            requesters.getValue(ManualFoodField.PROTEIN),
+            ImeAction.Next,
         )
-        ManualField(state, ManualFoodField.FAT, state.form.fat, stringResource(R.string.manual_fat), onEvent)
-        ManualField(state, ManualFoodField.CARBS, state.form.carbs, stringResource(R.string.manual_carbs), onEvent)
+        NumberRow(
+            state,
+            ManualFoodField.FAT,
+            state.form.fat,
+            Triple(R.string.manual_row_fat, R.string.manual_fat, unitG),
+            onEvent,
+            requesters.getValue(ManualFoodField.FAT),
+            ImeAction.Next,
+        )
+        NumberRow(
+            state,
+            ManualFoodField.CARBS,
+            state.form.carbs,
+            Triple(R.string.manual_row_carbs, R.string.manual_carbs, unitG),
+            onEvent,
+            requesters.getValue(ManualFoodField.CARBS),
+            lastIme,
+        )
     }
 }
 
 @Composable
-private fun MismatchPrompt(
-    suggested: Int,
-    entered: Double,
-    onEvent: (ManualFoodEvent) -> Unit,
-) {
+private fun MismatchPrompt(prompt: KcalMismatchPrompt, onEvent: (ManualFoodEvent) -> Unit) {
     val colors = VytaTheme.colors
-    val enteredText = NumberFormat.integer(entered.toInt())
+    val enteredText = formatQuantity(prompt.entered)
+    val suggestedText = formatQuantity(prompt.suggested.toDouble())
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .border(1.5.dp, colors.hatch, VytaShapes.Card)
                 .background(colors.surf, VytaShapes.Card)
+                .border(WarnBorder, colors.hatch, VytaShapes.Card)
                 .padding(VytaSpacing.L)
                 .semantics { liveRegion = LiveRegionMode.Assertive },
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-            Icon(painterResource(R.drawable.ic_ph_info), null, Modifier.size(VytaSpacing.Xxl), colors.ink)
+            Icon(painterResource(R.drawable.ic_ph_info), null, Modifier.size(MessageIcon), colors.sec)
             Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
                 Text(
                     stringResource(R.string.manual_mismatch_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.ink,
                 )
-                Text(
-                    stringResource(R.string.manual_mismatch_body, NumberFormat.integer(suggested), enteredText),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.sec,
-                )
+                val body =
+                    if (prompt.canFix) {
+                        stringResource(R.string.manual_mismatch_body, suggestedText, enteredText)
+                    } else {
+                        stringResource(R.string.manual_mismatch_body_more, suggestedText, enteredText) + " " +
+                            stringResource(R.string.manual_mismatch_alcohol)
+                    }
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.sec)
             }
         }
-        VytaSecondaryButton(
-            text = stringResource(R.string.manual_mismatch_fix, NumberFormat.integer(suggested)),
-            onClick = { onEvent(ManualFoodEvent.FixKcal) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (prompt.canFix) {
+            VytaSecondaryButton(
+                text = stringResource(R.string.manual_mismatch_fix, suggestedText),
+                onClick = { onEvent(ManualFoodEvent.FixKcal) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         VytaOutlineButton(
             text = stringResource(R.string.manual_mismatch_keep, enteredText),
             onClick = { onEvent(ManualFoodEvent.KeepKcal) },
@@ -303,9 +392,14 @@ private fun FormErrorBanner(error: FormError) {
 }
 
 @Composable
-private fun DetailsSection(state: ManualFoodUiState, onEvent: (ManualFoodEvent) -> Unit) {
+private fun DetailsSection(
+    state: ManualFoodUiState,
+    onEvent: (ManualFoodEvent) -> Unit,
+    requesters: Map<ManualFoodField, FocusRequester>,
+) {
     val colors = VytaTheme.colors
     val expandedState = stringResource(if (state.detailsExpanded) R.string.state_expanded else R.string.state_collapsed)
+    val reduceMotion = LocalReduceMotion.current
     Column(Modifier.fillMaxWidth().clip(VytaShapes.Card).background(colors.surf)) {
         Row(
             modifier =
@@ -341,33 +435,54 @@ private fun DetailsSection(state: ManualFoodUiState, onEvent: (ManualFoodEvent) 
                     },
             )
         }
-        if (state.detailsExpanded) {
+        AnimatedVisibility(
+            visible = state.detailsExpanded,
+            enter = if (reduceMotion) EnterTransition.None else expandVertically(spring()) + fadeIn(spring()),
+            exit = if (reduceMotion) ExitTransition.None else shrinkVertically(spring()) + fadeOut(spring()),
+        ) {
+            val unitG = R.string.manual_unit_g
             Column(
                 modifier = Modifier.padding(start = VytaSpacing.L, end = VytaSpacing.L, bottom = VytaSpacing.L),
-                verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+                verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
             ) {
-                ManualField(
+                NumberRow(
                     state,
                     ManualFoodField.FIBER,
                     state.form.fiber,
-                    stringResource(R.string.manual_fiber),
+                    Triple(R.string.product_fiber, R.string.manual_fiber, unitG),
                     onEvent,
+                    requesters.getValue(ManualFoodField.FIBER),
+                    ImeAction.Next,
                 )
-                ManualField(
+                NumberRow(
                     state,
                     ManualFoodField.SUGAR,
                     state.form.sugar,
-                    stringResource(R.string.manual_sugar),
+                    Triple(R.string.product_sugar, R.string.manual_sugar, unitG),
                     onEvent,
+                    requesters.getValue(ManualFoodField.SUGAR),
+                    ImeAction.Next,
                 )
-                ManualField(state, ManualFoodField.SALT, state.form.salt, stringResource(R.string.manual_salt), onEvent)
+                NumberRow(
+                    state,
+                    ManualFoodField.SALT,
+                    state.form.salt,
+                    Triple(R.string.product_salt, R.string.manual_salt, unitG),
+                    onEvent,
+                    requesters.getValue(ManualFoodField.SALT),
+                    ImeAction.Done,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun UnitsSection(state: ManualFoodUiState, onEvent: (ManualFoodEvent) -> Unit) {
+private fun UnitsSection(
+    state: ManualFoodUiState,
+    onEvent: (ManualFoodEvent) -> Unit,
+    requesters: Map<ManualFoodField, FocusRequester>,
+) {
     val colors = VytaTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
         Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S), verticalAlignment = Alignment.Bottom) {
@@ -395,7 +510,7 @@ private fun UnitsSection(state: ManualFoodUiState, onEvent: (ManualFoodEvent) ->
         }
         val editor = state.unitEditor
         if (editor != null) {
-            UnitEditorForm(state, editor.name, editor.grams, onEvent)
+            UnitEditorForm(state, editor.name, editor.grams, onEvent, requesters)
         } else if (state.canAddUnit) {
             VytaOutlineButton(
                 text = stringResource(R.string.manual_unit_add),
@@ -406,28 +521,30 @@ private fun UnitsSection(state: ManualFoodUiState, onEvent: (ManualFoodEvent) ->
     }
 }
 
+/** The chip only shows the measure; the cross is the one 48 dp control that removes it. */
 @Composable
 private fun UnitChip(unit: ManualUnit, onRemove: () -> Unit) {
     val colors = VytaTheme.colors
     val removeLabel = stringResource(R.string.manual_unit_remove, unit.name)
     Row(
-        modifier =
-            Modifier
-                .heightIn(min = VytaSpacing.MinTouchTarget)
-                .clip(VytaShapes.Control)
-                .background(colors.surf)
-                .clickable(role = Role.Button, onClick = onRemove)
-                .semantics { contentDescription = removeLabel }
-                .padding(start = VytaSpacing.M, end = VytaSpacing.S),
+        modifier = Modifier.clip(VytaShapes.Control).background(colors.surf2).padding(start = VytaSpacing.M),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
     ) {
         Text(
             stringResource(R.string.manual_unit_chip, unit.name, formatQuantity(unit.grams)),
             style = MaterialTheme.typography.labelMedium,
             color = colors.ink,
         )
-        Icon(painterResource(R.drawable.ic_ph_x), null, Modifier.size(ChipRemoveSize), colors.sec)
+        Box(
+            modifier =
+                Modifier
+                    .size(VytaSpacing.MinTouchTarget)
+                    .clickable(role = Role.Button, onClick = onRemove)
+                    .semantics { contentDescription = removeLabel },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_ph_x), null, Modifier.size(ChipRemoveIcon), colors.sec)
+        }
     }
 }
 
@@ -437,6 +554,7 @@ private fun UnitEditorForm(
     name: String,
     grams: String,
     onEvent: (ManualFoodEvent) -> Unit,
+    requesters: Map<ManualFoodField, FocusRequester>,
 ) {
     val resources = LocalResources.current
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
@@ -452,7 +570,11 @@ private fun UnitEditorForm(
                         it,
                     )
                 },
-            modifier = Modifier.testTag(FoodTags.field(ManualFoodField.UNIT_NAME)),
+            modifier =
+                Modifier
+                    .focusRequester(
+                        requesters.getValue(ManualFoodField.UNIT_NAME),
+                    ).testTag(FoodTags.field(ManualFoodField.UNIT_NAME)),
         )
         VytaTextField(
             value = grams,
@@ -465,8 +587,12 @@ private fun UnitEditorForm(
                         it,
                     )
                 },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.testTag(FoodTags.field(ManualFoodField.UNIT_GRAMS)),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            modifier =
+                Modifier
+                    .focusRequester(
+                        requesters.getValue(ManualFoodField.UNIT_GRAMS),
+                    ).testTag(FoodTags.field(ManualFoodField.UNIT_GRAMS)),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
             VytaSecondaryButton(
@@ -486,17 +612,21 @@ private fun UnitEditorForm(
 @Composable
 private fun SaveBar(state: ManualFoodUiState, onEvent: (ManualFoodEvent) -> Unit) {
     val colors = VytaTheme.colors
+    // With the keyboard up the bar must stay one button tall, or it would eat the little room that is left.
+    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxWidth().background(colors.bg).reportsBottomObstruction()) {
         HorizontalDivider(color = colors.dockLine)
         Column(
             modifier = Modifier.padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
         ) {
-            Text(
-                stringResource(R.string.manual_footnote),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.sec,
-            )
+            if (!keyboardVisible) {
+                Text(
+                    stringResource(R.string.manual_footnote),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.sec,
+                )
+            }
             VytaPrimaryButton(
                 text = stringResource(if (state.saving) R.string.manual_saving else R.string.manual_save),
                 onClick = { onEvent(ManualFoodEvent.Save) },

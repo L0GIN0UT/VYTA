@@ -2,11 +2,16 @@ package app.vyta.ui.food
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import app.vyta.R
+import app.vyta.shared.diary.DefaultMealSlot
+import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.FieldError
 import app.vyta.shared.presentation.food.ManualFoodField
 import app.vyta.shared.presentation.food.ProductCardError
+import app.vyta.shared.presentation.food.SlotOption
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -17,8 +22,13 @@ fun formatQuantity(value: Double): String =
     if (value == floor(value)) NumberFormat.integer(value.roundToInt()) else NumberFormat.decimal(value, 1)
 
 /** A nutrient amount with one decimal ("11,5"); a trace that would round to zero reads "<0,1". */
+@Composable
 fun formatAmount(value: Double): String =
-    if (value > 0.0 && value < TINY_VALUE) "<0,1" else NumberFormat.decimal(value, 1)
+    if (value > 0.0 && value < TINY_VALUE) stringResource(R.string.product_trace) else NumberFormat.decimal(value, 1)
+
+/** The amount in grams with a non-breaking space before the unit ("10,3 г"). */
+@Composable
+fun formatGrams(value: Double): String = stringResource(R.string.product_amount_g, formatAmount(value))
 
 fun formatKcal(value: Double): String = NumberFormat.integer(value.roundToInt())
 
@@ -88,3 +98,27 @@ fun ProductCardError.textRes(): Int =
         ProductCardError.ITEM_GONE -> R.string.product_error_gone
         ProductCardError.FAILED -> R.string.product_error_failed
     }
+
+/**
+ * Text of the "log" button. The four default meals read naturally in the accusative ("в обед"); a meal the user
+ * renamed or added gets the neutral "Записать: <название>" form instead of a wrongly declined word.
+ */
+@Composable
+fun recordButtonText(slot: SlotOption?, kcal: String): String {
+    val defaultName = DefaultMealSlot.defaults.firstOrNull { it.key == slot?.key }?.name
+    val res =
+        when {
+            slot == null -> null
+            slot.name != defaultName -> null
+            slot.key == MealSlotKeys.BREAKFAST -> R.string.product_record_breakfast
+            slot.key == MealSlotKeys.LUNCH -> R.string.product_record_lunch
+            slot.key == MealSlotKeys.DINNER -> R.string.product_record_dinner
+            slot.key == MealSlotKeys.SNACK -> R.string.product_record_snack
+            else -> null
+        }
+    return when {
+        res != null -> stringResource(res, kcal)
+        slot != null -> stringResource(R.string.product_record_slot, slot.name, kcal)
+        else -> stringResource(R.string.product_record_generic, kcal)
+    }
+}

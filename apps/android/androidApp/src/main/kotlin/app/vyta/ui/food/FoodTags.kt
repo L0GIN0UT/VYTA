@@ -11,6 +11,7 @@ object FoodTags {
     const val PRODUCT_RECORD = "product_record"
     const val PRODUCT_QUANTITY = "product_quantity"
     const val PRODUCT_NOT_FOUND = "product_not_found"
+    const val PRODUCT_UNAVAILABLE = "product_unavailable"
     const val MANUAL_SAVE = "manual_save"
     const val MANUAL_SCREEN = "manual_screen"
 

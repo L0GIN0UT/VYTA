@@ -11,7 +11,6 @@
   <string name="search_tab_favorites">Избранное</string>
   <string name="search_tab_recipes">Мои рецепты</string>
   <string name="search_recent_heading">Недавно ели</string>
-  <string name="search_row_subtitle">%1$s · %2$s ккал на 100&#160;г</string>
   <string name="search_no_brand">без бренда</string>
   <string name="search_recipe">рецепт</string>
   <string name="search_add_description">Добавить, %1$s</string>
@@ -23,7 +22,7 @@
   <string name="search_scan">Сканировать</string>
   <string name="search_manual_short">Вручную</string>
   <string name="search_nothing_title">Ничего не нашли</string>
-  <string name="search_nothing_body">По запросу «%1$s» продуктов нет. Попробуйте короче или добавьте свой.</string>
+  <string name="search_nothing_body">По запросу «%1$s» продуктов нет. Попробуйте короче, например «чиа», или добавьте свой.</string>
   <string name="search_manual_title">Ввести вручную</string>
   <string name="search_manual_body">название и КБЖУ на 100&#160;г</string>
   <string name="search_empty_all_title">Начните вводить название</string>
@@ -64,8 +63,8 @@
   <string name="product_sugar">Сахар</string>
   <string name="product_salt">Соль</string>
   <string name="product_no_data">нет данных</string>
-  <string name="product_remaining_after">после записи останется %1$s</string>
-  <string name="product_over_after">после записи будет на %1$s больше нормы</string>
+  <string name="product_remaining_after">после записи останется %1$s ккал</string>
+  <string name="product_over_after">после записи — на %1$s ккал сверх плана</string>
   <string name="product_record">Записать в %1$s — %2$s ккал</string>
   <string name="product_record_generic">Записать — %1$s ккал</string>
   <string name="product_record_disabled">Укажите количество от 1 до 5&#160;000&#160;г</string>
@@ -79,7 +78,7 @@
   <string name="manual_subtitle">значения на 100&#160;г, как на упаковке</string>
   <string name="manual_name">Название</string>
   <string name="manual_name_placeholder">Например, хлебцы цельнозерновые</string>
-  <string name="manual_brand">Бренд</string>
+  <string name="manual_brand">Бренд (необязательно)</string>
   <string name="manual_brand_optional">Бренд, необязательно</string>
   <string name="manual_gtin">Штрихкод</string>
   <string name="manual_gtin_placeholder">по желанию</string>
@@ -128,4 +127,25 @@
   <string name="manual_error_unit_heavy">Не больше 2&#160;000&#160;г</string>
   <string name="manual_error_not_positive">Должно быть больше нуля</string>
   <string name="manual_error_duplicate_unit">Такая мера уже есть</string>
+  <string name="search_row_kcal"> · %1$s ккал на 100&#160;г</string>
+  <string name="product_record_breakfast">Записать в завтрак — %1$s ккал</string>
+  <string name="product_record_lunch">Записать в обед — %1$s ккал</string>
+  <string name="product_record_dinner">Записать в ужин — %1$s ккал</string>
+  <string name="product_record_snack">Записать в перекус — %1$s ккал</string>
+  <string name="product_record_slot">Записать: %1$s — %2$s ккал</string>
+  <string name="product_macros_spoken">белки %1$s г, жиры %2$s г, углеводы %3$s г</string>
+  <string name="product_amount_g">%1$s&#160;г</string>
+  <string name="product_trace">&lt;0,1</string>
+  <string name="product_favorite_label">В избранном</string>
+  <string name="product_unavailable_title">Рецепт не посчитать</string>
+  <string name="product_unavailable_body">Похоже, масса готового блюда указана неверно: получается больше калорий, чем бывает в еде. Исправьте рецепт.</string>
+  <string name="product_to_search">К поиску</string>
+  <string name="manual_row_kcal">Калории</string>
+  <string name="manual_row_protein">Белки</string>
+  <string name="manual_row_fat">Жиры</string>
+  <string name="manual_row_carbs">Углеводы</string>
+  <string name="manual_unit_kcal">ккал</string>
+  <string name="manual_unit_g">г</string>
+  <string name="manual_mismatch_alcohol">Если в продукте есть алкоголь или сахарозаменители, калорий может быть больше, чем показывают БЖУ: они их не учитывают.</string>
+  <string name="manual_mismatch_body_more">По БЖУ выходит около %1$s ккал, а вы указали %2$s.</string>
 </resources>
