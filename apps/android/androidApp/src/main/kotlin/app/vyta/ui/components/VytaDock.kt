@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -21,6 +22,8 @@ import app.vyta.ui.theme.VytaTheme
 
 private const val SCAN_WEIGHT = 1.4f
 private const val COMPACT_FONT_SCALE = 1.3f
+private const val NO_SCAN_ICON_FONT_SCALE = 1.5f
+private val CompactSecondarySize = 56.dp
 private val CompactSecondaryWidth = 96.dp
 
 /**
@@ -47,7 +50,11 @@ fun VytaDock(
         val gaps = VytaSpacing.S * 2
         val rowWidth = maxWidth - VytaSpacing.Screen * 2 - gaps
         val secondaryWidth = rowWidth / (SCAN_WEIGHT + 2f)
-        val compact = secondaryWidth < CompactSecondaryWidth || LocalDensity.current.fontScale >= COMPACT_FONT_SCALE
+        val fontScale = LocalDensity.current.fontScale
+        val compact = secondaryWidth < CompactSecondaryWidth || fontScale >= COMPACT_FONT_SCALE
+        // At very large fonts even "Сканировать" alone barely fits: its icon goes, the label stays.
+        val scanIcon = if (fontScale >= NO_SCAN_ICON_FONT_SCALE) null else R.drawable.ic_ph_barcode
+        // Compact: the two secondary buttons are fixed icon squares and scan takes all the rest of the row.
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = VytaSpacing.Screen, vertical = VytaSpacing.S),
             horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
@@ -55,14 +62,14 @@ fun VytaDock(
             VytaPrimaryButton(
                 text = scanLabel,
                 onClick = onScan,
-                modifier = Modifier.weight(SCAN_WEIGHT),
+                modifier = Modifier.weight(if (compact) 1f else SCAN_WEIGHT),
                 size = VytaButtonSize.Dock,
-                leadingIcon = R.drawable.ic_ph_barcode,
+                leadingIcon = scanIcon,
             )
             VytaSecondaryButton(
                 text = photoLabel,
                 onClick = onPhoto,
-                modifier = Modifier.weight(1f),
+                modifier = if (compact) Modifier.width(CompactSecondarySize) else Modifier.weight(1f),
                 size = VytaButtonSize.Dock,
                 leadingIcon = R.drawable.ic_ph_camera,
                 iconOnlyDescription = if (compact) photoDescription else null,
@@ -70,7 +77,7 @@ fun VytaDock(
             VytaSecondaryButton(
                 text = searchLabel,
                 onClick = onSearch,
-                modifier = Modifier.weight(1f),
+                modifier = if (compact) Modifier.width(CompactSecondarySize) else Modifier.weight(1f),
                 size = VytaButtonSize.Dock,
                 leadingIcon = R.drawable.ic_ph_magnifying_glass,
                 iconOnlyDescription = if (compact) searchDescription else null,
@@ -85,11 +92,12 @@ private fun DockPreview() {
     VytaPreviewSurface { VytaDock(onScan = {}, onPhoto = {}, onSearch = {}) }
 }
 
-@Preview(name = "Narrow 320 dp", widthDp = NARROW_WIDTH_DP)
-@Preview(name = "Narrow 320 dp, font 200%", widthDp = NARROW_WIDTH_DP, fontScale = 2f)
+// The preview surface adds 20 dp of padding on each side, so these widths are the real window widths.
+@Preview(name = "320 dp, font 200%", widthDp = 320, fontScale = 2f)
+@Preview(name = "360 dp, font 130%", widthDp = 360, fontScale = 1.3f)
+@Preview(name = "390 dp, font 150%", widthDp = 390, fontScale = 1.5f)
+@Preview(name = "320 dp", widthDp = 320)
 @Composable
 private fun DockNarrowPreview() {
     VytaPreviewSurface { VytaDock(onScan = {}, onPhoto = {}, onSearch = {}) }
 }
-
-private const val NARROW_WIDTH_DP = 320

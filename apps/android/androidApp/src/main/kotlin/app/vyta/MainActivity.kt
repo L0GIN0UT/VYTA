@@ -11,11 +11,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.vyta.shared.diary.DeleteDiaryEntry
 import app.vyta.shared.presentation.UserMessages
+import app.vyta.shared.presentation.app.AppActionsViewModel
 import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.shared.presentation.app.AppStartViewModel
 import app.vyta.shared.presentation.app.AppThemeViewModel
@@ -23,7 +22,6 @@ import app.vyta.shared.settings.ThemeMode
 import app.vyta.ui.VytaApp
 import app.vyta.ui.theme.VytaThemeHost
 import app.vyta.ui.theme.isDark
-import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -55,8 +53,7 @@ class MainActivity : ComponentActivity() {
             val destination by koinViewModel<AppStartViewModel>().state.collectAsStateWithLifecycle()
             val themeMode by koinViewModel<AppThemeViewModel>().themeMode.collectAsStateWithLifecycle()
             val messages = koinInject<UserMessages>()
-            val deleteEntry = koinInject<DeleteDiaryEntry>()
-            val scope = rememberCoroutineScope()
+            val actions = koinViewModel<AppActionsViewModel>()
             val mode = themeMode
             SideEffect { ready = !keepSplash(destination, mode) }
             val resolvedMode = mode ?: ThemeMode.SYSTEM
@@ -73,7 +70,7 @@ class MainActivity : ComponentActivity() {
                 VytaApp(
                     destination = if (mode == null) AppDestination.Loading else destination,
                     userMessages = messages.messages,
-                    onUndoEntry = { entryId -> scope.launch { deleteEntry(entryId) } },
+                    onUndoEntry = actions::undoEntry,
                 )
             }
         }

@@ -79,6 +79,7 @@ private val HeroIconSize = 24.dp
 private val CompactIconSize = 20.dp
 private val HeroUnitGap = 6.dp
 private val FieldBorderWidth = 1.5.dp
+private val ButtonBorderWidth = 1.dp
 
 /**
  * Tap-to-type for a stepper: tapping the value opens a numeric field; the typed number is clamped into
@@ -316,7 +317,9 @@ private fun StepperButton(
             Modifier
                 .size(side)
                 .clip(RoundedCornerShape(radius))
-                .background(colors.surf2)
+                // `surf` plus a hairline: surf2 is nearly the screen colour and the shape would vanish.
+                .background(colors.surf)
+                .border(ButtonBorderWidth, colors.dockLine, RoundedCornerShape(radius))
                 .indication(interactionSource, LocalIndication.current)
                 .repeatingClickable(enabled, interactionSource, onClick)
                 .semantics {

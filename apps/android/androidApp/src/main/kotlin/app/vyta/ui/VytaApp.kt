@@ -12,9 +12,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -70,19 +73,15 @@ fun VytaApp(
     // Hoisted so a test can drive navigation; production always uses the default.
     navController: NavHostController = rememberNavController(),
 ) {
-    // A plain holder, not state: it only remembers the last real destination, the parameter drives recomposition.
-    val last = remember { LastDestination() }
-    if (destination != AppDestination.Loading) last.value = destination
-    val shown = last.value
+    // The last real destination, remembered so that a later Loading does not tear the content down.
+    var last by remember { mutableStateOf<AppDestination?>(null) }
+    val shown = if (destination != AppDestination.Loading) destination else last
+    SideEffect { if (destination != AppDestination.Loading) last = destination }
     if (shown == null) {
         Box(modifier = modifier.fillMaxSize().background(VytaTheme.colors.bg))
     } else {
         VytaAppContent(shown, userMessages, onUndoEntry, navController, modifier)
     }
-}
-
-private class LastDestination {
-    var value: AppDestination? = null
 }
 
 @Composable
@@ -99,6 +98,10 @@ private fun VytaAppContent(
     // The graph first shown is the one that was resolved when the NavHost was created; later changes navigate.
     val startGraph = remember { destination.startGraph() }
     UserMessageEffect(userMessages, snackbarState, onUndoEntry)
+    // A notice of the user who just signed out must not stay on screen over the sign-in.
+    LaunchedEffect(destination) {
+        if (destination == AppDestination.Auth) snackbarState.currentSnackbarData?.dismiss()
+    }
     RootGraphEffect(navController, destination)
 
     val backStack by navController.currentBackStack.collectAsState()

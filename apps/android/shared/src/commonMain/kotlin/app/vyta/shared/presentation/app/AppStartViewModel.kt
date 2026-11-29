@@ -11,11 +11,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /** Which top-level graph the app shows. This is the UI state of the root; screens never switch graphs. */
 sealed interface AppDestination {
@@ -42,6 +44,13 @@ class AppStartViewModel(
     private val hasPlan: ObserveHasPlan,
     private val userMessages: UserMessages,
 ) : ViewModel() {
+    init {
+        // On the sign-out path itself, not as a side effect of routing: notices of the user who left must go.
+        viewModelScope.launch {
+            auth.currentUser.filter { it is SessionState.SignedOut }.collect { userMessages.clear() }
+        }
+    }
+
     val state: StateFlow<AppDestination> =
         destinations().stateIn(
             viewModelScope,
@@ -59,7 +68,6 @@ class AppStartViewModel(
                 auth.currentUser.flatMapLatest { session ->
                     when (session) {
                         SessionState.SignedOut -> {
-                            userMessages.clear()
                             flowOf(AppDestination.Auth)
                         }
 

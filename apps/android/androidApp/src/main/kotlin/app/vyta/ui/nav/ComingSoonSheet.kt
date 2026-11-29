@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.dialog
 import androidx.navigation.toRoute
@@ -51,14 +54,8 @@ fun NavGraphBuilder.comingSoonDestination(navigator: VytaNavigator) {
             feature = route.feature,
             canLogManually = target != null,
             onDismiss = navigator::back,
-            onSearch = {
-                navigator.back()
-                if (target != null) navigator.openSearch(target.first, target.second)
-            },
-            onManual = {
-                navigator.back()
-                if (target != null) navigator.openManualFood(target.first, target.second)
-            },
+            onSearch = { if (target != null) navigator.openSearchReplacingSheet(target.first, target.second) },
+            onManual = { if (target != null) navigator.openManualFoodReplacingSheet(target.first, target.second) },
         )
     }
 }
@@ -71,8 +68,18 @@ fun ComingSoonSheet(
     onSearch: () -> Unit,
     onManual: () -> Unit,
 ) {
+    // The dialog window dims the screen by itself; the sheet draws the one scrim of the design, so this one goes.
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    SideEffect { window?.setDimAmount(0f) }
     VytaBottomSheet(onDismiss = onDismiss) { dismiss ->
-        ComingSoonContent(feature, canLogManually, onDismiss = dismiss, onSearch = onSearch, onManual = onManual)
+        // Each action slides the sheet away first and only then navigates (search and manual entry replace it).
+        ComingSoonContent(
+            feature,
+            canLogManually,
+            onDismiss = { dismiss(null) },
+            onSearch = { dismiss(onSearch) },
+            onManual = { dismiss(onManual) },
+        )
     }
 }
 

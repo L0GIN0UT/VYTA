@@ -8,6 +8,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
@@ -15,6 +16,7 @@ import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
 
 private val LabelMinSize = 10.sp
+private const val HIDE_LABELS_FONT_SCALE = 1.5f
 private val LabelMaxSize = 12.sp
 
 /** Bottom navigation in brand tokens: the selected tab sits in a soft accent pill; selection is also a state. */
@@ -25,14 +27,21 @@ fun VytaBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = VytaTheme.colors
+    // At 150 % and more even a 10 sp label does not fit three tabs: icons only (the names stay for TalkBack).
+    val showLabels = LocalDensity.current.fontScale < HIDE_LABELS_FONT_SCALE
     NavigationBar(modifier = modifier, containerColor = colors.surf, contentColor = colors.ink) {
         MainTab.entries.forEach { tab ->
             NavigationBarItem(
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
+                alwaysShowLabel = showLabels,
                 icon = {
                     val icon = if (tab == selected) tab.selectedIcon else tab.icon
-                    Icon(painter = painterResource(icon), contentDescription = null)
+                    // With the label hidden the icon carries the name for TalkBack.
+                    Icon(
+                        painter = painterResource(icon),
+                        contentDescription = if (showLabels) null else stringResource(tab.label),
+                    )
                 },
                 label = {
                     Text(

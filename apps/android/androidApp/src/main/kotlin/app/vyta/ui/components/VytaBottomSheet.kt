@@ -45,19 +45,23 @@ private val SheetPaddingBottom = 20.dp
  * Modal bottom sheet in the brand style: 28 dp top corners, a 32x4 drag handle and a 32% scrim. In the dark theme
  * the sheet is `surf2`: on the near-black screen `surf` would hardly lift off. Dragging down, tapping the scrim
  * and the system back gesture all end in [onDismiss] after the exit animation; [content] gets a `dismiss` that
- * does the same for a button, so the sheet slides away instead of vanishing.
+ * does the same for a button, so the sheet slides away instead of vanishing; it can also run a navigation afterwards.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VytaBottomSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable (dismiss: () -> Unit) -> Unit,
+    content: @Composable (dismiss: (afterwards: (() -> Unit)?) -> Unit) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val colors = VytaTheme.colors
-    val dismiss: () -> Unit = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }
+    // Slides the sheet away, then runs [afterwards] (a navigation that replaces the sheet) or, without it, the
+    // plain dismissal.
+    val dismiss: (afterwards: (() -> Unit)?) -> Unit = { afterwards ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion { (afterwards ?: onDismiss)() }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
@@ -104,7 +108,7 @@ fun VytaSheetBody(
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
         ) {
             if (icon != null) {
                 Box(

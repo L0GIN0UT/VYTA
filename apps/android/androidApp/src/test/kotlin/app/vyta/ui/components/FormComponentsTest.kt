@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -260,6 +261,25 @@ class FormComponentsTest {
         compose.onNodeWithContentDescription("Фото еды").assertHeightIsAtLeast(52.dp)
         compose.onNodeWithContentDescription("Поиск продукта").assertHeightIsAtLeast(52.dp)
         compose.onAllNodesWithText("Фото").assertCountEquals(0)
+    }
+
+    @Test
+    fun withoutRepeatANarrowCardPutsTheAddActionBelowTheTitle() {
+        compose.setContent {
+            VytaTheme {
+                VytaEmptyMealCard(
+                    title = "Перекус",
+                    hint = null,
+                    actionLabel = "Добавить",
+                    actionDescription = "Добавить перекус",
+                    onAdd = {},
+                )
+            }
+        }
+
+        val title = compose.onNodeWithText("Перекус").getBoundsInRoot()
+        val action = compose.onNodeWithText("Добавить").getBoundsInRoot()
+        assertTrue(action.top >= title.bottom, "the action must sit below the title on a narrow screen")
     }
 
     @Test

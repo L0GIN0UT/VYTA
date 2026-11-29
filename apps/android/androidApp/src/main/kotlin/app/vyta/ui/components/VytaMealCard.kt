@@ -139,7 +139,6 @@ fun VytaEmptyMealCard(
     // On a narrow screen or with a large font the pill would squeeze the text to nothing: it goes below it.
     val narrow =
         LocalDensity.current.fontScale >= STACK_FONT_SCALE || LocalConfiguration.current.screenWidthDp < STACK_WIDTH_DP
-    val stackedRepeat = if (narrow) repeat else null
     val container =
         modifier
             .fillMaxWidth()
@@ -166,10 +165,19 @@ fun VytaEmptyMealCard(
             }
         }
     }
-    if (stackedRepeat != null) {
+    val action: @Composable () -> Unit = {
+        if (repeat != null) {
+            RepeatButton(repeat)
+        } else {
+            AddTextAction(actionLabel, actionDescription, onAdd)
+        }
+    }
+    if (narrow) {
+        // The action goes below the text, aligned to the end: the title keeps the whole width and never breaks
+        // in the middle of a word.
         Column(modifier = container, verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
             text(Modifier.padding(top = VytaSpacing.S, end = VytaSpacing.M))
-            Box(modifier = Modifier.align(Alignment.End)) { RepeatButton(stackedRepeat) }
+            Box(modifier = Modifier.align(Alignment.End)) { action() }
         }
     } else {
         Row(
@@ -178,22 +186,27 @@ fun VytaEmptyMealCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             text(Modifier.weight(1f))
-            if (repeat != null) {
-                RepeatButton(repeat)
-            } else {
-                Box(
-                    modifier =
-                        Modifier
-                            .heightIn(min = VytaSpacing.MinTouchTarget)
-                            .clip(VytaShapes.Card)
-                            .clickable(role = Role.Button, onClickLabel = actionDescription, onClick = onAdd)
-                            .padding(horizontal = TextActionPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = actionLabel, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
-                }
-            }
+            action()
         }
+    }
+}
+
+@Composable
+private fun AddTextAction(
+    label: String,
+    description: String,
+    onAdd: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .clip(VytaShapes.Card)
+                .clickable(role = Role.Button, onClickLabel = description, onClick = onAdd)
+                .padding(horizontal = TextActionPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = VytaTheme.colors.accentText)
     }
 }
 

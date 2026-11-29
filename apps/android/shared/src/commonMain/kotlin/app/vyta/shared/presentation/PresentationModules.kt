@@ -1,5 +1,6 @@
 package app.vyta.shared.presentation
 
+import app.vyta.shared.presentation.app.AppActionsViewModel
 import app.vyta.shared.presentation.app.AppStartViewModel
 import app.vyta.shared.presentation.app.AppThemeViewModel
 import org.koin.core.module.Module
@@ -12,6 +13,7 @@ val appUiModule =
         single { UserMessages(get()) }
         viewModelOf(::AppStartViewModel)
         viewModelOf(::AppThemeViewModel)
+        viewModelOf(::AppActionsViewModel)
     }
 
 // One module per feature so each feature slice only touches its own file; the feature ViewModels are added

@@ -103,6 +103,19 @@ class SavePlanTest {
         }
 
     @Test
+    fun aSameDaySaveWithTheClockMovedBackKeepsTheRowConsistent() =
+        runTest {
+            val first = env.savePlan(input()).successOrFail()
+            env.clock.millis -= 60_000L
+
+            val second = env.savePlan(input(rate = -0.25)).successOrFail()
+
+            assertEquals(first.plan.id, second.plan.id)
+            assertEquals(first.plan.createdAt, second.plan.createdAt)
+            assertTrue(second.plan.updatedAt >= second.plan.createdAt)
+        }
+
+    @Test
     fun aNewDayKeepsTheHistoryAndEachDateSeesItsOwnPlan() =
         runTest {
             val first = env.savePlan(input(rate = -0.5)).successOrFail().plan

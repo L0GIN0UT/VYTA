@@ -111,7 +111,6 @@ val sharedModule =
         factory { ObservePlanFor(get()) }
         factory { ObserveProfile(get()) }
         factory { ObserveHasPlan(get()) }
-        factory { ObserveHasPlan(get()) }
         factory { AgeOn(get()) }
         factory { SaveManualFood(get(), get(), get(), get()) }
         factory { ToggleFavorite(get()) }

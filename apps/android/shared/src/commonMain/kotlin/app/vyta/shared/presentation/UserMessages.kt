@@ -20,6 +20,9 @@ sealed interface UserMessage {
     data object EntryDeleted : UserMessage
 
     data object SyncRetried : UserMessage
+
+    /** "Отменить" on a logged entry did not work (it was already gone or the write failed). */
+    data object UndoFailed : UserMessage
 }
 
 /**

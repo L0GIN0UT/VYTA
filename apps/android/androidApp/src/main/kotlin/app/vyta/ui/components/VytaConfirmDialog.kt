@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -107,6 +108,7 @@ fun VytaConfirmDialogContent(
 ) {
     val colors = VytaTheme.colors
     val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - DialogMargin * 2)
+    val bodyScroll = rememberScrollState()
     Surface(
         modifier = modifier.fillMaxWidth().heightIn(max = maxHeight).semantics { paneTitle = title },
         shape = VytaShapes.CardLarge,
@@ -114,14 +116,10 @@ fun VytaConfirmDialogContent(
         contentColor = colors.ink,
     ) {
         Column {
+            val bodyModifier =
+                Modifier.weight(1f, fill = false).verticalScroll(bodyScroll).padding(DialogBodyPadding)
             Column(
-                modifier =
-                    Modifier
-                        .weight(
-                            1f,
-                            fill = false,
-                        ).verticalScroll(rememberScrollState())
-                        .padding(DialogBodyPadding),
+                modifier = bodyModifier,
                 verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
             ) {
                 if (icon != null) IconBadge(icon)
@@ -133,6 +131,8 @@ fun VytaConfirmDialogContent(
                 )
                 Text(text = message, style = MaterialTheme.typography.bodyMedium, color = colors.sec)
             }
+            // A hairline marks the footer when the body continues under it.
+            if (bodyScroll.canScrollForward) HorizontalDivider(color = colors.dockLine)
             Column(
                 modifier = Modifier.fillMaxWidth().padding(DialogFooterPadding),
                 verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),

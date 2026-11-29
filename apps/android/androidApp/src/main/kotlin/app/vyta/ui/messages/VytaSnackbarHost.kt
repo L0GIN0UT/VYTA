@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -20,13 +22,21 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
+private const val NEW_LINE_FONT_SCALE = 1.3f
+private const val NEW_LINE_WIDTH_DP = 360
+
 /** Snackbar in the inverse-surface tokens of the design system. */
 @Composable
 fun VytaSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
     val colors = VytaTheme.colors
+    // A long message and its action do not fit one line at large fonts or on a narrow screen: action below.
+    val actionOnNewLine =
+        LocalDensity.current.fontScale >= NEW_LINE_FONT_SCALE ||
+            LocalConfiguration.current.screenWidthDp < NEW_LINE_WIDTH_DP
     SnackbarHost(hostState = state, modifier = modifier) { data ->
         Snackbar(
             snackbarData = data,
+            actionOnNewLine = actionOnNewLine,
             shape = VytaShapes.Control,
             containerColor = colors.snackBg,
             contentColor = colors.snackText,

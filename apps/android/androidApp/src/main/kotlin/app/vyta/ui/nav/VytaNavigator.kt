@@ -7,48 +7,68 @@ import kotlinx.datetime.LocalDate
 /**
  * The only way a feature opens a screen of another feature, so features never import each other's routes.
  * Switching between the root graphs is not here on purpose: AppStartViewModel owns that.
+ *
+ * Every call is ignored unless the current screen is resumed: a double tap (or a tap during the exit animation)
+ * would otherwise push the same screen twice or pop the one below as well.
  */
+@Suppress("TooManyFunctions") // one entry point per screen is the point of this class
 class VytaNavigator(
     private val controller: NavController,
 ) {
-    /**
-     * Pops one screen. Ignored unless the current screen is resumed: a second tap during the exit animation (or a
-     * double tap) would otherwise pop the screen below as well.
-     */
-    fun back() {
-        if (controller.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
-            controller.popBackStack()
-        }
+    private val isResumed: Boolean
+        get() = controller.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED
+
+    private fun <T : Any> go(route: T) {
+        if (isResumed) controller.navigate(route)
     }
 
-    fun openRegister() = controller.navigate(RegisterRoute)
+    fun back() {
+        if (isResumed) controller.popBackStack()
+    }
 
-    fun openLogin() = controller.navigate(LoginRoute)
+    fun openRegister() = go(RegisterRoute)
 
-    fun openEditGoal() = controller.navigate(OnboardingGraph(OnboardingMode.EDIT_GOAL))
+    fun openLogin() = go(LoginRoute)
 
-    fun openMealEdit(date: LocalDate, slotKey: String) = controller.navigate(MealEditRoute(date.toString(), slotKey))
+    fun openEditGoal() = go(OnboardingGraph(OnboardingMode.EDIT_GOAL))
 
-    fun openSearch(date: LocalDate, slotKey: String?) = controller.navigate(SearchRoute(date.toString(), slotKey))
+    fun openMealEdit(date: LocalDate, slotKey: String) = go(MealEditRoute(date.toString(), slotKey))
+
+    fun openSearch(date: LocalDate, slotKey: String?) = go(SearchRoute(date.toString(), slotKey))
 
     fun openProduct(
         foodId: String,
         date: LocalDate,
         slotKey: String,
-    ) = controller.navigate(ProductCardRoute(foodId, date.toString(), slotKey))
+    ) = go(ProductCardRoute(foodId, date.toString(), slotKey))
 
     fun openManualFood(
         date: LocalDate,
         slotKey: String,
         prefillName: String? = null,
-    ) = controller.navigate(ManualFoodRoute(date.toString(), slotKey, prefillName))
+    ) = go(ManualFoodRoute(date.toString(), slotKey, prefillName))
 
     /** [date] and [slotKey] let the sheet offer search and manual entry for the meal the user was adding to. */
     fun openComingSoon(
         feature: ComingSoonFeature,
         date: LocalDate? = null,
         slotKey: String? = null,
-    ) = controller.navigate(ComingSoonRoute(feature, date?.toString(), slotKey))
+    ) = go(ComingSoonRoute(feature, date?.toString(), slotKey))
+
+    /**
+     * From the "Скоро" sheet: opens search and removes the sheet in one navigation, so there is no half-popped
+     * state in which a second tap could push twice.
+     */
+    fun openSearchReplacingSheet(date: LocalDate, slotKey: String?) =
+        replaceSheetWith(SearchRoute(date.toString(), slotKey))
+
+    fun openManualFoodReplacingSheet(date: LocalDate, slotKey: String) =
+        replaceSheetWith(ManualFoodRoute(date.toString(), slotKey, null))
+
+    private fun <T : Any> replaceSheetWith(route: T) {
+        if (!isResumed) return
+        controller.navigate(route) { popUpTo<ComingSoonRoute> { inclusive = true } }
+    }
 
     /** Back to the diary, dropping everything pushed above it (after a product was logged). */
     fun backToDiary() {

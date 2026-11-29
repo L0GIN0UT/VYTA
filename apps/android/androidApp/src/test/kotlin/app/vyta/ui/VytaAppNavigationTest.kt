@@ -218,6 +218,21 @@ class VytaAppNavigationTest {
     }
 
     @Test
+    fun aDoubleOpenPushesTheScreenOnlyOnce() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle {
+            navigator.openSearch(date, null)
+            navigator.openSearch(date, null)
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { navigator.back() }
+        compose.waitForIdle()
+
+        assertShown(R.string.diary_stub_title)
+    }
+
+    @Test
     fun pressingUndoOnALoggedEntryReportsItsId() {
         val undone = mutableListOf<String>()
         destination.value = AppDestination.Main

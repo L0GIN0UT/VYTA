@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vyta.R
@@ -240,6 +241,8 @@ private fun VytaButton(
                 color = content,
                 textAlign = TextAlign.Center,
                 maxLines = if (dock) 1 else Int.MAX_VALUE,
+                // Last resort after auto-sizing: an ellipsis, never a hard clip through a letter.
+                overflow = if (dock) TextOverflow.Ellipsis else TextOverflow.Clip,
                 softWrap = !dock,
                 autoSize = if (dock) TextAutoSize.StepBased(DockMinLabelSize, DockMaxLabelSize) else null,
                 modifier =

@@ -26,13 +26,17 @@ fun UserMessage.toText(resources: Resources): String =
         UserMessage.SyncRetried -> {
             resources.getString(R.string.message_sync_retried)
         }
+
+        UserMessage.UndoFailed -> {
+            resources.getString(R.string.message_undo_failed)
+        }
     }
 
 /** The action label of a message, or null when it has none. */
 fun UserMessage.actionLabel(resources: Resources): String? =
     when (this) {
         is UserMessage.EntryLogged -> resources.getString(R.string.action_undo)
-        UserMessage.EntryDeleted, UserMessage.SyncRetried -> null
+        UserMessage.EntryDeleted, UserMessage.SyncRetried, UserMessage.UndoFailed -> null
     }
 
 private fun String.loggedHeadline(resources: Resources): String =

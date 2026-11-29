@@ -61,14 +61,15 @@ class SqlDelightProfileRepository(
         withContext(dispatcher) {
             database.transactionWithResult {
                 val existing = queries.selectPlanByValidFrom(plan.validFrom.toString()).executeAsOneOrNull()
+                // The row keeps its identity; updatedAt never falls below createdAt (the clock may have moved back).
                 val stored =
-                    if (existing ==
-                        null
-                    ) {
-                        plan
-                    } else {
-                        plan.copy(id = existing.id, createdAt = existing.created_at)
-                    }
+                    existing?.let {
+                        plan.copy(
+                            id = it.id,
+                            createdAt = it.created_at,
+                            updatedAt = maxOf(plan.updatedAt, it.created_at),
+                        )
+                    } ?: plan
                 queries.upsertPlan(stored.toRow())
                 queries.upsertProfile(profile.toRow())
                 stored

@@ -128,7 +128,7 @@ flowchart TB
     end
 
     subgraph PM["presentationModules() (commonMain)"]
-        UiApp["appUiModule: UserMessages,<br/>AppStartViewModel, AppThemeViewModel"]
+        UiApp["appUiModule: UserMessages,<br/>AppStartViewModel, AppThemeViewModel,<br/>AppActionsViewModel (отмена записи)"]
         UiFeat["authUi, onboardingUi, diaryUi,<br/>foodUi, profileUi (пока пустые)"]
     end
 

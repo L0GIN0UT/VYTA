@@ -15,14 +15,16 @@ import kotlinx.datetime.plus
 fun todayFlow(clock: AppClock): Flow<LocalDate> =
     flow {
         while (true) {
-            emit(clock.today())
-            delay(millisToNextMidnight(clock))
+            val today = clock.today()
+            emit(today)
+            delay(millisUntilNextDay(clock, today))
         }
     }.distinctUntilChanged()
 
 private const val MIN_WAIT_MILLIS = 1_000L
 
-private fun millisToNextMidnight(clock: AppClock): Long {
-    val nextMidnight = clock.today().plus(1, DateTimeUnit.DAY).atStartOfDayIn(clock.timeZone())
+/** From the emitted [today], not a fresh read of the clock: the two reads could straddle midnight. */
+private fun millisUntilNextDay(clock: AppClock, today: LocalDate): Long {
+    val nextMidnight = today.plus(1, DateTimeUnit.DAY).atStartOfDayIn(clock.timeZone())
     return (nextMidnight.toEpochMilliseconds() - clock.nowMillis()).coerceAtLeast(MIN_WAIT_MILLIS)
 }

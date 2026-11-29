@@ -5,7 +5,6 @@ package app.vyta.shared.goals
 import app.cash.turbine.test
 import app.vyta.shared.common.MutableClock
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -40,7 +39,6 @@ class TodayFlowTest {
                 clock.millis -= 48 * millisPerHour
                 advanceTimeBy(12 * millisPerHour + 1)
                 assertEquals(LocalDate(2026, 3, 8), awaitItem())
-                assertEquals(true, currentTime > 0)
                 cancelAndIgnoreRemainingEvents()
             }
         }
