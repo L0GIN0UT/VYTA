@@ -13,12 +13,16 @@ sequenceDiagram
     participant DB as PostgreSQL
     actor A as Автор продукта
 
-    M->>API: POST /v1/admin/foods/{id}/approve {expected_updated_at}
-    API->>DB: блокировка user_sync_state автора, затем строки продукта
-    alt updated_at или владелец изменились
+    M->>API: POST /v1/admin/foods/{id}/approve {expected_updated_at, expected_status}
+    API->>DB: актор всё ещё активный админ (FOR SHARE), блокировка user_sync_state автора, затем строки продукта
+    alt актор заблокирован или разжалован
+        API-->>M: 403 forbidden
+    else updated_at или владелец изменились
         API-->>M: 409 moderation_conflict (ничего не записано)
     else статус уже approved
         API-->>M: 200 AdminFood (без записи, без нового server_seq)
+    else статус не равен expected_status (решил другой модератор)
+        API-->>M: 409 moderation_conflict
     else значения неправдоподобны
         API-->>M: 422 moderation_invalid
     else
@@ -42,9 +46,14 @@ sequenceDiagram
     alt id совпадает с администратором
         API-->>Adm: 409 cannot_modify_self
     else
-        API->>DB: refresh_tokens пользователя FOR UPDATE, затем строка users
-        opt цель — администратор
-            API->>DB: активные админы по id, проверка last_admin
+        API->>DB: refresh_tokens пользователя FOR UPDATE
+        alt цель — администратор
+            API->>DB: цель, актор и активные админы одним запросом по id
+        else обычный пользователь
+            API->>DB: строка цели, затем строка актора
+        end
+        opt актор уже не активный админ
+            API-->>Adm: 403 forbidden
         end
         API->>DB: status = disabled, session_version + 1, отзыв refresh-токенов
         API-->>Adm: 200 AdminUserDetail
