@@ -11,7 +11,7 @@ flowchart TB
         Nav["ui/nav: Routes (типобезопасные), VytaNavigator,<br/>VytaApp (корневой NavHost, нижняя панель,<br/>снэкбар), лист «Скоро», заглушки экранов"]
         Theme["ui/theme: дизайн-система<br/>VytaTheme, VytaThemeHost, цвета, типографика (Onest),<br/>формы и отступы, motion, контраст"]
         Comp["ui/components: кнопки, чипы, степпер (удержание, ввод),<br/>поле ввода, верхняя панель, баннер, док, лист, диалог,<br/>прогресс дня, карточки приёма и черновика, БЖУ"]
-        Screens["ui/auth, onboarding, diary, food, profile, progress:<br/>экраны по макетам — заглушки до своих срезов"]
+        Screens["ui/auth, onboarding, diary, food, profile, progress:<br/>ui/food (поиск, карточка продукта, свой продукт) готов;<br/>остальные экраны — заглушки до своих срезов"]
         Res["res: строки RU по фичам (strings_*.xml), иконки,<br/>шрифт, сплэш, правила бэкапа без данных авторизации"]
         Tests["src/test: Robolectric UI-тесты, TestVytaApplication,<br/>Roborazzi + ComposablePreviewScanner"]
     end
@@ -19,7 +19,7 @@ flowchart TB
     subgraph Shared[":shared"]
         subgraph Common["commonMain"]
             Domain["Домен: goals, diary, food, barcode"]
-            Pres["presentation: AppStartViewModel, AppThemeViewModel,<br/>UserMessages, модули Koin по фичам"]
+            Pres["presentation: AppStartViewModel, AppThemeViewModel,<br/>UserMessages, модули Koin по фичам;<br/>food: SearchViewModel, ProductCardViewModel,<br/>ManualFoodViewModel"]
             Settings["settings: AppSettings, SettingsStore"]
             Data["Данные: db, репозитории, outbox"]
             Auth["auth: Ktor API, SessionManager"]
@@ -49,10 +49,9 @@ flowchart TB
     Data --> SQ
 
     classDef planned stroke-dasharray: 5 5
-    class Screens planned
 ```
 
-Экраны по утверждённым макетам пока заглушки (пунктир): каркас навигации, слой представления и набор компонентов готовы, сами экраны приходят срезами «авторизация и онбординг», «дневник», «поиск и продукт», «профиль и синк». Планируется также CameraX + ML Kit Barcode (bundled) в `androidApp` (4.5b).
+Экраны «поиск», «карточка продукта» и «свой продукт» готовы (`ui/food`, ViewModel — в `shared/presentation/food`); остальные экраны пока заглушки, они приходят срезами «авторизация и онбординг», «дневник», «профиль и синк». Планируется также CameraX + ML Kit Barcode (bundled) в `androidApp` (4.5b).
 
 ### Навигация и маршрутизация
 
@@ -129,7 +128,8 @@ flowchart TB
 
     subgraph PM["presentationModules() (commonMain)"]
         UiApp["appUiModule: UserMessages,<br/>AppStartViewModel, AppThemeViewModel,<br/>AppActionsViewModel (отмена записи)"]
-        UiFeat["authUi, onboardingUi, diaryUi,<br/>foodUi, profileUi (пока пустые)"]
+        UiFeat["authUi, onboardingUi, diaryUi, profileUi (пока пустые)"]
+        UiFood["foodUi: ObserveFoodSearch, LoadCardItem,<br/>ObserveFavoriteIds, ObserveLoggableSlots,<br/>ObserveDayBudget;<br/>SearchViewModel, ProductCardViewModel,<br/>ManualFoodViewModel (параметры через parametersOf)"]
     end
 
     subgraph ASM["androidSharedModule (androidMain)"]

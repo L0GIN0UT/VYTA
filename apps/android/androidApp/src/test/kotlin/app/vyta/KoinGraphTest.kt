@@ -6,6 +6,12 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.vyta.shared.auth.StoredSession
 import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.presentation.food.ManualFoodArgs
+import app.vyta.shared.presentation.food.ManualFoodViewModel
+import app.vyta.shared.presentation.food.ProductCardArgs
+import app.vyta.shared.presentation.food.ProductCardViewModel
+import app.vyta.shared.presentation.food.SearchArgs
+import app.vyta.shared.presentation.food.SearchViewModel
 import app.vyta.shared.settings.InMemorySettingsStore
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.AppScope
@@ -14,9 +20,11 @@ import app.vyta.shared.sync.SyncScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.datetime.LocalDate
 import org.koin.core.KoinApplication
 import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.parameter.ParametersDefinition
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import kotlin.reflect.KClass
@@ -37,7 +45,12 @@ class KoinGraphTest {
      * ViewModels that take navigation arguments through `parametersOf`: type to a parameters supplier. Add an
      * entry when a feature ViewModel declares parameters; the graph test cannot invent them.
      */
-    private val viewModelParams: Map<KClass<*>, ParametersDefinition> = emptyMap()
+    private val viewModelParams: Map<KClass<*>, ParametersDefinition> =
+        mapOf(
+            SearchViewModel::class to { parametersOf(SearchArgs(null)) },
+            ProductCardViewModel::class to { parametersOf(ProductCardArgs("food", LocalDate(2026, 3, 10), "lunch")) },
+            ManualFoodViewModel::class to { parametersOf(ManualFoodArgs(null)) },
+        )
 
     private val fakeScheduler =
         object : SyncScheduler {

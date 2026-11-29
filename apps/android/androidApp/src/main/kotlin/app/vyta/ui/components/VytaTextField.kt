@@ -94,6 +94,8 @@ fun VytaTextField(
     contentType: ContentType? = null,
     passwordToggle: VytaPasswordToggle? = null,
     trailingAction: VytaFieldAction? = null,
+    /** More than 1 lets long values (a product name) wrap onto several lines instead of scrolling sideways. */
+    maxLines: Int = 1,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val colors = VytaTheme.colors
@@ -125,7 +127,8 @@ fun VytaTextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            singleLine = true,
+            singleLine = maxLines == 1,
+            maxLines = maxLines,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) colors.ink else colors.sec),
             cursorBrush = SolidColor(colors.accent),
             visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
