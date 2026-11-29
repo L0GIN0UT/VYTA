@@ -60,7 +60,7 @@ flowchart LR
 
 ## Стек
 
-- **Клиент:** Kotlin Multiplatform, Compose Multiplatform (Material 3), SQLDelight, Ktor Client, Koin, CameraX, ML Kit Barcode Scanning, WorkManager. Сначала Android, iOS — в роадмапе.
+- **Клиент:** Kotlin Multiplatform (общие домен, данные и ViewModel), Jetpack Compose (Material 3), SQLDelight, Ktor Client, Koin, CameraX, ML Kit Barcode Scanning, WorkManager. Сначала Android, iOS — в роадмапе.
 - **Бэкенд:** Python, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL (он же очередь задач).
 - **ML:** Python-воркер, открытая vision-language модель за OpenAI-совместимым эндпоинтом (vLLM / llama.cpp / Ollama). Модель выбирается воспроизводимым бенчмарком ([docs/ml/benchmark-plan.md](docs/ml/benchmark-plan.md)).
 - **Инфраструктура:** Docker Compose, Cloudflare Tunnel, GitHub Actions (CI + подписанные APK-релизы).

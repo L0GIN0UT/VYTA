@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Records the screenshot goldens on Linux (they cannot be made on the developer's Windows machine).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -46,4 +48,60 @@ jobs:
           :shared:allTests
           :androidApp:testDebugUnitTest
           :androidApp:assembleRelease
+          verifySqlDelightMigration
           --stacktrace
+
+      # Goldens are committed under androidApp/src/test/screenshots; until the first set exists there is nothing
+      # to compare against, and the previews are still rendered by the unit tests above.
+      - name: Verify screenshots
+        run: |
+          if ls androidApp/src/test/screenshots/*.png > /dev/null 2>&1; then
+            ./gradlew :androidApp:verifyRoborazziDebug --stacktrace
+          else
+            echo "No screenshot goldens committed yet; skipping verify."
+          fi
+
+      - name: Upload screenshot diff
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-diff
+          path: apps/android/androidApp/build/outputs/roborazzi
+          if-no-files-found: ignore
+
+  record-screenshots:
+    name: record screenshots
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          build-root-directory: apps/android
+
+      - name: Install Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Make wrapper executable
+        run: chmod +x gradlew
+
+      - name: Record goldens
+        run: ./gradlew :androidApp:recordRoborazziDebug --stacktrace
+
+      - name: Upload goldens
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-goldens
+          path: apps/android/androidApp/src/test/screenshots
