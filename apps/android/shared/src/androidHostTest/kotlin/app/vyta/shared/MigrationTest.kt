@@ -3,6 +3,9 @@ package app.vyta.shared
 import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.vyta.shared.common.MutableClock
+import app.vyta.shared.common.UuidV7Generator
+import app.vyta.shared.db.ProfileOutboxBackfill
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.db.clampPendingOutboxPayloads
 import kotlin.test.Test
@@ -250,6 +253,127 @@ class MigrationTest {
         driver.close()
     }
 
+    private val planRow =
+        "('%s', '%s', 'cut', -0.5, -0.5, 1.8, 0.8, 1700.0, 2600.0, %d, 140, 60, 200, 0, NULL, 1, %d)"
+
+    private fun JdbcSqliteDriver.v4WithData(): JdbcSqliteDriver {
+        execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(this, 1, 4)
+        execute(null, "INSERT INTO user_profile VALUES (1, 'male', 30, '2026-03-10', 180.0, 80.0, 'light', 111)", 0)
+        execute(null, "INSERT INTO goal_plans VALUES " + planRow.format("p-1", "2026-03-01", 2000, 222), 0)
+        execute(null, "INSERT INTO goal_plans VALUES " + planRow.format("p-2", "2026-03-10", 2100, 333), 0)
+        return this
+    }
+
+    private fun migrateWithBackfill(driver: JdbcSqliteDriver, from: Long = 4) {
+        val clock = MutableClock()
+        VytaDatabase.Schema.migrate(
+            driver,
+            from,
+            5,
+            AfterVersion(4) { ProfileOutboxBackfill.queue(it, UuidV7Generator(clock), clock) },
+        )
+    }
+
+    @Test
+    fun migratingV4ToV5KeepsPendingDeadAndParkedOpsInOrderAndAcceptsTheNewEntities() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, 4)
+        val old = VytaDatabase(driver).outboxQueries
+        old.insertOp("op-1", "food", "f1", "upsert", "{}", 1L)
+        old.insertOp("op-2", "water_entry", "w1", "upsert", "{}", 2L)
+        old.insertOp("op-3", "meal_slot", "lunch", "upsert", "{}", 3L)
+        old.markDeadWithError("validation_error", "op-2")
+        old.parkWithError("unknown_entity", "op-3")
+        old.recordFailure("boom", "op-1")
+
+        VytaDatabase.Schema.migrate(driver, 4, 5)
+
+        val db = VytaDatabase(driver).outboxQueries
+        val rows = db.selectAll(10).executeAsList()
+        assertEquals(listOf("op-1", "op-2", "op-3"), rows.map { it.op_id })
+        assertEquals(listOf("pending", "dead", "parked"), rows.map { it.status })
+        assertEquals("validation_error", rows[1].last_error)
+        assertEquals(1L, rows[0].attempts)
+        db.insertOp("op-4", "profile", "self", "upsert", "{}", 4L)
+        db.insertOp("op-5", "goal_plan", "2026-03-10", "upsert", "{}", 5L)
+        assertTrue(runCatching { db.insertOp("op-6", "nope", "x", "upsert", "{}", 6L) }.isFailure)
+        assertTrue("outbox_entity_idx" in driver.indexes())
+        assertEquals(
+            5L,
+            db
+                .selectAll(10)
+                .executeAsList()
+                .last()
+                .seq,
+        )
+        driver.close()
+    }
+
+    @Test
+    fun theBackfillQueuesTheProfileFirstThenEachPlanWithItsStoredUpdatedAt() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).v4WithData()
+
+        migrateWithBackfill(driver)
+
+        val ops = VytaDatabase(driver).outboxQueries.selectAll(10).executeAsList()
+        assertEquals(listOf("profile", "goal_plan", "goal_plan"), ops.map { it.entity })
+        assertEquals(listOf("self", "2026-03-01", "2026-03-10"), ops.map { it.entity_id })
+        assertTrue(ops.all { it.op_type == "upsert" && it.status == "pending" })
+        assertTrue("\"updated_at\":111" in ops[0].payload && "\"weight_kg\":80.0" in ops[0].payload)
+        assertTrue("\"updated_at\":222" in ops[1].payload && "\"below_floor_confirmed\":false" in ops[1].payload)
+        assertTrue("target_weight_kg" !in ops[1].payload)
+        driver.close()
+    }
+
+    @Test
+    fun theBackfillIsIdempotent() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).v4WithData()
+        migrateWithBackfill(driver)
+        val clock = MutableClock()
+
+        val again = ProfileOutboxBackfill.queue(driver, UuidV7Generator(clock), clock)
+
+        assertEquals(0, again.queued)
+        assertEquals(3L, VytaDatabase(driver).outboxQueries.countPending().executeAsOne())
+        driver.close()
+    }
+
+    @Test
+    fun theBackfillSkipsAndCountsRowsThatTheServerBoundsWouldRefuse() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).v4WithData()
+        // Passes the local CHECKs (>= 1000) but not the shared cap of 10000.
+        driver.execute(null, "INSERT INTO goal_plans VALUES " + planRow.format("p-big", "2026-04-01", 20000, 444), 0)
+
+        val clock = MutableClock()
+        VytaDatabase.Schema.migrate(driver, 4, 5)
+        val result = ProfileOutboxBackfill.queue(driver, UuidV7Generator(clock), clock)
+
+        assertEquals(3, result.queued)
+        assertEquals(1, result.skipped)
+        val ids =
+            VytaDatabase(driver)
+                .outboxQueries
+                .selectAll(10)
+                .executeAsList()
+                .map { it.entity_id }
+        assertTrue("2026-04-01" !in ids)
+        driver.close()
+    }
+
+    @Test
+    fun theBackfillOnAnEmptyDatabaseDoesNothing() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, 4)
+
+        migrateWithBackfill(driver)
+
+        assertEquals(0L, VytaDatabase(driver).outboxQueries.countPending().executeAsOne())
+        driver.close()
+    }
+
     @Test
     fun foreignKeysAreOffBecauseReferencesBetweenSyncedRowsAreSoft() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -270,7 +394,7 @@ class MigrationTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
         assertEquals(expectedTables, driver.tables())
-        assertEquals(4L, VytaDatabase.Schema.version)
+        assertEquals(5L, VytaDatabase.Schema.version)
         assertTrue("outbox_entity_idx" in driver.indexes())
         driver.close()
     }

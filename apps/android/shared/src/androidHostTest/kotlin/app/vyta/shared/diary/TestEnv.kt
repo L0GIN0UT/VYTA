@@ -43,7 +43,7 @@ class TestEnv {
     val diary = SqlDelightDiaryRepository(database, outboxWriter, ids, clock, dispatcher)
     val slots = SqlDelightMealSlotRepository(database, outboxWriter, ids, clock, dispatcher)
     val guard = SqlDelightLocalDataGuard(database, dispatcher, driver)
-    val profiles = SqlDelightProfileRepository(database, dispatcher)
+    val profiles = SqlDelightProfileRepository(database, outboxWriter, dispatcher)
     val savePlan = SavePlan(profiles, clock, ids)
     val syncState = SqlDelightSyncStateStore(database, dispatcher)
     val gate = MealSlotEditGate(guard, syncState)

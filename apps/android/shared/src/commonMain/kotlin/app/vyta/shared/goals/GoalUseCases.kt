@@ -19,6 +19,9 @@ object PlanField {
 
     /** The pace exceeds the recommended share of body weight and the user has not acknowledged the warning. */
     const val PACE_UNCONFIRMED = "pace_unconfirmed"
+
+    /** The calculated plan exceeds the sanity caps shared with the server (see [GoalsLimits]); nothing is stored. */
+    const val OUT_OF_BOUNDS = "plan_out_of_bounds"
 }
 
 /**
@@ -70,6 +73,9 @@ class SavePlan(
         val effective = calculated.effectiveRateKgPerWeek(config)
         val plan = calculated.toSaved(ids.newId(), today, input, target, effective, now)
         val profile = UserProfile(input.sex, input.ageYears, today, input.heightCm, input.weightKg, input.activity, now)
+        if (!plan.toPayload().isWithinBounds() || !profile.toPayload().isWithinBounds()) {
+            return invalid(PlanField.OUT_OF_BOUNDS)
+        }
         val stored = profiles.save(profile, plan)
         return DomainResult.Success(
             SavePlanResult(

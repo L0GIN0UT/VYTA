@@ -20,6 +20,8 @@ import app.vyta.shared.food.FoodUnitPayload
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.RecipeItemPayload
 import app.vyta.shared.food.RecipePayload
+import app.vyta.shared.goals.GoalPlanPayload
+import app.vyta.shared.goals.ProfilePayload
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
@@ -43,6 +45,8 @@ private const val ENTRY_RECIPE = "019ab697-e806-7a60-8a60-5f0000000006"
 private const val ENTRY_DELETED = "019ab697-e807-7a70-8a70-5f0000000007"
 private const val WATER = "019ab697-e808-7a80-8a80-5f0000000008"
 private const val CUSTOM_SLOT = "019ab697-e809-7a90-8a90-5f0000000009"
+private const val PLAN_CUT = "019ab697-e80a-7aa0-8aa0-5f000000000a"
+private const val PLAN_MAINTAIN = "019ab697-e80b-7ab0-8ab0-5f000000000b"
 private const val DAY = "2025-11-24"
 
 private val snackSnapshot = Nutrients(296.0, 10.4, 5.6, 48.0)
@@ -195,6 +199,63 @@ private fun goldenSteps(): List<Step<*>> =
             FavoritePayload.serializer(),
             FavoritePayload(FOOD, 1764000100000, 1764000100000),
         ),
+        step(
+            OutboxEntity.PROFILE,
+            "self",
+            OutboxOp.UPSERT,
+            ProfilePayload.serializer(),
+            ProfilePayload("male", 30, DAY, 180.0, 82.5, "moderate", 1764000110000),
+        ),
+        step(
+            OutboxEntity.GOAL_PLAN,
+            DAY,
+            OutboxOp.UPSERT,
+            GoalPlanPayload.serializer(),
+            GoalPlanPayload(
+                PLAN_CUT,
+                DAY,
+                "cut",
+                -0.5,
+                -0.5,
+                1.8,
+                0.9,
+                1780.0,
+                2759.0,
+                2200,
+                148,
+                74,
+                235,
+                false,
+                75.0,
+                1764000120000,
+                1764000120000,
+            ),
+        ),
+        step(
+            OutboxEntity.GOAL_PLAN,
+            "2026-01-15",
+            OutboxOp.UPSERT,
+            GoalPlanPayload.serializer(),
+            GoalPlanPayload(
+                PLAN_MAINTAIN,
+                "2026-01-15",
+                "maintain",
+                0.0,
+                0.0,
+                1.6,
+                1.0,
+                1760.0,
+                2728.0,
+                2728,
+                132,
+                83,
+                363,
+                false,
+                null,
+                1764000130000,
+                1764000130000,
+            ),
+        ),
     )
 
 private fun snackEntry(deletedAt: Long?, updatedAt: Long) =
@@ -276,8 +337,18 @@ class ContractFixtureTest {
         assertEquals(ops.size, ops.map { it.str("op_id") }.toSet().size)
         ops.forEach { op ->
             val payload = op.getValue("payload").jsonObject
-            val key = listOf("id", "key", "date", "food_id").first { it in payload }
-            assertEquals(op.str("entity_id"), payload.getValue(key).jsonPrimitive.content)
+            // The profile is a singleton ("self", no key field); a plan is keyed by its start date, not by its id.
+            val entityKey =
+                when (op.str("entity")) {
+                    "profile" -> null
+                    "goal_plan" -> "valid_from"
+                    else -> listOf("id", "key", "date", "food_id").first { it in payload }
+                }
+            if (entityKey == null) {
+                assertEquals("self", op.str("entity_id"))
+            } else {
+                assertEquals(op.str("entity_id"), payload.getValue(entityKey).jsonPrimitive.content)
+            }
             val isDelete = op.str("op_type") == "delete"
             assertEquals(isDelete, "deleted_at" in payload)
             if (isDelete) assertEquals(payload["updated_at"], payload["deleted_at"])

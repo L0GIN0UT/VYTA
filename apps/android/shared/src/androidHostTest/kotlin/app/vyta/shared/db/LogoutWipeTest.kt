@@ -18,13 +18,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Signing out takes everything the server has a copy of off the phone; the profile and the goal plans stay (they are
- * not synced yet) until another user signs in. This is what the sign-out dialog and the docs promise.
+ * Signing out takes everything the server has a copy of off the phone, the profile and the goal plans included;
+ * only the owner and the server's pause stay. This is what the sign-out dialog and the docs promise.
  */
 class LogoutWipeTest : DbTest() {
     private val logged = mutableListOf<String>()
@@ -48,7 +47,7 @@ class LogoutWipeTest : DbTest() {
     }
 
     @Test
-    fun theGuardWipesSyncedDataButKeepsProfilePlansAndOwner() =
+    fun theGuardWipesSyncedDataIncludingProfileAndPlansButKeepsTheOwner() =
         runTest {
             env.guard.onLogin("user-a")
             add(food().id, 100.0)
@@ -63,8 +62,8 @@ class LogoutWipeTest : DbTest() {
             assertEquals("user-a", env.guard.ownerUserId())
             assertEquals(0, env.diary.entries(DAY).size)
             assertTrue(env.outbox().isEmpty())
-            assertNotNull(env.profiles.observeProfile().first())
-            assertEquals(1, env.profiles.plans().size)
+            assertNull(env.profiles.observeProfile().first())
+            assertEquals(0, env.profiles.plans().size)
             assertTrue(
                 env.slots
                     .observeSlots()
@@ -85,11 +84,11 @@ class LogoutWipeTest : DbTest() {
 
             assertEquals(0, env.diary.entries(DAY).size)
             assertTrue(env.outbox().isEmpty())
-            assertEquals(1, env.profiles.plans().size)
+            assertEquals(0, env.profiles.plans().size)
         }
 
     @Test
-    fun theSameUserSigningBackInKeepsTheirPlanAndStartsWithAnEmptyDiary() =
+    fun theSameUserSigningBackInStartsEmptyAndGetsThePlanBackFromTheServer() =
         runTest {
             val repository = repository(offline = false)
             repository.login("a@b.ru", "pw")
@@ -101,7 +100,7 @@ class LogoutWipeTest : DbTest() {
 
             assertEquals("u-1", env.guard.ownerUserId())
             assertEquals(0, env.diary.entries(DAY).size)
-            assertEquals(1, env.profiles.plans().size, "no second onboarding for the same user")
+            assertEquals(0, env.profiles.plans().size, "restored by the initial pull, not kept on the phone")
         }
 
     @Test
@@ -140,7 +139,7 @@ class LogoutWipeTest : DbTest() {
             env.guard.finishPendingWipe()
 
             assertEquals(0, env.diary.entries(DAY).size)
-            assertEquals(1, env.profiles.plans().size)
+            assertEquals(0, env.profiles.plans().size)
             assertNull(
                 env.database.appMetaQueries
                     .selectValue(WIPE_PENDING_KEY)

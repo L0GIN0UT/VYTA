@@ -3,7 +3,11 @@ package app.vyta.shared.goals
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
+import app.vyta.shared.common.nextUpdatedAt
 import app.vyta.shared.db.Goal_plans
+import app.vyta.shared.db.OutboxEntity
+import app.vyta.shared.db.OutboxOp
+import app.vyta.shared.db.OutboxWriter
 import app.vyta.shared.db.User_profile
 import app.vyta.shared.db.VytaDatabase
 import kotlinx.coroutines.CoroutineDispatcher
@@ -12,7 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 
-/** Local profile and plan history. Not synced yet (see Profile.sq); validation lives in [SavePlan]. */
+/** Local profile and plan history, synced as the `profile` and `goal_plan` entities; validation lives in [SavePlan]. */
 interface ProfileRepository {
     fun observeProfile(): Flow<UserProfile?>
 
@@ -26,14 +30,16 @@ interface ProfileRepository {
     suspend fun plans(): List<SavedPlan>
 
     /**
-     * Writes the profile and the plan in one transaction. A plan of the same `validFrom` day is updated in place:
-     * it keeps its id and `createdAt`. Returns the plan as stored.
+     * Writes the profile and the plan plus two outbox operations (profile, then plan) in one transaction. A plan of
+     * the same `validFrom` day is updated in place: it keeps its id and `createdAt`. `updatedAt` of both rows is
+     * strictly greater than the stored one, even if the clock went back. Returns the plan as stored.
      */
     suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan
 }
 
 class SqlDelightProfileRepository(
     private val database: VytaDatabase,
+    private val outbox: OutboxWriter,
     private val dispatcher: CoroutineDispatcher,
 ) : ProfileRepository {
     private val queries get() = database.profileQueries
@@ -61,23 +67,43 @@ class SqlDelightProfileRepository(
         withContext(dispatcher) {
             database.transactionWithResult {
                 val existing = queries.selectPlanByValidFrom(plan.validFrom.toString()).executeAsOneOrNull()
-                // The row keeps its identity; updatedAt never falls below createdAt (the clock may have moved back).
+                // The row keeps its identity; updatedAt is monotonic per row (server last-write-wins relies on it).
                 val stored =
                     existing?.let {
                         plan.copy(
                             id = it.id,
                             createdAt = it.created_at,
-                            updatedAt = maxOf(plan.updatedAt, it.created_at),
+                            updatedAt = nextUpdatedAt(plan.updatedAt, it.updated_at),
                         )
                     } ?: plan
+                val storedProfile =
+                    profile.copy(
+                        updatedAt =
+                            nextUpdatedAt(
+                                profile.updatedAt,
+                                queries.selectProfile().executeAsOneOrNull()?.updated_at,
+                            ),
+                    )
                 queries.upsertPlan(stored.toRow())
-                queries.upsertProfile(profile.toRow())
+                queries.upsertProfile(storedProfile.toRow())
+                outbox.enqueue(
+                    OutboxEntity.PROFILE,
+                    PROFILE_ENTITY_ID,
+                    OutboxOp.UPSERT,
+                    ProfilePayload.serializer(),
+                    storedProfile.toPayload(),
+                )
+                outbox.enqueue(
+                    OutboxEntity.GOAL_PLAN,
+                    stored.validFrom.toString(),
+                    OutboxOp.UPSERT,
+                    GoalPlanPayload.serializer(),
+                    stored.toPayload(),
+                )
                 stored
             }
         }
 }
-
-private const val SINGLE_PROFILE_ID = 1L
 
 private fun User_profile.toDomain() =
     UserProfile(
@@ -92,7 +118,7 @@ private fun User_profile.toDomain() =
 
 private fun UserProfile.toRow() =
     User_profile(
-        id = SINGLE_PROFILE_ID,
+        id = SINGLE_PROFILE_ROW_ID,
         sex = sex.name.lowercase(),
         age_years = ageYears.toLong(),
         age_recorded_on = ageRecordedOn.toString(),

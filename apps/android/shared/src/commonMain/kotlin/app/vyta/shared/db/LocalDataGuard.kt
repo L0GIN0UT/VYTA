@@ -31,9 +31,8 @@ enum class LoginDataOutcome {
  * Only an explicit sign-out ([onLogout]) wipes. A session that ends by itself (revoked or expired refresh token)
  * keeps the data and the outbox, so the same user's next login loses nothing.
  *
- * The profile and goal plans are not synced yet, so they survive sign-out. When they become synced they must move
- * into the sign-out wipe set, the "has a plan" routing must wait for the initial pull, and their migration must
- * queue the existing local rows as upserts.
+ * The profile and the goal plans are synced like the diary, so sign-out wipes them too; the same user signing back
+ * in gets them from the server by the initial pull (the routing waits for it, see PlanPresence).
  */
 interface LocalDataGuard {
     suspend fun ownerUserId(): String?
@@ -52,9 +51,9 @@ interface LocalDataGuard {
 
     /**
      * Call on sign-out: wipes everything the server holds a copy of (diary, foods, recipes, favourites, meal slots,
-     * the outbox and the sync state) so the phone keeps no diary of the account. The profile and the goal plans stay
-     * (they are not synced yet) together with the owner, so the same user signing back in keeps them and a different
-     * user still triggers the full wipe of [onLogin]. The server's `not_before` pause is kept. Works offline. If the
+     * the profile and goal plans, the outbox and the sync state) so the phone keeps no data of the account. Only the
+     * owner stays, so a different user still triggers the full wipe of [onLogin], and the server's `not_before`
+     * pause. Works offline. If the
      * wipe fails, the marker stays and [finishPendingWipe] repeats it on the next start and before the next [onLogin].
      * After a successful wipe the WAL file is checkpointed and truncated (outside the transaction), so the deleted
      * rows do not linger in it.
@@ -125,7 +124,7 @@ class SqlDelightLocalDataGuard(
     /** True if a pending wipe was carried out. */
     private fun finishWipeIfPending(): Boolean {
         if (database.appMetaQueries.selectValue(WIPE_PENDING_KEY).executeAsOneOrNull() == null) return false
-        wipe(keepProfile = true)
+        wipe(keepNotBefore = true)
         database.appMetaQueries.deleteKey(WIPE_PENDING_KEY)
         return true
     }
@@ -137,7 +136,7 @@ class SqlDelightLocalDataGuard(
         }, 0)
     }
 
-    private fun wipe(keepProfile: Boolean = false) {
+    private fun wipe(keepNotBefore: Boolean = false) {
         with(database.localDataQueries) {
             wipeOutbox()
             wipeWater()
@@ -149,11 +148,9 @@ class SqlDelightLocalDataGuard(
             wipeFoodUnits()
             wipeFoods()
             wipeMealSlots()
-            if (keepProfile) wipeSyncStateKeepingNotBefore() else wipeSyncState()
-            if (!keepProfile) {
-                wipeGoalPlans()
-                wipeProfile()
-            }
+            wipeGoalPlans()
+            wipeProfile()
+            if (keepNotBefore) wipeSyncStateKeepingNotBefore() else wipeSyncState()
         }
         database.mealSlotQueries.seedDefaults()
     }

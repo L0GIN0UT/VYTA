@@ -143,4 +143,6 @@ internal fun entityAppliers(): Map<String, EntityApplier> =
         DiaryDayRowSpec.applier(),
         WaterEntryRowSpec.applier(),
         MealSlotRowSpec.applier(),
+        ProfileRowSpec.applier(),
+        GoalPlanRowSpec.applier(),
     )

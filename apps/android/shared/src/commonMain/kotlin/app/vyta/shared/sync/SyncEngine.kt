@@ -133,7 +133,8 @@ class SyncEngine(
             }
 
             waitSeconds != null -> {
-                SyncOutcome.Failed(SyncError.RateLimited(waitSeconds))
+                // Not through remember(): that would extend the pause that is already running.
+                SyncError.RateLimited(waitSeconds).also { markFailure(it) }.let { SyncOutcome.Failed(it) }
             }
 
             else -> {
@@ -156,11 +157,27 @@ class SyncEngine(
         if (seconds != null) {
             val pause = seconds.coerceIn(MIN_RETRY_AFTER_SECONDS, MAX_RETRY_AFTER_SECONDS)
             state.set(SyncStateStore.NOT_BEFORE, (clock.nowMillis() + pause * MILLIS_PER_SECOND).toString())
-        } else if (outcome is SyncOutcome.Success) {
-            state.remove(SyncStateStore.NOT_BEFORE)
-            state.set(SyncStateStore.LAST_SUCCESS_AT, clock.nowMillis().toString())
+        }
+        when (outcome) {
+            is SyncOutcome.Success -> {
+                state.remove(SyncStateStore.NOT_BEFORE)
+                state.remove(SyncStateStore.LAST_FAILURE)
+                state.set(SyncStateStore.LAST_SUCCESS_AT, clock.nowMillis().toString())
+            }
+
+            is SyncOutcome.Failed -> {
+                markFailure(outcome.error)
+            }
+
+            is SyncOutcome.Skipped -> {
+                Unit
+            }
         }
         return outcome
+    }
+
+    private suspend fun markFailure(error: SyncError) {
+        state.set(SyncStateStore.LAST_FAILURE, error::class.simpleName.orEmpty().ifEmpty { "unknown" })
     }
 
     private fun SyncError.retryAfterSeconds(): Long? =

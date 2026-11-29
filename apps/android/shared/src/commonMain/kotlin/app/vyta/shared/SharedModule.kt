@@ -43,6 +43,7 @@ import app.vyta.shared.goals.AgeOn
 import app.vyta.shared.goals.ObserveCurrentPlan
 import app.vyta.shared.goals.ObserveHasPlan
 import app.vyta.shared.goals.ObservePlanFor
+import app.vyta.shared.goals.ObservePlanPresence
 import app.vyta.shared.goals.ObserveProfile
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavePlan
@@ -105,12 +106,13 @@ val sharedModule =
         single<DiaryRepository> { SqlDelightDiaryRepository(get(), get(), get(), get(), get(DbDispatcher)) }
         single<MealSlotRepository> { SqlDelightMealSlotRepository(get(), get(), get(), get(), get(DbDispatcher)) }
         single { MealSlotEditGate(get(), get()) }
-        single<ProfileRepository> { SqlDelightProfileRepository(get(), get(DbDispatcher)) }
+        single<ProfileRepository> { SqlDelightProfileRepository(get(), get(), get(DbDispatcher)) }
         factory { SavePlan(get(), get(), get()) }
         factory { ObserveCurrentPlan(get(), get()) }
         factory { ObservePlanFor(get()) }
         factory { ObserveProfile(get()) }
         factory { ObserveHasPlan(get()) }
+        factory { ObservePlanPresence(get(), get(), get()) }
         factory { AgeOn(get()) }
         factory { SaveManualFood(get(), get(), get(), get()) }
         factory { ToggleFavorite(get()) }
