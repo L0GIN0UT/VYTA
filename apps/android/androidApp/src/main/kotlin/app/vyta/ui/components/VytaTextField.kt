@@ -89,6 +89,7 @@ fun VytaTextField(
     errorText: String? = null,
     supportingText: String? = null,
     enabled: Boolean = true,
+    readOnly: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     contentType: ContentType? = null,
@@ -97,6 +98,7 @@ fun VytaTextField(
     /** More than 1 lets long values (a product name) wrap onto several lines instead of scrolling sideways. */
     maxLines: Int = 1,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val colors = VytaTheme.colors
     val focused by interactionSource.collectIsFocusedAsState()
@@ -129,9 +131,10 @@ fun VytaTextField(
             enabled = enabled,
             singleLine = maxLines == 1,
             maxLines = maxLines,
+            readOnly = readOnly,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) colors.ink else colors.sec),
             cursorBrush = SolidColor(colors.accent),
-            visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (masked) PasswordVisualTransformation() else visualTransformation,
             keyboardOptions = options,
             keyboardActions = keyboardActions,
             interactionSource = interactionSource,

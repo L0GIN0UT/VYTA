@@ -5,6 +5,7 @@ import app.vyta.shared.auth.AuthRepository
 import app.vyta.shared.auth.AuthResult
 import app.vyta.shared.auth.SessionState
 import app.vyta.shared.auth.User
+import app.vyta.shared.auth.VerifiedToken
 import app.vyta.shared.db.Outbox
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,11 +74,19 @@ class FakeAuthRepository(
 
     override suspend fun awaitRestored() = restored.await()
 
-    override suspend fun register(
-        inviteCode: String,
-        email: String,
-        password: String,
-    ): AuthResult<User> = AuthResult.Failure(AuthError.Network)
+    override suspend fun registerStart(inviteCode: String, email: String): AuthResult<Unit> = offline()
+
+    override suspend fun registerVerify(email: String, code: String): AuthResult<VerifiedToken> = offline()
+
+    override suspend fun registerComplete(token: VerifiedToken, password: String): AuthResult<User> = offline()
+
+    override suspend fun passwordForgot(email: String): AuthResult<Unit> = offline()
+
+    override suspend fun passwordVerify(email: String, code: String): AuthResult<VerifiedToken> = offline()
+
+    override suspend fun passwordReset(token: VerifiedToken, newPassword: String): AuthResult<Unit> = offline()
+
+    private fun offline() = AuthResult.Failure(AuthError.Network)
 
     override suspend fun login(email: String, password: String): AuthResult<User> =
         AuthResult.Failure(AuthError.Network)

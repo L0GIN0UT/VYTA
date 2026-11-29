@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package app.vyta.ui.components
 
 import androidx.annotation.DrawableRes
@@ -22,9 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +45,7 @@ import app.vyta.ui.theme.VytaColors
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.rememberVytaSpinAngle
 
 private enum class ButtonKind { Primary, Secondary, Outline, Destructive, Text }
 
@@ -53,7 +61,12 @@ private val DockIconGap = 6.dp
 
 /**
  * Filled accent button: the one primary action on a screen. Text names the action ("Записать в обед").
- * [disabledReason] is spoken as the state of a disabled button, so a screen reader says why it is off.
+ * [disabledReason] is spoken as the state of a disabled button, so a screen reader says why it is off; with
+ * [showReason] it is also printed (13 sp, secondary) right above the button, so a sighted user is told too.
+ *
+ * With [busyLabel] the button shows work in progress ("Входим…"): accent fill, a spinning icon and the label as a
+ * polite live region; clicks are ignored (the button stays accent, unlike a disabled one, so the screen does not
+ * flash).
  */
 @Composable
 fun VytaPrimaryButton(
@@ -65,17 +78,83 @@ fun VytaPrimaryButton(
     @DrawableRes leadingIcon: Int? = null,
     disabledReason: String? = null,
     iconOnlyDescription: String? = null,
-) = VytaButton(
-    ButtonKind.Primary,
-    text,
-    onClick,
-    modifier,
-    size,
-    enabled,
-    leadingIcon,
-    disabledReason,
-    iconOnlyDescription,
-)
+    busyLabel: String? = null,
+    showReason: Boolean = false,
+) {
+    val reason = if (!enabled && busyLabel == null && showReason) disabledReason else null
+    // The caller's modifier (width, test tag) stays on the button itself, so its semantics are the button's.
+    val button: @Composable () -> Unit = {
+        if (busyLabel != null) {
+            BusyButton(busyLabel, size, modifier)
+        } else {
+            VytaButton(
+                ButtonKind.Primary,
+                text,
+                onClick,
+                modifier,
+                size,
+                enabled,
+                leadingIcon,
+                disabledReason,
+                iconOnlyDescription,
+            )
+        }
+    }
+    if (reason == null) {
+        button()
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+            Text(
+                text = reason,
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.sec,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            button()
+        }
+    }
+}
+
+@Composable
+private fun BusyButton(
+    label: String,
+    size: VytaButtonSize,
+    modifier: Modifier,
+) {
+    val colors = VytaTheme.colors
+    val angle = rememberVytaSpinAngle()
+    Row(
+        modifier =
+            modifier
+                .heightIn(min = size.height)
+                .clip(VytaShapes.Button)
+                .background(colors.accent)
+                .padding(horizontal = ContentPadding)
+                .semantics {
+                    // Looks like the pressed button, so it is spoken as a button that cannot be used right now.
+                    role = Role.Button
+                    disabled()
+                    liveRegion = LiveRegionMode.Polite
+                },
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_ph_spinner),
+            contentDescription = null,
+            tint = colors.onAccent,
+            modifier = Modifier.size(PrimaryIconSize).graphicsLayer { rotationZ = angle.value },
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onAccent,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(vertical = VytaSpacing.S),
+        )
+    }
+}
 
 /** Quiet filled button (surf2) for alternatives next to the primary action. */
 @Composable

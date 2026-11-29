@@ -1,0 +1,111 @@
+package app.vyta.ui.onboarding
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.vyta.ui.theme.VytaShapes
+import app.vyta.ui.theme.VytaSpacing
+import app.vyta.ui.theme.VytaTheme
+
+private val CardBorder = 1.dp
+private val CardBorderSelected = 2.dp
+
+// Three cards ("Держать вес", "быстро") stop fitting a 360 dp row well before 150 %.
+private const val STACK_FONT_SCALE = 1.15f
+
+/**
+ * A single-choice card (sex, activity, goal, pace). Selected is the 2 dp accent border on the soft accent fill, so
+ * the choice never relies on colour alone: the radio role and the selected state are also spoken.
+ */
+@Composable
+fun ChoiceCard(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    spoken: String? = null,
+) {
+    val colors = VytaTheme.colors
+    val border =
+        if (selected) {
+            BorderStroke(
+                CardBorderSelected,
+                colors.accent,
+            )
+        } else {
+            BorderStroke(CardBorder, colors.line)
+        }
+    Column(
+        modifier =
+            modifier
+                .heightIn(min = VytaSpacing.ButtonLarge)
+                .clip(VytaShapes.Button)
+                .background(if (selected) colors.accentSoft else colors.surf)
+                .border(border, VytaShapes.Button)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
+                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+    ) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        if (description != null) {
+            Text(text = description, style = MaterialTheme.typography.bodySmall, color = colors.sec)
+        }
+    }
+}
+
+/**
+ * Cards side by side, stacked once the font is large (≥ 150 %) so labels like "Держать вес" never wrap mid-word.
+ * Marks the group as one single-choice control for screen readers.
+ */
+@Composable
+fun ChoiceGroup(modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) =
+    ChoiceGroupLayout(modifier, content)
+
+@Composable
+private fun ChoiceGroupLayout(modifier: Modifier, content: @Composable (Modifier) -> Unit) {
+    if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
+        Column(
+            modifier = modifier.fillMaxWidth().selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        ) { content(Modifier.fillMaxWidth()) }
+    } else {
+        // Equal columns: the weight is applied by the caller through the modifier it receives.
+        Row(
+            modifier = modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        ) { content(Modifier.weight(1f)) }
+    }
+}
+
+/** A labelled section of a form. */
+@Composable
+fun FormSection(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+        Text(text = label, style = MaterialTheme.typography.titleSmall, color = VytaTheme.colors.ink)
+        content()
+    }
+}

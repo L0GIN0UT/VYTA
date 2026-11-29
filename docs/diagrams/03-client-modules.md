@@ -8,10 +8,10 @@
 flowchart TB
     subgraph AndroidApp[":androidApp"]
         Main["MainActivity (сплэш, edge-to-edge, тема из настроек)<br/>VytaApplication: startKoin(appModules()), AppBootstrap"]
-        Nav["ui/nav: Routes (типобезопасные), VytaNavigator,<br/>VytaApp (корневой NavHost, нижняя панель,<br/>снэкбар), лист «Скоро», заглушки экранов"]
+        Nav["ui/nav: Routes (типобезопасные), VytaNavigator,<br/>VytaApp (корневой NavHost, нижняя панель,<br/>снэкбар), лист «Скоро», заглушки ещё не готовых экранов"]
         Theme["ui/theme: дизайн-система<br/>VytaTheme, VytaThemeHost, цвета, типографика (Onest),<br/>формы и отступы, motion, контраст"]
         Comp["ui/components: кнопки, чипы, степпер (удержание, ввод),<br/>поле ввода, верхняя панель, баннер, док, лист, диалог,<br/>прогресс дня, карточки приёма и черновика, БЖУ"]
-        Screens["ui/auth, onboarding, diary, food, profile, progress:<br/>ui/food (поиск, карточка продукта, свой продукт) и ui/profile (профиль, синк, смена пароля) готовы;<br/>остальные экраны — заглушки до своих срезов"]
+        Screens["ui/auth, onboarding: экраны есть (вход, регистрация и<br/>восстановление по коду, онбординг, план);<br/>ui/food (поиск, карточка продукта, свой продукт)<br/>и ui/profile (профиль, синк, смена пароля) готовы;<br/>diary, progress — заглушки до своих срезов"]
         Res["res: строки RU по фичам (strings_*.xml), иконки,<br/>шрифт, сплэш, правила бэкапа без данных авторизации"]
         Tests["src/test: Robolectric UI-тесты, TestVytaApplication,<br/>Roborazzi + ComposablePreviewScanner"]
     end
@@ -128,8 +128,8 @@ flowchart TB
 
     subgraph PM["presentationModules() (commonMain)"]
         UiApp["appUiModule: UserMessages,<br/>AppStartViewModel, AppThemeViewModel,<br/>AppActionsViewModel (отмена записи)"]
-        UiFeat["authUi, onboardingUi, diaryUi, profileUi (пока пустые)"]
         UiFood["foodUi: ObserveFoodSearch, LoadCardItem,<br/>ObserveFavoriteIds, ObserveLoggableSlots,<br/>ObserveDayBudget;<br/>SearchViewModel, ProductCardViewModel,<br/>ManualFoodViewModel (параметры через parametersOf)"]
+        UiFeat["authUi: EmailFlowViewModel (регистрация, сброс пароля),<br/>LoginViewModel; onboardingUi: OnboardingViewModel;<br/>diaryUi, profileUi (пока пустые)"]
     end
 
     subgraph ASM["androidSharedModule (androidMain)"]

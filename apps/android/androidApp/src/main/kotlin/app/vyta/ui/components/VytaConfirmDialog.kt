@@ -71,6 +71,9 @@ data class VytaDialogSending(
  * - [primary]: the safe, recommended action (accent, 56 dp), for instance "Отправить и выйти".
  * - [destructive]: the irreversible one (outline, error-coloured text, 48 dp); never the filled button.
  * - [cancel]: the quiet way out (text, 48 dp). Scrim, back and [onDismiss] do the same as [cancel].
+ * - [secondary]: an in-between choice that is neither the safe default nor irreversible (outline, neutral text),
+ *   between [primary] and [destructive].
+ * - [body]: extra content under the message (a comparison block, for instance).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,13 +87,25 @@ fun VytaConfirmDialog(
     cancel: VytaDialogAction? = null,
     @DrawableRes icon: Int? = null,
     sending: VytaDialogSending? = null,
+    secondary: VytaDialogAction? = null,
+    body: (@Composable () -> Unit)? = null,
 ) {
     BasicAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier.padding(horizontal = DialogMargin),
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        VytaConfirmDialogContent(title, message, primary, destructive, cancel, icon = icon, sending = sending)
+        VytaConfirmDialogContent(
+            title,
+            message,
+            primary,
+            destructive,
+            cancel,
+            icon = icon,
+            sending = sending,
+            secondary = secondary,
+            body = body,
+        )
     }
 }
 
@@ -105,6 +120,8 @@ fun VytaConfirmDialogContent(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     sending: VytaDialogSending? = null,
+    secondary: VytaDialogAction? = null,
+    body: (@Composable () -> Unit)? = null,
 ) {
     val colors = VytaTheme.colors
     val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - DialogMargin * 2)
@@ -130,6 +147,7 @@ fun VytaConfirmDialogContent(
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(text = message, style = MaterialTheme.typography.bodyMedium, color = colors.sec)
+                body?.invoke()
             }
             // A hairline marks the footer when the body continues under it.
             if (bodyScroll.canScrollForward) HorizontalDivider(color = colors.dockLine)
@@ -140,6 +158,15 @@ fun VytaConfirmDialogContent(
                 when {
                     sending != null -> SendingStatus(sending.label)
                     primary != null -> VytaPrimaryButton(primary.label, primary.onClick, Modifier.fillMaxWidth())
+                }
+                if (secondary != null) {
+                    VytaOutlineButton(
+                        text = secondary.label,
+                        onClick = secondary.onClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = sending == null,
+                        disabledReason = sending?.label,
+                    )
                 }
                 if (destructive != null) {
                     VytaDestructiveButton(

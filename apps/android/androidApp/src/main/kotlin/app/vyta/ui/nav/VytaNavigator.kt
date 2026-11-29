@@ -2,6 +2,7 @@ package app.vyta.ui.nav
 
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
+import androidx.navigation.toRoute
 import app.vyta.ui.profile.ChangePasswordRoute
 import kotlinx.datetime.LocalDate
 
@@ -26,6 +27,10 @@ class VytaNavigator(
     fun back() {
         if (isResumed) controller.popBackStack()
     }
+
+    /** The mode the surrounding onboarding graph was opened with (first run or editing the goal). */
+    fun onboardingMode(): OnboardingMode =
+        controller.getBackStackEntry<OnboardingGraph>().toRoute<OnboardingGraph>().mode
 
     fun openRegister() = go(RegisterRoute)
 

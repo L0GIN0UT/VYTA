@@ -104,7 +104,17 @@ class EncryptedTokenStoreTest {
     }
 
     private object NoApi : AuthApi {
-        override suspend fun register(request: RegisterRequest) = error("unused")
+        override suspend fun registerStart(request: RegisterStartRequest) = error("unused")
+
+        override suspend fun registerVerify(request: VerifyCodeRequest) = error("unused")
+
+        override suspend fun registerComplete(request: RegisterCompleteRequest) = error("unused")
+
+        override suspend fun passwordForgot(request: ForgotPasswordRequest) = error("unused")
+
+        override suspend fun passwordVerify(request: VerifyCodeRequest) = error("unused")
+
+        override suspend fun passwordReset(request: ResetPasswordRequest) = error("unused")
 
         override suspend fun login(request: LoginRequest) = error("unused")
 

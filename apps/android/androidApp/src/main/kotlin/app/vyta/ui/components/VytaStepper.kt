@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package app.vyta.ui.components
 
 import androidx.annotation.DrawableRes
@@ -14,13 +16,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,9 +52,11 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
@@ -57,12 +65,17 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
@@ -80,6 +93,12 @@ private val CompactIconSize = 20.dp
 private val HeroUnitGap = 6.dp
 private val FieldBorderWidth = 1.5.dp
 private val ButtonBorderWidth = 1.dp
+private val FormRowHeight = 80.dp
+private val FormValueWidth = 104.dp
+private val FormValueMinSize = 16.sp
+private const val STACK_LABEL_FONT_SCALE = 1.3f
+private val FormValueSize = 32.sp
+private val FormUnitSize = 0.44.em
 
 /**
  * Tap-to-type for a stepper: tapping the value opens a numeric field; the typed number is clamped into
@@ -106,8 +125,12 @@ data class VytaStepperTyping(
  * @param unit short unit shown next to the value ("кг"); empty to hide.
  * @param rangeInfo current/range for the adjustable semantics.
  * @param typing enables tap-to-type on the value; null keeps the value read-only.
+ * @param showLabel Compact only: a form row on `surf` (80 dp) with the label printed on the left (15 sp / 600) and the
+ * value at 32 sp / 800 with a 14 sp secondary unit, as in the onboarding mockups. Off keeps the bordered list-row
+ * field.
  */
 @Composable
+@Suppress("CyclomaticComplexMethod")
 fun VytaStepper(
     label: String,
     valueText: String,
@@ -122,6 +145,7 @@ fun VytaStepper(
     canDecrement: Boolean = true,
     canIncrement: Boolean = true,
     typing: VytaStepperTyping? = null,
+    showLabel: Boolean = false,
 ) {
     val hero = size == VytaStepperSize.Hero
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -139,11 +163,9 @@ fun VytaStepper(
                 true
             }
         }
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = if (hero) Arrangement.SpaceBetween else Arrangement.spacedBy(VytaSpacing.S),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val formRow = showLabel && !hero
+    val stacked = formRow && LocalDensity.current.fontScale >= STACK_LABEL_FONT_SCALE
+    val controls: @Composable RowScope.() -> Unit = {
         StepperButton(
             icon = R.drawable.ic_ph_minus,
             description = decrementDescription,
@@ -151,7 +173,8 @@ fun VytaStepper(
             enabled = canDecrement && !editing,
             onClick = onDecrement,
         )
-        val valueModifier = valueSemantics.then(Modifier.weight(1f))
+        val valueModifier =
+            valueSemantics.then(if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f))
         when {
             editing && typing != null -> {
                 StepperValueEditor(
@@ -160,8 +183,12 @@ fun VytaStepper(
                     hero = hero,
                     typing = typing,
                     onDone = { editing = false },
-                    modifier = Modifier.weight(1f),
+                    modifier = if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f),
                 )
+            }
+
+            formRow -> {
+                FormValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
             }
 
             hero -> {
@@ -180,7 +207,62 @@ fun VytaStepper(
             onClick = onIncrement,
         )
     }
+    val arrangement = if (hero) Arrangement.SpaceBetween else Arrangement.spacedBy(VytaSpacing.S)
+    when {
+        stacked -> {
+            // Large fonts: the label gets its own line, so neither it nor the value is squeezed or broken.
+            Column(
+                modifier = modifier.fillMaxWidth().formSurface(),
+                verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            ) {
+                FormLabel(label, Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { controls() }
+            }
+        }
+
+        formRow -> {
+            Row(
+                modifier = modifier.fillMaxWidth().formSurface(),
+                horizontalArrangement = arrangement,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FormLabel(label, Modifier.weight(1f))
+                controls()
+            }
+        }
+
+        else -> {
+            Row(
+                modifier = modifier.fillMaxWidth(),
+                horizontalArrangement = arrangement,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { controls() }
+        }
+    }
 }
+
+/** The label of a form row is printed for sighted users; the value node carries the one spoken name. */
+@Composable
+private fun FormLabel(label: String, modifier: Modifier) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = VytaTheme.colors.ink,
+        modifier = modifier.clearAndSetSemantics {},
+    )
+}
+
+@Composable
+private fun Modifier.formSurface(): Modifier =
+    this
+        .heightIn(min = FormRowHeight)
+        .clip(VytaShapes.Button)
+        .background(VytaTheme.colors.surf)
+        .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S)
 
 private fun VytaStepperTyping?.tapToType(onTap: () -> Unit): Modifier =
     if (this == null) {
@@ -221,6 +303,36 @@ private fun HeroValue(
             )
         }
     }
+}
+
+/** The value of a labelled form row: 32 sp / 800 digits and a 14 sp secondary unit. */
+@Composable
+private fun FormValue(
+    valueText: String,
+    unit: String,
+    modifier: Modifier,
+) {
+    val colors = VytaTheme.colors
+    Text(
+        text =
+            buildAnnotatedString {
+                append(valueText)
+                if (unit.isNotEmpty()) {
+                    append(' ')
+                    withStyle(
+                        SpanStyle(color = colors.sec, fontSize = FormUnitSize, fontWeight = FontWeight.Normal),
+                    ) { append(unit) }
+                }
+            },
+        style = MaterialTheme.typography.displaySmall.copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold),
+        color = colors.ink,
+        textAlign = TextAlign.Center,
+        // Never broken or clipped: it shrinks inside the fixed width instead.
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(FormValueMinSize, FormValueSize),
+        modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
+    )
 }
 
 /** Bordered value field of list rows ("250 г"), 18 sp / 800 as in the meal editor mockup. */
@@ -450,6 +562,40 @@ private fun StepperPreview() {
                 rangeInfo = ProgressBarRangeInfo(10250f, 0f..10_250f),
                 size = VytaStepperSize.Compact,
                 canIncrement = false,
+            )
+        }
+    }
+}
+
+/** Labelled form rows with the widest realistic values; the 200 % variant checks the stacked layout. */
+@VytaPreviews
+@Composable
+private fun LabelledStepperPreview() {
+    VytaPreviewSurface {
+        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
+            VytaStepper(
+                label = "Вес сейчас",
+                valueText = "115,0",
+                unit = "кг",
+                decrementDescription = "Меньше на 100 граммов",
+                incrementDescription = "Больше на 100 граммов",
+                onDecrement = {},
+                onIncrement = {},
+                rangeInfo = ProgressBarRangeInfo(115f, 30f..300f),
+                size = VytaStepperSize.Compact,
+                showLabel = true,
+            )
+            VytaStepper(
+                label = "Рост",
+                valueText = "180",
+                unit = "см",
+                decrementDescription = "Меньше на сантиметр",
+                incrementDescription = "Больше на сантиметр",
+                onDecrement = {},
+                onIncrement = {},
+                rangeInfo = ProgressBarRangeInfo(180f, 120f..230f),
+                size = VytaStepperSize.Compact,
+                showLabel = true,
             )
         }
     }

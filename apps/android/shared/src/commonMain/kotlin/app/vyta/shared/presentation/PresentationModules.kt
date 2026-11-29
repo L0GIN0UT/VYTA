@@ -14,9 +14,14 @@ import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.presentation.app.AppActionsViewModel
 import app.vyta.shared.presentation.app.AppStartViewModel
 import app.vyta.shared.presentation.app.AppThemeViewModel
+import app.vyta.shared.presentation.auth.EmailFlowKind
+import app.vyta.shared.presentation.auth.EmailFlowViewModel
+import app.vyta.shared.presentation.auth.LoginViewModel
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchViewModel
+import app.vyta.shared.presentation.onboarding.OnboardingFlowMode
+import app.vyta.shared.presentation.onboarding.OnboardingViewModel
 import app.vyta.shared.presentation.profile.ChangePasswordViewModel
 import app.vyta.shared.presentation.profile.DefaultProfileSync
 import app.vyta.shared.presentation.profile.ProfileSync
@@ -39,8 +44,17 @@ val appUiModule =
 
 // One module per feature so each feature slice only touches its own file; the feature ViewModels are added
 // there. Screens receive navigation arguments through Koin `parametersOf`, built from the typed routes.
-val authUiModule = module { }
-val onboardingUiModule = module { }
+val authUiModule =
+    module {
+        viewModel { (kind: EmailFlowKind) -> EmailFlowViewModel(kind, get(), get(), get(), get()) }
+        viewModelOf(::LoginViewModel)
+    }
+
+val onboardingUiModule =
+    module {
+        viewModel { (mode: OnboardingFlowMode) -> OnboardingViewModel(mode, get(), get(), get(), get(), get(), get()) }
+    }
+
 val diaryUiModule = module { }
 val foodUiModule =
     module {

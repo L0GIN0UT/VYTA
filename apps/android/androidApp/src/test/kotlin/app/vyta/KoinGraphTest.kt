@@ -1,17 +1,22 @@
 package app.vyta
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.vyta.shared.auth.StoredSession
 import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.presentation.auth.EmailFlowKind
+import app.vyta.shared.presentation.auth.EmailFlowViewModel
 import app.vyta.shared.presentation.food.ManualFoodArgs
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardArgs
 import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchArgs
 import app.vyta.shared.presentation.food.SearchViewModel
+import app.vyta.shared.presentation.onboarding.OnboardingFlowMode
+import app.vyta.shared.presentation.onboarding.OnboardingViewModel
 import app.vyta.shared.settings.InMemorySettingsStore
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.AppScope
@@ -47,9 +52,11 @@ class KoinGraphTest {
      */
     private val viewModelParams: Map<KClass<*>, ParametersDefinition> =
         mapOf(
+            EmailFlowViewModel::class to { parametersOf(EmailFlowKind.REGISTER, SavedStateHandle()) },
             SearchViewModel::class to { parametersOf(SearchArgs(null)) },
             ProductCardViewModel::class to { parametersOf(ProductCardArgs("food", LocalDate(2026, 3, 10), "lunch")) },
             ManualFoodViewModel::class to { parametersOf(ManualFoodArgs(null)) },
+            OnboardingViewModel::class to { parametersOf(OnboardingFlowMode.FIRST_RUN, SavedStateHandle()) },
         )
 
     private val fakeScheduler =
