@@ -132,7 +132,6 @@ fun VytaTextField(
             singleLine = maxLines == 1,
             maxLines = maxLines,
             readOnly = readOnly,
-            singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) colors.ink else colors.sec),
             cursorBrush = SolidColor(colors.accent),
             visualTransformation = if (masked) PasswordVisualTransformation() else visualTransformation,
