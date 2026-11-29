@@ -228,8 +228,7 @@ class PushService:
         key = parse_entity_key(spec, op.entity_id) if spec is not None else None
         if spec is None or key is None:
             return None
-        identity = (self._user_id, key) if spec.per_user else key
-        row = await self._session.get(spec.model, identity)
+        row = await self._session.get(spec.model, spec.identity(self._user_id, key))
         if row is None or getattr(row, spec.owner_column) != self._user_id:
             return None
         return to_change(spec, row)

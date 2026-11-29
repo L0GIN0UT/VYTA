@@ -66,9 +66,7 @@ def effective_time(payload: Any, op_type: str, ctx: OpContext) -> int:
 async def load_row(
     session: AsyncSession, spec: EntitySpec, user_id: uuid.UUID, payload: Any
 ) -> Any | None:
-    key = spec.key(payload)
-    identity = (user_id, *key) if spec.per_user else key[0]
-    return await session.get(spec.model, identity)
+    return await session.get(spec.model, spec.identity(user_id, spec.key(payload)))
 
 
 def _is_newer(at: int, ctx: OpContext, row: Any) -> bool:

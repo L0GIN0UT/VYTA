@@ -8,6 +8,7 @@ from tests.helpers import fetch_all
 from tests.sync_support import (
     DAY,
     JSON,
+    PLAN_DAY,
     T0,
     diary_day,
     entry,
@@ -15,9 +16,11 @@ from tests.sync_support import (
     favorite,
     food,
     food_op,
+    goal_plan,
     meal_slot,
     new_id,
     op,
+    profile,
     pull_all,
     push_ok,
     recipe,
@@ -41,6 +44,8 @@ def _per_user_ops() -> list[tuple[str, str, JSON]]:
         ("favorite", fid, favorite(fid)),
         ("diary_day", DAY, diary_day()),
         ("meal_slot", "breakfast", meal_slot()),
+        ("profile", "self", profile()),
+        ("goal_plan", PLAN_DAY, goal_plan()),
     ]
 
 
@@ -56,7 +61,7 @@ async def test_other_users_push_never_touches_my_rows(
     for ent, key, p in originals:
         newer = {**p, "updated_at": T0 + 1_000}
         attacks.append(op(ent, key, newer))
-        if ent not in {"diary_day", "meal_slot"}:
+        if ent not in {"diary_day", "meal_slot", "profile", "goal_plan"}:
             attacks.append(op(ent, key, tombstone(newer, T0 + 2_000), "delete"))
     await push_ok(api, bob_h, *attacks)
 

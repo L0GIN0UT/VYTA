@@ -22,6 +22,23 @@ from app.models.diary import (
     MAX_WATER_ML,
 )
 from app.models.food import MAX_GTIN_LENGTH, MAX_UNIT_GRAMS
+from app.models.goals import (
+    MAX_AGE_YEARS,
+    MAX_BMR_KCAL,
+    MAX_EFFECTIVE_RATE_KG_WEEK,
+    MAX_G_PER_KG,
+    MAX_HEIGHT_CM,
+    MAX_KCAL_TARGET,
+    MAX_MACRO_G,
+    MAX_RATE_KG_WEEK,
+    MAX_TDEE_KCAL,
+    MAX_WEIGHT_KG,
+    MIN_AGE_YEARS,
+    MIN_HEIGHT_CM,
+    MIN_KCAL_TARGET,
+    MIN_RATE_KG_WEEK,
+    MIN_WEIGHT_KG,
+)
 from app.models.recipe import MAX_COOKED_WEIGHT_G, MAX_NAME_LENGTH
 from app.services.sync import nutrients
 
@@ -208,6 +225,59 @@ class WaterEntryPayload(TombstonePayload):
 
     @model_validator(mode="after")
     def _check(self) -> "WaterEntryPayload":
+        if self.updated_at < self.created_at:
+            raise invalid("updated_at")
+        return self
+
+
+class ProfilePayload(SyncPayload):
+    """The singleton body profile (entity_id "self"); the key is not part of the payload."""
+
+    sex: Literal["male", "female"]
+    age_years: Annotated[int, Field(ge=MIN_AGE_YEARS, le=MAX_AGE_YEARS)]
+    age_recorded_on: dt.date
+    height_cm: Annotated[float, Field(ge=MIN_HEIGHT_CM, le=MAX_HEIGHT_CM, allow_inf_nan=False)]
+    weight_kg: Annotated[float, Field(ge=MIN_WEIGHT_KG, le=MAX_WEIGHT_KG, allow_inf_nan=False)]
+    activity: Literal["sedentary", "light", "moderate", "high", "very_high"]
+
+
+class GoalPlanPayload(SyncPayload):
+    id: Uid
+    valid_from: dt.date
+    goal_type: Literal["cut", "maintain", "gain"]
+    rate_kg_week: Annotated[
+        float, Field(ge=MIN_RATE_KG_WEEK, le=MAX_RATE_KG_WEEK, allow_inf_nan=False)
+    ]
+    effective_rate_kg_week: Annotated[
+        float,
+        Field(ge=-MAX_EFFECTIVE_RATE_KG_WEEK, le=MAX_EFFECTIVE_RATE_KG_WEEK, allow_inf_nan=False),
+    ]
+    protein_g_kg: Annotated[float, Field(gt=0, le=MAX_G_PER_KG, allow_inf_nan=False)]
+    fat_g_kg: Annotated[float, Field(gt=0, le=MAX_G_PER_KG, allow_inf_nan=False)]
+    bmr: Annotated[float, Field(gt=0, le=MAX_BMR_KCAL, allow_inf_nan=False)]
+    tdee: Annotated[float, Field(gt=0, le=MAX_TDEE_KCAL, allow_inf_nan=False)]
+    kcal_target: Annotated[int, Field(ge=MIN_KCAL_TARGET, le=MAX_KCAL_TARGET)]
+    protein_g: Annotated[int, Field(ge=0, le=MAX_MACRO_G)]
+    fat_g: Annotated[int, Field(ge=0, le=MAX_MACRO_G)]
+    carb_g: Annotated[int, Field(ge=0, le=MAX_MACRO_G)]
+    below_floor_confirmed: bool
+    target_weight_kg: (
+        Annotated[float, Field(ge=MIN_WEIGHT_KG, le=MAX_WEIGHT_KG, allow_inf_nan=False)] | None
+    ) = None
+    created_at: EpochMs
+
+    @model_validator(mode="after")
+    def _check(self) -> "GoalPlanPayload":
+        # The sign of the rate must agree with the goal type.
+        agrees = (
+            (self.goal_type == "cut" and self.rate_kg_week < 0)
+            or (self.goal_type == "maintain" and self.rate_kg_week == 0)
+            or (self.goal_type == "gain" and self.rate_kg_week > 0)
+        )
+        if not agrees:
+            raise invalid("rate_kg_week")
+        if self.goal_type == "maintain" and self.target_weight_kg is not None:
+            raise invalid("target_weight_kg")
         if self.updated_at < self.created_at:
             raise invalid("updated_at")
         return self

@@ -19,9 +19,11 @@ from app.models import (
     Favorite,
     Food,
     FoodUnit,
+    GoalPlan,
     MealSlot,
     Recipe,
     RecipeItem,
+    UserProfile,
     WaterEntry,
 )
 from app.schemas import sync_payloads as p
@@ -32,6 +34,7 @@ Authorize = Callable[[AsyncSession, uuid.UUID, Any, Any], Awaitable[None]]
 Extras = Callable[[uuid.UUID, Any, dict[str, Any]], dict[str, Any]]
 
 PER_USER_KEY_COLUMN = "user_id"
+SINGLETON_ID = "self"
 
 
 @dataclass(frozen=True)
@@ -53,10 +56,18 @@ class EntitySpec:
     # Favorites are a set keyed by food: plain LWW, a newer add revives a tombstone.
     revivable: bool = False
     per_user: bool = True
-    # How `entity_id` parses into the key: a UUID, an ISO date or free text.
+    # How `entity_id` parses into the key: a UUID, an ISO date, free text, or the fixed
+    # `SINGLETON_ID` for one-row-per-user entities (their key tuple is empty).
     key_kind: str = "uuid"
     authorize: Authorize | None = None
     extras: Extras | None = None
+
+    def identity(self, user_id: uuid.UUID, key: tuple[Any, ...]) -> Any:
+        """Primary-key value for `session.get`: (user_id, *key), the bare user id for singletons,
+        or the sole key for global tables."""
+        if not self.per_user:
+            return key[0]
+        return (user_id, *key) if key else user_id
 
     @property
     def has_created_at(self) -> bool:
@@ -137,6 +148,36 @@ def _id_key(x: Any) -> tuple[Any, ...]:
 
 def _id_str(x: Any) -> str:
     return str(x.id)
+
+
+_PLAN_COLUMNS = (
+    "id",
+    "valid_from",
+    "goal_type",
+    "rate_kg_week",
+    "effective_rate_kg_week",
+    "protein_g_kg",
+    "fat_g_kg",
+    "bmr",
+    "tdee",
+    "kcal_target",
+    "protein_g",
+    "fat_g",
+    "carb_g",
+    "below_floor_confirmed",
+    "target_weight_kg",
+)
+
+
+def _plan_values(x: p.GoalPlanPayload) -> dict[str, Any]:
+    return {column: getattr(x, column) for column in _PLAN_COLUMNS}
+
+
+def _plan_wire(r: GoalPlan) -> dict[str, Any]:
+    data = {column: getattr(r, column) for column in _PLAN_COLUMNS}
+    data["id"] = str(r.id)
+    data["valid_from"] = r.valid_from.isoformat()
+    return _compact({**data, "created_at": r.created_at, "updated_at": r.updated_at})
 
 
 SPECS: tuple[EntitySpec, ...] = (
@@ -313,6 +354,51 @@ SPECS: tuple[EntitySpec, ...] = (
     ),
 )
 
+SPECS = (
+    *SPECS,
+    EntitySpec(
+        name="profile",
+        model=UserProfile,
+        payload=p.ProfilePayload,
+        owner_column=PER_USER_KEY_COLUMN,
+        values=lambda x: {
+            "sex": x.sex,
+            "age_years": x.age_years,
+            "age_recorded_on": x.age_recorded_on,
+            "height_cm": x.height_cm,
+            "weight_kg": x.weight_kg,
+            "activity": x.activity,
+        },
+        key=lambda x: (),
+        payload_entity_id=lambda x: SINGLETON_ID,
+        row_entity_id=lambda r: SINGLETON_ID,
+        to_wire=lambda r: {
+            "sex": r.sex,
+            "age_years": r.age_years,
+            "age_recorded_on": r.age_recorded_on.isoformat(),
+            "height_cm": r.height_cm,
+            "weight_kg": r.weight_kg,
+            "activity": r.activity,
+            "updated_at": r.updated_at,
+        },
+        tombstones=False,
+        key_kind="singleton",
+    ),
+    EntitySpec(
+        name="goal_plan",
+        model=GoalPlan,
+        payload=p.GoalPlanPayload,
+        owner_column=PER_USER_KEY_COLUMN,
+        values=_plan_values,
+        key=lambda x: (x.valid_from,),
+        payload_entity_id=lambda x: x.valid_from.isoformat(),
+        row_entity_id=lambda r: r.valid_from.isoformat(),
+        to_wire=_plan_wire,
+        tombstones=False,
+        key_kind="date",
+    ),
+)
+
 REGISTRY: dict[str, EntitySpec] = {spec.name: spec for spec in SPECS}
 
 
@@ -326,13 +412,15 @@ def to_change(spec: EntitySpec, row: Any) -> PullChange:
     )
 
 
-def parse_entity_key(spec: EntitySpec, entity_id: str) -> Any | None:
-    """Primary-key value for a client `entity_id`, or None if it does not parse."""
+def parse_entity_key(spec: EntitySpec, entity_id: str) -> tuple[Any, ...] | None:
+    """Key tuple (after user_id) for a client `entity_id`, or None if it does not parse."""
     try:
+        if spec.key_kind == "singleton":
+            return () if entity_id == SINGLETON_ID else None
         if spec.key_kind == "date":
-            return dt.date.fromisoformat(entity_id)
+            return (dt.date.fromisoformat(entity_id),)
         if spec.key_kind == "text":
-            return entity_id
-        return uuid.UUID(entity_id)
+            return (entity_id,)
+        return (uuid.UUID(entity_id),)
     except ValueError:
         return None
