@@ -1,6 +1,6 @@
 # 02. Контейнеры и развёртывание
 
-Всё серверное — один проект Docker Compose (`infra/docker-compose.yml`, имя `vyta`). Сейчас в нём `postgres`, `backend` и (только профиль `dev`) `mailpit`. Остальные описаны в архитектуре (§9) и помечены в compose как TODO — на схемах они пунктирные.
+Всё серверное — один проект Docker Compose (`infra/docker-compose.yml`, имя `vyta`). Сейчас в нём `postgres`, `backend`, `maintenance`, `backup` (с одноразовым `backup-init`) и (только профиль `dev`) `mailpit`. Остальные описаны в архитектуре (§9) и помечены в compose как TODO — на схемах они пунктирные.
 
 ## Домашний сервер
 
@@ -15,7 +15,12 @@ flowchart TB
         PG[("postgres:17<br/>volume pgdata<br/>порт не публикуется")]
         MW["ml-worker<br/>(планируется, 4.7)"]
         VLM["vlm<br/>vLLM / llama.cpp / Ollama<br/>профиль GPU (планируется)"]
-        BK["backup<br/>ночной pg_dump<br/>(планируется, 4.9)"]
+        MT["maintenance<br/>python -m app.jobs run<br/>очистка, очередь файлов"]
+        BK["backup<br/>pg_dump + проверка восстановления<br/>роль vyta_backup, только чтение"]
+        BI["backup-init<br/>одноразово: chown томов"]
+        LV[("volume ledger<br/>журнал удалений")]
+        BV[("volume backups<br/>только backup, 0700")]
+        SV[("volume backup-status<br/>status.json")]
         FS[("Хранилище фото<br/>volume или MinIO<br/>(планируется)")]
         MP["mailpit<br/>ловушка писем, профиль dev<br/>127.0.0.1:8025"]
     end
@@ -29,20 +34,30 @@ flowchart TB
     MW -. "FOR UPDATE SKIP LOCKED" .-> PG
     MW -.-> FS
     MW -. "OpenAI-совместимый API" .-> VLM
-    BK -.-> PG
+    MT -- "advisory lock на задачу, job_runs" --> PG
+    BK -- "pg_dump" --> PG
+    BI -. "одноразово: права томов" .-> BV
+    BI -.-> SV
+    BK --> BV
+    BK -- "status.json" --> SV
+    BK -- "копия журнала (ro)" --> LV
+    BE -- "строка перед COMMIT" --> LV
+    MT --> LV
+    MT -- "status.json (ro)" --> SV
     BE -- "SMTP + TLS (prod)" --> SMTP
     BE -. "SMTP без TLS (только ENV=dev)" .-> MP
 
     classDef planned stroke-dasharray: 5 5
     classDef devonly stroke-dasharray: 2 4
-    class CFD,MW,VLM,BK,FS planned
+    class CFD,MW,VLM,FS planned
     class MP devonly
 ```
 
 - `backend` стартует только после `postgres` в состоянии healthy (`pg_isready`).
 - Порт backend привязан к `127.0.0.1`: с других машин сети он недоступен, публичный вход — только через `cloudflared`. Поэтому `TRUST_PROXY_HEADERS=true` (доверие `CF-Connecting-IP` для rate limit) допустим только в такой схеме.
 - `mailpit` существует только в профиле `dev` и слушает loopback; в prod `backend` шлёт письма во внешний SMTP-провайдер по TLS, сертификат проверяется.
-- Секреты (`POSTGRES_PASSWORD`, `JWT_SECRET`, `EMAIL_CODE_PEPPER`, `SMTP_PASSWORD`) приходят из `infra/.env`, который не коммитится; без них compose не стартует.
+- `maintenance` — тот же образ, что `backend`, команда `python -m app.jobs run`; `backup` — образ `postgres:17.8`, не root, подключается ролью `vyta_backup` (только чтение), ничего не публикует; `maintenance` не получает `JWT_SECRET` и не видит дампов (только том `backup-status`). Подробности — [ADR-0011](../adr/0011-background-jobs-and-backups.md), порядок восстановления — [ops/backup-restore.md](../ops/backup-restore.md).
+- Секреты (`POSTGRES_PASSWORD`, `BACKUP_DB_PASSWORD`, `JWT_SECRET`, `EMAIL_CODE_PEPPER`, `SMTP_PASSWORD`) приходят из `infra/.env`, который не коммитится; без них compose не стартует.
 
 ## Ноутбук разработчика и сервер
 
