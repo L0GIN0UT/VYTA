@@ -60,7 +60,10 @@ fun VytaBottomSheet(
     // Slides the sheet away, then runs [afterwards] (a navigation that replaces the sheet) or, without it, the
     // plain dismissal.
     val dismiss: (afterwards: (() -> Unit)?) -> Unit = { afterwards ->
-        scope.launch { sheetState.hide() }.invokeOnCompletion { (afterwards ?: onDismiss)() }
+        // If the user grabs the sheet mid-slide the hide is cancelled: then neither dismiss nor navigate.
+        scope.launch { sheetState.hide() }.invokeOnCompletion { cause ->
+            if (cause == null) (afterwards ?: onDismiss)()
+        }
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,

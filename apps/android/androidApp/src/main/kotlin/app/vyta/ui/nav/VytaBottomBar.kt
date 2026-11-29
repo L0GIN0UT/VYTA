@@ -43,14 +43,22 @@ fun VytaBottomBar(
                         contentDescription = if (showLabels) null else stringResource(tab.label),
                     )
                 },
-                label = {
-                    Text(
-                        text = stringResource(tab.label),
-                        maxLines = 1,
-                        softWrap = false,
-                        autoSize = TextAutoSize.StepBased(minFontSize = LabelMinSize, maxFontSize = LabelMaxSize),
-                    )
-                },
+                // M3 still draws the selected tab's label when alwaysShowLabel = false, so drop the label slot
+                // entirely at large font scales.
+                label =
+                    if (showLabels) {
+                        {
+                            Text(
+                                text = stringResource(tab.label),
+                                maxLines = 1,
+                                softWrap = false,
+                                autoSize =
+                                    TextAutoSize.StepBased(minFontSize = LabelMinSize, maxFontSize = LabelMaxSize),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 colors =
                     NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.ink,
