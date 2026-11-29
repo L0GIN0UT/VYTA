@@ -9,6 +9,11 @@ import app.vyta.shared.format.NumberFormat
 @Composable
 fun spokenKcal(amount: Int): String = pluralStringResource(R.plurals.spoken_kcal, amount, NumberFormat.integer(amount))
 
+/** "около 490 килокалорий": the genitive form for "около" and "по". */
+@Composable
+fun spokenKcalGenitive(amount: Int): String =
+    pluralStringResource(R.plurals.spoken_kcal_genitive, amount, NumberFormat.integer(amount))
+
 /** "141 грамма" after "из": genitive form for plan amounts. */
 @Composable
 fun spokenGramsOf(amount: Int): String =

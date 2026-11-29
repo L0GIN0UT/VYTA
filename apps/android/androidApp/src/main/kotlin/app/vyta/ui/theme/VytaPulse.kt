@@ -13,14 +13,14 @@ import androidx.compose.runtime.remember
 import kotlin.math.abs
 
 private const val PULSE_MILLIS = 1600
-private const val PULSE_MIN_ALPHA = 0.45f
+private const val PULSE_MIN_ALPHA = 0.6f
 private const val PULSE_REDUCED_ALPHA = 0.7f
 private const val SPIN_MILLIS = 1100
 private const val FULL_TURN = 360f
 private const val TRIANGLE_PEAK = 2f
 
 /**
- * Looping "in progress" pulse (alpha 0.45 <-> 1 over 1.6 s). [alpha] must be read in a draw-phase
+ * Looping "in progress" pulse (alpha 0.6 <-> 1 over 1.6 s). [alpha] must be read in a draw-phase
  * lambda (`graphicsLayer { alpha = pulse.alpha() }`) so frames never trigger recomposition.
  * With animations disabled it is a constant 0.7. [offset] (a fraction of the period) staggers several
  * users of one shared transition.

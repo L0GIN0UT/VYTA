@@ -75,10 +75,10 @@ sealed interface VytaDraftState {
      */
     data class Processing(
         val status: String,
-        val cancelLabel: String,
-        val cancelDescription: String,
+        val cancelLabel: String = "",
+        val cancelDescription: String = "",
         val hint: String,
-        val onCancel: () -> Unit,
+        val onCancel: (() -> Unit)? = null,
     ) : VytaDraftState
 
     /** Recognition finished; the user has to review before it counts as confirmed data. */
@@ -140,7 +140,7 @@ fun VytaDraftMealCard(
                 StatusLine(state)
             }
             when (state) {
-                is VytaDraftState.Processing -> CancelAction(state)
+                is VytaDraftState.Processing -> state.onCancel?.let { CancelAction(state, it) }
                 is VytaDraftState.Ready -> DraftActionPill(state.actionLabel)
             }
         }
@@ -210,13 +210,13 @@ private fun SpinnerTile() {
 }
 
 @Composable
-private fun CancelAction(state: VytaDraftState.Processing) {
+private fun CancelAction(state: VytaDraftState.Processing, onCancel: () -> Unit) {
     Box(
         modifier =
             Modifier
                 .heightIn(min = VytaSpacing.MinTouchTarget)
                 .clip(VytaShapes.Card)
-                .clickable(onClickLabel = state.cancelDescription, role = Role.Button, onClick = state.onCancel)
+                .clickable(onClickLabel = state.cancelDescription, role = Role.Button, onClick = onCancel)
                 .padding(horizontal = CancelPadding),
         contentAlignment = Alignment.Center,
     ) {

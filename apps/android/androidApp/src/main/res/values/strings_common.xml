@@ -38,5 +38,6 @@
   <string name="message_entry_deleted">Запись удалена</string>
   <string name="message_undo_failed">Не удалось отменить запись</string>
   <string name="message_sync_retried">Пробуем отправить ещё раз</string>
+  <string name="message_send_started">Отправляем записи</string>
   <string name="message_kcal">%1$s&#160;ккал</string>
 </resources>

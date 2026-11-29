@@ -9,6 +9,7 @@ import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.presentation.auth.EmailFlowKind
 import app.vyta.shared.presentation.auth.EmailFlowViewModel
+import app.vyta.shared.presentation.diary.MealEditViewModel
 import app.vyta.shared.presentation.food.ManualFoodArgs
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardArgs
@@ -53,6 +54,7 @@ class KoinGraphTest {
     private val viewModelParams: Map<KClass<*>, ParametersDefinition> =
         mapOf(
             EmailFlowViewModel::class to { parametersOf(EmailFlowKind.REGISTER, SavedStateHandle()) },
+            MealEditViewModel::class to { parametersOf(LocalDate(2026, 3, 10), "breakfast") },
             SearchViewModel::class to { parametersOf(SearchArgs(null)) },
             ProductCardViewModel::class to { parametersOf(ProductCardArgs("food", LocalDate(2026, 3, 10), "lunch")) },
             ManualFoodViewModel::class to { parametersOf(ManualFoodArgs(null)) },

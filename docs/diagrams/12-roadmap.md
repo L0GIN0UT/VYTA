@@ -18,7 +18,7 @@ flowchart TD
     S42 --> FND
     S44 --> FND
     FND --> UIA["✅ Экраны: вход и онбординг"]
-    UIA --> UIB["⏳ Экраны: дневник и редактор приёма"]
+    UIA --> UIB["✅ Экраны: дневник и редактор приёма"]
     UIB --> UIC["✅ Экраны: поиск, продукт, свой продукт"]
     UIC --> UID["✅ Экраны: профиль и синк"]
     S45a --> S45b["🔄 4.5b<br/>сервер каталога и OFF — есть;<br/>камера и экраны сканера — впереди"]
@@ -26,7 +26,7 @@ flowchart TD
     UID --> S46["⏳ 4.6<br/>вес, графики, адаптивный TDEE в UI"]
     S45b --> S47["⏳ 4.7<br/>фото → ккал + бенчмарк модели"]
     S44 --> S48["🔄 4.8<br/>админка: сервер модерации и пользователей есть"]
-    S47 --> S49["🔄 4.9<br/>экспорт, удаление, бэкапы, фоновые задачи —<br/>сервер есть; кнопки в приложении — впереди"]
+    S47 --> S49["✅ 4.9<br/>экспорт, удаление, бэкапы, фоновые задачи —<br/>сервер есть; кнопки в приложении — впереди"]
     S48 --> S49
     S46 --> S49
     S49 --> S410["⏳ 4.10<br/>релиз APK"]
@@ -36,9 +36,9 @@ flowchart TD
     classDef done fill:#d8f3dc,stroke:#2d6a4f,color:#1b4332
     classDef active fill:#fff3bf,stroke:#b08900,color:#5c4400
     classDef todo fill:#f1f3f5,stroke:#868e96,color:#343a40,stroke-dasharray: 5 5
-    class P0,P1,P2,P3,DS,FND,S41,AE,UIA,S42,S43,S44,S45a,UIC,UID done
-    class S45b,S48,S49 active
-    class UIB,S46,S47,S410,V11,V2 todo
+    class P0,P1,P2,P3,DS,FND,S41,AE,UIA,S42,S43,S44,S45a,UIC,UID,UIB,S49 done
+    class S45b,S48 active
+    class S46,S47,S410,V11,V2 todo
 ```
 
 | Значок | Статус |

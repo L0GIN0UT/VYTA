@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ActivityScenario
@@ -14,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.settings.ThemeMode
 import app.vyta.testing.TestApp
+import app.vyta.ui.diary.DiaryTags
 import app.vyta.ui.theme.VytaDarkColors
 import app.vyta.ui.theme.VytaLightColors
 import kotlinx.coroutines.runBlocking
@@ -55,6 +57,12 @@ class MainActivityFlowTest {
         compose.waitUntil { compose.onAllNodesWithText(text(id)).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    private fun assertDiaryShown() {
+        compose.waitUntil { compose.onAllNodesWithTag(DiaryTags.SCREEN).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun assertDiaryNotShown() = compose.onAllNodesWithTag(DiaryTags.SCREEN).assertCountEquals(0)
+
     private fun assertNotShown(
         @StringRes id: Int,
     ) = compose.onAllNodesWithText(text(id)).assertCountEquals(0)
@@ -66,7 +74,7 @@ class MainActivityFlowTest {
         launch()
 
         assertShown(R.string.welcome_title)
-        assertNotShown(R.string.diary_stub_title)
+        assertDiaryNotShown()
     }
 
     @Test
@@ -77,7 +85,7 @@ class MainActivityFlowTest {
 
         launch()
 
-        assertShown(R.string.diary_stub_title)
+        assertDiaryShown()
         assertNotShown(R.string.welcome_title)
         assertNotShown(R.string.about_title)
     }

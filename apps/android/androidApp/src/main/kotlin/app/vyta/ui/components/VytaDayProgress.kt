@@ -47,18 +47,25 @@ private val BarHeight = 14.dp
 private val SegmentGap = 3.dp
 private val OverOutline = 2.dp
 private val FooterGap = 4.dp
+
+/** Gap between the label, the figure, the bar and the footer (mockup: 14 px). */
+private val HeroGap = 14.dp
 private const val MIN_WEIGHT = 0.0005f
 
 /** Share of the bar reserved for a meal that is still being recognized (as in the processing mockup). */
 private const val PENDING_FRACTION = 0.18f
 
+/** Over the plan the bar has no free room, yet a meal being counted must stay visible: this much is enough. */
+private const val PENDING_MIN_WEIGHT_WHEN_OVER = 0.05f
+
+/** Bar order, left to right: eaten, photo draft, being recognized, excess, rest. */
 private enum class Segment { Eaten, Draft, Pending, Over, Rest }
 
 /**
  * A meal whose photo is still being recognized: shown as a pulsing hatched segment, so the day total is
- * visibly not final.
+ * visibly not final. Several can be pending at once; they share one segment and one footer line.
  *
- * @param footer trailing footer text ("обед считается…").
+ * @param footer footer text of this meal ("обед считается…"); several are joined on their own line.
  * @param spoken tail of the spoken summary ("обед ещё считается").
  */
 @Immutable
@@ -83,7 +90,7 @@ fun VytaDayProgress(
     progress: DayProgress,
     modifier: Modifier = Modifier,
     isToday: Boolean = true,
-    pending: VytaPendingMeal? = null,
+    pending: List<VytaPendingMeal> = emptyList(),
     caption: String? = null,
 ) {
     val colors = VytaTheme.colors
@@ -92,7 +99,7 @@ fun VytaDayProgress(
     val spoken = spokenSummary(progress, pending)
     Column(
         modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+        verticalArrangement = Arrangement.spacedBy(HeroGap),
     ) {
         Text(
             text = stringResource(heroLabel(progress, isToday)),
@@ -108,11 +115,17 @@ fun VytaDayProgress(
                     stringResource(R.string.day_progress_unit)
                 },
         )
-        DayBar(progress = progress, pending = pending != null, colors = colors)
+        DayBar(progress = progress, pending = pending.isNotEmpty(), colors = colors)
         DayFooter(
             progress = progress,
-            trailing = trailingText(progress, pending, hasDraft, caption),
-            draftBelow = progress.isOverGoal && hasDraft && pending == null,
+            trailing = trailingText(progress, hasDraft, caption),
+            draftBelow = progress.isOverGoal && hasDraft,
+            pendingFooter =
+                pending
+                    .joinToString(
+                        stringResource(R.string.day_progress_join),
+                    ) { it.footer }
+                    .ifEmpty { null },
         )
     }
 }
@@ -123,6 +136,7 @@ private fun DayFooter(
     progress: DayProgress,
     trailing: String?,
     draftBelow: Boolean,
+    pendingFooter: String?,
 ) {
     val colors = VytaTheme.colors
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FooterGap)) {
@@ -146,6 +160,16 @@ private fun DayFooter(
         if (draftBelow) {
             Text(
                 text = stringResource(R.string.day_progress_draft, NumberFormat.integer(progress.draftKcal)),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.sec,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        // On its own line: next to the "eaten" caption it would be squeezed at large font scales.
+        if (pendingFooter != null) {
+            Text(
+                text = pendingFooter,
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.sec,
                 textAlign = TextAlign.End,
@@ -177,19 +201,25 @@ private fun DayBar(
     colors: VytaColors,
 ) {
     val eaten by animateFloatAsState(progress.eatenFraction.toFloat(), vytaSpec(), label = "eaten")
-    val draftTarget =
-        if (pending) {
-            PENDING_FRACTION.coerceAtMost((1f - progress.eatenFraction.toFloat()).coerceAtLeast(0f))
-        } else {
-            progress.draftFraction.toFloat()
-        }
-    val draft by animateFloatAsState(draftTarget, vytaSpec(), label = "draft")
+    val draft by animateFloatAsState(progress.draftFraction.toFloat(), vytaSpec(), label = "draft")
     val over by animateFloatAsState(progress.overFraction.toFloat(), vytaSpec(), label = "over")
-    val rest = if (progress.isOverGoal) 0f else (1f - eaten - draft).coerceAtLeast(0f)
-    val draftSegment = if (pending) Segment.Pending else Segment.Draft
+    val free = if (progress.isOverGoal) 0f else (1f - eaten - draft).coerceAtLeast(0f)
+    val pendingTarget =
+        when {
+            !pending -> 0f
+            progress.isOverGoal -> PENDING_MIN_WEIGHT_WHEN_OVER
+            else -> PENDING_FRACTION.coerceAtMost(free)
+        }
+    val pendingWeight by animateFloatAsState(pendingTarget, vytaSpec(), label = "pending")
+    val rest = if (progress.isOverGoal) 0f else (free - pendingWeight).coerceAtLeast(0f)
     val visible =
-        listOf(Segment.Eaten to eaten, draftSegment to draft, Segment.Over to over, Segment.Rest to rest)
-            .filter { it.second > MIN_WEIGHT }
+        listOf(
+            Segment.Eaten to eaten,
+            Segment.Draft to draft,
+            Segment.Pending to pendingWeight,
+            Segment.Over to over,
+            Segment.Rest to rest,
+        ).filter { it.second > MIN_WEIGHT }
     val shapes = remember(visible.size) { List(visible.size) { segmentShape(it, visible.lastIndex) } }
     val pulse = if (pending) rememberVytaPulse() else null
     Row(
@@ -263,7 +293,15 @@ private fun DayProgressPreview() {
             VytaDayProgress(DayProgress.of(goalKcal = 0, eatenKcal = 320, draftKcal = 0), isToday = false)
             VytaDayProgress(
                 DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 0),
-                pending = VytaPendingMeal(footer = "обед считается…", spoken = "обед ещё считается"),
+                pending = listOf(VytaPendingMeal(footer = "обед считается…", spoken = "обед ещё считается")),
+            )
+            VytaDayProgress(
+                DayProgress.of(goalKcal = 2150, eatenKcal = 2380, draftKcal = 0),
+                pending =
+                    listOf(
+                        VytaPendingMeal(footer = "обед считается…", spoken = "обед ещё считается"),
+                        VytaPendingMeal(footer = "ужин считается…", spoken = "ужин ещё считается"),
+                    ),
             )
             VytaDayProgress(DayProgress.of(goalKcal = 12_150, eatenKcal = 11_420, draftKcal = 3_000))
         }

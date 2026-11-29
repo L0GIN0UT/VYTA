@@ -62,5 +62,7 @@ class UserMessageTextsTest {
         )
         assertNull(UserMessage.EntryDeleted.actionLabel(resources))
         assertNull(UserMessage.SyncRetried.actionLabel(resources))
+        assertNull(UserMessage.SendStarted.actionLabel(resources))
+        assertEquals(resources.getString(R.string.message_send_started), UserMessage.SendStarted.toText(resources))
     }
 }

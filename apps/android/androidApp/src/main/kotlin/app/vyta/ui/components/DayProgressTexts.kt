@@ -1,6 +1,7 @@
 package app.vyta.ui.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.vyta.R
 import app.vyta.shared.format.DayProgress
@@ -30,56 +31,86 @@ internal fun heroValue(progress: DayProgress): Int =
         else -> progress.remainingKcal
     }
 
+/** Right-hand footer text; the pending-meal footer has its own line and is not part of it. */
 @Composable
 internal fun trailingText(
     progress: DayProgress,
-    pending: VytaPendingMeal?,
     hasDraft: Boolean,
     caption: String?,
 ): String? =
     when {
-        pending != null -> pending.footer
         progress.isOverGoal -> stringResource(R.string.day_progress_plan, NumberFormat.integer(progress.goalKcal))
         hasDraft -> stringResource(R.string.day_progress_draft, NumberFormat.integer(progress.draftKcal))
         else -> caption
     }
 
 @Composable
-internal fun spokenSummary(progress: DayProgress, pending: VytaPendingMeal?): String {
+internal fun spokenSummary(progress: DayProgress, pending: List<VytaPendingMeal>): String {
     val goalText = NumberFormat.integer(progress.goalKcal)
     val eaten = spokenKcal(progress.eatenKcal)
     val hasDraft = progress.draftKcal > 0
-    val draft = spokenKcal(progress.draftKcal)
+    val draft = spokenKcalGenitive(progress.draftKcal)
+    val pendingSpoken = pending.joinToString(stringResource(R.string.day_progress_join)) { it.spoken }
     return when {
-        !progress.hasGoal -> {
-            stringResource(R.string.day_progress_description_no_goal, eaten)
-        }
+        !progress.hasGoal -> stringResource(R.string.day_progress_description_no_goal, eaten)
+        progress.isOverGoal -> overSummary(progress, goalText, eaten, draft, hasDraft, pendingSpoken)
+        else -> remainingSummary(progress, goalText, eaten, draft, hasDraft, pendingSpoken)
+    }
+}
 
-        pending != null -> {
-            stringResource(R.string.day_progress_description_pending, eaten, pending.spoken)
-        }
-
-        progress.isOverGoal -> {
-            val over = spokenKcal(progress.overKcal)
-            if (hasDraft) {
-                stringResource(R.string.day_progress_description_over_draft, eaten, goalText, over, draft)
-            } else {
-                stringResource(R.string.day_progress_description_over, eaten, goalText, over)
-            }
+@Composable
+@Suppress("LongParameterList") // spoken fragments of one sentence
+private fun overSummary(
+    progress: DayProgress,
+    goalText: String,
+    eaten: String,
+    draft: String,
+    hasDraft: Boolean,
+    pendingSpoken: String,
+): String {
+    val over = spokenKcal(progress.overKcal)
+    return when {
+        pendingSpoken.isNotEmpty() -> {
+            stringResource(R.string.day_progress_description_over_pending, eaten, goalText, over, pendingSpoken)
         }
 
         hasDraft -> {
-            stringResource(
-                R.string.day_progress_description_draft,
-                spokenKcal(progress.remainingKcal),
-                goalText,
-                eaten,
-                draft,
-            )
+            stringResource(R.string.day_progress_description_over_draft, eaten, goalText, over, draft)
         }
 
         else -> {
-            stringResource(R.string.day_progress_description, spokenKcal(progress.remainingKcal), goalText, eaten)
+            stringResource(R.string.day_progress_description_over, eaten, goalText, over)
+        }
+    }
+}
+
+@Composable
+@Suppress("LongParameterList") // spoken fragments of one sentence
+private fun remainingSummary(
+    progress: DayProgress,
+    goalText: String,
+    eaten: String,
+    draft: String,
+    hasDraft: Boolean,
+    pendingSpoken: String,
+): String {
+    val remaining =
+        pluralStringResource(
+            R.plurals.spoken_remaining_kcal,
+            progress.remainingKcal,
+            NumberFormat.integer(progress.remainingKcal),
+        )
+    return when {
+        pendingSpoken.isNotEmpty() -> {
+            stringResource(R.string.day_progress_description_pending, remaining, goalText, eaten, pendingSpoken)
+        }
+
+        hasDraft -> {
+            stringResource(R.string.day_progress_description_draft, remaining, goalText, eaten, draft)
+        }
+
+        else -> {
+            stringResource(R.string.day_progress_description, remaining, goalText, eaten)
         }
     }
 }

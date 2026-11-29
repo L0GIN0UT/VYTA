@@ -21,6 +21,9 @@ sealed interface UserMessage {
 
     data object SyncRetried : UserMessage
 
+    /** "Отправить" on the unsent strip: a sync run was asked for. */
+    data object SendStarted : UserMessage
+
     /** "Отменить" on a logged entry did not work (it was already gone or the write failed). */
     data object UndoFailed : UserMessage
 

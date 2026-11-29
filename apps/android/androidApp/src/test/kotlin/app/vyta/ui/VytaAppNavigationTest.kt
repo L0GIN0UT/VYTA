@@ -19,7 +19,9 @@ import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.shared.sync.SyncLogger
+import app.vyta.ui.diary.DiaryTags
 import app.vyta.ui.food.FoodTags
+import app.vyta.ui.mealedit.MealEditTags
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.profile.ProfileTags
@@ -75,19 +77,34 @@ class VytaAppNavigationTest {
         @StringRes id: Int,
     ) = compose.onAllNodesWithText(text(id)).assertCountEquals(0)
 
+    private fun assertDiaryShown() = compose.onNodeWithTag(DiaryTags.SCREEN).assertExists()
+
+    private fun assertDiaryNotShown() = compose.onAllNodesWithTag(DiaryTags.SCREEN).assertCountEquals(0)
+
+    @Test
+    fun aMealOpensTheEditorAndBackReturnsToTheDiary() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle { navigator.openMealEdit(date, "lunch") }
+        compose.onNodeWithTag(MealEditTags.SCREEN).assertExists()
+
+        compose.runOnIdle { navigator.back() }
+        assertDiaryShown()
+    }
+
     @Test
     fun nothingIsShownWhileTheSessionIsStillBeingRestored() {
         start(AppDestination.Loading)
 
         assertNotShown(R.string.welcome_title)
-        assertNotShown(R.string.diary_stub_title)
+        assertDiaryNotShown()
     }
 
     @Test
     fun theRestoredDestinationIsShownDirectlyWithoutPassingThroughAnotherGraph() {
         start(AppDestination.Main)
 
-        assertShown(R.string.diary_stub_title)
+        assertDiaryShown()
         assertNotShown(R.string.welcome_title)
     }
 
@@ -103,13 +120,13 @@ class VytaAppNavigationTest {
 
         destination.value = AppDestination.Main
         compose.waitForIdle()
-        assertShown(R.string.diary_stub_title)
+        assertDiaryShown()
         assertNull(nav.previousBackStackEntry, "the previous graph must not stay on the back stack")
 
         destination.value = AppDestination.Auth
         compose.waitForIdle()
         assertShown(R.string.welcome_title)
-        assertNotShown(R.string.diary_stub_title)
+        assertDiaryNotShown()
     }
 
     @Test
@@ -136,7 +153,7 @@ class VytaAppNavigationTest {
         assertShown(R.string.progress_stub_title)
 
         compose.onNodeWithText(text(R.string.nav_diary)).performClick()
-        assertShown(R.string.diary_stub_title)
+        assertDiaryShown()
     }
 
     @Test
@@ -144,7 +161,6 @@ class VytaAppNavigationTest {
         start(AppDestination.Main)
         val opens =
             listOf<Pair<() -> Unit, Any>>(
-                { navigator.openMealEdit(date, "lunch") } to R.string.meal_edit_stub_title,
                 { navigator.openSearch(date, null) } to FoodTags.SEARCH_FIELD,
                 { navigator.openProduct("food-1", date, "lunch") } to FoodTags.PRODUCT_NOT_FOUND,
                 { navigator.openManualFood(date, "lunch", "Борщ") } to FoodTags.MANUAL_SCREEN,
@@ -153,7 +169,7 @@ class VytaAppNavigationTest {
             compose.runOnIdle(open)
             if (title is String) assertTagShown(title) else assertShown(title as Int)
             compose.runOnIdle { navigator.back() }
-            assertShown(R.string.diary_stub_title)
+            assertDiaryShown()
         }
     }
 
@@ -170,7 +186,7 @@ class VytaAppNavigationTest {
         assertShown(R.string.about_title)
 
         compose.runOnIdle { navigator.back() }
-        assertShown(R.string.diary_stub_title)
+        assertDiaryShown()
     }
 
     @Test
@@ -184,7 +200,7 @@ class VytaAppNavigationTest {
         compose.onNodeWithText(text(R.string.action_ok)).performClick()
         compose.waitForIdle()
         assertNotShown(R.string.coming_soon_scanner)
-        assertShown(R.string.diary_stub_title)
+        assertDiaryShown()
     }
 
     @Test
@@ -237,7 +253,7 @@ class VytaAppNavigationTest {
         compose.runOnIdle { navigator.back() }
         compose.waitForIdle()
 
-        assertShown(R.string.diary_stub_title)
+        assertDiaryShown()
     }
 
     @Test
