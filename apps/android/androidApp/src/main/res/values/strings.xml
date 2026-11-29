@@ -2,4 +2,13 @@
 <resources>
   <string name="app_name">VYTA</string>
   <string name="home_title">VYTA — дневник питания</string>
+
+  <!-- Day progress (diary hero). Numbers are pre-formatted with NBSP grouping. -->
+  <string name="day_progress_remaining_label">Осталось на сегодня</string>
+  <string name="day_progress_over_label">Сверх плана</string>
+  <string name="day_progress_of_goal">ккал из %1$s</string>
+  <string name="day_progress_eaten">съедено %1$s</string>
+  <string name="day_progress_draft">≈ %1$s в черновике</string>
+  <string name="day_progress_bar_description">Съедено %1$s ккал из %2$s</string>
+  <string name="day_progress_bar_description_draft">Съедено %1$s ккал, около %2$s по фото ждут проверки</string>
 </resources>

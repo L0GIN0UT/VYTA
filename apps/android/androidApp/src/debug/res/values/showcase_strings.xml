@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="showcase_launcher_label">VYTA DS</string>
+  <string name="showcase_title">Дизайн-система</string>
+  <string name="showcase_section_settings">Тема и масштаб шрифта</string>
+  <string name="showcase_section_buttons">Кнопки</string>
+  <string name="showcase_section_stepper">Степпер</string>
+  <string name="showcase_section_chips">Чипы</string>
+  <string name="showcase_section_progress">Прогресс дня</string>
+  <string name="showcase_section_meals">Приёмы пищи</string>
+  <string name="showcase_section_numbers">Числа</string>
+  <string name="showcase_section_hatch">Штриховка черновика</string>
+  <string name="showcase_light">Светлая</string>
+  <string name="showcase_dark">Тёмная</string>
+  <string name="showcase_action">Записать в обед</string>
+  <string name="showcase_photo">Фото</string>
+  <string name="showcase_search">Поиск</string>
+  <string name="showcase_weight_label">Вес, килограммов</string>
+  <string name="showcase_kg">кг</string>
+  <string name="showcase_less">Меньше на 0,1 килограмма</string>
+  <string name="showcase_more">Больше на 0,1 килограмма</string>
+  <string name="showcase_item_oats">Овсянка на молоке 250 г</string>
+  <string name="showcase_item_draft">гречка ~150 г</string>
+  <string name="showcase_unit_g">г</string>
+  <string name="showcase_unit_cup">стакан</string>
+  <string name="showcase_unit_pack">упаковка</string>
+  <string name="showcase_breakfast">Завтрак</string>
+  <string name="showcase_lunch">Обед</string>
+  <string name="showcase_dinner">Ужин</string>
+  <string name="showcase_kcal">ккал</string>
+  <string name="showcase_draft_summary">черновик по фото ≈ 490 ккал</string>
+  <string name="showcase_review">Проверить</string>
+  <string name="showcase_empty">пока пусто</string>
+  <string name="showcase_add">Добавить в ужин</string>
+  <string name="showcase_footer">Только для отладки</string>
+</resources>

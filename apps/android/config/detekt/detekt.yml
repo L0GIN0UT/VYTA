@@ -18,6 +18,9 @@ style:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
     ignoreAnnotation: true
+    ignoreAnnotated:
+      - Preview
+      - VytaPreviews
     ignoreNamedArgument: true
   MaxLineLength:
     active: true
@@ -26,6 +29,7 @@ style:
     active: true
     ignoreAnnotated:
       - Preview
+      - VytaPreviews
 complexity:
   TooManyFunctions:
     excludes:
