@@ -1,0 +1,325 @@
+# 04. Модель данных
+
+Идентификаторы — UUIDv7; для синхронизируемых сущностей их генерирует клиент. Ограничения живут в схеме (CHECK, UNIQUE, FK), а не только в коде. Сервер зеркалит CHECK клиента.
+
+## Сервер: авторизация (есть, 4.1)
+
+Миграция `20261129_0002_auth_users_invites_refresh_tokens`.
+
+```mermaid
+erDiagram
+    users ||--o{ invites : "создал (created_by)"
+    users |o--o{ invites : "использовал (used_by)"
+    users ||--o{ refresh_tokens : "владеет"
+    refresh_tokens |o--o| refresh_tokens : "replaced_by"
+
+    users {
+        uuid id PK "UUIDv7"
+        citext email UK
+        text password_hash "Argon2id"
+        enum role "user или admin"
+        enum status "active или disabled"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    invites {
+        uuid id PK
+        varchar code_hash UK "SHA-256 нормализованного кода"
+        uuid created_by FK "ON DELETE CASCADE"
+        varchar note "до 100 символов"
+        timestamptz created_at
+        timestamptz expires_at "больше created_at"
+        uuid used_by FK "вместе с used_at"
+        timestamptz used_at
+        timestamptz revoked_at "не вместе с used_at"
+    }
+    refresh_tokens {
+        uuid id PK
+        uuid user_id FK "ON DELETE CASCADE"
+        varchar token_hash UK "SHA-256"
+        uuid family_id "индекс, advisory-lock"
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz revoked_at
+        uuid replaced_by FK "уникален, требует revoked_at"
+    }
+```
+
+## Сервер: синхронизация (есть, 4.4)
+
+Миграция `20261129_0003_sync_tables` (ADR-0008, контракт — [docs/api/sync.md](../api/sync.md)). У каждой синхронизируемой таблицы также есть `server_seq` (уникален в пределах пользователя), `last_op_id`, `server_updated_at`; время клиента — `bigint` в мс. Ссылки записей на продукты и рецепты — «мягкие», без FK (D3).
+
+```mermaid
+erDiagram
+    users ||--|| user_sync_state : "счётчик"
+    users ||--o{ sync_ops : "журнал"
+    users ||--o{ diary_entries : "владеет"
+    users ||--o{ diary_days : "владеет"
+    users ||--o{ water_entries : "владеет"
+    users ||--o{ meal_slots : "владеет"
+    users ||--o{ recipes : "владеет"
+    users ||--o{ favorites : "владеет"
+    users |o--o{ foods : "created_by"
+    foods ||--o{ food_units : "FK CASCADE"
+    recipes ||..o{ recipe_items : "мягкая ссылка"
+    foods ||..o{ diary_entries : "мягкая ссылка"
+
+    user_sync_state {
+        uuid user_id PK
+        bigint last_seq "растёт под FOR UPDATE"
+    }
+    sync_ops {
+        uuid user_id PK
+        uuid op_id PK
+        text entity
+        text entity_id
+        bytea request_hash "SHA-256 op"
+        jsonb result
+        timestamptz received_at
+    }
+    diary_entries {
+        uuid user_id PK
+        uuid id PK
+        date date
+        text meal_slot
+        uuid food_id "или recipe_id"
+        uuid recipe_id
+        float8 grams "больше 0, до 5000"
+        jsonb nutrients_snapshot
+        text status "draft, recognizing, confirmed"
+        bigint updated_at
+        bigint deleted_at "tombstone"
+    }
+    diary_days {
+        uuid user_id PK
+        date date PK
+        bool completed
+    }
+    water_entries {
+        uuid user_id PK
+        uuid id PK
+        int ml "1..5000"
+        bigint deleted_at
+    }
+    meal_slots {
+        uuid user_id PK
+        text key PK
+        text name
+        int sort_order
+        bool hidden
+    }
+    recipes {
+        uuid user_id PK
+        uuid id PK
+        text name
+        float8 cooked_weight_g "больше 0, до 50000"
+        bigint deleted_at
+    }
+    recipe_items {
+        uuid user_id PK
+        uuid id PK
+        uuid recipe_id
+        uuid food_id
+        float8 grams
+    }
+    favorites {
+        uuid user_id PK
+        uuid food_id PK
+        bigint deleted_at "оживает по LWW"
+    }
+    foods {
+        uuid id PK "глобальный каталог"
+        text gtin
+        text name
+        float8 kcal "на 100 г"
+        enum source "off, user, admin"
+        enum status "pending, approved, rejected, hidden"
+        uuid created_by FK "SET NULL"
+    }
+    food_units {
+        uuid id PK
+        uuid food_id FK
+        uuid owner_id FK
+        text name
+        float8 grams "до 2000"
+    }
+```
+
+## Сервер: планируется
+
+Таблицы из архитектуры (§5), которых в коде ещё нет.
+
+```mermaid
+erDiagram
+    users ||--|| profiles : "4.2"
+    users ||--o{ goals : "история норм, 4.2"
+    users ||--o{ weight_entries : "4.6"
+    users ||--o{ photo_jobs : "4.7"
+    photo_jobs |o--o| diary_entries : "entry_id"
+    users ||--o{ dataset_samples : "только opt-in, 4.7"
+
+    profiles {
+        uuid user_id PK
+        text sex
+        date birth_date
+        float8 height_cm
+        text activity_level
+        jsonb settings
+    }
+    goals {
+        uuid id PK
+        uuid user_id FK
+        text type "cut, bulk, maintain"
+        float8 rate_kg_week
+        int kcal_target
+        float8 tdee
+        date valid_from
+    }
+    weight_entries {
+        uuid id PK
+        uuid user_id FK
+        timestamptz measured_at
+        float8 kg "20..400"
+    }
+    photo_jobs {
+        uuid id PK
+        uuid user_id FK
+        uuid entry_id
+        text kind "dish или label"
+        text status "queued, processing, done, failed"
+        int attempts
+        timestamptz run_after
+        text locked_by
+        timestamptz locked_at
+        jsonb result
+        text model
+        bool consent_dataset
+    }
+    dataset_samples {
+        uuid id PK
+        uuid user_id FK
+        text photo_key
+        jsonb prediction
+        jsonb confirmed
+    }
+    diary_entries {
+        uuid id PK
+    }
+```
+
+## Клиент: SQLDelight (есть, 4.3)
+
+Файлы `apps/android/shared/src/commonMain/sqldelight/app/vyta/shared/db/*.sq`, версия схемы 3 (миграция `2.sqm`: статус `parked` и индекс outbox, CHECK рецептов и воды как на сервере). Время — `INTEGER` в мс, `deleted_at` — tombstone. Здесь нет `user_id`: все данные принадлежат одному владельцу из `app_meta`.
+
+```mermaid
+erDiagram
+    foods ||--o{ food_units : "food_id FK"
+    foods ||--o| favorites : "food_id"
+    foods |o..o{ diary_entries : "food_id"
+    recipes |o..o{ diary_entries : "recipe_id"
+    recipes ||--o{ recipe_items : "recipe_id FK"
+    foods ||..o{ recipe_items : "food_id"
+    meal_slots ||..o{ diary_entries : "meal_slot = key"
+    diary_days ||..o{ diary_entries : "date"
+    diary_days ||..o{ water_entries : "date"
+
+    foods {
+        text id PK
+        text gtin "индекс"
+        text name
+        text search_key
+        real kcal "на 100 г"
+        real protein
+        real fat
+        real carbs
+        text source "off, user, admin"
+        text status "pending, approved, rejected, hidden"
+        text created_by "только локально"
+        integer deleted_at
+    }
+    food_units {
+        text id PK
+        text food_id FK
+        text name
+        real grams "больше 0, до 2000"
+    }
+    favorites {
+        text food_id PK
+        integer deleted_at
+    }
+    recipes {
+        text id PK
+        text name
+        real cooked_weight_g "больше 0, до 50000"
+        integer deleted_at
+    }
+    recipe_items {
+        text id PK
+        text recipe_id FK
+        text food_id
+        real grams "до 5000"
+    }
+    diary_entries {
+        text id PK
+        text date "YYYY-MM-DD"
+        text meal_slot
+        text food_id "либо recipe_id"
+        text recipe_id
+        real grams "больше 0, до 5000"
+        text unit_id
+        text nutrients_snapshot "обязателен для confirmed"
+        text status "draft, recognizing, confirmed"
+        integer updated_at
+        integer deleted_at
+    }
+    diary_days {
+        text date PK
+        integer completed
+    }
+    water_entries {
+        text id PK
+        text date
+        integer ml "1..5000"
+        integer deleted_at
+    }
+    meal_slots {
+        text key PK
+        text name
+        integer sort_order
+        integer default_minute "0..1439"
+        integer hidden
+    }
+```
+
+### Служебные таблицы клиента
+
+```mermaid
+erDiagram
+    app_meta ||..o{ outbox : "владелец данных"
+    app_meta ||..|| sync_state : "стираются вместе"
+
+    app_meta {
+        text key PK "например id владельца"
+        text value
+    }
+    sync_state {
+        text key PK "pull_cursor, initial_pull_complete, app_version, pull_skipped, not_before"
+        text value
+    }
+    outbox {
+        integer seq PK "порядок отправки"
+        text op_id UK "UUIDv7, idempotency key"
+        text entity "food, diary_entry, meal_slot и др."
+        text entity_id
+        text op_type "upsert или delete"
+        text payload "JSON"
+        integer created_at
+        integer attempts
+        text last_error
+        text status "pending, dead, parked"
+    }
+```
+
+- `app_meta` хранит id владельца локальных данных. При входе под другим пользователем `LocalDataGuard` стирает пользовательские таблицы, outbox и `sync_state` (схема и `app_meta` остаются) и заново создаёт 4 слота приёмов пищи.
+- Индекс `outbox (entity, entity_id, status)` нужен синку: поиск ожидающей op по строке при pull.
+- `sync_state`: курсор pull, флаг первичной загрузки, версия приложения (для возврата `parked` и `dead` после обновления), флаг пропущенных при pull строк и пауза `not_before` после `Retry-After`.
