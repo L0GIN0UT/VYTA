@@ -1,38 +1,47 @@
 # 03. Модули клиента (Kotlin Multiplatform)
 
-Проект `apps/android` состоит из двух Gradle-модулей: `:shared` (вся логика, общая для будущего iOS) и `:androidApp` (Android-приложение, тема и компоненты дизайн-системы). Бизнес-логика, синк и схема БД — в `shared/commonMain`; платформенные части — в `shared/androidMain` и `androidApp` (ADR-0001).
+Проект `apps/android` состоит из двух Gradle-модулей: `:shared` (вся логика и слой представления, общие для будущего iOS) и `:androidApp` (Android-приложение: Compose-экраны, навигация, тема и компоненты дизайн-системы). Бизнес-логика, ViewModel, синк и схема БД — в `shared/commonMain`; платформенные части — в `shared/androidMain` и `androidApp` ([ADR-0001](../adr/0001-kmp-android-first.md), [ADR-0009](../adr/0009-ui-architecture.md)).
 
 ## Gradle-модули и source sets
 
 ```mermaid
 flowchart TB
     subgraph AndroidApp[":androidApp"]
-        Main["MainActivity, VytaApplication<br/>startKoin(appModules()), SyncLifecycle"]
-        Theme["ui/theme: дизайн-система<br/>VytaTheme, цвета, типографика (Onest),<br/>формы и отступы, motion, контраст"]
-        Comp["ui/components: кнопки, чипы, степпер,<br/>прогресс дня, карточки приёма и черновика,<br/>строка БЖУ, табличные цифры"]
-        Screens["ui: HomeScreen (каркас),<br/>экраны по макетам — планируется"]
-        Res["res: строки RU, иконки, шрифт,<br/>правила бэкапа без данных авторизации"]
+        Main["MainActivity (сплэш, edge-to-edge, тема из настроек)<br/>VytaApplication: startKoin(appModules()), AppBootstrap"]
+        Nav["ui/nav: Routes (типобезопасные), VytaNavigator,<br/>VytaApp (корневой NavHost, нижняя панель,<br/>снэкбар), лист «Скоро», заглушки экранов"]
+        Theme["ui/theme: дизайн-система<br/>VytaTheme, VytaThemeHost, цвета, типографика (Onest),<br/>формы и отступы, motion, контраст"]
+        Comp["ui/components: кнопки, чипы, степпер (удержание, ввод),<br/>поле ввода, верхняя панель, баннер, док, лист, диалог,<br/>прогресс дня, карточки приёма и черновика, БЖУ"]
+        Screens["ui/auth, onboarding, diary, food, profile, progress:<br/>экраны по макетам — заглушки до своих срезов"]
+        Res["res: строки RU по фичам (strings_*.xml), иконки,<br/>шрифт, сплэш, правила бэкапа без данных авторизации"]
+        Tests["src/test: Robolectric UI-тесты, TestVytaApplication,<br/>Roborazzi + ComposablePreviewScanner"]
     end
 
     subgraph Shared[":shared"]
         subgraph Common["commonMain"]
             Domain["Домен: goals, diary, food, barcode"]
+            Pres["presentation: AppStartViewModel, AppThemeViewModel,<br/>UserMessages, модули Koin по фичам"]
+            Settings["settings: AppSettings, SettingsStore"]
             Data["Данные: db, репозитории, outbox"]
             Auth["auth: Ktor API, SessionManager"]
             SyncPkg["sync: SyncEngine, push и pull"]
-            SQ[("SQLDelight: *.sq,<br/>миграции 1.sqm, 2.sqm")]
+            SQ[("SQLDelight: *.sq,<br/>миграции 1.sqm, 2.sqm, 3.sqm")]
         end
         subgraph AMain["androidMain"]
             ADrv["AndroidSqliteDriver"]
             ATok["AndroidTokenStore<br/>Tink AEAD + Keystore + DataStore"]
             AWork["SyncWorker,<br/>WorkManagerSyncScheduler"]
+            ANet["AndroidNetworkMonitor,<br/>PreferencesSettingsStore (DataStore settings)"]
         end
     end
 
-    Main --> Screens
+    Main --> Nav
+    Nav --> Screens
     Screens --> Comp
     Comp --> Theme
-    Screens --> Domain
+    Screens --> Pres
+    Pres --> Domain
+    Pres --> Settings
+    Tests -.-> Screens
     Main --> AMain
     AMain --> Common
     Domain --> Data
@@ -43,20 +52,43 @@ flowchart TB
     class Screens planned
 ```
 
-Планируется: экраны по утверждённым макетам (ViewModel со `StateFlow`), CameraX + ML Kit Barcode (bundled) в `androidApp` (4.5b).
+Экраны по утверждённым макетам пока заглушки (пунктир): каркас навигации, слой представления и набор компонентов готовы, сами экраны приходят срезами «авторизация и онбординг», «дневник», «поиск и продукт», «профиль и синк». Планируется также CameraX + ML Kit Barcode (bundled) в `androidApp` (4.5b).
+
+### Навигация и маршрутизация
+
+Корневой граф выбирает `AppStartViewModel`, экраны графы не переключают ([ADR-0009](../adr/0009-ui-architecture.md)).
+
+```mermaid
+flowchart TB
+    Start["AppStartViewModel:<br/>restore() завершён? сессия? есть ли любой план?"]
+    Start -- "не восстановлено" --> L["Loading: сплэш остаётся"]
+    Start -- "SignedOut" --> A["AuthGraph<br/>Welcome → Register или Login"]
+    Start -- "SignedIn, плана нет" --> O["OnboardingGraph(FIRST_RUN)<br/>About → Activity → Goal → PlanResult"]
+    Start -- "SignedIn, план есть" --> M["MainGraph"]
+
+    M --> T["Вкладки: Diary, Progress, Profile<br/>(saveState и restoreState)"]
+    M --> P["Поверх вкладок: MealEdit, Search,<br/>ProductCard, ManualFood"]
+    M --> S["Лист «Скоро»: сканер, фото,<br/>вес, прогресс, админка"]
+    M -- "Профиль: цель" --> E["OnboardingGraph(EDIT_GOAL)<br/>поверх Main, граф не меняется"]
+
+    O -- "сохранён первый план" --> M
+    M -- "выход или потеря сессии" --> A
+```
 
 ## Пакеты `app.vyta.shared` (commonMain)
 
 ```mermaid
 flowchart LR
     Common["common<br/>AppClock, UuidV7, DomainResult"]
-    Goals["goals<br/>Bmr, Tdee, PlanCalculator,<br/>AdaptiveTdee, WeightTrend"]
+    Goals["goals<br/>Bmr, Tdee, PlanCalculator, AdaptiveTdee,<br/>ProfileRepository, SavePlan, ExpectedGoalDate"]
+    Pres["presentation<br/>ViewModel и UserMessages"]
+    Sett["settings<br/>AppSettings, SettingsStore"]
     Barcode["barcode<br/>BarcodeParser, Gs1ElementString, Gtin"]
     Food["food<br/>FoodRepository, RecipeRepository,<br/>Nutrients, NutrientPlausibility"]
     Diary["diary<br/>DiaryRepository, MealSlotRepository,<br/>use cases"]
     Db["db<br/>OutboxWriter, LocalDataGuard,<br/>SyncStateStore"]
     AuthP["auth<br/>AuthApi, AdminInvitesApi,<br/>AuthRepository, SessionManager, TokenStore"]
-    Sync["sync<br/>SyncEngine, SyncLock, OutboxPusher,<br/>PullApplier, RequeueDeadOps, SyncApi,<br/>OutboxSyncTrigger, SyncLifecycle"]
+    Sync["sync<br/>SyncEngine, SyncLock, OutboxPusher,<br/>PullApplier, RequeueDeadOps, SyncApi,<br/>OutboxSyncTrigger, SyncLifecycle,<br/>ObserveSyncStatus, NetworkMonitor"]
 
     Diary --> Food
     Diary --> Db
@@ -65,6 +97,10 @@ flowchart LR
     Food --> Common
     Db --> Common
     Goals --> Common
+    Goals --> Db
+    Pres --> Goals
+    Pres --> AuthP
+    Pres --> Sett
     Sync --> Db
     Sync --> AuthP
     AuthP -- "SyncLock.exclusive, затем onLogin" --> Db
@@ -78,7 +114,7 @@ flowchart LR
 
 ## Граф Koin
 
-`appModules()` в `androidApp/AppModule.kt` — единый список модулей для приложения и для теста графа: `sharedModule`, `androidSharedModule`, `authModule`, `syncModule`, `appModule`.
+`appModules()` в `androidApp/AppModule.kt` — единый список модулей для приложения и для теста графа: `sharedModule`, `androidSharedModule`, `authModule`, `syncModule`, `appModule` и `presentationModules()` (по модулю на фичу: `appUiModule`, `authUiModule`, `onboardingUiModule`, `diaryUiModule`, `foodUiModule`, `profileUiModule`). `KoinGraphTest` разрешает все определения, включая ViewModel; UI-тесты берут те же модули плюс `testPlatformModule()` (SQLite в памяти, `MockEngine`, фейки, фиксированные часы).
 
 ```mermaid
 flowchart TB
@@ -87,8 +123,13 @@ flowchart TB
     subgraph SM["sharedModule (commonMain)"]
         Clock["AppClock, IdGenerator (UUIDv7)"]
         Out["OutboxWriter, LocalDataGuard,<br/>SyncStateStore, SyncLock"]
-        Repos["Food, Recipe, Diary,<br/>MealSlot репозитории"]
-        UC["factory: use cases"]
+        Repos["Food, Recipe, Diary,<br/>MealSlot, Profile репозитории"]
+        UC["factory: use cases<br/>(в т.ч. SavePlan, ObserveCurrentPlan)"]
+    end
+
+    subgraph PM["presentationModules() (commonMain)"]
+        UiApp["appUiModule: UserMessages,<br/>AppStartViewModel, AppThemeViewModel,<br/>AppActionsViewModel (отмена записи)"]
+        UiFeat["authUi, onboardingUi, diaryUi,<br/>foodUi, profileUi (пока пустые)"]
     end
 
     subgraph ASM["androidSharedModule (androidMain)"]
@@ -97,6 +138,7 @@ flowchart TB
         Tok["TokenStore (зашифрованный)"]
         Disp["диспетчеры 'db' = IO,<br/>'default' = Default"]
         Sch["SyncScheduler = WorkManager,<br/>SyncLogger"]
+        Net["NetworkMonitor, SettingsStore"]
     end
 
     subgraph AM["authModule (commonMain)"]
@@ -109,12 +151,14 @@ flowchart TB
         SApi["SyncApi (Ktor)"]
         Eng["SyncEngine, OutboxPusher,<br/>PullApplier, RequeueDeadOps"]
         Scope["CoroutineScope 'app'<br/>SupervisorJob"]
-        Trig["OutboxSyncTrigger, SyncLifecycle,<br/>factory SyncNow"]
+        Trig["OutboxSyncTrigger, SyncLifecycle,<br/>factory SyncNow, AppBootstrap"]
+        Stat["factory ObserveSyncStatus (dead и parked раздельно),<br/>RetryUnsynced (только dead)"]
     end
 
     Cfg["appModule: ApiConfig,<br/>appVersion = VERSION_NAME + VERSION_CODE"]
 
     App --> SM
+    App --> PM
     App --> ASM
     App --> AM
     App --> SY
@@ -131,6 +175,8 @@ flowchart TB
     Trig --> Eng
     Trig --> Sch
     Trig --> Scope
+    Stat --> Net
+    UiApp --> UC
 ```
 
-Платформенный модуль предоставляет драйвер БД, HTTP-движок, хранилище токенов, диспетчеры, планировщик и логгер синка; общие модули от платформы не зависят — iOS позже подставит свой платформенный модуль. При старте приложение восстанавливает сессию и запускает `SyncLifecycle`: пока пользователь вошёл, работают триггер outbox и периодический синк.
+Платформенный модуль предоставляет драйвер БД, HTTP-движок, хранилище токенов, диспетчеры, планировщик и логгер синка; общие модули от платформы не зависят — iOS позже подставит свой платформенный модуль. При старте `AppBootstrap` по порядку создаёт слоты приёмов пищи по умолчанию, восстанавливает сессию и запускает `SyncLifecycle`: пока пользователь вошёл, работают триггер outbox и периодический синк. Слоты создаются и в `LocalDataGuard.onLogin` при первом входе на свежей установке, поэтому первая запись в «Обед» не падает.

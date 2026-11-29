@@ -1,6 +1,10 @@
 package app.vyta.shared.db
 
 import app.vyta.shared.diary.DbTest
+import app.vyta.shared.diary.successOrFail
+import app.vyta.shared.goals.ActivityLevel
+import app.vyta.shared.goals.PlanInput
+import app.vyta.shared.goals.Sex
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -37,6 +41,24 @@ class LocalDataGuardTest : DbTest() {
         }
 
     @Test
+    fun profileAndPlansCreatedWhileLoggedOutSurviveAdoptionAndSameUserLogin() =
+        runTest {
+            env.savePlan(PlanInput(Sex.FEMALE, 30, 168.0, 62.0, ActivityLevel.LIGHT, 0.0)).successOrFail()
+
+            env.guard.onLogin("user-a")
+            env.guard.onLogin("user-a")
+
+            assertEquals(1, env.profiles.plans().size)
+            assertEquals(
+                62.0,
+                env.profiles
+                    .observeProfile()
+                    .first()
+                    ?.weightKg,
+            )
+        }
+
+    @Test
     fun differentUserWipesDataAndOutboxButKeepsSchemaAndMetaAndRequiresReseed() =
         runTest {
             env.guard.onLogin("user-a")
@@ -47,6 +69,7 @@ class LocalDataGuardTest : DbTest() {
             env.foods.toggleFavorite(oats.id)
             env.database.appMetaQueries.upsert("schema", "keep-me")
             env.syncState.set(SyncStateStore.PULL_CURSOR, "42")
+            env.savePlan(PlanInput(Sex.FEMALE, 30, 168.0, 62.0, ActivityLevel.LIGHT, 0.0)).successOrFail()
 
             assertEquals(LoginDataOutcome.WIPED, env.guard.onLogin("user-b"))
 
@@ -81,6 +104,8 @@ class LocalDataGuardTest : DbTest() {
                     .size,
             ) // re-seeded in the same transaction
             assertNull(env.syncState.get(SyncStateStore.PULL_CURSOR))
+            assertNull(env.profiles.observeProfile().first())
+            assertTrue(env.profiles.plans().isEmpty())
             assertEquals(
                 "keep-me",
                 env.database.appMetaQueries

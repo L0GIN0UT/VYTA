@@ -23,6 +23,28 @@ class PlanCalculatorTest {
         ).plan
 
     @Test
+    fun aRateBeyondTheHardBoundsIsRejectedNotJustWarned() {
+        fun result(rate: Double) = PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, rate)
+
+        assertEquals(PlanResult.Invalid(InputError.RATE), result(-1.6))
+        assertEquals(PlanResult.Invalid(InputError.RATE), result(1.1))
+        assertIs<PlanResult.Success>(result(-1.5))
+        assertIs<PlanResult.Success>(result(1.0))
+    }
+
+    @Test
+    fun effectiveRateIsTheDeficitOfTheFinalTargetNotTheRequestedRate() {
+        val heavy = plan(male, ActivityLevel.MODERATE, -0.5)
+        assertEquals(-0.5, heavy.effectiveRateKgPerWeek(GoalsConfig()), 0.02)
+
+        // 52 kg, sedentary: -0.75 kg/week is clamped up to the 1210 kcal floor, so the real pace is about -0.22.
+        val small = BodyProfile(Sex.FEMALE, ageYears = 30, heightCm = 160.0, weightKg = 52.0)
+        val clamped = plan(small, ActivityLevel.SEDENTARY, -0.75)
+        assertEquals(1210, clamped.kcalTarget)
+        assertEquals(-0.22, clamped.effectiveRateKgPerWeek(GoalsConfig()), 0.01)
+    }
+
+    @Test
     fun bmrMale() {
         // 10*80 + 6.25*180 - 5*30 + 5 = 800 + 1125 - 150 + 5 = 1780
         assertEquals(1780.0, Bmr.of(male), 1e-9)

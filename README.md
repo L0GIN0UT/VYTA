@@ -60,7 +60,7 @@ Diagrams (in Russian, rendered by GitHub): [docs/diagrams/](docs/diagrams/README
 
 ## Tech stack
 
-- **Client:** Kotlin Multiplatform, Compose Multiplatform (Material 3), SQLDelight, Ktor Client, Koin, CameraX, ML Kit Barcode Scanning, WorkManager. Android first; iOS is on the roadmap.
+- **Client:** Kotlin Multiplatform (shared domain, data and ViewModels), Jetpack Compose (Material 3), SQLDelight, Ktor Client, Koin, CameraX, ML Kit Barcode Scanning, WorkManager. Android first; iOS is on the roadmap.
 - **Backend:** Python, FastAPI, SQLAlchemy 2, Alembic, PostgreSQL (also used as the job queue).
 - **ML:** Python worker, open-weight vision-language model served through an OpenAI-compatible endpoint (vLLM / llama.cpp / Ollama). Model selected via a reproducible benchmark ([docs/ml/benchmark-plan.md](docs/ml/benchmark-plan.md)).
 - **Infra:** Docker Compose, Cloudflare Tunnel, GitHub Actions (CI + signed APK releases).

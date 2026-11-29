@@ -1,0 +1,277 @@
+package app.vyta.ui
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ApplicationProvider
+import app.vyta.R
+import app.vyta.shared.presentation.UserMessage
+import app.vyta.shared.presentation.UserMessages
+import app.vyta.shared.presentation.app.AppDestination
+import app.vyta.shared.sync.SyncLogger
+import app.vyta.ui.nav.ComingSoonFeature
+import app.vyta.ui.nav.VytaNavigator
+import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.LocalDate
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** Root graph switching, tabs, pushed screens and the "soon" sheet, on the real navigation graph with stub screens. */
+@RunWith(RobolectricTestRunner::class)
+class VytaAppNavigationTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val destination = mutableStateOf<AppDestination>(AppDestination.Loading)
+    private val messages =
+        UserMessages(
+            object : SyncLogger {
+                override fun warn(message: String) = Unit
+            },
+        )
+    private lateinit var nav: NavHostController
+    private lateinit var navigator: VytaNavigator
+    private val date = LocalDate(2026, 3, 10)
+
+    private fun text(
+        @StringRes id: Int,
+        vararg args: Any,
+    ) = ApplicationProvider.getApplicationContext<Context>().getString(id, *args)
+
+    private fun start(initial: AppDestination) {
+        destination.value = initial
+        compose.setContent {
+            nav = rememberNavController()
+            navigator = VytaNavigator(nav)
+            VytaTheme { VytaApp(destination.value, messages.messages, navController = nav) }
+        }
+    }
+
+    private fun assertShown(
+        @StringRes id: Int,
+    ) = compose.onNodeWithText(text(id)).assertExists()
+
+    private fun assertNotShown(
+        @StringRes id: Int,
+    ) = compose.onAllNodesWithText(text(id)).assertCountEquals(0)
+
+    @Test
+    fun nothingIsShownWhileTheSessionIsStillBeingRestored() {
+        start(AppDestination.Loading)
+
+        assertNotShown(R.string.auth_stub_title)
+        assertNotShown(R.string.diary_stub_title)
+    }
+
+    @Test
+    fun theRestoredDestinationIsShownDirectlyWithoutPassingThroughAnotherGraph() {
+        start(AppDestination.Main)
+
+        assertShown(R.string.diary_stub_title)
+        assertNotShown(R.string.auth_stub_title)
+    }
+
+    @Test
+    fun theRootGraphFollowsTheDerivedDestinationAndDropsTheOldBackStack() {
+        start(AppDestination.Auth)
+        assertShown(R.string.auth_stub_title)
+
+        destination.value = AppDestination.Onboarding
+        compose.waitForIdle()
+        assertShown(R.string.onboarding_stub_title)
+        assertNotShown(R.string.auth_stub_title)
+
+        destination.value = AppDestination.Main
+        compose.waitForIdle()
+        assertShown(R.string.diary_stub_title)
+        assertNull(nav.previousBackStackEntry, "the previous graph must not stay on the back stack")
+
+        destination.value = AppDestination.Auth
+        compose.waitForIdle()
+        assertShown(R.string.auth_stub_title)
+        assertNotShown(R.string.diary_stub_title)
+    }
+
+    @Test
+    fun theBottomBarIsOnlyOnTheThreeTabs() {
+        start(AppDestination.Main)
+        compose.onNodeWithText(text(R.string.nav_progress)).assertExists()
+
+        compose.runOnIdle { navigator.openSearch(date, "lunch") }
+        assertShown(R.string.search_stub_title)
+        compose.onAllNodesWithText(text(R.string.nav_progress)).assertCountEquals(0)
+
+        compose.runOnIdle { navigator.back() }
+        compose.onNodeWithText(text(R.string.nav_progress)).assertExists()
+    }
+
+    @Test
+    fun tabsSwitchScreens() {
+        start(AppDestination.Main)
+
+        compose.onNodeWithText(text(R.string.nav_profile)).performClick()
+        assertShown(R.string.profile_stub_title)
+
+        compose.onNodeWithText(text(R.string.nav_progress)).performClick()
+        assertShown(R.string.progress_stub_title)
+
+        compose.onNodeWithText(text(R.string.nav_diary)).performClick()
+        assertShown(R.string.diary_stub_title)
+    }
+
+    @Test
+    fun everyPushedRouteOpensItsScreenAndBackReturns() {
+        start(AppDestination.Main)
+        val opens =
+            listOf<Pair<() -> Unit, Int>>(
+                { navigator.openMealEdit(date, "lunch") } to R.string.meal_edit_stub_title,
+                { navigator.openSearch(date, null) } to R.string.search_stub_title,
+                { navigator.openProduct("food-1", date, "lunch") } to R.string.product_stub_title,
+                { navigator.openManualFood(date, "lunch", "Борщ") } to R.string.manual_food_stub_title,
+            )
+        opens.forEach { (open, title) ->
+            compose.runOnIdle(open)
+            assertShown(title)
+            compose.runOnIdle { navigator.back() }
+            assertShown(R.string.diary_stub_title)
+        }
+    }
+
+    @Test
+    fun editingTheGoalOverMainDoesNotKickTheUserOutOfMain() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle { navigator.openEditGoal() }
+        assertShown(R.string.onboarding_stub_title)
+
+        // The plan is saved while editing: the derived destination is Main again, which must keep the editor open.
+        destination.value = AppDestination.Main
+        compose.waitForIdle()
+        assertShown(R.string.onboarding_stub_title)
+
+        compose.runOnIdle { navigator.back() }
+        assertShown(R.string.diary_stub_title)
+    }
+
+    @Test
+    fun theSoonSheetNamesTheFeatureAndClosesWithItsButton() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.SCANNER) }
+        assertShown(R.string.coming_soon_scanner)
+        compose.onNodeWithText(text(R.string.coming_soon_title)).assertExists()
+
+        compose.onNodeWithText(text(R.string.action_ok)).performClick()
+        compose.waitForIdle()
+        assertNotShown(R.string.coming_soon_scanner)
+        assertShown(R.string.diary_stub_title)
+    }
+
+    @Test
+    fun theSoonSheetOfAFoodFeatureOffersSearchForTheMealTheUserCameFrom() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.SCANNER, date, "lunch") }
+        compose.onNodeWithText(text(R.string.coming_soon_meanwhile)).assertExists()
+
+        compose.onNodeWithText(text(R.string.coming_soon_search)).performClick()
+        compose.waitForIdle()
+
+        assertShown(R.string.search_stub_title)
+        assertNotShown(R.string.coming_soon_scanner)
+    }
+
+    @Test
+    fun theTabBarStaysWhileASheetIsOpenOverATab() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.WEIGHT) }
+
+        compose.onNodeWithText(text(R.string.nav_progress)).assertExists()
+    }
+
+    @Test
+    fun aDoubleBackPopsOnlyOneScreen() {
+        start(AppDestination.Main)
+        compose.runOnIdle { navigator.openSearch(date, null) }
+        compose.runOnIdle { navigator.openManualFood(date, "lunch") }
+
+        compose.runOnIdle {
+            navigator.back()
+            navigator.back()
+        }
+        compose.waitForIdle()
+
+        assertShown(R.string.search_stub_title)
+    }
+
+    @Test
+    fun aDoubleOpenPushesTheScreenOnlyOnce() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle {
+            navigator.openSearch(date, null)
+            navigator.openSearch(date, null)
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { navigator.back() }
+        compose.waitForIdle()
+
+        assertShown(R.string.diary_stub_title)
+    }
+
+    @Test
+    fun pressingUndoOnALoggedEntryReportsItsId() {
+        val undone = mutableListOf<String>()
+        destination.value = AppDestination.Main
+        compose.setContent {
+            nav = rememberNavController()
+            navigator = VytaNavigator(nav)
+            VytaTheme {
+                VytaApp(destination.value, messages.messages, onUndoEntry = { undone += it }, navController = nav)
+            }
+        }
+
+        messages.post(UserMessage.EntryLogged("entry-7", "lunch", 480))
+        compose.waitUntil { compose.onAllNodes(hasText(text(R.string.action_undo))).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.action_undo)).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf("entry-7"), undone)
+    }
+
+    @Test
+    fun aLaterLoadingStateDoesNotTearTheScreenDown() {
+        start(AppDestination.Main)
+        compose.runOnIdle { navigator.openSearch(date, null) }
+
+        destination.value = AppDestination.Loading
+        compose.waitForIdle()
+
+        assertShown(R.string.search_stub_title)
+    }
+
+    @Test
+    fun appLevelMessagesAppearAsASnackbarWithTheirOwnText() {
+        start(AppDestination.Main)
+
+        messages.post(UserMessage.EntryLogged("entry-1", "lunch", 480))
+
+        val expected =
+            text(R.string.message_entry_logged, text(R.string.message_logged_lunch), text(R.string.message_kcal, "480"))
+        compose.waitUntil { compose.onAllNodes(hasText(expected)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(expected).assertExists()
+    }
+}

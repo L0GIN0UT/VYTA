@@ -56,5 +56,15 @@ UPDATE outbox SET status = 'dead', last_error = :error WHERE op_id = :opId;
 selectLatestPendingFor:
 SELECT * FROM outbox WHERE entity = :entity AND entity_id = :entityId AND status = 'pending' ORDER BY seq DESC LIMIT 1;
 
+countDead:
+SELECT COUNT(*) FROM outbox WHERE status = 'dead';
+
+countParked:
+SELECT COUNT(*) FROM outbox WHERE status = 'parked';
+
+-- Only ops that failed for good; parked ops wait for a newer app version and are requeued by the upgrade itself.
+requeueOnlyDead:
+UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL WHERE status = 'dead';
+
 countPending:
 SELECT COUNT(*) FROM outbox WHERE status = 'pending';

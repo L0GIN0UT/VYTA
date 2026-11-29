@@ -323,6 +323,45 @@ erDiagram
     }
 ```
 
+### Профиль и планы целей на клиенте (локально, без синка)
+
+Схема версии 4 (миграция `3.sqm`). Строки не уходят в outbox; `LocalDataGuard` стирает обе таблицы при смене аккаунта.
+
+```mermaid
+erDiagram
+    user_profile ||..o{ goal_plans : "вес и параметры на момент расчёта"
+
+    user_profile {
+        integer id PK "всегда 1"
+        text sex "male или female"
+        integer age_years "18..100 на дату age_recorded_on"
+        text age_recorded_on "YYYY-MM-DD, возраст сегодня считается от неё"
+        real height_cm "120..230"
+        real weight_kg "30..300, на момент расчёта"
+        text activity "sedentary до very_high"
+        integer updated_at
+    }
+    goal_plans {
+        text id PK "UUIDv7"
+        text valid_from UK "YYYY-MM-DD, естественный ключ; повторное сохранение за день обновляет строку на месте"
+        text goal_type "cut, maintain, gain"
+        real rate_kg_week "запрошенный темп, -1.5..1.0, знак как у goal_type"
+        real effective_rate_kg_week "темп итоговой нормы: (kcal_target - tdee) * 7 / 7700"
+        real protein_g_kg
+        real fat_g_kg
+        real bmr
+        real tdee
+        integer kcal_target "не меньше 1000"
+        integer protein_g
+        integer fat_g
+        integer carb_g
+        integer below_floor_confirmed "0 или 1"
+        real target_weight_kg "NULL для maintain, 30..300"
+        integer created_at
+        integer updated_at
+    }
+```
+
 ### Служебные таблицы клиента
 
 ```mermaid
@@ -335,7 +374,7 @@ erDiagram
         text value
     }
     sync_state {
-        text key PK "pull_cursor, initial_pull_complete, app_version, pull_skipped, not_before"
+        text key PK "pull_cursor, initial_pull_complete, app_version, pull_skipped, not_before, last_success_at"
         text value
     }
     outbox {
@@ -352,6 +391,6 @@ erDiagram
     }
 ```
 
-- `app_meta` хранит id владельца локальных данных. При входе под другим пользователем `LocalDataGuard` стирает пользовательские таблицы, outbox и `sync_state` (схема и `app_meta` остаются) и заново создаёт 4 слота приёмов пищи.
+- `app_meta` хранит id владельца локальных данных. При входе под другим пользователем `LocalDataGuard` стирает пользовательские таблицы, outbox и `sync_state` (схема и `app_meta` остаются), а также профиль и планы целей, и заново создаёт 4 слота приёмов пищи. При первом входе на свежей установке (владельца ещё нет) те же 4 слота создаются, если их нет.
 - Индекс `outbox (entity, entity_id, status)` нужен синку: поиск ожидающей op по строке при pull.
-- `sync_state`: курсор pull, флаг первичной загрузки, версия приложения (для возврата `parked` и `dead` после обновления), флаг пропущенных при pull строк и пауза `not_before` после `Retry-After`.
+- `sync_state`: курсор pull, флаг первичной загрузки, версия приложения (для возврата `parked` и `dead` после обновления), флаг пропущенных при pull строк, пауза `not_before` после `Retry-After` и время последнего успешного прогона `last_success_at` (для индикатора синка в профиле).

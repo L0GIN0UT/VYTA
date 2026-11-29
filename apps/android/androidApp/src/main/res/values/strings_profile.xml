@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="profile_stub_title">Экран профиля</string>
+  <string name="progress_stub_title">Экран прогресса</string>
+</resources>

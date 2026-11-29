@@ -11,6 +11,8 @@
 
 Клиент на Kotlin Multiplatform + Compose Multiplatform. Домен, данные, синхронизация и схема БД (SQLDelight) — в `shared/commonMain`. Платформенные части (CameraX, ML Kit, WorkManager) — в `androidMain`/`androidApp`. В MVP собирается только Android (minSdk 26).
 
+Уточнение ([ADR-0009](0009-ui-architecture.md)): UI на Compose пишется только в `androidApp` (Jetpack Compose, не Compose Multiplatform); общими остаются домен, данные, синк и слой представления (ViewModel).
+
 ## Последствия
 
 - Android получает нативный доступ к камере и фоновым задачам без мостов.
