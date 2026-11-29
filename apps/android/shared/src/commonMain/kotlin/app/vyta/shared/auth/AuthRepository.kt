@@ -5,6 +5,8 @@ import app.vyta.shared.sync.SyncLock
 import app.vyta.shared.sync.SyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
@@ -42,6 +44,9 @@ class DefaultAuthRepository(
     private val guard: LocalDataGuard,
     private val syncScheduler: SyncScheduler,
     private val syncLock: SyncLock,
+    // The revoke timeout must run on a real clock: under a test scheduler a virtual-time timeout would
+    // fire before an HTTP engine running on real threads could answer.
+    private val revokeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : AuthRepository {
     override val currentUser: StateFlow<SessionState> get() = sessions.state
 
@@ -129,7 +134,9 @@ class DefaultAuthRepository(
 
     /** Best effort and short: the local session is already gone, the server-side revoke must not hang the UI. */
     private suspend fun revoke(refreshToken: String) {
-        withContext(NonCancellable) { withTimeoutOrNull(REVOKE_TIMEOUT_MILLIS) { api.logout(refreshToken) } }
+        withContext(NonCancellable + revokeDispatcher) {
+            withTimeoutOrNull(REVOKE_TIMEOUT_MILLIS) { api.logout(refreshToken) }
+        }
     }
 
     private companion object {
