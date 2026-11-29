@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -87,14 +88,12 @@ class AppStartViewModel(
         }
         // Do not rely on the login trigger alone: waiting on the first pull needs a run to be in flight.
         viewModelScope.launch {
-            planPresence()
-                .filter { it == PlanPresence.AwaitingInitialPull }
+            waitingForInitialPull()
+                .filter { it }
                 .collect { sync.syncNow() }
         }
         viewModelScope.launch {
-            planPresence()
-                .map { it == PlanPresence.AwaitingInitialPull }
-                .distinctUntilChanged()
+            waitingForInitialPull()
                 .collectLatest { waiting ->
                     slow.value = false
                     if (waiting) {
@@ -104,6 +103,20 @@ class AppStartViewModel(
                 }
         }
     }
+
+    /**
+     * True while a signed-in user waits for the first pull. Built per session: the owner of the local data (part of
+     * [PlanPresence]) is set at sign-in and emits nothing by itself, so presence must be read after the session starts.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun waitingForInitialPull(): Flow<Boolean> =
+        auth.currentUser
+            .flatMapLatest { session ->
+                when (session) {
+                    is SessionState.SignedIn -> planPresence().map { it == PlanPresence.AwaitingInitialPull }
+                    SessionState.SignedOut -> flowOf(false)
+                }
+            }.distinctUntilChanged()
 
     fun onEvent(event: RestoringEvent) {
         when (event) {

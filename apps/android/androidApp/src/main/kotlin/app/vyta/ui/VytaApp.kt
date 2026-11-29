@@ -32,6 +32,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.app.AppDestination
+import app.vyta.shared.presentation.app.RestoringEvent
 import app.vyta.ui.auth.authDestinations
 import app.vyta.ui.diary.diaryDestinations
 import app.vyta.ui.food.foodDestinations
@@ -53,6 +54,8 @@ import app.vyta.ui.nav.comingSoonDestination
 import app.vyta.ui.onboarding.onboardingDestinations
 import app.vyta.ui.profile.profileDestinations
 import app.vyta.ui.progress.progressDestinations
+import app.vyta.ui.restoring.RestoringDataScreen
+import app.vyta.ui.restoring.toMode
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.coroutines.flow.Flow
 
@@ -70,16 +73,26 @@ fun VytaApp(
     userMessages: Flow<UserMessage>,
     modifier: Modifier = Modifier,
     onUndoEntry: (String) -> Unit = {},
+    // Whether the phone has a connection; only the "restoring data" screen tells offline from failed with it.
+    online: Boolean = true,
+    onRestoringEvent: (RestoringEvent) -> Unit = {},
     // Hoisted so a test can drive navigation; production always uses the default.
     navController: NavHostController = rememberNavController(),
 ) {
     // The last real destination, remembered so that a later Loading does not tear the content down.
     var last by remember { mutableStateOf<AppDestination?>(null) }
-    // Interim: RestoringData is treated like Loading until its mockup-approved screen lands.
-    val shown = if (!destination.isTransient()) destination else last
-    SideEffect { if (!destination.isTransient()) last = destination }
+    val shown = if (destination != AppDestination.Loading) destination else last
+    SideEffect { if (destination != AppDestination.Loading) last = destination }
     if (shown == null) {
         Box(modifier = modifier.fillMaxSize().background(VytaTheme.colors.bg))
+    } else if (shown is AppDestination.RestoringData) {
+        // Not a graph: nothing to navigate in, and the graph below is rebuilt for the destination that follows.
+        RestoringDataScreen(
+            mode = shown.toMode(online),
+            onRetry = { onRestoringEvent(RestoringEvent.Retry) },
+            onContinue = { onRestoringEvent(RestoringEvent.ContinueWithoutSync) },
+            modifier = modifier,
+        )
     } else {
         VytaAppContent(shown, userMessages, onUndoEntry, navController, modifier)
     }
@@ -188,12 +201,12 @@ private fun RootGraphEffect(navController: NavController, destination: AppDestin
 private fun AppDestination.startGraph(): Any =
     when (this) {
         AppDestination.Auth -> AuthGraph
+
         AppDestination.Onboarding -> OnboardingGraph(OnboardingMode.FIRST_RUN)
+
+        // Never asked for a graph: RestoringData is shown instead of the graphs (see VytaApp).
         AppDestination.Main, AppDestination.Loading, is AppDestination.RestoringData -> MainGraph
     }
-
-private fun AppDestination.isTransient(): Boolean =
-    this == AppDestination.Loading || this is AppDestination.RestoringData
 
 private fun NavController.isEditingGoal(): Boolean =
     currentBackStack.value
