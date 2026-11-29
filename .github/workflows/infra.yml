@@ -27,6 +27,7 @@ jobs:
       BACKUP_DB_PASSWORD: ci-backup
       JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123
       COMPOSE_PROJECT_NAME: vyta-ci
+      ENV: dev
     steps:
       # Pinned by commit SHA (v7).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -77,6 +78,19 @@ jobs:
           test -z "$(docker compose exec -T postgres psql -U vyta -d vyta -Atc "SELECT to_regclass('ci_newer_schema')")"
           test "$(docker compose exec -T postgres psql -U vyta -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname LIKE 'vyta_pre_restore_%'")" = 1
           docker compose exec -T backend python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"
+
+      - name: Roll the restore back
+        run: |
+          previous=$(docker compose exec -T postgres psql -U vyta -d postgres -Atc "SELECT datname FROM pg_database WHERE datname LIKE 'vyta_pre_restore_%'" | tr -d '\r')
+          bash backup/rollback-restore.sh "$previous" --yes
+          for _ in $(seq 1 30); do
+            if docker compose exec -T backend python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"; then
+              break
+            fi
+            sleep 2
+          done
+          # The throwaway "newer schema" table is back: the rolled-back database is the old live one.
+          test -n "$(docker compose exec -T postgres psql -U vyta -d vyta -Atc "SELECT to_regclass('ci_newer_schema')")"
 
       - name: Logs on failure
         if: failure()

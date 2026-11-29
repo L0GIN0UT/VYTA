@@ -11,17 +11,25 @@ started=$(now)
 stage=init
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 base="$BACKUP_DIR/vyta-$stamp"
-PSQL_PID=""
+psql_pid=""
 snapshot=""
 line=""
 
 on_error() {
-  if [ -n "$PSQL_PID" ]; then kill "$PSQL_PID" 2>/dev/null || true; fi
+  terminate_child
+  if [ -n "$psql_pid" ]; then kill "$psql_pid" 2>/dev/null || true; fi
   rm -f "$base".*.partial
   record backup error "$started" "$(now)" "$stage"
   log "backup failed at stage $stage"
 }
+on_term() {
+  stage="terminated_at_$stage"
+  trap - ERR
+  on_error
+  exit 143
+}
 trap on_error ERR
+trap on_term TERM INT
 
 prepare_dirs
 record backup running "$started" "$started"
@@ -29,14 +37,20 @@ record backup running "$started" "$started"
 stage=snapshot
 # One long-lived psql holds the snapshot open while pg_dump and the counts read from it.
 coproc PSQL { psql --no-psqlrc -At -q -v ON_ERROR_STOP=1; }
-psql_send() { printf '%s\n' "$1" >&"${PSQL[1]}"; }
-psql_read() { read -r "$1" <&"${PSQL[0]}"; }
+# Copy right away: bash clears the coproc variables when the process exits.
+# shellcheck disable=SC2153  # PSQL_PID is set by the coproc above
+psql_pid=$PSQL_PID
+psql_in=${PSQL[1]}
+psql_out=${PSQL[0]}
+psql_send() { printf '%s\n' "$1" >&"$psql_in"; }
+# A hung psql must not hang the backup forever.
+psql_read() { read -r -t 60 "$1" <&"$psql_out"; }
 psql_send "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;"
 psql_send "SELECT pg_export_snapshot();"
 psql_read snapshot
 
 stage=dump
-pg_dump --format=custom --compress=6 --no-owner --no-privileges --snapshot="$snapshot" \
+run_bg pg_dump --format=custom --compress=6 --no-owner --no-privileges --snapshot="$snapshot" \
   --file="$base.dump.partial"
 
 stage=meta
@@ -53,14 +67,14 @@ stage=meta
 } >"$base.meta.partial"
 psql_send "COMMIT;"
 psql_send '\q'
-wait "$PSQL_PID"
-PSQL_PID=""
+wait "$psql_pid"
+psql_pid=""
 snapshot=""
 line=""
 
 stage=verify_archive
 # Reads and decompresses every data block (a table of contents alone would miss truncation).
-pg_restore --file=/dev/null "$base.dump.partial"
+run_bg pg_restore --file=/dev/null "$base.dump.partial"
 
 stage=checksum
 sync "$base.dump.partial"

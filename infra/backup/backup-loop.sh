@@ -25,8 +25,15 @@ trap on_term TERM INT
 run_child() {
   "$@" &
   child=$!
-  wait "$child" || log "$(basename "$1") failed, will retry at the next check"
+  local rc=0
+  wait "$child" || rc=$?
+  # A TERM interrupts `wait` while the child (which got the forwarded signal) is still
+  # cleaning up: wait for it, so the container's grace period is really used.
+  while kill -0 "$child" 2>/dev/null; do wait "$child" || rc=$?; done
   child=""
+  if [ "$rc" -ne 0 ] && [ "$stop" = 0 ]; then
+    log "$(basename "$1") failed, will retry at the next check"
+  fi
 }
 
 tick() {
@@ -38,6 +45,10 @@ tick() {
   fi
 }
 
+if [ -z "${PGPASSWORD:-}" ]; then
+  log "BACKUP_DB_PASSWORD is not set (secret missing or empty); refusing to start"
+  exit 1
+fi
 prepare_dirs
 log "backup service started"
 while [ "$stop" = 0 ]; do

@@ -1,5 +1,8 @@
 name: vyta
 
+# Fails the whole file early when the backup password is missing (the secret would be empty).
+x-require-backup-password: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD in infra/.env}
+
 # Settings shared by the API and the maintenance service (same image, same data).
 x-backend-env: &backend-env
   DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vyta}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vyta}

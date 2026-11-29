@@ -58,7 +58,9 @@ admin_psql -c "DROP DATABASE IF EXISTS \"$fresh\"" -c "CREATE DATABASE \"$fresh\
 
 # The helper commands below act on the fresh database, not on the live one.
 base_url="$("${compose[@]}" run --rm --no-deps -T --entrypoint printenv backend DATABASE_URL | tr -d '\r')"
-env_args=(-e "DATABASE_URL=${base_url%/*}/$fresh")
+# The URL holds the DB password: pass it through the environment, never as an argument.
+export DATABASE_URL="${base_url%/*}/$fresh"
+env_args=(-e DATABASE_URL)
 
 step="4/8 migrating the restored copy to the current schema"
 echo "$step"
@@ -78,13 +80,23 @@ run_backend python -m app.cli revoke-all-sessions
 
 step="8/8 swapping the databases and starting the application"
 echo "$step"
-# Nothing but this script is connected: the application services are stopped.
-admin_psql -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$db', '$fresh') AND pid <> pg_backend_pid()" >/dev/null
-admin_psql -c "BEGIN; ALTER DATABASE \"$db\" RENAME TO \"$previous\"; ALTER DATABASE \"$fresh\" RENAME TO \"$db\"; COMMIT;"
-swapped=1
+# Only this script should be connected (the application services are stopped); a stray
+# connection can make the rename fail, so terminate and retry a few times.
+for attempt in 1 2 3; do
+  admin_psql -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$db', '$fresh') AND pid <> pg_backend_pid()" >/dev/null
+  if admin_psql -c "BEGIN; ALTER DATABASE \"$db\" RENAME TO \"$previous\"; ALTER DATABASE \"$fresh\" RENAME TO \"$db\"; COMMIT;"; then
+    swapped=1
+    break
+  fi
+  echo "rename attempt $attempt failed, retrying" >&2
+  sleep 2
+done
+[ "$swapped" = 1 ]
+unset DATABASE_URL
 "${compose[@]}" up -d backend maintenance backup
 
 echo "Done. The previous database is kept as $previous."
 echo "Check: curl -fsS http://127.0.0.1:8000/ready"
-echo "Rollback: stop backend maintenance backup; ALTER DATABASE \"$db\" RENAME TO \"${db}_failed\"; ALTER DATABASE \"$previous\" RENAME TO \"$db\";"
-echo "Drop the old copy when satisfied: DROP DATABASE \"$previous\";"
+echo "Rollback (also re-applies deletions and revokes sessions): backup/rollback-restore.sh $previous --yes"
+echo "PRIVACY: it still holds data of accounts deleted since; drop it within 24 hours:"
+echo "  docker compose exec postgres psql -U $db_user -d postgres -c 'DROP DATABASE \"$previous\"'"

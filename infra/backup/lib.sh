@@ -30,6 +30,23 @@ now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # Structured line; messages are fixed strings (no user data, no secrets).
 log() { printf '{"time":"%s","service":"backup","msg":"%s"}\n' "$(now)" "$*"; }
 
+child_pid=""
+
+# run_bg <command...>: run in the background and wait, so a TERM trap fires immediately
+# (bash defers traps while a foreground command runs) and can stop the child.
+run_bg() {
+  "$@" &
+  child_pid=$!
+  local rc=0
+  wait "$child_pid" || rc=$?
+  child_pid=""
+  return "$rc"
+}
+
+terminate_child() {
+  if [ -n "$child_pid" ]; then kill "$child_pid" 2>/dev/null || true; fi
+}
+
 prepare_dirs() {
   mkdir -p "$BACKUP_DIR" "$STATE_DIR" "$STATUS_DIR"
   chmod 700 "$BACKUP_DIR" "$STATE_DIR"

@@ -85,6 +85,11 @@ left=$(in_backup bash -c 'ls -1 /backups/vyta-*.dump | wc -l')
 [ "$left" -eq 3 ] || fail "expected the 3 newest backups to remain, found $left"
 if in_backup bash -c 'ls /backups/vyta-2020*' >/dev/null 2>&1; then fail "old sets survived"; fi
 
+echo "TERM during a backup stops it cleanly and leaves no partial files"
+rc=$(in_backup bash -c 'bash /opt/backup/backup.sh >/dev/null & pid=$!; sleep 0.4; kill -TERM $pid; wait $pid; echo $?' | tail -n 1)
+case "$rc" in 0 | 143) ;; *) fail "unexpected exit code $rc after TERM" ;; esac
+if in_backup bash -c 'ls /backups/*.partial' >/dev/null 2>&1; then fail "partial files left after TERM"; fi
+
 echo "a damaged last_success marker only makes the job due again"
 in_backup bash -c 'printf "not a date" > /backups/.state/backup.last_success'
 in_backup bash -c 'source /opt/backup/lib.sh; [ "$(age_s backup)" -ge 999999999 ]' || fail "damaged marker not handled"

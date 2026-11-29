@@ -22,11 +22,19 @@ cleanup() {
   fi
 }
 on_error() {
+  terminate_child
   cleanup
   record restore_verify error "$started" "$(now)" "$stage"
   log "restore verification failed at stage $stage"
 }
+on_term() {
+  stage="terminated_at_$stage"
+  trap - ERR
+  on_error
+  exit 143
+}
 trap on_error ERR
+trap on_term TERM INT
 trap cleanup EXIT
 
 prepare_dirs
@@ -47,8 +55,8 @@ pg_ctl -D "$work/data" -w -s -l "$work/pg.log" \
 
 stage=restore
 local_psql -d postgres -c 'CREATE DATABASE verify' >/dev/null
-PGHOST="$work" PGUSER=postgres PGPASSWORD="" pg_restore --exit-on-error --no-owner --no-privileges \
-  --dbname=verify "$dump"
+PGHOST="$work" PGUSER=postgres PGPASSWORD="" run_bg pg_restore --exit-on-error \
+  --no-owner --no-privileges --dbname=verify "$dump"
 
 meta="${dump%.dump}.meta"
 
@@ -63,7 +71,8 @@ stage=check_row_counts
 for table in "${CORE_TABLES[@]}"; do
   want=$(sed -n "s/^rows\\.$table=//p" "$meta")
   have=$(local_psql -d verify -c "SELECT count(*) FROM $table")
-  [ -n "$want" ] && [ "$have" = "$want" ]
+  [ -n "$want" ]
+  [ "$have" = "$want" ]
 done
 
 stage=check_server_state
