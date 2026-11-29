@@ -14,19 +14,17 @@ from app.core.errors import (
     AccountDisabled,
     EmailTaken,
     InvalidCredentials,
-    InviteInvalid,
     RefreshReused,
     TokenInvalid,
     WeakPassword,
 )
 from app.core.ids import uuid7
-from app.models import Invite, RefreshToken, User, UserRole, UserStatus
+from app.models import RefreshToken, User, UserRole, UserStatus
 
 log = structlog.get_logger()
 
 MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 128
-MAX_INVITE_INPUT_LENGTH = 64
 
 
 @dataclass(frozen=True)
@@ -52,54 +50,11 @@ class AuthService:
         self._settings = settings
         self._clock = clock
 
-    # ---- register -------------------------------------------------------------------------
+    # ---- sessions ---------------------------------------------------------------------------
 
-    async def register(self, *, invite_code: str, email: str, password: str) -> IssuedSession:
-        validate_password(password)
-        # Cheap rejection first: no Argon2 work for malformed codes.
-        canonical = (
-            security.normalize_invite_code(invite_code)
-            if len(invite_code) <= MAX_INVITE_INPUT_LENGTH
-            else None
-        )
-        if canonical is None:
-            raise InviteInvalid
-        code_hash = security.hash_invite_code(canonical)
-        # Hash before taking the invite row lock so the lock is held only briefly.
-        password_hash = await security.hash_password(password)
-        now = self._clock()
-
-        # Row lock: a concurrent registration with the same code waits here, then sees used_by.
-        invite = (
-            await self._session.execute(
-                select(Invite).where(Invite.code_hash == code_hash).with_for_update()
-            )
-        ).scalar_one_or_none()
-        if (
-            invite is None
-            or invite.used_by is not None
-            or invite.revoked_at is not None
-            or invite.expires_at <= now
-        ):
-            raise InviteInvalid
-
-        # Checked only after the invite is valid, so e-mail existence is not probeable without
-        # a live invite code.
-        if await self._email_taken(email):
-            raise EmailTaken
-
-        user = User(email=email, password_hash=password_hash)
-        self._session.add(user)
-        try:
-            await self._session.flush()
-        except IntegrityError as exc:
-            raise EmailTaken from exc
-        invite.used_by = user.id
-        invite.used_at = now
-        issued = await self._issue(user, family_id=uuid7(), now=now)
-        await self._session.commit()
-        log.info("user_registered", user_id=str(user.id))
-        return issued
+    async def issue_session(self, user: User) -> IssuedSession:
+        """New session (new refresh family) for `user`; the caller commits."""
+        return await self._issue(user, family_id=uuid7(), now=self._clock())
 
     # ---- login ----------------------------------------------------------------------------
 
@@ -221,7 +176,7 @@ class AuthService:
 
     # ---- helpers --------------------------------------------------------------------------
 
-    async def _email_taken(self, email: str) -> bool:
+    async def email_taken(self, email: str) -> bool:
         found = (
             await self._session.execute(select(User.id).where(User.email == email))
         ).scalar_one_or_none()

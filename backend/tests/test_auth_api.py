@@ -119,41 +119,6 @@ async def test_concurrent_double_registration_creates_one_user(
     assert await count_rows(api_app, "users") == 2  # admin + exactly one new user
 
 
-async def test_email_taken_case_insensitive_and_invite_not_burned(
-    api: httpx.AsyncClient, api_app: FastAPI, clock: MutableClock, admin: User
-) -> None:
-    await registered(api, api_app, clock, admin, "dup@example.com")
-    code = await make_invite(api_app, clock, admin)
-    resp = await register(api, code, "DUP@example.com")
-    assert resp.status_code == 409
-    assert resp.json()["code"] == "email_taken"
-    # The failed attempt must not consume the invite.
-    assert (await register(api, code, "other@example.com")).status_code == 201
-
-
-async def test_unique_violation_race_maps_to_email_taken(
-    api: httpx.AsyncClient,
-    api_app: FastAPI,
-    clock: MutableClock,
-    admin: User,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The pre-check passes (simulated race), the unique index still stops the duplicate."""
-    from app.services.auth import AuthService
-
-    await registered(api, api_app, clock, admin, "race@example.com")
-    code = await make_invite(api_app, clock, admin)
-
-    async def not_taken(_self: AuthService, _email: str) -> bool:
-        return False
-
-    monkeypatch.setattr(AuthService, "_email_taken", not_taken)
-    resp = await register(api, code, "race@example.com")
-    assert resp.status_code == 409
-    assert resp.json()["code"] == "email_taken"
-    assert (await register(api, code, "fresh@example.com")).status_code == 201
-
-
 @pytest.mark.parametrize("password", ["short", "x" * 9, "x" * 129, "x" * 2_000, ""])
 async def test_weak_password(
     api: httpx.AsyncClient, api_app: FastAPI, clock: MutableClock, admin: User, password: str
@@ -174,7 +139,7 @@ async def test_password_boundaries_ok(
 
 async def test_validation_errors_do_not_echo_input(api: httpx.AsyncClient) -> None:
     resp = await api.post(
-        "/v1/auth/register",
+        "/v1/auth/register/start",
         json={"invite_code": "x", "email": "not-an-email", "password": "SuperSecret-123"},
     )
     assert resp.status_code == 422
@@ -187,8 +152,8 @@ async def test_register_rejects_client_supplied_role(
 ) -> None:
     code = await make_invite(api_app, clock, admin)
     resp = await api.post(
-        "/v1/auth/register",
-        json={"invite_code": code, "email": "r@example.com", "password": PASSWORD, "role": "admin"},
+        "/v1/auth/register/start",
+        json={"invite_code": code, "email": "r@example.com", "role": "admin"},
     )
     assert resp.status_code == 422
 

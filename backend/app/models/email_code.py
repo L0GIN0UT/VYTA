@@ -46,10 +46,14 @@ class EmailCode(Base):
         ),
         # Registration happens before the user exists; every other purpose targets a user.
         CheckConstraint("(purpose = 'register') = (user_id IS NULL)", name="user_iff_not_register"),
+        CheckConstraint("invite_id IS NULL OR purpose = 'register'", name="invite_only_register"),
         CheckConstraint("char_length(code_hash) = 64", name="code_hash_len"),
         CheckConstraint("attempts >= 0", name="attempts_non_negative"),
         CheckConstraint("max_attempts > 0", name="max_attempts_positive"),
         CheckConstraint("attempts <= max_attempts", name="attempts_within_max"),
+        CheckConstraint(
+            "failed_attempts >= 0 AND failed_attempts <= attempts", name="failed_within_attempts"
+        ),
         CheckConstraint("expires_at > created_at", name="expires_after_created"),
         CheckConstraint(
             "NOT (consumed_at IS NOT NULL AND revoked_at IS NOT NULL)",
@@ -64,6 +68,8 @@ class EmailCode(Base):
             postgresql_where=text("consumed_at IS NULL AND revoked_at IS NULL"),
         ),
         Index("ix_email_codes_expires_at", "expires_at"),
+        # Daily cap and failure lock sum over one address's recent rows.
+        Index("ix_email_codes_email_created_at", "email", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
@@ -80,6 +86,15 @@ class EmailCode(Base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
+    # Only for 'register': the invite this code was requested with. Verification and completion
+    # re-validate it under a row lock, and it is consumed only when the account is created.
+    invite_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("invites.id", ondelete="CASCADE"), index=True
+    )
+    # WRONG guesses only (`attempts` also counts the correct one): they drive the per-address
+    # temporary lock, so a legitimate success never moves a user closer to a lock.
+    failed_attempts: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    last_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Issuers set created_at from the injected clock (the DB default is only for raw inserts).
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

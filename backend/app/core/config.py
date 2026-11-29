@@ -59,8 +59,29 @@ class Settings(DatabaseSettings):
     SMTP_PORT: int = Field(default=587, gt=0, le=65535)
     SMTP_USERNAME: str = ""
     SMTP_PASSWORD: SecretStr = SecretStr("")
-    # No plain-text mode exists; certificates are always verified by the sender.
-    SMTP_TLS_MODE: Literal["starttls", "implicit"] = "starttls"
+    # Certificates are always verified. "none" (plain SMTP, for the local Mailpit catcher only)
+    # is accepted exclusively when ENV=dev.
+    SMTP_TLS_MODE: Literal["starttls", "implicit", "none"] = "starttls"
+    SMTP_TIMEOUT_S: float = Field(default=10.0, gt=0)
+
+    # E-mail code flows (docs/api/auth.md). Per-address caps are persisted (email_codes rows);
+    # the per-IP / per-user buckets are in-memory like the login limits.
+    EMAIL_CODE_DAILY_CAP: int = Field(default=10, gt=0)
+    # WRONG guesses (correct ones never count) summed over an address's codes of one purpose in
+    # 24 h; reaching the cap locks verification of that purpose and address for
+    # EMAIL_CODE_FAIL_LOCK_S after the last wrong guess. The daily cap is per purpose as well.
+    EMAIL_CODE_FAIL_CAP: int = Field(default=20, gt=0)
+    EMAIL_CODE_FAIL_LOCK_S: int = Field(default=3600, gt=0)
+    EMAIL_TOKEN_TTL_MIN: int = Field(default=10, gt=0)
+    CODE_START_IP_RATE_LIMIT: int = Field(default=10, gt=0)
+    CODE_START_EMAIL_RATE_LIMIT: int = Field(default=5, gt=0)
+    CODE_START_RATE_WINDOW_S: int = Field(default=3600, gt=0)
+    CODE_VERIFY_IP_RATE_LIMIT: int = Field(default=30, gt=0)
+    CODE_VERIFY_EMAIL_RATE_LIMIT: int = Field(default=10, gt=0)
+    CODE_VERIFY_RATE_WINDOW_S: int = Field(default=15 * 60, gt=0)
+    # Signed-in password change: per user (start asks for the current password -> Argon2).
+    ME_PASSWORD_RATE_LIMIT: int = Field(default=5, gt=0)
+    ME_PASSWORD_RATE_WINDOW_S: int = Field(default=15 * 60, gt=0)
 
     DB_POOL_SIZE: int = Field(default=5, gt=0)
     DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
@@ -149,6 +170,20 @@ class Settings(DatabaseSettings):
                 raise ValueError("OFF_USER_AGENT is required in prod when OFF_ENABLED")
             if not self.OFF_BASE_URL.lower().startswith("https://"):
                 raise ValueError("OFF_BASE_URL must use https in prod")
+        return self
+
+    @model_validator(mode="after")
+    def _require_pepper_when_mail_enabled(self) -> "Settings":
+        # Codes are only mailed with a stable pepper; without one a restart would silently
+        # invalidate every outstanding code.
+        if self.MAIL_ENABLED and not self.EMAIL_CODE_PEPPER.get_secret_value():
+            raise ValueError("EMAIL_CODE_PEPPER is required when MAIL_ENABLED=true")
+        return self
+
+    @model_validator(mode="after")
+    def _plain_smtp_only_in_dev(self) -> "Settings":
+        if self.SMTP_TLS_MODE == "none" and self.ENV != "dev":
+            raise ValueError('SMTP_TLS_MODE="none" is allowed only with ENV=dev')
         return self
 
     @model_validator(mode="after")

@@ -24,7 +24,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vyta}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vyta}
-      ENV: ${ENV:-dev}
+      ENV: ${ENV:?ENV is required (dev or prod)}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (>= 32 chars) in infra/.env}
@@ -39,11 +39,32 @@ services:
       LOGIN_IP_RATE_WINDOW_S: ${LOGIN_IP_RATE_WINDOW_S:-900}
       ARGON2_MAX_CONCURRENCY: ${ARGON2_MAX_CONCURRENCY:-3}
       TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
+      # E-mail codes (docs/api/auth.md). Dev: MAIL_ENABLED=true, SMTP_HOST=mailpit,
+      # SMTP_PORT=1025, SMTP_TLS_MODE=none (ENV=dev only); the dev profile shows messages at
+      # http://127.0.0.1:8025. Prod needs a real pepper
+      # (>= 32 chars, different from JWT_SECRET) and TLS SMTP.
+      EMAIL_CODE_PEPPER: ${EMAIL_CODE_PEPPER:-}
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      MAIL_FROM: ${MAIL_FROM:-VYTA <no-reply@localhost>}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-starttls}
     ports:
       # Loopback only: the public entry point is cloudflared. TRUST_PROXY_HEADERS may be enabled
       # in prod only because the app is reachable solely through cloudflared (otherwise clients
       # could spoof CF-Connecting-IP and dodge rate limits).
       - "127.0.0.1:8000:8000"
+
+  # Development mail catcher (profile "dev": `docker compose --profile dev up`). Web UI on
+  # http://127.0.0.1:8025, SMTP on 1025 inside the compose network. Loopback only, never in prod.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: ["dev"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
   # TODO(roadmap phase 4.7): ml-worker (photo jobs from the Postgres queue).
   # TODO(roadmap phase 4.7): vlm (GPU profile).

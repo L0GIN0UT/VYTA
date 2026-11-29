@@ -143,6 +143,16 @@ class EmailCodeInvalid(DomainError):
     status, code, title = 400, "code_invalid", "Code is invalid or expired"
 
 
+class RegistrationTokenInvalid(DomainError):
+    """Unknown, used, expired registration token (or its invite/e-mail no longer qualifies)."""
+
+    status, code, title = 400, "registration_token_invalid", "Registration token is invalid"
+
+
+class ResetTokenInvalid(DomainError):
+    status, code, title = 400, "reset_token_invalid", "Reset token is invalid"
+
+
 class EmailCodeCooldown(DomainError):
     """A new code was requested too soon after the previous one."""
 
@@ -150,6 +160,12 @@ class EmailCodeCooldown(DomainError):
 
     def __init__(self, retry_after_s: int) -> None:
         super().__init__(headers={"Retry-After": str(retry_after_s)})
+
+
+class UserDisabled(DomainError):
+    """The target account is disabled (e.g. no password-reset code is issued for it)."""
+
+    status, code, title = 409, "user_disabled", "The account is disabled"
 
 
 class LastAdmin(DomainError):

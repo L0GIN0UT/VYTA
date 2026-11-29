@@ -110,7 +110,7 @@ async def test_concurrent_failures_share_one_upstream_request(
     capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub
 ) -> None:
     off_stub.responses[GTIN_A] = httpx.Response(500)
-    off_stub.delay_s = 0.1
+    off_stub.delay_s = 1.0  # long enough that all 5 requests overlap even on a loaded machine
     responses = await asyncio.gather(*(capi.get(url(GTIN_A), headers=alice_c) for _ in range(5)))
     assert [r.status_code for r in responses] == [503] * 5
     assert off_stub.calls == 1

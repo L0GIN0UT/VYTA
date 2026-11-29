@@ -33,6 +33,41 @@ uv run uvicorn app.main:create_app --factory --reload
 
 API contract: `docs/api/auth.md`. Rate limiting is in-memory (per process).
 
+## E-mail codes and mail
+
+Registration, forgot-password and password change use e-mailed 6-digit codes.
+
+| Env var | Default | Notes |
+|---|---|---|
+| `EMAIL_CODE_PEPPER` | empty | HMAC key for codes; required (>= 32 chars, different from `JWT_SECRET`) when `ENV=prod`, and whenever `MAIL_ENABLED=true`. Rotating it invalidates outstanding codes. Empty in dev: a per-process key and a startup warning |
+| `MAIL_ENABLED` | `false` | `false` = log-only sink (metadata, never the code); `true` = SMTP |
+| `MAIL_FROM` | `VYTA <no-reply@localhost>` | sender address |
+| `SMTP_HOST` / `SMTP_PORT` | empty / `587` | required in prod |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | empty | secrets: env only |
+| `SMTP_TLS_MODE` | `starttls` | `starttls` or `implicit`; certificates are always verified. `none` (plain SMTP for Mailpit) is accepted only with `ENV=dev` |
+| `SMTP_TIMEOUT_S` | `10` | per message |
+| `EMAIL_CODE_TTL_MIN` / `EMAIL_CODE_MAX_ATTEMPTS` / `EMAIL_CODE_RESEND_COOLDOWN_S` | `15` / `5` / `60` | code lifetime, wrong guesses per code, resend pause |
+| `EMAIL_CODE_DAILY_CAP` | `10` | codes per address and purpose per 24 h |
+| `EMAIL_CODE_FAIL_CAP` / `EMAIL_CODE_FAIL_LOCK_S` | `20` / `3600` | wrong guesses per address and purpose per 24 h, then verification is refused for this long |
+| `EMAIL_TOKEN_TTL_MIN` | `10` | registration / reset token lifetime |
+| `CODE_START_IP_RATE_LIMIT` / `CODE_START_EMAIL_RATE_LIMIT` / `CODE_START_RATE_WINDOW_S` | `10` / `5` / `3600` | forgot per IP; silent per-address bucket for start and forgot (register start also uses `REGISTER_RATE_LIMIT`) |
+| `CODE_VERIFY_IP_RATE_LIMIT` / `CODE_VERIFY_EMAIL_RATE_LIMIT` / `CODE_VERIFY_RATE_WINDOW_S` | `30` / `10` / `900` | verify and token redemption |
+| `ME_PASSWORD_RATE_LIMIT` / `ME_PASSWORD_RATE_WINDOW_S` | `5` / `900` | `/v1/me/password/*`, per user, separate buckets for start and complete |
+| `PASSWORD_RESET_RATE_LIMIT` / `PASSWORD_RESET_RATE_WINDOW_S` / `PASSWORD_RESET_TTL_H` | `5` / `3600` / `24` | admin fallback code: per admin, and its lifetime |
+
+### Viewing mail in development
+
+```sh
+cd infra
+docker compose --profile dev up -d mailpit
+# backend env (infra/.env): ENV=dev MAIL_ENABLED=true EMAIL_CODE_PEPPER=<32+ chars>
+#   SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_TLS_MODE=none
+```
+
+Mailpit's web UI is on http://127.0.0.1:8025 (loopback only). Without Mailpit set
+`MAIL_ENABLED=false`: the log sink shows that a mail was produced but never its content; use the
+admin fallback (`POST /v1/admin/users/{id}/password-reset`) to get a code in that mode.
+
 ## Catalog and Open Food Facts configuration
 
 | Env var | Default | Notes |
@@ -66,7 +101,7 @@ Then log in, and create invites via `POST /v1/admin/invites`.
 
 ```sh
 cd infra
-cp .env.example .env        # then set POSTGRES_PASSWORD and JWT_SECRET
+cp .env.example .env        # then set ENV, POSTGRES_PASSWORD and JWT_SECRET (ENV is required)
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 curl localhost:8000/ready
 docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v

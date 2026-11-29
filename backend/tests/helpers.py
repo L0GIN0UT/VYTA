@@ -9,6 +9,7 @@ from app.core import security
 from app.models import Invite, User, UserRole
 from app.services.auth import create_user
 from tests.conftest import MutableClock
+from tests.mail_support import FakeMailSender
 
 PASSWORD = "correct horse battery"
 
@@ -65,9 +66,21 @@ async def count_rows(app: FastAPI, table: str) -> int:
 async def register(
     api: httpx.AsyncClient, code: str, email: str, password: str = PASSWORD
 ) -> httpx.Response:
+    """Whole e-mail-code registration; returns the response of the first step that failed, else
+    the final 201 session response."""
+    mailbox = FakeMailSender.mailbox()
+    started = await api.post("/v1/auth/register/start", json={"invite_code": code, "email": email})
+    if started.status_code != 202:
+        return started
+    verified = await api.post(
+        "/v1/auth/register/verify",
+        json={"email": email, "code": mailbox.last_code(email.strip().lower())},
+    )
+    if verified.status_code != 200:
+        return verified
     return await api.post(
-        "/v1/auth/register",
-        json={"invite_code": code, "email": email, "password": password},
+        "/v1/auth/register/complete",
+        json={"registration_token": verified.json()["registration_token"], "password": password},
     )
 
 

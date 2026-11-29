@@ -179,12 +179,15 @@ erDiagram
 
 ## Сервер: администрирование и жизненный цикл данных (схема, 4.8/4.9)
 
-Миграция `20261129_0005_admin_and_lifecycle`. `users.session_version` (int, по умолчанию 0) растёт при сбросе пароля и блокировке. `email_codes` — одноразовые коды из письма (регистрация, забытый пароль, смена пароля; админский сброс — запасной путь). Хэш кода — HMAC-SHA256 с серверным pepper из окружения: 6-значный код против голого хэша подбирается мгновенно. Один активный код на пару (purpose, email) — частичный уникальный индекс. `created_by` — `ON DELETE SET NULL`.
+Миграция `20261129_0005_admin_and_lifecycle`. `users.session_version` (int, по умолчанию 0) растёт при сбросе пароля и блокировке. `email_codes` — одноразовые коды из письма (регистрация, забытый пароль, смена пароля; админский сброс — запасной путь). Хэш кода — HMAC-SHA256 с серверным pepper из окружения: 6-значный код против голого хэша подбирается мгновенно. Один активный код на пару (purpose, email) — частичный уникальный индекс. Миграция `20261129_0006_email_auth`: `email_codes.invite_id` (код регистрации привязан к инвайту) и `failed_attempts` и `last_failed_at` (временная блокировка по назначению и адресу), индекс `(email, created_at)`; `email_tokens` — одноразовые токены регистрации и сброса после верного кода (в БД только SHA-256). `created_by` — `ON DELETE SET NULL`.
 
 ```mermaid
 erDiagram
     users |o--o{ email_codes : "для (user_id, CASCADE)"
     users |o--o{ email_codes : "выдал (created_by, SET NULL)"
+    invites |o--o{ email_codes : "для регистрации (invite_id, CASCADE)"
+    users |o--o{ email_tokens : "сброс (user_id, CASCADE)"
+    invites |o--o{ email_tokens : "регистрация (invite_id, CASCADE)"
 
     email_codes {
         uuid id PK "UUIDv7"
@@ -199,6 +202,20 @@ erDiagram
         timestamptz expires_at "больше created_at"
         timestamptz consumed_at "не вместе с revoked_at"
         timestamptz revoked_at
+        uuid invite_id FK "nullable, только для register"
+        int failed_attempts "только неверные, не больше attempts"
+        timestamptz last_failed_at "последняя неверная попытка"
+    }
+    email_tokens {
+        uuid id PK "UUIDv7"
+        varchar kind "registration, password_reset"
+        varchar token_hash "SHA-256, уникален"
+        citext email
+        uuid user_id FK "только для password_reset"
+        uuid invite_id FK "только для registration"
+        timestamptz created_at
+        timestamptz expires_at "10 минут"
+        timestamptz consumed_at "одноразовый"
     }
     server_state {
         smallint id PK "всегда 1"

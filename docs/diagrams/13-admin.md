@@ -63,3 +63,28 @@ sequenceDiagram
         API-->>U: 403 account_disabled
     end
 ```
+
+## Запасной код сброса пароля
+
+```mermaid
+sequenceDiagram
+    actor Adm as Администратор
+    participant API as Backend
+    participant DB as PostgreSQL
+    actor U as Пользователь
+
+    Adm->>API: POST /v1/admin/users/{id}/password-reset
+    API->>API: Лимит админки и отдельный лимит на выдачу кодов
+    API->>DB: refresh_tokens, затем строка цели (lock_user_for_credential_change)
+    alt цель — другой администратор
+        API-->>Adm: 403 forbidden
+    else цель отключена
+        API-->>Adm: 409 user_disabled
+    else
+        API->>DB: отозвать прежний код, INSERT email_codes (HMAC, created_by = админ, TTL 24 ч)
+        API-->>Adm: 201 code, expires_at (больше код не показывается)
+        Adm->>U: передаёт код по надёжному каналу
+        U->>API: POST /v1/auth/password/verify, затем /reset
+        API-->>U: токен сброса, затем 204 (все сессии отозваны)
+    end
+```

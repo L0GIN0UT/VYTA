@@ -19,6 +19,7 @@ from app.core.config import Settings, get_database_settings, get_settings
 from app.main import create_app
 from app.models import User, UserRole
 from app.services.auth import create_user
+from tests.mail_support import FakeMailSender
 
 TEST_JWT_SECRET = "test-only-secret-" + "k" * 32
 TEST_EMAIL_CODE_PEPPER = "test-only-pepper-" + "p" * 32
@@ -85,7 +86,7 @@ async def alembic_downgrade(revision: str) -> None:
 
 @pytest.fixture
 async def app(clean_db: str) -> AsyncIterator[FastAPI]:
-    application = create_app(make_settings(clean_db))
+    application = create_app(make_settings(clean_db), mail_sender=FakeMailSender())
     async with application.router.lifespan_context(application):
         yield application
 
@@ -127,6 +128,12 @@ def make_settings(database_url: str, **overrides: object) -> Settings:
         # High limits so ordinary tests are not throttled; rate-limit tests override these.
         "LOGIN_RATE_LIMIT": 1000,
         "REGISTER_RATE_LIMIT": 1000,
+        "CODE_START_IP_RATE_LIMIT": 1000,
+        "CODE_START_EMAIL_RATE_LIMIT": 1000,
+        "CODE_VERIFY_IP_RATE_LIMIT": 1000,
+        "CODE_VERIFY_EMAIL_RATE_LIMIT": 1000,
+        "ME_PASSWORD_RATE_LIMIT": 1000,
+        "PASSWORD_RESET_RATE_LIMIT": 1000,
         "SYNC_PUSH_RATE_LIMIT": 100_000,
         "SYNC_PULL_RATE_LIMIT": 100_000,
     }
@@ -138,7 +145,7 @@ def make_settings(database_url: str, **overrides: object) -> Settings:
 async def api_app(clean_db: str, clock: MutableClock) -> AsyncIterator[FastAPI]:
     """App against a fully migrated database."""
     await alembic_upgrade()
-    application = create_app(make_settings(clean_db), clock=clock)
+    application = create_app(make_settings(clean_db), clock=clock, mail_sender=FakeMailSender())
     async with application.router.lifespan_context(application):
         yield application
 
@@ -266,3 +273,15 @@ async def alice_c(capi: httpx.AsyncClient, catalog_app: FastAPI) -> dict[str, st
 @pytest.fixture
 async def bob_c(capi: httpx.AsyncClient, catalog_app: FastAPI) -> dict[str, str]:
     return await _login_headers(capi, catalog_app, "bob@example.com")
+
+
+@pytest.fixture
+def fixed_codes(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Make issued e-mail codes predictable: extend the returned list with the codes you want."""
+    queue: list[str] = []
+
+    def fake() -> str:
+        return queue.pop(0) if queue else "999999"
+
+    monkeypatch.setattr("app.services.email_codes.generate_code", fake)
+    yield queue

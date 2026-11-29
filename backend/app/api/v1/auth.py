@@ -1,33 +1,65 @@
-from fastapi import APIRouter, Depends, Response
+from typing import Any
 
-from app.api.deps import AuthRateLimitsDep, AuthServiceDep, register_rate_limit
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
+
+from app.api.deps import (
+    AuthRateLimitsDep,
+    AuthServiceDep,
+    MailSenderDep,
+    RegistrationServiceDep,
+    no_store,
+    send_after_response,
+)
 from app.schemas.auth import (
+    CodeVerifyRequest,
     LoginRequest,
     RefreshRequest,
-    RegisterRequest,
+    RegisterCompleteRequest,
+    RegisterStartRequest,
+    RegistrationTokenOut,
     SessionOut,
-    UserOut,
+    session_out,
 )
-from app.services.auth import IssuedSession
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def _session_out(issued: IssuedSession) -> SessionOut:
-    return SessionOut(
-        access_token=issued.access_token,
-        refresh_token=issued.refresh_token,
-        expires_in=issued.expires_in,
-        user=UserOut(id=issued.user.id, email=issued.user.email, role=issued.user.role.value),
+@router.post("/register/start", status_code=202)
+async def register_start(
+    body: RegisterStartRequest,
+    service: RegistrationServiceDep,
+    limits: AuthRateLimitsDep,
+    sender: MailSenderDep,
+    background: BackgroundTasks,
+) -> dict[str, Any]:
+    await limits.check_code_start_ip(register=True)
+    mail = await service.start(
+        invite_code=body.invite_code,
+        email=body.email,
+        address_gate=limits.address_gate(body.email),
     )
+    send_after_response(background, sender, mail)
+    return {}
 
 
-@router.post("/register", status_code=201, dependencies=[Depends(register_rate_limit)])
-async def register(body: RegisterRequest, service: AuthServiceDep) -> SessionOut:
-    issued = await service.register(
-        invite_code=body.invite_code, email=body.email, password=body.password
+@router.post("/register/verify", dependencies=[Depends(no_store)])
+async def register_verify(
+    body: CodeVerifyRequest, service: RegistrationServiceDep, limits: AuthRateLimitsDep
+) -> RegistrationTokenOut:
+    await limits.check_code_verify(body.email)
+    token = await service.verify(email=body.email, code=body.code)
+    return RegistrationTokenOut(registration_token=token.token, expires_in_s=token.expires_in_s)
+
+
+@router.post("/register/complete", status_code=201, dependencies=[Depends(no_store)])
+async def register_complete(
+    body: RegisterCompleteRequest, service: RegistrationServiceDep, limits: AuthRateLimitsDep
+) -> SessionOut:
+    await limits.check_token_redeem()
+    issued = await service.complete(
+        registration_token=body.registration_token, password=body.password
     )
-    return _session_out(issued)
+    return session_out(issued)
 
 
 @router.post("/login")
@@ -36,12 +68,12 @@ async def login(
 ) -> SessionOut:
     # The e-mail is only known after body parsing, hence an explicit call, not a dependency.
     await limits.check_login(body.email)
-    return _session_out(await service.login(email=body.email, password=body.password))
+    return session_out(await service.login(email=body.email, password=body.password))
 
 
 @router.post("/refresh")
 async def refresh(body: RefreshRequest, service: AuthServiceDep) -> SessionOut:
-    return _session_out(await service.refresh(refresh_token=body.refresh_token))
+    return session_out(await service.refresh(refresh_token=body.refresh_token))
 
 
 @router.post("/logout", status_code=204)
