@@ -1,7 +1,7 @@
 """Domain exceptions and their single mapping to RFC 9457 problem+json responses."""
 
 from http import HTTPStatus
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import structlog
 from fastapi import FastAPI, Request
@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
 log = structlog.get_logger()
+RESERVED_PROBLEM_KEYS = frozenset({"type", "title", "status", "code", "detail"})
 
 
 class DomainError(Exception):
@@ -70,11 +71,12 @@ class InvalidCursor(DomainError):
 
 
 class CursorReset(DomainError):
-    """Cursor is ahead of the server (e.g. restored backup): client must re-pull from scratch."""
+    """Cursor is invalid for this server state (ahead after a restore, or the epoch changed):
+    the client must re-pull from scratch. `reason` is a machine-readable problem member."""
 
-    status, code, title = 409, "cursor_reset", "Sync cursor is ahead of the server"
+    status, code, title = 409, "cursor_reset", "Sync cursor must be reset"
 
-    def __init__(self, reason: str | None = None) -> None:
+    def __init__(self, reason: Literal["epoch_changed", "ahead"] | None = None) -> None:
         super().__init__()
         if reason is not None:
             self.extra = {"reason": reason}
@@ -120,16 +122,34 @@ class UpstreamUnavailable(DomainError):
         super().__init__(headers={"Retry-After": str(retry_after_s), "Cache-Control": "no-store"})
 
 
+class TemporarilyUnavailable(DomainError):
+    """Generic transient contention (e.g. a lock timeout): retry later."""
+
+    status, code, title = 503, "temporarily_unavailable", "Temporarily unavailable, retry later"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(headers={"Retry-After": str(retry_after_s)})
+
+
 class ModerationConflict(DomainError):
     """The moderator decided on a stale version of the food (it changed in the meantime)."""
 
     status, code, title = 409, "moderation_conflict", "The food was changed; reload and retry"
 
 
-class ResetCodeInvalid(DomainError):
-    """Uniform for unknown, expired, used, revoked codes and disabled accounts."""
+class EmailCodeInvalid(DomainError):
+    """Uniform for wrong, expired, used and over-attempted codes (and disabled accounts)."""
 
-    status, code, title = 400, "reset_code_invalid", "Reset code is invalid or expired"
+    status, code, title = 400, "code_invalid", "Code is invalid or expired"
+
+
+class EmailCodeCooldown(DomainError):
+    """A new code was requested too soon after the previous one."""
+
+    status, code, title = 429, "code_cooldown", "Wait before requesting another code"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(headers={"Retry-After": str(retry_after_s)})
 
 
 class LastAdmin(DomainError):
@@ -161,6 +181,9 @@ def problem(
     headers: dict[str, str] | None = None,
     **extra: Any,
 ) -> JSONResponse:
+    clash = RESERVED_PROBLEM_KEYS & extra.keys()
+    if clash:
+        raise ValueError(f"problem extra members must not override {sorted(clash)}")
     body: dict[str, Any] = {"type": "about:blank", "title": title, "status": status, "code": code}
     if detail is not None:
         body["detail"] = detail

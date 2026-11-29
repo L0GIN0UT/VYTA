@@ -33,3 +33,6 @@ captures/
 
 # Logs
 *.log
+
+# Backend local data (deletion ledger, backups)
+backend/data/

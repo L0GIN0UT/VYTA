@@ -1,5 +1,6 @@
 import asyncio
 import os
+import tempfile
 from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,6 +21,7 @@ from app.models import User, UserRole
 from app.services.auth import create_user
 
 TEST_JWT_SECRET = "test-only-secret-" + "k" * 32
+TEST_EMAIL_CODE_PEPPER = "test-only-pepper-" + "p" * 32
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 POSTGRES_IMAGE = "postgres:17"
@@ -118,6 +120,8 @@ def make_settings(database_url: str, **overrides: object) -> Settings:
         "DATABASE_URL": database_url,
         "ENV": "test",
         "JWT_SECRET": TEST_JWT_SECRET,
+        "EMAIL_CODE_PEPPER": TEST_EMAIL_CODE_PEPPER,
+        "ACCOUNT_DELETION_LEDGER_DIR": Path(tempfile.gettempdir()) / "vyta-test-ledger",
         # High limits so ordinary tests are not throttled; rate-limit tests override these.
         "LOGIN_RATE_LIMIT": 1000,
         "REGISTER_RATE_LIMIT": 1000,

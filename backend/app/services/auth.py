@@ -111,12 +111,30 @@ class AuthService:
             # Equalize timing with the real-account path.
             await security.verify_against_dummy(password)
             raise InvalidCredentials
+        seen = (user.password_hash, user.session_version)
         if not await security.verify_password(user.password_hash, password):
             log.info("login_failed", user_id=str(user.id))
             raise InvalidCredentials
         if user.status is not UserStatus.ACTIVE:
             log.info("login_disabled_account", user_id=str(user.id))
             raise AccountDisabled
+        # Argon2 ran without locks. Re-read the row FOR SHARE (blocks a concurrent reset/disable
+        # until we commit, so its revoke sees our new token) and refuse if the credentials or the
+        # session version moved meanwhile. Relies on READ COMMITTED (the default).
+        fresh = (
+            await self._session.execute(
+                select(User)
+                .where(User.id == user.id)
+                .with_for_update(read=True)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        if fresh is None or (fresh.password_hash, fresh.session_version) != seen:
+            log.info("login_raced_with_credential_change", user_id=str(user.id))
+            raise InvalidCredentials
+        if fresh.status is not UserStatus.ACTIVE:
+            raise AccountDisabled
+        user = fresh
         if security.password_needs_rehash(user.password_hash):
             user.password_hash = await security.hash_password(password)
         issued = await self._issue(user, family_id=uuid7(), now=self._clock())
@@ -203,6 +221,14 @@ class AuthService:
         ).scalar_one_or_none()
 
     async def _revoke_family(self, family_id: uuid.UUID, now: datetime) -> None:
+        # Lock in id order first (same order as sessions.lock_user_tokens): an unordered UPDATE
+        # could deadlock with a bulk revoke of the same user.
+        await self._session.execute(
+            select(RefreshToken.id)
+            .where(RefreshToken.family_id == family_id)
+            .order_by(RefreshToken.id)
+            .with_for_update()
+        )
         await self._session.execute(
             update(RefreshToken)
             .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))

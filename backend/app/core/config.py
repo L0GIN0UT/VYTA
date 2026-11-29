@@ -1,8 +1,11 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_PEPPER_LENGTH = 32
 
 
 class DatabaseSettings(BaseSettings):
@@ -29,11 +32,26 @@ class Settings(DatabaseSettings):
     ARGON2_MAX_CONCURRENCY: int = Field(default=3, gt=0)
     MAX_REQUEST_BODY_BYTES: int = Field(default=64 * 1024, gt=0)
 
-    # Admin: password reset codes and worker liveness (docs/api/admin.md).
+    # Admin and e-mail codes (docs/api/admin.md, docs/api/auth.md). Admin-issued reset codes
+    # are the fallback when e-mail is unavailable.
     PASSWORD_RESET_TTL_H: int = Field(default=24, gt=0)
     PASSWORD_RESET_RATE_LIMIT: int = Field(default=5, gt=0)
     PASSWORD_RESET_RATE_WINDOW_S: int = Field(default=3600, gt=0)
     WORKER_ONLINE_WINDOW_S: int = Field(default=60, gt=0)
+    EMAIL_CODE_TTL_MIN: int = Field(default=15, gt=0)
+    EMAIL_CODE_MAX_ATTEMPTS: int = Field(default=5, gt=0)
+    EMAIL_CODE_RESEND_COOLDOWN_S: int = Field(default=60, ge=0)
+    # Server-side secret (env only) mixed into code hashes; required in prod.
+    EMAIL_CODE_PEPPER: SecretStr = SecretStr("")
+
+    # Outgoing mail. With MAIL_ENABLED=false (dev default) messages go to a log-only sink.
+    MAIL_ENABLED: bool = False
+    MAIL_FROM: str = "VYTA <no-reply@localhost>"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = Field(default=587, gt=0, le=65535)
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: SecretStr = SecretStr("")
+    SMTP_STARTTLS: bool = True
 
     DB_POOL_SIZE: int = Field(default=5, gt=0)
     DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
@@ -75,7 +93,7 @@ class Settings(DatabaseSettings):
     EXPORT_STATEMENT_TIMEOUT_MS: int = Field(default=30_000, gt=0)
     # Append-only list of deleted user ids kept outside the database so a restored backup can
     # re-apply deletions; contains ids and timestamps only.
-    ACCOUNT_DELETION_LEDGER_DIR: str = "./data/ledger"
+    ACCOUNT_DELETION_LEDGER_DIR: Path = Path("./data/ledger")
     BARCODE_LOOKUP_RETENTION_DAYS: int = Field(default=30, gt=0)
     REFRESH_TOKEN_PURGE_GRACE_DAYS: int = Field(default=1, ge=0)
     BACKUP_RETENTION_DAYS: int = Field(default=14, gt=0)
@@ -122,6 +140,22 @@ class Settings(DatabaseSettings):
                 raise ValueError("OFF_USER_AGENT is required in prod when OFF_ENABLED")
             if not self.OFF_BASE_URL.lower().startswith("https://"):
                 raise ValueError("OFF_BASE_URL must use https in prod")
+        return self
+
+    @model_validator(mode="after")
+    def _require_mail_secrets_in_prod(self) -> "Settings":
+        if self.ENV == "prod":
+            if len(self.EMAIL_CODE_PEPPER.get_secret_value()) < MIN_PEPPER_LENGTH:
+                raise ValueError(f"EMAIL_CODE_PEPPER must be at least {MIN_PEPPER_LENGTH} chars")
+            if self.MAIL_ENABLED and not self.SMTP_HOST.strip():
+                raise ValueError("SMTP_HOST is required when MAIL_ENABLED")
+        return self
+
+    @model_validator(mode="after")
+    def _require_absolute_ledger_dir_in_prod(self) -> "Settings":
+        # A relative path would silently land inside the container filesystem and be lost.
+        if self.ENV == "prod" and not self.ACCOUNT_DELETION_LEDGER_DIR.is_absolute():
+            raise ValueError("ACCOUNT_DELETION_LEDGER_DIR must be an absolute path in prod")
         return self
 
 

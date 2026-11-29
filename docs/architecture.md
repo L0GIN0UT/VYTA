@@ -153,7 +153,7 @@ sequenceDiagram
 
 | Таблица | Ключевые поля | Примечания |
 |---|---|---|
-| `users` | id, email (unique, citext), password_hash, role (user/admin), status, created_at | |
+| `users` | id, email (unique, citext), password_hash, role (user/admin), status, session_version, created_at | `session_version` растёт при сбросе пароля и блокировке: вход, проверивший старые данные, отклоняется |
 | `invites` | id, code_hash, created_by, expires_at, used_by, used_at, revoked_at | Код хранится в виде хэша |
 | `refresh_tokens` | id, user_id, token_hash, family_id, expires_at, revoked_at, replaced_by | Ротация + обнаружение повторного использования |
 | `profiles` | user_id, sex, birth_date, height_cm, activity_level, settings (jsonb) | Настройки отображения (приёмы пищи вынесены в `meal_slots`) |
@@ -172,7 +172,7 @@ sequenceDiagram
 | `dataset_samples` | id, user_id, photo_key, prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in |
 | `user_sync_state` | user_id (PK), last_seq | Счётчик `server_seq` пользователя; строка блокируется на время push |
 | `sync_ops` | (user_id, op_id) PK, entity, entity_id, request_hash, result (jsonb), received_at | Журнал операций для идемпотентности; хранение 90 дней |
-| `password_resets` | id, user_id (CASCADE), code_hash (SHA-256, unique), created_by (SET NULL), created_at, expires_at, used_at, revoked_at | Одноразовый код сброса пароля, выданный админом; код в открытом виде не хранится; не может быть и использован, и отозван |
+| `email_codes` | id, purpose (register/password_reset/password_change), email (citext), user_id (CASCADE, NULL только для register), code_hash (HMAC-SHA256 с серверным pepper), attempts, max_attempts, created_by (SET NULL, если код выдал админ), created_at, expires_at, consumed_at, revoked_at | Одноразовые коды из письма; один активный код на (purpose, email); число попыток ограничено; код в открытом виде не хранится |
 | `server_state` | id (всегда 1), sync_epoch | Единственная строка; эпоха синхронизации растёт после восстановления из бэкапа, старые курсоры pull сбрасываются |
 | `job_runs` | name (PK), last_started_at, last_finished_at, last_success_at, last_status (ok/error/running), last_error, last_rows | Последний запуск фоновой задачи; без пользовательских данных |
 | `pending_file_deletions` | id, storage_key (unique), reason, created_at, attempts, next_attempt_at, last_error | Очередь удаления файлов, ставится в той же транзакции, что и удаление владельца |
@@ -240,7 +240,7 @@ sequenceDiagram
 | `POST /v1/photos` | загрузить фото блюда/этикетки → 202 + job_id |
 | `GET /v1/photos/{job_id}` | статус и результат |
 | `GET /v1/me/export?format=json|csv` | экспорт данных |
-| `DELETE /v1/me` | удаление аккаунта |
+| `POST /v1/me/delete` `{password}` → 204 | удаление аккаунта |
 | `/v1/admin/invites`, `/v1/admin/foods/pending`, `/v1/admin/users`, `/v1/admin/worker-status` | админка (role = admin) |
 | `GET /health`, `GET /ready` | liveness / readiness |
 
@@ -257,6 +257,8 @@ sequenceDiagram
 - Секреты — только через переменные окружения / docker secrets, не в репозитории.
 - Наружу открыт только `cloudflared`; PostgreSQL, воркер и VLM не публикуются.
 - Удаление аккаунта (`POST /v1/me/delete`, ещё не реализовано): `refresh_tokens` и `invites` связаны с `users` через `ON DELETE CASCADE`. Чтобы не получить взаимную блокировку с конкурирующим refresh (он берёт advisory-lock семейства, затем блокирует строку токена), порядок такой: сначала `SELECT ... FROM refresh_tokens WHERE user_id = :id ORDER BY id FOR UPDATE`, затем `DELETE FROM users`; при ошибке `40P01` (deadlock) — повторить транзакцию.
+- Канонический порядок блокировок: `refresh_tokens` (по `id`) → строка `users` → `user_sync_state`. Строку `users` в сценариях блокировки/разблокировки/удаления берут `FOR NO KEY UPDATE`, чтобы не конфликтовать с `FOR KEY SHARE` от `INSERT` токена при параллельных login/refresh. Порядок по `id` (UUIDv7) важен только как единый для всех; отзыв семейства в `AuthService` тоже сначала блокирует строки семейства по `id`. Реализация — `app/services/sessions.py`. Предполагается `READ COMMITTED`.
+- Сессии после сброса пароля и блокировки: сброс пароля и блокировка отзывают все refresh-токены и увеличивают `users.session_version`; login перечитывает строку `FOR SHARE` после Argon2 и отклоняет вход, если пароль или версия изменились. Уже выданные access-токены остаются действительными до `JWT_ACCESS_TTL_S` после сброса пароля; блокировка действует сразу (`current_user` проверяет статус).
 
 ## 9. Развёртывание
 

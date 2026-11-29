@@ -21,8 +21,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.ids import uuid7
 from app.models.base import Base
 
-JOB_STATUSES = ("ok", "error", "running")
-
 
 class ServerState(Base):
     """Single-row table; `sync_epoch` is bumped after a restore so old pull cursors reset."""
@@ -61,6 +59,7 @@ class PendingFileDeletion(Base):
     __table_args__ = (
         Index("ix_pending_file_deletions_next_attempt_at", "next_attempt_at"),
         CheckConstraint("attempts >= 0", name="attempts_non_negative"),
+        CheckConstraint("char_length(reason) > 0", name="reason_not_empty"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid7)
