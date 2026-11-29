@@ -64,7 +64,7 @@ docker compose exec backup bash /opt/backup/restore-verify.sh /backups/vyta-….
    | 8 | завершение чужих соединений, `RENAME`: `<db>` → `<db>_pre_restore_<метка>`, `<db>_restore` → `<db>`; `docker compose up -d backend maintenance backup` | обмен одной транзакцией, запуск |
 
 3. Проверьте: `curl -fsS http://127.0.0.1:8000/ready` → `{"status":"ready"}`; зайдите в приложение (потребуется повторный вход), убедитесь, что дневник на месте.
-4. Когда убедитесь, что всё в порядке, удалите старую базу: `docker compose exec postgres psql -U vyta -d postgres -c 'DROP DATABASE "<db>_pre_restore_<метка>"'`. Она содержит данные, в том числе удалённых аккаунтов, — не оставляйте её надолго.
+4. Когда убедитесь, что всё в порядке, **в течение 24 часов** удалите старую базу: `docker compose exec postgres psql -U vyta -d postgres -c 'DROP DATABASE "<db>_pre_restore_<метка>"'`. В ней данные в том числе аккаунтов, удалённых пользователями после бэкапа, — это нарушение их запроса на удаление, если она останется. Оставшиеся базы перечисляет `GET /v1/admin/maintenance` (`pre_restore_databases`).
 
 ### Если скрипт остановился
 
@@ -79,13 +79,10 @@ docker compose exec backup bash /opt/backup/restore-verify.sh /backups/vyta-….
 ### Откат восстановления
 
 ```bash
-docker compose stop backend maintenance backup
-docker compose exec postgres psql -U vyta -d postgres -c \
-  "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'vyta' AND pid <> pg_backend_pid()" \
-  -c 'ALTER DATABASE "vyta" RENAME TO "vyta_failed"' \
-  -c 'ALTER DATABASE "vyta_pre_restore_<метка>" RENAME TO "vyta"'
-docker compose up -d backend maintenance backup
+backup/rollback-restore.sh vyta_pre_restore_<метка> --yes
 ```
+
+Скрипт останавливает сервисы, меняет базы местами (неудачная копия остаётся как `<db>_failed_<метка>`) и **заново выполняет** `bump-sync-epoch`, `reapply-deletions` и `revoke-all-sessions`: старая база не знает ни о смене эпохи, ни об удалениях и отзывах, сделанных после восстановления (клиенты, успевшие синхронизироваться с неудачной копией, перезагрузятся с нуля). Затем запускает сервисы. Неудачную копию удалите, когда она больше не нужна.
 
 ### Если восстановление удалило последнего администратора
 
