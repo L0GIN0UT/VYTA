@@ -1,5 +1,6 @@
 package app.vyta.shared.presentation.auth
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.vyta.shared.auth.AuthError
@@ -19,34 +20,81 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** The non-secret part of the flow that survives process death: never a code, token or password. */
+@Serializable
+internal data class EmailFlowDraft(
+    val step: EmailFlowStep = EmailFlowStep.START,
+    val invite: String = "",
+    val email: String = "",
+    val sentTo: String = "",
+)
 
 /**
  * One state machine for both e-mail-code flows (registration and password recovery): e-mail (and invite), the
  * 6-digit code, a new password. The steps only differ in which repository calls they make.
  *
  * The number of wrong attempts is counted here (the server answers every bad code the same way), so the user
- * sees "осталось N попыток" and a dead code. Passwords live only in this state, never in a saved handle.
+ * sees "осталось N попыток" and a dead code. Passwords and tokens live only in this state, never in the saved
+ * handle. The address and invite are captured when the code is requested: later edits of the fields cannot change
+ * what is verified or re-sent.
  */
 @Suppress("TooManyFunctions")
 class EmailFlowViewModel(
     private val kind: EmailFlowKind,
     private val auth: AuthRepository,
     private val clock: AppClock,
+    private val saved: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(EmailFlowUiState(kind))
+    private val mutableState = MutableStateFlow(restoreState())
     val state: StateFlow<EmailFlowUiState> = mutableState.asStateFlow()
 
     private val effectChannel = Channel<EmailFlowEffect>(Channel.BUFFERED)
     val effects: Flow<EmailFlowEffect> = effectChannel.receiveAsFlow()
 
     private var token: VerifiedToken? = null
-    private var codeSentAtMillis: Long = 0L
+    private var submittedInvite: String = mutableState.value.start.invite
+    private var codeSentAtMillis: Long = clock.nowMillis()
     private var ticker: Job? = null
+    private var lockTimer: Job? = null
+    private var requestJob: Job? = null
+
+    private fun restoreState(): EmailFlowUiState {
+        val draft =
+            saved
+                .get<String>(
+                    DRAFT_KEY,
+                )?.let { runCatching { Json.decodeFromString<EmailFlowDraft>(it) }.getOrNull() }
+        val base = EmailFlowUiState(kind)
+        draft ?: return base
+        val resumeAtCode = draft.step == EmailFlowStep.CODE && draft.sentTo.isNotEmpty()
+        return base.copy(
+            step = if (resumeAtCode) EmailFlowStep.CODE else EmailFlowStep.START,
+            start = StartFormState(invite = draft.invite, email = draft.email),
+            sentTo = if (resumeAtCode) draft.sentTo else "",
+        )
+    }
+
+    private fun persist() {
+        val current = mutableState.value
+        // The password step is not resumable (its token is gone with the process): it saves as the code step.
+        val step = if (current.step == EmailFlowStep.START) EmailFlowStep.START else EmailFlowStep.CODE
+        val draft = EmailFlowDraft(step, current.start.invite, current.start.email, current.sentTo)
+        saved[DRAFT_KEY] = Json.encodeToString(EmailFlowDraft.serializer(), draft)
+    }
 
     fun onEvent(event: EmailFlowEvent) {
         when (event) {
             is EmailFlowEvent.InviteChanged -> {
-                editStart { copy(invite = formatInvite(event.text), inviteError = null, banner = null) }
+                editStart {
+                    copy(
+                        invite = InviteCode.normalize(event.text).take(InviteCode.LENGTH),
+                        inviteError = null,
+                        banner = null,
+                    )
+                }
             }
 
             is EmailFlowEvent.EmailChanged -> {
@@ -108,12 +156,12 @@ class EmailFlowViewModel(
 
             EmailFlowEvent.RestartFlow -> {
                 token = null
-                mutableState.update { it.copy(password = PasswordState(), code = CodeState()) }
+                mutableState.update { it.copy(password = PasswordState()) }
                 goToStart()
             }
 
             EmailFlowEvent.GoToLogin -> {
-                effectChannel.trySend(EmailFlowEffect.ToLogin(normalizedEmail()))
+                effectChannel.trySend(EmailFlowEffect.ToLogin(mutableState.value.sentTo.ifEmpty { normalizedEmail() }))
             }
 
             else -> {
@@ -124,8 +172,10 @@ class EmailFlowViewModel(
 
     // --- start step ---------------------------------------------------------------------------------------------
 
-    private fun editStart(change: StartFormState.() -> StartFormState) =
+    private fun editStart(change: StartFormState.() -> StartFormState) {
         mutableState.update { it.copy(start = it.start.change()) }
+        persist()
+    }
 
     private fun normalizedEmail() = AuthValidation.normalizeEmail(mutableState.value.start.email)
 
@@ -138,29 +188,32 @@ class EmailFlowViewModel(
             editStart { copy(inviteError = inviteError, emailError = emailError, banner = null) }
             return
         }
+        val email = normalizedEmail()
+        submittedInvite = form.invite
         editStart { copy(busy = true, banner = null) }
-        viewModelScope.launch { handleStartResult(sendCode()) }
+        requestJob?.cancel()
+        requestJob =
+            viewModelScope.launch {
+                val result = sendCode(submittedInvite, email)
+                if (mutableState.value.step != EmailFlowStep.START) return@launch
+                handleStartResult(result, email)
+            }
     }
 
-    private suspend fun sendCode(): AuthResult<Unit> {
-        val form = mutableState.value.start
-        return when (kind) {
-            EmailFlowKind.REGISTER -> auth.registerStart(form.invite, form.email)
-            EmailFlowKind.RESET -> auth.passwordForgot(form.email)
+    private suspend fun sendCode(invite: String, email: String): AuthResult<Unit> =
+        when (kind) {
+            EmailFlowKind.REGISTER -> auth.registerStart(invite, email)
+            EmailFlowKind.RESET -> auth.passwordForgot(email)
         }
-    }
 
-    private fun handleStartResult(result: AuthResult<Unit>) {
+    private fun handleStartResult(result: AuthResult<Unit>, email: String) {
         when (result) {
             is AuthResult.Success -> {
                 onCodeSent()
                 mutableState.update {
-                    it.copy(
-                        step = EmailFlowStep.CODE,
-                        sentTo = normalizedEmail(),
-                        start = it.start.copy(busy = false),
-                    )
+                    it.copy(step = EmailFlowStep.CODE, sentTo = email, start = it.start.copy(busy = false))
                 }
+                persist()
             }
 
             is AuthResult.Failure -> {
@@ -197,17 +250,28 @@ class EmailFlowViewModel(
         }
     }
 
+    /** Leaves the code step: everything still in flight for it is cancelled, its late answers never land. */
     private fun goToStart() {
         ticker?.cancel()
-        mutableState.update { it.copy(step = EmailFlowStep.START, code = CodeState()) }
+        lockTimer?.cancel()
+        requestJob?.cancel()
+        mutableState.update {
+            it.copy(
+                step = EmailFlowStep.START,
+                code = CodeState(),
+                start = it.start.copy(busy = false),
+            )
+        }
+        persist()
     }
 
     // --- code step ----------------------------------------------------------------------------------------------
 
     private fun onCodeSent() {
         codeSentAtMillis = clock.nowMillis()
-        startResendTimer(RESEND_COOLDOWN_SECONDS)
+        lockTimer?.cancel()
         mutableState.update { it.copy(code = CodeState(resendSecondsLeft = RESEND_COOLDOWN_SECONDS)) }
+        startResendTimer(RESEND_COOLDOWN_SECONDS)
     }
 
     private fun startResendTimer(seconds: Int) {
@@ -230,42 +294,28 @@ class EmailFlowViewModel(
 
     private fun onCodeChanged(text: String) {
         val code = mutableState.value.code
-        if (code.checking || code.problem == CodeProblem.DEAD || code.problem == CodeProblem.LOCKED) return
-        val digits =
+        if (mutableState.value.step != EmailFlowStep.CODE || code.checking) return
+        if (code.problem == CodeProblem.DEAD || code.problem == CodeProblem.LOCKED) return
+        // After a refused or outdated full code the first keystroke starts over: typing replaces it, deleting clears
+        // it. Only characters the user just typed are used, so the old code is never sent again by accident.
+        val restart = code.isFull && (code.problem == CodeProblem.WRONG || code.problem == CodeProblem.EXPIRED)
+        val typed =
             when {
-                // After a wrong code the first keystroke starts over: typing replaces, deleting clears.
-                code.problem == CodeProblem.WRONG && text.length > code.digits.length &&
+                !restart -> onlyDigits(text)
+
+                text.length > code.digits.length &&
                     text.startsWith(
                         code.digits,
                     )
-                -> {
-                    onlyDigits(text.removePrefix(code.digits))
-                }
+                -> onlyDigits(text.removePrefix(code.digits))
 
-                code.problem == CodeProblem.WRONG && text.length <= code.digits.length -> {
-                    ""
-                }
+                text.length <= code.digits.length -> ""
 
-                else -> {
-                    onlyDigits(text)
-                }
+                else -> onlyDigits(text)
             }.take(AuthValidation.CODE_LENGTH)
-        val cleared = if (code.problem == CodeProblem.WRONG) CodeProblem.NONE else code.problem
-        editCode {
-            copy(
-                digits = digits,
-                problem =
-                    if (cleared == CodeProblem.EXPIRED ||
-                        cleared == CodeProblem.RESEND_NETWORK
-                    ) {
-                        cleared
-                    } else {
-                        CodeProblem.NONE
-                    },
-                resent = false,
-            )
-        }
-        if (digits.length == AuthValidation.CODE_LENGTH) submitCode()
+        val keepProblem = code.problem == CodeProblem.RESEND_NETWORK
+        editCode { copy(digits = typed, problem = if (keepProblem) problem else CodeProblem.NONE, resent = false) }
+        if (typed.length == AuthValidation.CODE_LENGTH) submitCode()
     }
 
     private fun onlyDigits(text: String) = text.filter { it in '0'..'9' }
@@ -273,32 +323,36 @@ class EmailFlowViewModel(
     private fun submitCode() {
         val code = mutableState.value.code
         val blocked = code.problem == CodeProblem.DEAD || code.problem == CodeProblem.LOCKED
-        if (!code.isFull || code.checking || blocked) return
+        if (mutableState.value.step != EmailFlowStep.CODE || !code.isFull || code.checking || blocked) return
         editCode { copy(checking = true, problem = CodeProblem.NONE) }
-        viewModelScope.launch {
-            val email = mutableState.value.start.email
-            val result =
-                when (kind) {
-                    EmailFlowKind.REGISTER -> auth.registerVerify(email, code.digits)
-                    EmailFlowKind.RESET -> auth.passwordVerify(email, code.digits)
-                }
-            when (result) {
-                is AuthResult.Success -> {
-                    token = result.value
-                    ticker?.cancel()
-                    mutableState.update {
-                        it.copy(
-                            step = EmailFlowStep.PASSWORD,
-                            code = it.code.copy(checking = false),
-                        )
+        val email = mutableState.value.sentTo
+        requestJob?.cancel()
+        requestJob =
+            viewModelScope.launch {
+                val result =
+                    when (kind) {
+                        EmailFlowKind.REGISTER -> auth.registerVerify(email, code.digits)
+                        EmailFlowKind.RESET -> auth.passwordVerify(email, code.digits)
+                    }
+                if (mutableState.value.step != EmailFlowStep.CODE) return@launch
+                when (result) {
+                    is AuthResult.Success -> {
+                        token = result.value
+                        ticker?.cancel()
+                        mutableState.update {
+                            it.copy(
+                                step = EmailFlowStep.PASSWORD,
+                                code = it.code.copy(checking = false),
+                            )
+                        }
+                        persist()
+                    }
+
+                    is AuthResult.Failure -> {
+                        editCode { afterVerifyFailure(result.error) }
                     }
                 }
-
-                is AuthResult.Failure -> {
-                    editCode { afterVerifyFailure(result.error) }
-                }
             }
-        }
     }
 
     private fun CodeState.afterVerifyFailure(error: AuthError): CodeState =
@@ -308,11 +362,12 @@ class EmailFlowViewModel(
             }
 
             is AuthError.RateLimited -> {
+                val seconds = error.retryAfterSeconds ?: LOCK_DEFAULT_SECONDS
+                scheduleUnlock(seconds)
                 copy(
                     checking = false,
                     problem = CodeProblem.LOCKED,
-                    lockedUntilMillis =
-                        clock.nowMillis() + (error.retryAfterSeconds ?: LOCK_DEFAULT_SECONDS) * MILLIS_PER_SECOND,
+                    lockedUntilMillis = clock.nowMillis() + seconds * MILLIS_PER_SECOND,
                 )
             }
 
@@ -320,6 +375,24 @@ class EmailFlowViewModel(
                 copy(checking = false, problem = CodeProblem.NETWORK)
             }
         }
+
+    /** The lock lifts by itself when its time comes; the user does not have to leave and come back. */
+    private fun scheduleUnlock(seconds: Long) {
+        lockTimer?.cancel()
+        lockTimer =
+            viewModelScope.launch {
+                delay(seconds * MILLIS_PER_SECOND)
+                editCode {
+                    if (problem ==
+                        CodeProblem.LOCKED
+                    ) {
+                        copy(problem = CodeProblem.NONE, digits = "", lockedUntilMillis = null)
+                    } else {
+                        this
+                    }
+                }
+            }
+    }
 
     private fun CodeState.afterWrongCode(): CodeState {
         if (clock.nowMillis() - codeSentAtMillis >
@@ -337,23 +410,43 @@ class EmailFlowViewModel(
 
     private fun resend() {
         val code = mutableState.value.code
-        if (code.resendSecondsLeft > 0 || code.checking || code.problem == CodeProblem.LOCKED) return
-        viewModelScope.launch {
-            when (val result = sendCode()) {
-                is AuthResult.Success -> {
-                    onCodeSent()
-                    editCode { copy(resent = true) }
-                }
+        if (mutableState.value.step != EmailFlowStep.CODE) return
+        if (code.resendSecondsLeft > 0 || code.checking || code.resending || code.problem == CodeProblem.LOCKED) return
+        // Set before the coroutine starts, so a second tap in the same frame is already refused.
+        editCode { copy(resending = true) }
+        val email = mutableState.value.sentTo
+        requestJob?.cancel()
+        requestJob =
+            viewModelScope.launch {
+                val result = sendCode(submittedInvite, email)
+                if (mutableState.value.step != EmailFlowStep.CODE) return@launch
+                when (result) {
+                    is AuthResult.Success -> {
+                        onCodeSent()
+                        editCode { copy(resent = true) }
+                    }
 
-                is AuthResult.Failure -> {
-                    val error = result.error
-                    if (error is AuthError.CodeCooldown) {
-                        startResendTimer((error.retryAfterSeconds ?: RESEND_COOLDOWN_SECONDS.toLong()).toInt())
-                    } else {
-                        editCode { copy(problem = CodeProblem.RESEND_NETWORK) }
+                    is AuthResult.Failure -> {
+                        editCode { afterResendFailure(result.error) }
                     }
                 }
             }
+    }
+
+    private fun CodeState.afterResendFailure(error: AuthError): CodeState {
+        val wait =
+            when (error) {
+                is AuthError.CodeCooldown -> error.retryAfterSeconds ?: RESEND_COOLDOWN_SECONDS.toLong()
+                is AuthError.RateLimited -> error.retryAfterSeconds ?: RESEND_COOLDOWN_SECONDS.toLong()
+                else -> null
+            }
+        return if (wait != null) {
+            startResendTimer(wait.toInt())
+            copy(resending = false)
+        } else {
+            // A dead or expired code stays dead: the failure is shown next to it, the field stays closed.
+            val keep = problem == CodeProblem.DEAD || problem == CodeProblem.EXPIRED
+            copy(resending = false, problem = if (keep) problem else CodeProblem.RESEND_NETWORK, resendFailed = true)
         }
     }
 
@@ -414,20 +507,15 @@ class EmailFlowViewModel(
         }
     }
 
-    private fun formatInvite(text: String): String =
-        InviteCode
-            .normalize(text)
-            .take(InviteCode.LENGTH)
-            .chunked(INVITE_GROUP)
-            .joinToString("-")
-
     companion object {
         const val MAX_CODE_ATTEMPTS = 5
+
+        // Mirror the server limits (backend email-code config): 15 min lifetime, 60 s resend cooldown, 1 h lock.
         const val RESEND_COOLDOWN_SECONDS = 60
         private const val CODE_TTL_MILLIS = 15 * 60_000L
         private const val LOCK_DEFAULT_SECONDS = 3_600L
         private const val ONE_SECOND_MILLIS = 1_000L
-        private const val MILLIS_PER_SECOND = 1_000L
-        private const val INVITE_GROUP = 4
+        private const val MILLIS_PER_SECOND = ONE_SECOND_MILLIS
+        private const val DRAFT_KEY = "email_flow_draft"
     }
 }

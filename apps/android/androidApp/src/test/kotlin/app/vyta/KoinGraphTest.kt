@@ -1,5 +1,6 @@
 package app.vyta
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -49,7 +50,7 @@ class KoinGraphTest {
      */
     private val viewModelParams: Map<KClass<*>, ParametersDefinition> =
         mapOf(
-            EmailFlowViewModel::class to { parametersOf(EmailFlowKind.REGISTER) },
+            EmailFlowViewModel::class to { parametersOf(EmailFlowKind.REGISTER, SavedStateHandle()) },
             SearchViewModel::class to { parametersOf(SearchArgs(null)) },
             ProductCardViewModel::class to { parametersOf(ProductCardArgs("food", LocalDate(2026, 3, 10), "lunch")) },
             ManualFoodViewModel::class to { parametersOf(ManualFoodArgs(null)) },

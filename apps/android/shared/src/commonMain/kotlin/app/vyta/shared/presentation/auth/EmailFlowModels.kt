@@ -38,6 +38,7 @@ sealed interface StartBanner {
 }
 
 data class StartFormState(
+    /** Normalized invite without separators (up to 12 characters); the dashes are drawn by the UI. */
     val invite: String = "",
     val email: String = "",
     val inviteError: InviteError? = null,
@@ -79,7 +80,14 @@ data class CodeState(
     /** A new code was just sent (the old one no longer works): shown until the user types. */
     val resent: Boolean = false,
     val lockedUntilMillis: Long? = null,
+    /** A request for a new code is in flight: the button is disabled so two taps send one request. */
+    val resending: Boolean = false,
+    /** The last request for a new code failed; shown next to a dead or expired code without reopening the field. */
+    val resendFailed: Boolean = false,
 ) {
+    // The digits are a live credential: never printed.
+    override fun toString() = "CodeState(problem=$problem, attemptsLeft=$attemptsLeft, checking=$checking)"
+
     val isFull: Boolean get() = digits.length == AuthValidation.CODE_LENGTH
 }
 
@@ -103,6 +111,8 @@ data class PasswordState(
     val error: PasswordError? = null,
     val busy: Boolean = false,
 ) {
+    override fun toString() = "PasswordState(error=$error, busy=$busy)"
+
     val length: Int get() = password.length
 
     val isTooShort: Boolean get() = password.length < AuthValidation.PASSWORD_MIN

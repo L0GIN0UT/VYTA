@@ -26,6 +26,10 @@ class FakeAuthRepository(
     var passwordResetResult: AuthResult<Unit> = AuthResult.Failure(AuthError.Network)
     var loginResult: AuthResult<User> = AuthResult.Failure(AuthError.Network)
 
+    /** When set, the call suspends until the gate is completed: lets a test answer "late". */
+    var registerStartGate: CompletableDeferred<Unit>? = null
+    var registerVerifyGate: CompletableDeferred<Unit>? = null
+
     /** Passwords received by the last [registerComplete], [passwordReset] and [login]; tests may assert on them. */
     var lastPassword: String? = null
 
@@ -45,11 +49,13 @@ class FakeAuthRepository(
 
     override suspend fun registerStart(inviteCode: String, email: String): AuthResult<Unit> {
         calls += "registerStart($inviteCode,$email)"
+        registerStartGate?.await()
         return registerStartResult
     }
 
     override suspend fun registerVerify(email: String, code: String): AuthResult<VerifiedToken> {
         calls += "registerVerify($email,$code)"
+        registerVerifyGate?.await()
         return registerVerifyResult
     }
 

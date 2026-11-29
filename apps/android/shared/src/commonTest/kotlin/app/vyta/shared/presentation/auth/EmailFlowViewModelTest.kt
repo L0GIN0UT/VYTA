@@ -44,13 +44,13 @@ class EmailFlowViewModelTest {
     // --- start step ---------------------------------------------------------------------------------------------
 
     @Test
-    fun theInviteIsFormattedAsYouType() =
+    fun theInviteIsKeptRawWithoutSeparators() =
         runVmTest {
             val vm = register()
             vm.onEvent(EmailFlowEvent.InviteChanged("abcd efgh-jkmnzz"))
-            assertEquals("ABCD-EFGH-JKMN", vm.current.start.invite)
+            assertEquals("ABCDEFGHJKMN", vm.current.start.invite)
             vm.onEvent(EmailFlowEvent.InviteChanged("abcdef"))
-            assertEquals("ABCD-EF", vm.current.start.invite)
+            assertEquals("ABCDEF", vm.current.start.invite)
         }
 
     @Test
@@ -85,7 +85,7 @@ class EmailFlowViewModelTest {
         runVmTest {
             val vm = register()
             vm.toCodeStep()
-            assertEquals(listOf("registerStart($invite,me@mail.ru)"), auth.calls)
+            assertEquals(listOf("registerStart(ABCDEFGHJKMN,me@mail.ru)"), auth.calls)
             assertEquals(EmailFlowStep.CODE, vm.current.step)
             assertEquals("me@mail.ru", vm.current.sentTo)
             assertEquals(60, vm.current.code.resendSecondsLeft)
@@ -111,7 +111,7 @@ class EmailFlowViewModelTest {
             vm.fillStart()
             vm.onEvent(EmailFlowEvent.SubmitStart)
             assertEquals(StartBanner.Network, vm.current.start.banner)
-            assertEquals(invite, vm.current.start.invite)
+            assertEquals("ABCDEFGHJKMN", vm.current.start.invite)
             assertEquals("me@mail.ru", vm.current.start.email)
 
             auth.registerStartResult = AuthResult.Success(Unit)
@@ -309,7 +309,7 @@ class EmailFlowViewModelTest {
             vm.onEvent(EmailFlowEvent.ChangeEmail)
             assertEquals(EmailFlowStep.START, vm.current.step)
             assertEquals("me@mail.ru", vm.current.start.email)
-            assertEquals(invite, vm.current.start.invite)
+            assertEquals("ABCDEFGHJKMN", vm.current.start.invite)
         }
 
     @Test

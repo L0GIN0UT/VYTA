@@ -26,7 +26,10 @@ data class LoginUiState(
     val busy: Boolean = false,
     /** Too many attempts: sign-in is closed for this many more seconds (0 when open). */
     val lockSecondsLeft: Int = 0,
-)
+) {
+    // Credentials never reach a log through the state.
+    override fun toString() = "LoginUiState(failure=$failure, busy=$busy, lockSecondsLeft=$lockSecondsLeft)"
+}
 
 sealed interface LoginEvent {
     data class EmailChanged(
