@@ -35,7 +35,7 @@ sequenceDiagram
         API->>DB: INSERT refresh_tokens (новое семейство)
         API->>DB: COMMIT
         API-->>App: 201 Session (access, refresh, user)
-        App->>App: Сохранить сессию зашифрованной (Tink + Keystore)
+        App->>App: onLogin, затем сохранить сессию зашифрованной (Tink + Keystore)
     end
 ```
 
@@ -67,7 +67,7 @@ sequenceDiagram
     else успех
         API->>DB: INSERT refresh_tokens (новое семейство)
         API-->>App: 200 Session
-        App->>App: Сохранить сессию, LocalDataGuard.onLogin (в работе, 4.4)
+        App->>App: SyncLock.exclusive, LocalDataGuard.onLogin, затем сохранить сессию и запросить синк
     end
 ```
 

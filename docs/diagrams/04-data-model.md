@@ -45,9 +45,9 @@ erDiagram
     }
 ```
 
-## Сервер: синхронизация (в работе, 4.4)
+## Сервер: синхронизация (есть, 4.4)
 
-Миграция `0003_sync` (ADR-0008). У каждой синхронизируемой таблицы также есть `server_seq` (уникален в пределах пользователя), `last_op_id`, `server_updated_at`; время клиента — `bigint` в мс. Ссылки записей на продукты и рецепты — «мягкие», без FK (D3).
+Миграция `20261129_0003_sync_tables` (ADR-0008, контракт — [docs/api/sync.md](../api/sync.md)). У каждой синхронизируемой таблицы также есть `server_seq` (уникален в пределах пользователя), `last_op_id`, `server_updated_at`; время клиента — `bigint` в мс. Ссылки записей на продукты и рецепты — «мягкие», без FK (D3).
 
 ```mermaid
 erDiagram
@@ -112,7 +112,7 @@ erDiagram
         uuid user_id PK
         uuid id PK
         text name
-        float8 cooked_weight_g
+        float8 cooked_weight_g "больше 0, до 50000"
         bigint deleted_at
     }
     recipe_items {
@@ -209,7 +209,7 @@ erDiagram
 
 ## Клиент: SQLDelight (есть, 4.3)
 
-Файлы `apps/android/shared/src/commonMain/sqldelight/app/vyta/shared/db/*.sq`, версия схемы 2 (миграция 2→3 с индексом outbox — в работе, 4.4). Время — `INTEGER` в мс, `deleted_at` — tombstone. Здесь нет `user_id`: все данные принадлежат одному владельцу из `app_meta`.
+Файлы `apps/android/shared/src/commonMain/sqldelight/app/vyta/shared/db/*.sq`, версия схемы 3 (миграция `2.sqm`: статус `parked` и индекс outbox, CHECK рецептов и воды как на сервере). Время — `INTEGER` в мс, `deleted_at` — tombstone. Здесь нет `user_id`: все данные принадлежат одному владельцу из `app_meta`.
 
 ```mermaid
 erDiagram
@@ -250,7 +250,7 @@ erDiagram
     recipes {
         text id PK
         text name
-        real cooked_weight_g
+        real cooked_weight_g "больше 0, до 50000"
         integer deleted_at
     }
     recipe_items {
@@ -279,7 +279,7 @@ erDiagram
     water_entries {
         text id PK
         text date
-        integer ml
+        integer ml "1..5000"
         integer deleted_at
     }
     meal_slots {
@@ -303,7 +303,7 @@ erDiagram
         text value
     }
     sync_state {
-        text key PK "PULL_CURSOR, INITIAL_PULL_COMPLETE, APP_VERSION"
+        text key PK "pull_cursor, initial_pull_complete, app_version, pull_skipped, not_before"
         text value
     }
     outbox {
@@ -316,9 +316,10 @@ erDiagram
         integer created_at
         integer attempts
         text last_error
-        text status "pending, dead, parked (4.4)"
+        text status "pending, dead, parked"
     }
 ```
 
 - `app_meta` хранит id владельца локальных данных. При входе под другим пользователем `LocalDataGuard` стирает пользовательские таблицы, outbox и `sync_state` (схема и `app_meta` остаются) и заново создаёт 4 слота приёмов пищи.
-- Статус `parked` и индекс `outbox (entity, entity_id, status)` добавляет срез 4.4.
+- Индекс `outbox (entity, entity_id, status)` нужен синку: поиск ожидающей op по строке при pull.
+- `sync_state`: курсор pull, флаг первичной загрузки, версия приложения (для возврата `parked` и `dead` после обновления), флаг пропущенных при pull строк и пауза `not_before` после `Retry-After`.
