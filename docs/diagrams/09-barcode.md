@@ -1,6 +1,6 @@
 # 09. Штрихкоды и «Честный знак»
 
-Разбор кода — полностью офлайн, чистая функция `BarcodeParser.parse(raw, format)` в `shared/commonMain/barcode` (срез 4.5a, есть). Камера и распознавание символов (CameraX + ML Kit Barcode, bundled) и цепочка поиска продукта — срез 4.5b, планируется.
+Разбор кода — полностью офлайн, чистая функция `BarcodeParser.parse(raw, format)` в `shared/commonMain/barcode` (срез 4.5a, есть). Серверная часть поиска продукта (каталог, Open Food Facts, поиск по названию) — срез 4.5b, PR A (есть). Камера, распознавание символов и экраны клиента — следующие PR среза 4.5b, планируются.
 
 ## Разбор кода (есть, 4.5a)
 
@@ -34,7 +34,9 @@ flowchart TD
 - Флаги `hasSerial` и `hasCryptoKey` говорят только о том, что поля были в коде; их значения парсер не выдаёт.
 - Фикстуры тестов не содержат реальных серийных номеров.
 
-## Поиск продукта по GTIN (планируется, 4.5b)
+## Поиск продукта по GTIN (4.5b)
+
+Клиентская цепочка (локальный кэш, сеть, ручной ввод — планируется) и серверная часть (есть, [api/catalog.md](../api/catalog.md), [ADR-0010](../adr/0010-catalog-open-food-facts.md)).
 
 ```mermaid
 flowchart TD
@@ -43,14 +45,15 @@ flowchart TD
     Cache -- "нет" --> Net{"есть сеть и сервер?"}
     Net -- "нет" --> Save["Сохранить код, искать при появлении сети"]
     Save --> Manual
-    Net -- "да" --> Catalog{"GET /v1/foods/by-gtin:<br/>есть в общем каталоге?<br/>(одобренные + свои pending)"}
-    Catalog -- "да" --> Store["Сохранить в локальный кэш"]
-    Catalog -- "нет" --> Off{"сервер нашёл в Open Food Facts?"}
-    Off -- "да" --> OffSave["Нормализовать в foods (source = off),<br/>закэшировать в каталоге"]
-    OffSave --> Store
-    Off -- "нет" --> Label{"сфотографировать этикетку?"}
+    Net -- "да" --> Server["GET /v1/foods/by-gtin/{gtin}"]
+    Server --> Result{"ответ сервера"}
+    Result -- "found" --> Store["Сохранить в локальный кэш"]
+    Result -- "needs_review" --> Draft["Форма с предзаполнением:<br/>«из Open Food Facts, проверьте»"]
+    Result -- "404 food_not_found" --> Label{"сфотографировать этикетку?"}
+    Result -- "503 upstream_unavailable" --> Save
     Label -- "да" --> Vlm["VLM читает таблицу пищевой ценности<br/>(4.7) → предзаполненная форма"]
     Label -- "нет" --> Manual["Ручной ввод продукта"]
+    Draft --> NewFood
     Vlm --> NewFood["Новый продукт: source = user,<br/>status = pending (виден автору сразу)"]
     Manual --> NewFood
     Store --> Card
@@ -58,3 +61,27 @@ flowchart TD
 ```
 
 Без сети доступны только локальный кэш и ручной ввод. Повторный скан уже известного продукта работает без сети.
+
+### Что происходит на сервере
+
+```mermaid
+flowchart TD
+    Req["by-gtin: GTIN проверен,<br/>не внутримагазинный, не купон, не книга"] --> Own{"свой продукт с этим GTIN<br/>(любой статус)?"}
+    Own -- "да" --> Found
+    Own -- "нет" --> Appr{"одобренный: admin, затем off,<br/>затем чужой user?"}
+    Appr -- "да" --> Found["found (+ ETag);<br/>старше 30 суток — фоновое обновление"]
+    Appr -- "нет" --> Neg{"свежий негативный кэш<br/>barcode_lookups (168 ч)?"}
+    Neg -- "not_found" --> NF["404 food_not_found"]
+    Neg -- "needs_review" --> NR["needs_review (черновик из кэша)"]
+    Neg -- "нет записи" --> Off["Запрос к OFF: один на GTIN,<br/>общий лимит, предохранитель"]
+    Off -- "сбой" --> Unav["503 + Retry-After, ничего не кэшируется"]
+    Off -- "не знает код" --> Cache404["записать not_found"]
+    Cache404 --> NF
+    Off -- "нашёл" --> Clean{"очистка и проверки:<br/>данные полные, правдоподобные,<br/>энергия сходится?"}
+    Clean -- "да" --> Approved["сохранить source=off, approved"]
+    Approved --> Found
+    Clean -- "нет" --> Quar["карантин: pending, без владельца,<br/>невидим всем; черновик в barcode_lookups"]
+    Quar --> NR
+```
+
+Чужой `pending` продукт с тем же GTIN в цепочку не попадает: он виден только автору.

@@ -145,6 +145,38 @@ erDiagram
     }
 ```
 
+## Сервер: каталог и Open Food Facts (есть, 4.5b)
+
+Миграция `20261129_0004_catalog` ([ADR-0010](../adr/0010-catalog-open-food-facts.md), [api/catalog.md](../api/catalog.md)). К `foods` добавлены вычисляемые столбцы (Postgres генерирует сам): `gtin14` (код, дополненный нулями до 14 цифр), `search_text` (нижний регистр, `ё → е`, название + бренд) и `search_vector` (русский tsvector); индексы — GIN по `search_text` (триграммы) и по `search_vector`, уникальный частичный `uq_foods_off_gtin14` (не больше одной строки `off` на GTIN). CHECK: одобренный `off` продукт правдоподобен (освобождены только неодобренные); у `off` нет владельца и `server_seq`.
+
+```mermaid
+erDiagram
+    foods |o--o{ barcode_lookups : "food_id, SET NULL"
+
+    foods {
+        uuid id PK
+        text gtin
+        text gtin14 "вычисляемый, индекс; уникален для off"
+        text search_text "вычисляемый, GIN trigram"
+        tsvector search_vector "вычисляемый, GIN"
+        text_array quality_flags "флаги очистки"
+        timestamptz fetched_at "off: когда получен"
+        bigint off_last_modified "last_modified_t из OFF"
+        bigint locked_at "правка админа: не обновлять"
+    }
+    barcode_lookups {
+        char14 gtin14 PK
+        enum outcome "found, not_found, needs_review, error"
+        uuid food_id FK "SET NULL"
+        jsonb payload "needs_review: черновик"
+        timestamptz fetched_at
+        timestamptz next_attempt_at "TTL негативного кэша"
+        int attempts
+    }
+```
+
+`barcode_lookups` намеренно без столбца пользователя: не хранится, кто что сканировал. `error` зарезервирован: временные сбои не кэшируются.
+
 ## Сервер: планируется
 
 Таблицы из архитектуры (§5), которых в коде ещё нет.
