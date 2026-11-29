@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import BatchInvalid, SyncUnavailable
 from app.core.text import is_clean_text
+from app.db.errors import TRANSIENT_SQLSTATES, UNIQUE_VIOLATION, db_attr, sqlstate_of
 from app.models import SyncOp
 from app.schemas.sync import PullChange, PushOp, PushResponse, PushResult
 from app.services.sync.errors import OpRejected
@@ -31,9 +32,6 @@ log = structlog.get_logger()
 
 VALIDATION_ERROR = "validation_error"
 UNKNOWN_ENTITY = "unknown_entity"
-# deadlock, serialization failure, lock timeout, statement timeout: safe for the client to retry
-TRANSIENT_SQLSTATES = frozenset({"40001", "40P01", "55P03", "57014"})
-UNIQUE_VIOLATION = "23505"
 COLLISION_CONSTRAINTS = ("pk_foods", "pk_food_units")
 CUSTOM_ERROR_TYPE = "sync_invalid"  # raised by our own validators; its message is a field name
 
@@ -63,26 +61,17 @@ def _validation_detail(exc: ValidationError) -> str:
     return str(first["msg"]) if first["type"] == CUSTOM_ERROR_TYPE else "payload"
 
 
-def _db_attr(exc: DBAPIError, name: str) -> str | None:
-    """Attribute of the driver error (asyncpg keeps the details on the wrapped cause)."""
-    for candidate in (exc.orig, getattr(exc.orig, "__cause__", None)):
-        value = getattr(candidate, name, None)
-        if value:
-            return str(value)
-    return None
-
-
 def _constraint_name(exc: DBAPIError) -> str:
-    return _db_attr(exc, "constraint_name") or "constraint"
+    return db_attr(exc, "constraint_name") or "constraint"
 
 
 def _is_transient(exc: DBAPIError) -> bool:
-    return _db_attr(exc, "sqlstate") in TRANSIENT_SQLSTATES
+    return sqlstate_of(exc) in TRANSIENT_SQLSTATES
 
 
 def _is_cross_user_id_collision(exc: DBAPIError) -> bool:
     """Two users inserted the same global food/unit id concurrently; the loser sees not_found."""
-    return _db_attr(exc, "sqlstate") == UNIQUE_VIOLATION and (
+    return sqlstate_of(exc) == UNIQUE_VIOLATION and (
         _constraint_name(exc) in COLLISION_CONSTRAINTS
         or any(name in str(exc.orig) for name in COLLISION_CONSTRAINTS)
     )
