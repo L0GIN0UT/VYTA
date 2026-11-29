@@ -41,17 +41,20 @@ import app.vyta.ui.components.VytaDraftItem
 import app.vyta.ui.components.VytaDraftMealCard
 import app.vyta.ui.components.VytaDraftState
 import app.vyta.ui.components.VytaEmptyMealCard
+import app.vyta.ui.components.VytaHeroNumber
 import app.vyta.ui.components.VytaMacro
 import app.vyta.ui.components.VytaMacroRow
 import app.vyta.ui.components.VytaMealCard
 import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaOutlineButton
+import app.vyta.ui.components.VytaPendingMeal
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaRadioChipRow
 import app.vyta.ui.components.VytaSecondaryButton
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
+import app.vyta.ui.components.macroDescription
 import app.vyta.ui.components.vytaHatch
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -95,11 +98,11 @@ fun DesignShowcase() {
                     color = colors.ink,
                 )
                 Section(R.string.showcase_section_settings) {
-                    VytaRadioChipRow {
+                    VytaRadioChipRow(label = stringResource(R.string.showcase_section_settings)) {
                         VytaRadioChip(stringResource(R.string.showcase_light), !dark, onClick = { dark = false })
                         VytaRadioChip(stringResource(R.string.showcase_dark), dark, onClick = { dark = true })
                     }
-                    VytaRadioChipRow {
+                    VytaRadioChipRow(label = stringResource(R.string.showcase_scale_label)) {
                         FontScales.forEachIndexed { i, s ->
                             VytaRadioChip("${(s * PERCENT).toInt()}%", scaleIndex == i, onClick = { scaleIndex = i })
                         }
@@ -167,13 +170,25 @@ fun DesignShowcase() {
                 }
                 Section(R.string.showcase_section_progress) {
                     VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 490))
-                    VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 2380, draftKcal = 0))
-                    VytaDayProgress(DayProgress.of(goalKcal = 0, eatenKcal = 320, draftKcal = 0))
+                    VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 2380, draftKcal = 490))
+                    VytaDayProgress(DayProgress.of(goalKcal = 0, eatenKcal = 320, draftKcal = 0), isToday = false)
+                    VytaDayProgress(
+                        DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 0),
+                        pending =
+                            VytaPendingMeal(
+                                footer = stringResource(R.string.showcase_pending_footer),
+                                spoken = stringResource(R.string.showcase_pending_spoken),
+                            ),
+                    )
+                    VytaDayProgress(
+                        DayProgress.of(goalKcal = 2150, eatenKcal = 0, draftKcal = 0),
+                        caption = stringResource(R.string.showcase_day_started),
+                    )
                     VytaMacroRow(
                         listOf(
-                            macro(R.string.showcase_protein, "15", "141", 0.11f),
-                            macro(R.string.showcase_fat, "11", "63", 0.16f),
-                            macro(R.string.showcase_carbs, "1\u00A0284", "2\u00A0550", 0.5f),
+                            macro(R.string.showcase_protein, 15, 141, 0.11f),
+                            macro(R.string.showcase_fat, 11, 63, 0.16f),
+                            macro(R.string.showcase_carbs, 1284, 2550, 0.5f),
                         ),
                     )
                 }
@@ -185,6 +200,7 @@ fun DesignShowcase() {
                         kcalUnit = stringResource(R.string.showcase_kcal),
                         items = listOf(stringResource(R.string.showcase_item_oats)),
                         description = stringResource(R.string.showcase_breakfast_description),
+                        clickLabel = stringResource(R.string.showcase_edit),
                         onClick = {},
                     )
                     VytaDraftMealCard(
@@ -194,6 +210,7 @@ fun DesignShowcase() {
                             VytaDraftState.Processing(
                                 status = stringResource(R.string.showcase_processing),
                                 cancelLabel = stringResource(R.string.showcase_cancel),
+                                cancelDescription = stringResource(R.string.showcase_cancel_description),
                                 hint = stringResource(R.string.showcase_processing_hint),
                                 onCancel = {},
                             ),
@@ -225,20 +242,15 @@ fun DesignShowcase() {
                     )
                 }
                 Section(R.string.showcase_section_numbers) {
-                    VytaNumberText(
-                        1730,
-                        unit = stringResource(R.string.showcase_kcal),
-                        style = MaterialTheme.typography.displayLarge,
-                        unitStyle = MaterialTheme.typography.bodyLarge,
-                        fitOneLine = true,
+                    VytaHeroNumber(
+                        value = NumberFormat.integer(1730),
+                        unit = stringResource(R.string.showcase_kcal_of_goal),
                     )
-                    VytaNumberText(
-                        11_111,
-                        unit = stringResource(R.string.showcase_kcal),
-                        style = MaterialTheme.typography.displayLarge,
-                        unitStyle = MaterialTheme.typography.bodyLarge,
-                        fitOneLine = true,
+                    VytaHeroNumber(
+                        value = NumberFormat.integer(11_111),
+                        unit = stringResource(R.string.showcase_kcal_of_goal),
                     )
+                    VytaNumberText(420, unit = stringResource(R.string.showcase_kcal))
                 }
                 Section(R.string.showcase_section_hatch) {
                     Row(
@@ -264,17 +276,17 @@ fun DesignShowcase() {
 @Composable
 private fun macro(
     @StringRes label: Int,
-    value: String,
-    plan: String,
+    consumed: Int,
+    plan: Int,
     fraction: Float,
 ): VytaMacro {
     val name = stringResource(label)
     return VytaMacro(
         label = name,
-        valueText = value,
-        ofText = stringResource(R.string.showcase_macro_of, plan),
+        valueText = NumberFormat.integer(consumed),
+        ofText = stringResource(R.string.showcase_macro_of, NumberFormat.integer(plan)),
         fraction = fraction,
-        description = stringResource(R.string.showcase_macro_description, name, value, plan),
+        description = macroDescription(name, consumed, plan),
     )
 }
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
@@ -80,7 +81,7 @@ fun VytaDraftChip(
 /** Wrapping row for chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun VytaChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun VytaChipRow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) {
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(ChipGap),
@@ -88,10 +89,19 @@ fun VytaChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     ) { content() }
 }
 
-/** Wrapping row of [VytaRadioChip]s; marks them as one single-choice group for screen readers. */
+/**
+ * Wrapping row of [VytaRadioChip]s; marks them as one single-choice group for screen readers.
+ *
+ * @param label what is being chosen ("Приём пищи"), announced for the group.
+ */
 @Composable
-fun VytaRadioChipRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    VytaChipRow(modifier = modifier.selectableGroup(), content = content)
+fun VytaRadioChipRow(
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    val group = if (label == null) Modifier else Modifier.semantics { contentDescription = label }
+    VytaChipRow(modifier = modifier.selectableGroup().then(group), content = content)
 }
 
 /**

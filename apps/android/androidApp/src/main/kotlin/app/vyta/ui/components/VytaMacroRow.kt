@@ -18,9 +18,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import app.vyta.R
+import app.vyta.shared.format.NumberFormat
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaRadius
@@ -30,7 +33,7 @@ import app.vyta.ui.theme.vytaSpec
 
 private val MacroBarHeight = 4.dp
 private val ColumnGap = 14.dp
-private val LabelBarGap = 4.dp
+private val LabelBarGap = 6.dp
 private const val STACK_FONT_SCALE = 1.5f
 
 /**
@@ -39,7 +42,7 @@ private const val STACK_FONT_SCALE = 1.5f
  * @param valueText consumed amount, formatted ("1 284").
  * @param ofText the plan part, formatted with unit ("из 2 550 г").
  * @param fraction consumed / plan, 0..1 (values outside are clamped).
- * @param description full spoken summary ("Углеводы: 1 284 из 2 550 граммов").
+ * @param description full spoken summary, see [macroDescription].
  */
 @Immutable
 data class VytaMacro(
@@ -99,6 +102,30 @@ private fun MacroColumn(macro: VytaMacro, modifier: Modifier) {
     }
 }
 
+/** "Белки: 15 из 141 грамма" with the plan amount declined for speech. */
+@Composable
+fun macroDescription(
+    label: String,
+    consumedGrams: Int,
+    planGrams: Int,
+): String =
+    stringResource(R.string.macro_description, label, NumberFormat.integer(consumedGrams), spokenGramsOf(planGrams))
+
+@Composable
+private fun sampleMacro(
+    label: String,
+    consumed: Int,
+    plan: Int,
+    fraction: Float,
+): VytaMacro =
+    VytaMacro(
+        label = label,
+        valueText = NumberFormat.integer(consumed),
+        ofText = "из " + NumberFormat.integer(plan) + " г",
+        fraction = fraction,
+        description = macroDescription(label, consumed, plan),
+    )
+
 @VytaPreviews
 @Composable
 private fun MacroRowPreview() {
@@ -106,16 +133,16 @@ private fun MacroRowPreview() {
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.L)) {
             VytaMacroRow(
                 listOf(
-                    VytaMacro("Белки", "15", "из 141 г", 0.11f, "Белки: 15 из 141 граммов"),
-                    VytaMacro("Жиры", "11", "из 63 г", 0.16f, "Жиры: 11 из 63 граммов"),
-                    VytaMacro("Углеводы", "68", "из 255 г", 0.3f, "Углеводы: 68 из 255 граммов"),
+                    sampleMacro("Белки", 15, 141, 0.11f),
+                    sampleMacro("Жиры", 11, 63, 0.16f),
+                    sampleMacro("Углеводы", 68, 255, 0.3f),
                 ),
             )
             VytaMacroRow(
                 listOf(
-                    VytaMacro("Белки", "128", "из 141 г", 0.91f, "Белки: 128 из 141 граммов"),
-                    VytaMacro("Жиры", "94", "из 63 г", 1f, "Жиры: 94 из 63 граммов"),
-                    VytaMacro("Углеводы", "1\u00A0284", "из 2\u00A0550 г", 0.5f, "Углеводы: 1 284 из 2 550 граммов"),
+                    sampleMacro("Белки", 128, 141, 0.91f),
+                    sampleMacro("Жиры", 94, 63, 1f),
+                    sampleMacro("Углеводы", 1284, 2550, 0.5f),
                 ),
             )
         }

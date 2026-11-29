@@ -41,6 +41,7 @@ private val OutlineWidth = 1.5.dp
 private val SecondaryBorderWidth = 1.dp
 private val DockLabelSize = 15.sp
 private val IconSize = 22.dp
+private val PrimaryIconSize = 24.dp
 private val ContentPadding = 18.dp
 
 /** Filled accent button: the one primary action on a screen. Text names the action ("Записать в обед"). */
@@ -137,8 +138,8 @@ private fun VytaButton(
     val outline = outlineModifier(kind, enabled, colors)
     val labelStyle =
         when {
-            kind == ButtonKind.Primary -> MaterialTheme.typography.labelLarge
             size == VytaButtonSize.Dock -> MaterialTheme.typography.labelMedium.copy(fontSize = DockLabelSize)
+            kind == ButtonKind.Primary -> MaterialTheme.typography.labelLarge
             else -> MaterialTheme.typography.labelMedium
         }
     Row(
@@ -159,7 +160,7 @@ private fun VytaButton(
                 painter = painterResource(leadingIcon),
                 contentDescription = null,
                 tint = content,
-                modifier = Modifier.size(IconSize),
+                modifier = Modifier.size(if (kind == ButtonKind.Primary) PrimaryIconSize else IconSize),
             )
         }
         Text(

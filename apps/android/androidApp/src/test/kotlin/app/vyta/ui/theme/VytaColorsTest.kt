@@ -90,44 +90,76 @@ class VytaColorsTest {
         assertEquals(expected, tokens(VytaDarkColors))
     }
 
+    // Roles whose brand value equals the M3 baseline by coincidence must equal the intended brand token.
     @Test
-    fun lightSchemeOverridesEveryMaterialDefault() =
-        assertNoDefaults(VytaLightColors.toMaterialScheme(), lightColorScheme())
+    fun lightSchemeOverridesEveryMaterialDefault() {
+        val c = VytaLightColors
+        assertNoDefaults(
+            ours = c.toMaterialScheme(),
+            default = lightColorScheme(),
+            coincident =
+                mapOf(
+                    "Scrim" to Color.Black,
+                    "Error" to c.error,
+                    "OnError" to c.surf,
+                    "OnPrimary" to c.onAccent,
+                    "OnSecondary" to c.onAccent,
+                    "OnTertiary" to c.onAccent,
+                    "SurfaceContainerLowest" to c.surf,
+                ),
+        )
+    }
 
     @Test
-    fun darkSchemeOverridesEveryMaterialDefault() =
-        assertNoDefaults(VytaDarkColors.toMaterialScheme(), darkColorScheme())
+    fun darkSchemeOverridesEveryMaterialDefault() {
+        val c = VytaDarkColors
+        assertNoDefaults(
+            ours = c.toMaterialScheme(),
+            default = darkColorScheme(),
+            coincident = mapOf("Scrim" to Color.Black, "Error" to c.error),
+        )
+    }
 
-    private fun assertNoDefaults(ours: ColorScheme, default: ColorScheme) {
+    private fun assertNoDefaults(
+        ours: ColorScheme,
+        default: ColorScheme,
+        coincident: Map<String, Color>,
+    ) {
         val getters =
             ColorScheme::class.java.methods.filter {
                 it.parameterCount == 0 && it.returnType == java.lang.Long.TYPE && it.name.startsWith("get")
             }
         assertTrue(getters.size > MIN_ROLES, "Reflection found only ${getters.size} color roles")
-        val leftovers =
-            getters
-                .filter { getter ->
-                    val role = getter.name.removePrefix("get").substringBefore('-')
-                    role !in EXEMPT_ROLES && getter.invoke(ours) == getter.invoke(default)
-                }.map { it.name }
+        val leftovers = mutableListOf<String>()
+        val wrongCoincident = mutableListOf<String>()
+        getters.forEach { getter ->
+            val role = getter.name.removePrefix("get").substringBefore('-')
+            val mine = getter.invoke(ours) as Long
+            when {
+                role in coincident -> {
+                    if (mine != coincident.getValue(role).value.toLong()) wrongCoincident += role
+                }
+
+                role !in UNUSED_ROLES && mine == getter.invoke(default) -> {
+                    leftovers += role
+                }
+            }
+        }
         assertTrue(leftovers.isEmpty(), "Roles still on the M3 default palette: $leftovers")
+        assertTrue(wrongCoincident.isEmpty(), "Coincident roles not equal to their brand token: $wrongCoincident")
+        assertTrue(
+            coincident.keys.all { key -> getters.any { it.name.removePrefix("get").substringBefore('-') == key } },
+            "Unknown role in the coincident map",
+        )
     }
 
     private companion object {
         const val RGB_MASK = 0xFFFFFF
         const val MIN_ROLES = 30
 
-        // Roles whose brand value equals the M3 baseline by coincidence (black scrim, white on-colors,
-        // white lowest container, the M3 error red); Fixed roles are unused by the app.
-        val EXEMPT_ROLES =
+        // Fixed roles are unused by the app and keep M3 defaults.
+        val UNUSED_ROLES =
             setOf(
-                "Scrim",
-                "Error",
-                "OnError",
-                "OnPrimary",
-                "OnSecondary",
-                "OnTertiary",
-                "SurfaceContainerLowest",
                 "PrimaryFixed",
                 "PrimaryFixedDim",
                 "OnPrimaryFixed",

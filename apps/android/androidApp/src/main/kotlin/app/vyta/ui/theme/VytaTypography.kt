@@ -1,5 +1,6 @@
 package app.vyta.ui.theme
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -76,3 +77,17 @@ internal val VytaTypography: Typography =
         // Navigation labels.
         labelSmall = style(12.sp, WEIGHT_MEDIUM, lineHeight = 16.sp),
     )
+
+/** Smallest size a hero number may shrink to before its unit wraps / it is clipped. */
+val HeroMinFontSize: TextUnit = 36.sp
+
+/**
+ * Auto-size for one-line hero numbers: shrinks from the style's size down to [HeroMinFontSize]
+ * (or to the style size itself when that is already smaller). Requires an sp font size so a
+ * default/unspecified style cannot crash the size comparison.
+ */
+fun heroAutoSize(style: TextStyle): TextAutoSize {
+    require(style.fontSize.isSp) { "Hero number style must have a font size in sp" }
+    val min = if (style.fontSize < HeroMinFontSize) style.fontSize else HeroMinFontSize
+    return TextAutoSize.StepBased(minFontSize = min, maxFontSize = style.fontSize)
+}

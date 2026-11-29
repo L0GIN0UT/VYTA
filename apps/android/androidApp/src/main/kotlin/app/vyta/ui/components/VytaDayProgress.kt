@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,16 +15,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.vyta.R
@@ -31,17 +36,36 @@ import app.vyta.shared.format.NumberFormat
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaColors
+import app.vyta.ui.theme.VytaPulse
 import app.vyta.ui.theme.VytaRadius
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.rememberVytaPulse
 import app.vyta.ui.theme.vytaSpec
 
 private val BarHeight = 14.dp
 private val SegmentGap = 3.dp
 private val OverOutline = 2.dp
+private val FooterGap = 4.dp
 private const val MIN_WEIGHT = 0.0005f
 
-private enum class Segment { Eaten, Draft, Over, Rest }
+/** Share of the bar reserved for a meal that is still being recognized (as in the processing mockup). */
+private const val PENDING_FRACTION = 0.18f
+
+private enum class Segment { Eaten, Draft, Pending, Over, Rest }
+
+/**
+ * A meal whose photo is still being recognized: shown as a pulsing hatched segment, so the day total is
+ * visibly not final.
+ *
+ * @param footer trailing footer text ("обед считается…").
+ * @param spoken tail of the spoken summary ("обед ещё считается").
+ */
+@Immutable
+data class VytaPendingMeal(
+    val footer: String,
+    val spoken: String,
+)
 
 /**
  * "Осталось на сегодня" hero + segmented day bar: confirmed kcal (accent), photo draft (grey hatch,
@@ -49,100 +73,84 @@ private enum class Segment { Eaten, Draft, Over, Rest }
  * Exceeding the plan is stated calmly ("Сверх плана") with an outlined excess segment, without error color.
  * Without a goal the hero shows what was eaten and the bar stays empty.
  * The whole hero is one TalkBack node with a full spoken summary.
+ *
+ * @param isToday false for past days: labels drop "сегодня".
+ * @param pending a meal still being recognized, or null.
+ * @param caption optional trailing footer text when there is nothing else to say ("день только начался").
  */
 @Composable
-fun VytaDayProgress(progress: DayProgress, modifier: Modifier = Modifier) {
+fun VytaDayProgress(
+    progress: DayProgress,
+    modifier: Modifier = Modifier,
+    isToday: Boolean = true,
+    pending: VytaPendingMeal? = null,
+    caption: String? = null,
+) {
     val colors = VytaTheme.colors
     val goalText = NumberFormat.integer(progress.goalKcal)
-    val eatenText = NumberFormat.integer(progress.eatenKcal)
-    val draftText = NumberFormat.integer(progress.draftKcal)
-    val hasDraft = progress.draftKcal > 0 && !progress.isOverGoal
-    val spoken = spokenSummary(progress, hasDraft)
-    val label =
-        when {
-            !progress.hasGoal -> R.string.day_progress_no_goal_label
-            progress.isOverGoal -> R.string.day_progress_over_label
-            else -> R.string.day_progress_remaining_label
-        }
-    val heroValue =
-        when {
-            !progress.hasGoal -> progress.eatenKcal
-            progress.isOverGoal -> progress.overKcal
-            else -> progress.remainingKcal
-        }
-    val heroUnit =
-        if (progress.hasGoal && !progress.isOverGoal) {
-            stringResource(R.string.day_progress_unit_of_goal, goalText)
-        } else {
-            stringResource(R.string.day_progress_unit)
-        }
+    val hasDraft = progress.draftKcal > 0
+    val spoken = spokenSummary(progress, pending)
     Column(
         modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
-        Text(text = stringResource(label), style = MaterialTheme.typography.bodyMedium, color = colors.sec)
-        VytaNumberText(
-            value = heroValue,
-            unit = heroUnit,
-            style = MaterialTheme.typography.displayLarge,
-            unitStyle = MaterialTheme.typography.bodyLarge,
-            fitOneLine = true,
+        Text(
+            text = stringResource(heroLabel(progress, isToday)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.sec,
         )
-        DayBar(progress = progress, colors = colors)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            EatenCaption(eatenText = eatenText)
-            when {
-                progress.isOverGoal -> {
-                    Text(
-                        text = stringResource(R.string.day_progress_plan, goalText),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.sec,
-                    )
-                }
-
-                hasDraft -> {
-                    Text(
-                        text = stringResource(R.string.day_progress_draft, draftText),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.sec,
-                    )
-                }
-            }
-        }
+        VytaHeroNumber(
+            value = NumberFormat.integer(heroValue(progress)),
+            unit =
+                if (progress.hasGoal && !progress.isOverGoal) {
+                    stringResource(R.string.day_progress_unit_of_goal, goalText)
+                } else {
+                    stringResource(R.string.day_progress_unit)
+                },
+        )
+        DayBar(progress = progress, pending = pending != null, colors = colors)
+        DayFooter(
+            progress = progress,
+            trailing = trailingText(progress, pending, hasDraft, caption),
+            draftBelow = progress.isOverGoal && hasDraft && pending == null,
+        )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun spokenSummary(progress: DayProgress, hasDraft: Boolean): String {
-    val goalText = NumberFormat.integer(progress.goalKcal)
-    val eatenText = NumberFormat.integer(progress.eatenKcal)
-    val remainingText = NumberFormat.integer(progress.remainingKcal)
-    return when {
-        !progress.hasGoal -> {
-            stringResource(R.string.day_progress_description_no_goal, eatenText)
+private fun DayFooter(
+    progress: DayProgress,
+    trailing: String?,
+    draftBelow: Boolean,
+) {
+    val colors = VytaTheme.colors
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FooterGap)) {
+        // The trailing text takes the rest of the line (right-aligned) or wraps below at large font scales.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            verticalArrangement = Arrangement.spacedBy(FooterGap),
+        ) {
+            EatenCaption(NumberFormat.integer(progress.eatenKcal))
+            if (trailing != null) {
+                Text(
+                    text = trailing,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.sec,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
-
-        progress.isOverGoal -> {
-            stringResource(
-                R.string.day_progress_description_over,
-                eatenText,
-                goalText,
-                NumberFormat.integer(progress.overKcal),
+        if (draftBelow) {
+            Text(
+                text = stringResource(R.string.day_progress_draft, NumberFormat.integer(progress.draftKcal)),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.sec,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-
-        hasDraft -> {
-            stringResource(
-                R.string.day_progress_description_draft,
-                remainingText,
-                goalText,
-                eatenText,
-                NumberFormat.integer(progress.draftKcal),
-            )
-        }
-
-        else -> {
-            stringResource(R.string.day_progress_description, remainingText, goalText, eatenText)
         }
     }
 }
@@ -163,15 +171,27 @@ private fun EatenCaption(eatenText: String) {
 }
 
 @Composable
-private fun DayBar(progress: DayProgress, colors: VytaColors) {
+private fun DayBar(
+    progress: DayProgress,
+    pending: Boolean,
+    colors: VytaColors,
+) {
     val eaten by animateFloatAsState(progress.eatenFraction.toFloat(), vytaSpec(), label = "eaten")
-    val draft by animateFloatAsState(progress.draftFraction.toFloat(), vytaSpec(), label = "draft")
+    val draftTarget =
+        if (pending) {
+            PENDING_FRACTION.coerceAtMost((1f - progress.eatenFraction.toFloat()).coerceAtLeast(0f))
+        } else {
+            progress.draftFraction.toFloat()
+        }
+    val draft by animateFloatAsState(draftTarget, vytaSpec(), label = "draft")
     val over by animateFloatAsState(progress.overFraction.toFloat(), vytaSpec(), label = "over")
     val rest = if (progress.isOverGoal) 0f else (1f - eaten - draft).coerceAtLeast(0f)
+    val draftSegment = if (pending) Segment.Pending else Segment.Draft
     val visible =
-        listOf(Segment.Eaten to eaten, Segment.Draft to draft, Segment.Over to over, Segment.Rest to rest)
+        listOf(Segment.Eaten to eaten, draftSegment to draft, Segment.Over to over, Segment.Rest to rest)
             .filter { it.second > MIN_WEIGHT }
     val shapes = remember(visible.size) { List(visible.size) { segmentShape(it, visible.lastIndex) } }
+    val pulse = if (pending) rememberVytaPulse() else null
     Row(
         modifier = Modifier.fillMaxWidth().height(BarHeight),
         horizontalArrangement = Arrangement.spacedBy(SegmentGap),
@@ -182,7 +202,7 @@ private fun DayBar(progress: DayProgress, colors: VytaColors) {
                     Modifier
                         .weight(weight)
                         .height(BarHeight)
-                        .segmentFill(segment, shapes[index], colors),
+                        .segmentFill(segment, shapes[index], colors, pulse),
             )
         }
     }
@@ -192,16 +212,30 @@ private fun Modifier.segmentFill(
     segment: Segment,
     shape: RoundedCornerShape,
     colors: VytaColors,
+    pulse: VytaPulse?,
 ): Modifier =
     when (segment) {
-        Segment.Eaten -> clip(shape).background(colors.accent)
+        Segment.Eaten -> {
+            clip(shape).background(colors.accent)
+        }
 
-        Segment.Draft -> vytaHatch(stripeColor = colors.hatch, backgroundColor = colors.track, shape = shape)
+        Segment.Draft -> {
+            vytaHatch(stripeColor = colors.hatch, backgroundColor = colors.track, shape = shape)
+        }
+
+        Segment.Pending -> {
+            graphicsLayer { alpha = pulse?.alpha() ?: 1f }
+                .vytaHatch(stripeColor = colors.hatch, backgroundColor = colors.track, shape = shape)
+        }
 
         // Outlined, not colored: "over" is information, not an error.
-        Segment.Over -> clip(shape).background(colors.track).border(OverOutline, colors.ink, shape)
+        Segment.Over -> {
+            clip(shape).background(colors.track).border(OverOutline, colors.ink, shape)
+        }
 
-        Segment.Rest -> clip(shape).background(colors.track)
+        Segment.Rest -> {
+            clip(shape).background(colors.track)
+        }
     }
 
 private fun segmentShape(index: Int, lastIndex: Int): RoundedCornerShape {
@@ -221,9 +255,16 @@ private fun DayProgressPreview() {
     VytaPreviewSurface {
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xxl)) {
             VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 490))
-            VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 0, draftKcal = 0))
-            VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 2380, draftKcal = 0))
-            VytaDayProgress(DayProgress.of(goalKcal = 0, eatenKcal = 320, draftKcal = 0))
+            VytaDayProgress(
+                DayProgress.of(goalKcal = 2150, eatenKcal = 0, draftKcal = 0),
+                caption = "день только начался",
+            )
+            VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 2380, draftKcal = 490))
+            VytaDayProgress(DayProgress.of(goalKcal = 0, eatenKcal = 320, draftKcal = 0), isToday = false)
+            VytaDayProgress(
+                DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 0),
+                pending = VytaPendingMeal(footer = "обед считается…", spoken = "обед ещё считается"),
+            )
             VytaDayProgress(DayProgress.of(goalKcal = 12_150, eatenKcal = 11_420, draftKcal = 3_000))
         }
     }

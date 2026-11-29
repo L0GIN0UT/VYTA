@@ -27,7 +27,6 @@
   <string name="showcase_fat">Жиры</string>
   <string name="showcase_carbs">Углеводы</string>
   <string name="showcase_macro_of">из %1$s г</string>
-  <string name="showcase_macro_description">%1$s: %2$s из %3$s граммов</string>
   <string name="showcase_breakfast_time">8:40</string>
   <string name="showcase_lunch_time">13:15</string>
   <string name="showcase_breakfast_description">Завтрак, 420 ккал, изменить</string>
@@ -50,4 +49,12 @@
   <string name="showcase_empty">пока пусто</string>
   <string name="showcase_add">Добавить</string>
   <string name="showcase_footer">Только для отладки</string>
+  <string name="showcase_edit">Изменить</string>
+  <string name="showcase_cancel_description">Отменить распознавание обеда</string>
+  <string name="showcase_kcal_of_goal">ккал из 2 150</string>
+  <string name="showcase_pending_footer">обед считается…</string>
+  <string name="showcase_pending_spoken">обед ещё считается</string>
+  <string name="showcase_day_started">день только начался</string>
+  <string name="showcase_theme_label">Тема</string>
+  <string name="showcase_scale_label">Масштаб шрифта</string>
 </resources>

@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.vyta.ui.preview.VytaPreviewSurface
@@ -35,7 +36,6 @@ private val CardPaddingVertical = 14.dp
 private val CardPaddingStart = 16.dp
 private val CardGap = 10.dp
 private val EmptyBorder = 1.5.dp
-private val ActionPillPadding = 16.dp
 private val TextActionPadding = 16.dp
 
 @Composable
@@ -59,7 +59,7 @@ internal fun MealTitle(title: String, time: String) {
 /**
  * Confirmed meal: surface card with title, time, total kcal and the logged items as chips.
  * The whole card is one tap target (opens the meal editor); [description] is the full spoken summary
- * and replaces the children's semantics so nothing is announced twice.
+ * and replaces the children's semantics so nothing is announced twice; [clickLabel] names the action ("Изменить").
  */
 @Composable
 fun VytaMealCard(
@@ -69,6 +69,7 @@ fun VytaMealCard(
     kcalUnit: String,
     items: List<String>,
     description: String,
+    clickLabel: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -79,7 +80,7 @@ fun VytaMealCard(
                 .fillMaxWidth()
                 .clip(VytaShapes.Card)
                 .background(colors.surf)
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
                 .clearAndSetSemantics {
                     contentDescription = description
                     role = Role.Button
@@ -104,7 +105,7 @@ fun VytaMealCard(
 @Composable
 fun VytaEmptyMealCard(
     title: String,
-    hint: String,
+    hint: String?,
     actionLabel: String,
     actionDescription: String,
     onAdd: () -> Unit,
@@ -122,7 +123,15 @@ fun VytaEmptyMealCard(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-            Text(text = hint, style = MaterialTheme.typography.bodySmall, color = colors.sec)
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.sec,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Box(
             modifier =
@@ -138,24 +147,6 @@ fun VytaEmptyMealCard(
     }
 }
 
-/** Accent pill used as the visual call to action of a draft card (the card itself is the tap target). */
-@Composable
-internal fun DraftActionPill(label: String) {
-    val colors = VytaTheme.colors
-    Box(
-        modifier =
-            Modifier
-                .heightIn(min = VytaSpacing.MinTouchTarget)
-                .clip(VytaShapes.Card)
-                .background(colors.accent)
-                .padding(horizontal = ActionPillPadding)
-                .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.onAccent)
-    }
-}
-
 @VytaPreviews
 @Composable
 private fun MealCardsPreview() {
@@ -167,12 +158,13 @@ private fun MealCardsPreview() {
                 kcal = 420,
                 kcalUnit = "ккал",
                 items = listOf("Овсянка на молоке 250 г", "Банан 1 шт", "Кофе с молоком 200 мл"),
-                description = "Завтрак, 420 ккал, изменить",
+                description = "Завтрак, 420 килокалорий, изменить",
+                clickLabel = "Изменить",
                 onClick = {},
             )
             VytaEmptyMealCard(
                 title = "Перекус",
-                hint = "пока пусто",
+                hint = null,
                 actionLabel = "Добавить",
                 actionDescription = "Добавить перекус",
                 onAdd = {},
@@ -191,7 +183,8 @@ private fun MealCardsEdgePreview() {
             kcal = 12_480,
             kcalUnit = "ккал",
             items = listOf("Творожная масса глазированная в шоколаде с ванилью 180 г"),
-            description = "Перекус, 12 480 ккал, изменить",
+            description = "Перекус, 12 480 килокалорий, изменить",
+            clickLabel = "Изменить",
             onClick = {},
         )
     }

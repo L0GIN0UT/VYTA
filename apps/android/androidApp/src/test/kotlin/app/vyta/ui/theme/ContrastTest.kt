@@ -30,6 +30,7 @@ class ContrastTest {
             Case("error/surf", c.error, c.surf),
             Case("error/bg", c.error, c.bg),
             Case("sec/track", c.sec, c.track),
+            Case("sec/accentSoft", c.sec, c.accentSoft),
             Case("snackText/snackBg", c.snackText, c.snackBg),
             Case("snackAction/snackBg", c.snackAction, c.snackBg),
         )
@@ -71,6 +72,26 @@ class ContrastTest {
 
     @Test
     fun darkGraphicPairsMeetNonTextContrast() = assertAll(graphicCases(VytaDarkColors), MIN_GRAPHIC_CONTRAST)
+
+    @Test
+    fun errorContainerRolesMeetAa() {
+        val failures =
+            listOf(VytaLightColors, VytaDarkColors)
+                .flatMap { c ->
+                    val scheme = c.toMaterialScheme()
+                    listOf(
+                        Case("onErrorContainer/errorContainer", scheme.onErrorContainer, scheme.errorContainer),
+                        Case(
+                            "onSecondaryContainer/secondaryContainer",
+                            scheme.onSecondaryContainer,
+                            scheme.secondaryContainer,
+                        ),
+                        Case("onPrimaryContainer/primaryContainer", scheme.onPrimaryContainer, scheme.primaryContainer),
+                    )
+                }.filter { contrastRatio(it.fg, it.bg) < MIN_TEXT_CONTRAST }
+                .map { it.name }
+        assertTrue(failures.isEmpty(), "Below $MIN_TEXT_CONTRAST:1 -> $failures")
+    }
 
     private fun assertAll(cases: List<Case>, min: Double) {
         val failures =

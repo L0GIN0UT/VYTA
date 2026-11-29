@@ -111,7 +111,7 @@ internal fun VytaColors.toMaterialScheme(): ColorScheme {
         secondary = accent,
         onSecondary = onAccent,
         secondaryContainer = accentSoft,
-        onSecondaryContainer = ink,
+        onSecondaryContainer = accentText,
         tertiary = accent,
         onTertiary = onAccent,
         tertiaryContainer = accentSoft,

@@ -82,4 +82,14 @@ class DayProgressTest {
         assertEquals(0.0, p.draftFraction, eps)
         assertEquals(2000, p.remainingKcal)
     }
+
+    @Test
+    fun hugeInputsAreClampedInsteadOfOverflowing() {
+        val p = DayProgress.of(goalKcal = Int.MAX_VALUE, eatenKcal = Int.MAX_VALUE, draftKcal = Int.MAX_VALUE)
+        assertEquals(DayProgress.MAX_KCAL, p.goalKcal)
+        assertEquals(0, p.remainingKcal)
+        assertTrue(p.eatenFraction in 0.0..1.0)
+        assertTrue(p.draftFraction in 0.0..1.0)
+        assertEquals(1.0, p.eatenFraction + p.draftFraction, eps)
+    }
 }

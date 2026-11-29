@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +23,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -33,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
@@ -41,12 +38,12 @@ import app.vyta.ui.theme.VytaRadius
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.heroAutoSize
 
 private val HeroIconSize = 24.dp
 private val CompactIconSize = 20.dp
 private val HeroUnitGap = 6.dp
 private val FieldBorderWidth = 1.5.dp
-private val HeroMinFontSize = 36.sp
 
 /**
  * Numeric stepper: [-] value [+]. Stateless; the caller owns the value and its formatting
@@ -128,7 +125,7 @@ private fun HeroValue(
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(HeroUnitGap, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.Top,
     ) {
         // Hero numbers stay on one line and shrink on large font scales instead of wrapping digits.
         Text(
@@ -137,14 +134,15 @@ private fun HeroValue(
             color = colors.ink,
             maxLines = 1,
             softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = HeroMinFontSize, maxFontSize = numberStyle.fontSize),
-            modifier = Modifier.weight(1f, fill = false),
+            autoSize = heroAutoSize(numberStyle),
+            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
         )
         if (unit.isNotEmpty()) {
             Text(
                 text = unit,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
                 color = colors.sec,
+                modifier = Modifier.alignByBaseline(),
             )
         }
     }
@@ -194,7 +192,6 @@ private fun StepperButton(
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics {
                     contentDescription = description
-                    if (!enabled) disabled()
                 },
         contentAlignment = Alignment.Center,
     ) {
