@@ -138,6 +138,8 @@ class FoodPayload(SyncPayload):
     brand: Annotated[str, Field(max_length=MAX_NAME_LENGTH), Clean] | None = None
     per100: Per100
     created_at: EpochMs
+    # null/absent keeps the stored flag (false for a new food). Strict: "true" and 1 are rejected.
+    share_requested: bool | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "FoodPayload":

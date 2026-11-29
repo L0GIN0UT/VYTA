@@ -12,12 +12,12 @@ from app.schemas.admin_foods import (
     AdminFood,
     AdminFoodAuthor,
     AdminFoodPage,
+    AdminFoodStatus,
     DecisionRequest,
     FixRequest,
 )
 from app.schemas.catalog import Per100, UnitDto
 from app.services.admin.foods import (
-    DEFAULT_STATUS,
     AdminFoodService,
     AdminFoodView,
     Reviewed,
@@ -79,12 +79,14 @@ def admin_food(view: AdminFoodView) -> AdminFood:
 @router.get("")
 async def list_foods(
     service: ServiceDep,
-    status: FoodStatus = DEFAULT_STATUS,
+    status: AdminFoodStatus = "pending",
     source: FoodSource | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query(max_length=128)] = None,
 ) -> AdminFoodPage:
-    page = await service.list_queue(status=status, source=source, limit=limit, cursor=cursor)
+    page = await service.list_queue(
+        status=FoodStatus(status), source=source, limit=limit, cursor=cursor
+    )
     return AdminFoodPage(items=[admin_food(v) for v in page.items], next_cursor=page.next_cursor)
 
 
@@ -94,7 +96,7 @@ async def get_food(food_id: str, service: ServiceDep) -> AdminFood:
 
 
 def _reviewed(body: DecisionRequest) -> Reviewed:
-    return Reviewed(updated_at=body.expected_updated_at, status=body.expected_status)
+    return Reviewed(updated_at=body.expected_updated_at, status=FoodStatus(body.expected_status))
 
 
 @router.post("/{food_id}/approve")

@@ -66,6 +66,10 @@ async def _load(
         await after_lock(session)
     if food.created_by != owner or food.updated_at != expected_updated_at:
         raise ModerationConflict
+    # Private foods are invisible to admins (ADR-0013). Checked after the version: a food the
+    # moderator reviewed and the author then withdrew has a newer `updated_at` (409, see above).
+    if food.status is FoodStatus.PRIVATE:
+        raise FoodNotFound
     return food
 
 

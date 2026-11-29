@@ -5,13 +5,16 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models import FoodStatus
 from app.models.recipe import MAX_NAME_LENGTH
 from app.schemas.catalog import Per100, UnitDto
 
 # Upper bounds are re-checked by the plausibility rules; this only keeps absurd numbers (and
 # NaN/inf) out of the model.
 MAX_FIX_VALUE = 100_000.0
+
+# Statuses an admin can see or name. "private" is deliberately absent (ADR-0013): requests that
+# mention it fail validation (422) instead of confirming that such foods exist.
+AdminFoodStatus = Literal["pending", "approved", "rejected", "hidden"]
 
 
 class AdminFoodAuthor(BaseModel):
@@ -30,7 +33,7 @@ class AdminFood(BaseModel):
     gtin: str | None
     per100: Per100
     source: Literal["off", "user", "admin"]
-    status: Literal["pending", "approved", "rejected", "hidden"]
+    status: AdminFoodStatus
     quality_flags: list[str]
     created_at: int
     updated_at: int
@@ -53,7 +56,7 @@ class DecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_updated_at: int = Field(ge=0)
-    expected_status: FoodStatus
+    expected_status: AdminFoodStatus
 
 
 class FoodFixes(BaseModel):

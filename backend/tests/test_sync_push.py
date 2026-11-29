@@ -76,7 +76,7 @@ async def test_every_entity_applies_and_round_trips_through_pull(
     assert by_entity["diary_day"] == diary_day()
     assert by_entity["favorite"] == favorite(f["id"])
     assert by_entity["food"]["per100"] == f["per100"]
-    assert by_entity["food"]["status"] == "pending"
+    assert by_entity["food"]["status"] == "private"
 
 
 async def test_replay_returns_same_results_and_changes_nothing(
@@ -350,14 +350,14 @@ async def test_food_source_and_status_are_server_controlled(
     f = food(source="admin", status="approved")
     await push_ok(api, alice_h, food_op(f))
     [row] = await fetch_all(api_app, "SELECT source::text, status::text, created_by FROM foods")
-    assert (row[0], row[1]) == ("user", "pending")
+    assert (row[0], row[1]) == ("user", "private")  # no share_requested: private (ADR-0013)
     assert row[2] is not None
 
 
 async def test_food_status_moves_back_to_pending_only_on_content_change(
     api: httpx.AsyncClient, api_app: FastAPI, alice_h: Headers
 ) -> None:
-    f = food()
+    f = food(share_requested=True)
     await push_ok(api, alice_h, food_op(f))
 
     async def set_status(status: str) -> None:

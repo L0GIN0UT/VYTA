@@ -115,6 +115,8 @@ async def insert_food(
                 fiber=fiber,
                 source=resolved,
                 status=status,
+                # ADR-0013: a user food is private/hidden or was offered to the catalog.
+                share_requested=synced and status not in (FoodStatus.PRIVATE, FoodStatus.HIDDEN),
                 created_by=owner,
                 created_at=created_at,
                 updated_at=created_at,

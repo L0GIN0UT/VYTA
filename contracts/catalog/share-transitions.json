@@ -1,0 +1,259 @@
+{
+  "description": "Status of a user's food after a sync push (ADR-0013). 'stored' is the server row before the push (null = new food); 'content_changed' is whether gtin, name, brand or per100 differ from it; 'share_requested' is the effective flag after the push (a null flag in the payload keeps the stored one). The backend (derive_user_food_status) and the client (CatalogSharing) are both tested against this table.",
+  "cases": [
+    {
+      "name": "new__same__share_off",
+      "stored": null,
+      "content_changed": false,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "new__same__share_on",
+      "stored": null,
+      "content_changed": false,
+      "share_requested": true,
+      "expected_status": "pending"
+    },
+    {
+      "name": "private_unshared__same__share_off",
+      "stored": {
+        "status": "private",
+        "share_requested": false
+      },
+      "content_changed": false,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "private_unshared__same__share_on",
+      "stored": {
+        "status": "private",
+        "share_requested": false
+      },
+      "content_changed": false,
+      "share_requested": true,
+      "expected_status": "pending"
+    },
+    {
+      "name": "private_unshared__edited__share_off",
+      "stored": {
+        "status": "private",
+        "share_requested": false
+      },
+      "content_changed": true,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "private_unshared__edited__share_on",
+      "stored": {
+        "status": "private",
+        "share_requested": false
+      },
+      "content_changed": true,
+      "share_requested": true,
+      "expected_status": "pending"
+    },
+    {
+      "name": "pending_shared__same__share_off",
+      "stored": {
+        "status": "pending",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "pending_shared__same__share_on",
+      "stored": {
+        "status": "pending",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": true,
+      "expected_status": "pending"
+    },
+    {
+      "name": "pending_shared__edited__share_off",
+      "stored": {
+        "status": "pending",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "pending_shared__edited__share_on",
+      "stored": {
+        "status": "pending",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": true,
+      "expected_status": "pending"
+    },
+    {
+      "name": "approved_shared__same__share_off",
+      "stored": {
+        "status": "approved",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "approved_shared__same__share_on",
+      "stored": {
+        "status": "approved",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": true,
+      "expected_status": "approved"
+    },
+    {
+      "name": "approved_shared__edited__share_off",
+      "stored": {
+        "status": "approved",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "approved_shared__edited__share_on",
+      "stored": {
+        "status": "approved",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": true,
+      "expected_status": "pending"
+    },
+    {
+      "name": "rejected_shared__same__share_off",
+      "stored": {
+        "status": "rejected",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "rejected_shared__same__share_on",
+      "stored": {
+        "status": "rejected",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": true,
+      "expected_status": "rejected"
+    },
+    {
+      "name": "rejected_shared__edited__share_off",
+      "stored": {
+        "status": "rejected",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": false,
+      "expected_status": "private"
+    },
+    {
+      "name": "rejected_shared__edited__share_on",
+      "stored": {
+        "status": "rejected",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": true,
+      "expected_status": "pending"
+    },
+    {
+      "name": "hidden_shared__same__share_off",
+      "stored": {
+        "status": "hidden",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": false,
+      "expected_status": "hidden"
+    },
+    {
+      "name": "hidden_shared__same__share_on",
+      "stored": {
+        "status": "hidden",
+        "share_requested": true
+      },
+      "content_changed": false,
+      "share_requested": true,
+      "expected_status": "hidden"
+    },
+    {
+      "name": "hidden_shared__edited__share_off",
+      "stored": {
+        "status": "hidden",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": false,
+      "expected_status": "hidden"
+    },
+    {
+      "name": "hidden_shared__edited__share_on",
+      "stored": {
+        "status": "hidden",
+        "share_requested": true
+      },
+      "content_changed": true,
+      "share_requested": true,
+      "expected_status": "hidden"
+    },
+    {
+      "name": "hidden_unshared__same__share_off",
+      "stored": {
+        "status": "hidden",
+        "share_requested": false
+      },
+      "content_changed": false,
+      "share_requested": false,
+      "expected_status": "hidden"
+    },
+    {
+      "name": "hidden_unshared__same__share_on",
+      "stored": {
+        "status": "hidden",
+        "share_requested": false
+      },
+      "content_changed": false,
+      "share_requested": true,
+      "expected_status": "hidden"
+    },
+    {
+      "name": "hidden_unshared__edited__share_off",
+      "stored": {
+        "status": "hidden",
+        "share_requested": false
+      },
+      "content_changed": true,
+      "share_requested": false,
+      "expected_status": "hidden"
+    },
+    {
+      "name": "hidden_unshared__edited__share_on",
+      "stored": {
+        "status": "hidden",
+        "share_requested": false
+      },
+      "content_changed": true,
+      "share_requested": true,
+      "expected_status": "hidden"
+    }
+  ]
+}

@@ -105,7 +105,8 @@
           "salt": 0.01
         },
         "source": "user",
-        "status": "pending",
+        "status": "private",
+        "share_requested": false,
         "created_at": 1764000000000,
         "updated_at": 1764000000000
       }

@@ -140,7 +140,8 @@ class AdminFoodService:
                     .where(Food.id == food_id)
                 )
             ).one_or_none()
-            if row is None:
+            # A private food does not exist for admins (ADR-0013).
+            if row is None or row[0].status is FoodStatus.PRIVATE:
                 raise FoodNotFound
             return (await _views(session, [(row[0], row[1])]))[0]
 

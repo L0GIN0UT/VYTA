@@ -13,6 +13,7 @@
         "per100": {"kcal": 370.0, "protein": 13.0, "fat": 7.0, "carbs": 60.0, "fiber": 10.0, "sugar": 1.0, "salt": 0.01},
         "source": "admin",
         "status": "approved",
+        "share_requested": false,
         "created_at": 1764000000000,
         "updated_at": 1764000000000
       }
