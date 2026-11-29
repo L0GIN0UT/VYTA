@@ -1,5 +1,6 @@
 package app.vyta.shared.presentation
 
+import app.vyta.shared.sync.SyncLogger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -23,14 +24,24 @@ sealed interface UserMessage {
 
 /**
  * Process-wide mailbox with a single consumer (the main scaffold). Buffered, so a message posted while the
- * consumer is not collecting (rotation, screen change) is delivered once, not lost and not repeated.
+ * consumer is not collecting (rotation, screen change) is delivered once, not lost and not repeated. A message
+ * that does not fit the buffer is dropped and logged (class name only, never data).
  */
-class UserMessages {
+class UserMessages(
+    private val logger: SyncLogger,
+) {
     private val channel = Channel<UserMessage>(Channel.BUFFERED)
 
     val messages: Flow<UserMessage> = channel.receiveAsFlow()
 
     fun post(message: UserMessage) {
-        channel.trySend(message)
+        if (channel.trySend(message).isFailure) logger.warn("user message dropped: ${message::class.simpleName}")
+    }
+
+    /** Drops everything not shown yet, e.g. when the session ends: a new user must not see the old one's notices. */
+    fun clear() {
+        while (channel.tryReceive().isSuccess) {
+            // Draining on purpose.
+        }
     }
 }

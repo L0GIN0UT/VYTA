@@ -39,6 +39,8 @@ import app.vyta.ui.components.VytaChip
 import app.vyta.ui.components.VytaChipRow
 import app.vyta.ui.components.VytaConfirmDialogContent
 import app.vyta.ui.components.VytaDayProgress
+import app.vyta.ui.components.VytaDialogAction
+import app.vyta.ui.components.VytaDialogSending
 import app.vyta.ui.components.VytaDock
 import app.vyta.ui.components.VytaDraftChip
 import app.vyta.ui.components.VytaDraftItem
@@ -58,8 +60,8 @@ import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaRadioChipRow
 import app.vyta.ui.components.VytaRepeatAction
 import app.vyta.ui.components.VytaSecondaryButton
+import app.vyta.ui.components.VytaSheetBody
 import app.vyta.ui.components.VytaSheetHandle
-import app.vyta.ui.components.VytaSheetMessage
 import app.vyta.ui.components.VytaStepProgress
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
@@ -317,20 +319,27 @@ fun DesignShowcase() {
                 }
                 Section(R.string.showcase_section_overlays) {
                     VytaSheetHandle()
-                    VytaSheetMessage(
+                    VytaSheetBody(
                         title = stringResource(R.string.showcase_sheet_title),
                         message = stringResource(R.string.showcase_sheet_message),
-                        action = {
-                            VytaSecondaryButton(stringResource(R.string.showcase_ok), {}, Modifier.fillMaxWidth())
-                        },
+                        icon = R.drawable.ic_ph_clock,
+                    ) {
+                        VytaSecondaryButton(stringResource(R.string.showcase_ok), {}, Modifier.fillMaxWidth())
+                    }
+                    VytaConfirmDialogContent(
+                        title = stringResource(R.string.showcase_confirm_title),
+                        message = stringResource(R.string.showcase_confirm_message),
+                        primary = null,
+                        destructive = VytaDialogAction(stringResource(R.string.showcase_confirm_delete)) {},
+                        cancel = VytaDialogAction(stringResource(R.string.showcase_cancel)) {},
                     )
                     VytaConfirmDialogContent(
                         title = stringResource(R.string.showcase_confirm_title),
                         message = stringResource(R.string.showcase_confirm_message),
-                        confirmLabel = stringResource(R.string.showcase_confirm_delete),
-                        dismissLabel = stringResource(R.string.showcase_cancel),
-                        onConfirm = {},
-                        onDismiss = {},
+                        primary = null,
+                        destructive = VytaDialogAction(stringResource(R.string.showcase_confirm_delete)) {},
+                        cancel = VytaDialogAction(stringResource(R.string.showcase_cancel)) {},
+                        sending = VytaDialogSending(stringResource(R.string.showcase_sending)),
                     )
                 }
                 Section(R.string.showcase_section_numbers) {

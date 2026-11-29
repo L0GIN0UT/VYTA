@@ -25,6 +25,15 @@ class UserProfileTest {
     }
 
     @Test
+    fun anAgeRecordedBeforeALeapDayGrowsOnTheLeapDayItself() {
+        val recorded = profile(LocalDate(2023, 2, 28), age = 30)
+
+        assertEquals(30, recorded.ageOn(LocalDate(2024, 2, 27)))
+        assertEquals(31, recorded.ageOn(LocalDate(2024, 2, 28)))
+        assertEquals(31, recorded.ageOn(LocalDate(2024, 2, 29)))
+    }
+
+    @Test
     fun leapDayRecordingCountsTheYearOnMarchFirstInNonLeapYears() {
         assertEquals(30, profile(LocalDate(2024, 2, 29)).ageOn(LocalDate(2025, 2, 28)))
         assertEquals(31, profile(LocalDate(2024, 2, 29)).ageOn(LocalDate(2025, 3, 1)))

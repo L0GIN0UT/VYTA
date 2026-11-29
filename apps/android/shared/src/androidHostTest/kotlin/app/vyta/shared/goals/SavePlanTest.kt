@@ -7,7 +7,9 @@ import app.vyta.shared.diary.TestEnv
 import app.vyta.shared.diary.successOrFail
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,15 +33,19 @@ class SavePlanTest {
         allowBelowFloor: Boolean = false,
         height: Double = 180.0,
         age: Int = 30,
+        sex: Sex = Sex.MALE,
+        activity: ActivityLevel = ActivityLevel.MODERATE,
+        acknowledgePace: Boolean = false,
     ) = PlanInput(
-        sex = Sex.MALE,
+        sex = sex,
         ageYears = age,
         heightCm = height,
         weightKg = weight,
-        activity = ActivityLevel.MODERATE,
+        activity = activity,
         rateKgPerWeek = rate,
         allowBelowFloor = allowBelowFloor,
         targetWeightKg = target,
+        acknowledgeAggressivePace = acknowledgePace,
     )
 
     private fun DomainResult<SavePlanResult>.invalidField(): String {
@@ -72,7 +78,7 @@ class SavePlanTest {
     @Test
     fun warningsOfTheCalculatorAreReturnedWithTheSavedPlan() =
         runTest {
-            val result = env.savePlan(input(rate = -1.5, target = 70.0)).successOrFail()
+            val result = env.savePlan(input(rate = -1.5, target = 70.0, acknowledgePace = true)).successOrFail()
 
             assertTrue(result.warnings.any { it is PlanWarning.RateTooAggressive })
         }
@@ -80,10 +86,13 @@ class SavePlanTest {
     @Test
     fun savingAgainTheSameDayReplacesThePlanAndTheProfile() =
         runTest {
-            env.savePlan(input(rate = -0.5)).successOrFail()
+            val first = env.savePlan(input(rate = -0.5)).successOrFail()
+            env.clock.millis += 60_000L
             val second = env.savePlan(input(rate = -0.25, weight = 79.0)).successOrFail()
 
             assertEquals(listOf(second.plan), env.profiles.plans())
+            assertEquals(first.plan.id, second.plan.id, "the same-day row is updated, not recreated")
+            assertEquals(first.plan.createdAt, second.plan.createdAt)
             assertEquals(
                 79.0,
                 env.profiles
@@ -187,7 +196,11 @@ class SavePlanTest {
     @Test
     fun belowFloorConfirmationIsStored() =
         runTest {
-            val confirmed = env.savePlan(input(rate = -1.0, allowBelowFloor = true, target = 70.0)).successOrFail()
+            val confirmed =
+                env
+                    .savePlan(
+                        input(rate = -1.0, allowBelowFloor = true, target = 70.0, acknowledgePace = true),
+                    ).successOrFail()
             assertTrue(confirmed.plan.belowFloorConfirmed)
 
             env.clock.millis += MILLIS_PER_DAY
@@ -204,6 +217,85 @@ class SavePlanTest {
 
             assertEquals(MacroSettings(2.0, 1.0), plan.macros)
             assertEquals(160, plan.proteinG)
+        }
+
+    @Test
+    fun theEffectivePaceOfAClampedTargetIsStoredAndNoDateIsPromisedBeyondIt() =
+        runTest {
+            // 52 kg, sedentary, -0.75 kg/week: the 1210 kcal floor wins and the real pace is about -0.22 kg/week.
+            val saved =
+                env
+                    .savePlan(
+                        input(
+                            rate = -0.75,
+                            weight = 52.0,
+                            target = 50.0,
+                            height = 160.0,
+                            sex = Sex.FEMALE,
+                            activity = ActivityLevel.SEDENTARY,
+                            acknowledgePace = true,
+                        ),
+                    ).successOrFail()
+
+            assertEquals(1210, saved.plan.kcalTarget)
+            assertEquals(-0.22, saved.plan.effectiveRateKgPerWeek, 0.01)
+            assertEquals(-0.75, saved.plan.rateKgPerWeek)
+            assertEquals(
+                today.plus(DatePeriod(days = 7 * 10)),
+                saved.plan.expectedGoalDate(52.0, today),
+                "2 kg at 0.22 kg/week is 10 whole weeks, not the 3 weeks the requested pace would give",
+            )
+            assertFalse(saved.warnings.contains(PlanWarning.TargetUnreachable))
+        }
+
+    @Test
+    fun aCutThatTheFloorTurnsIntoNoDeficitHasNoDateAndAWarning() =
+        runTest {
+            val saved =
+                env
+                    .savePlan(
+                        input(
+                            rate = -0.25,
+                            weight = 35.0,
+                            target = 33.0,
+                            height = 120.0,
+                            age = 90,
+                            sex = Sex.FEMALE,
+                            activity = ActivityLevel.SEDENTARY,
+                        ),
+                    ).successOrFail()
+
+            assertTrue(saved.plan.effectiveRateKgPerWeek > 0.0)
+            assertNull(saved.plan.expectedGoalDate(35.0, today))
+            assertTrue(saved.warnings.contains(PlanWarning.TargetUnreachable))
+        }
+
+    @Test
+    fun anAggressivePaceNeedsExplicitAcknowledgement() =
+        runTest {
+            // 80 kg: 1 % per week is 0.8 kg, so -1.0 is too aggressive; +0.5 kg/week is 0.62 %, above the 0.5 % limit.
+            assertEquals("pace_unconfirmed", env.savePlan(input(rate = -1.0, target = 70.0)).invalidField())
+            assertEquals("pace_unconfirmed", env.savePlan(input(rate = 0.5, target = 85.0)).invalidField())
+            assertTrue(env.profiles.plans().isEmpty())
+
+            env.savePlan(input(rate = -1.0, target = 70.0, acknowledgePace = true)).successOrFail()
+        }
+
+    @Test
+    fun aRateBeyondTheHardBoundsIsInvalidEvenWhenAcknowledged() =
+        runTest {
+            assertEquals("rate", env.savePlan(input(rate = -1.6, target = 70.0, acknowledgePace = true)).invalidField())
+            assertEquals("rate", env.savePlan(input(rate = 1.1, target = 90.0, acknowledgePace = true)).invalidField())
+        }
+
+    @Test
+    fun anyPlanCountsForRoutingEvenWhenItsDateIsInTheFuture() =
+        runTest {
+            env.savePlan(input()).successOrFail()
+            env.clock.millis -= MILLIS_PER_DAY * 3 // the device clock jumps back
+
+            assertTrue(ObserveHasPlan(env.profiles)().first())
+            assertNull(ObserveCurrentPlan(env.profiles, env.clock)().first(), "no plan is valid on the earlier day")
         }
 
     private companion object {

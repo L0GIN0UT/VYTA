@@ -80,7 +80,10 @@ internal val VytaTypography: Typography =
         labelSmall = style(12.sp, WEIGHT_MEDIUM, lineHeight = 16.sp),
     )
 
-/** Smallest size a hero number may shrink to before its unit wraps / it is clipped. */
+/**
+ * Smallest size a hero number may shrink to before its unit wraps / it is clipped. Kept at 36 sp on purpose: below
+ * that the number stops being the hero of its screen; a longer value wraps its unit instead of shrinking further.
+ */
 val HeroMinFontSize: TextUnit = 36.sp
 
 /**

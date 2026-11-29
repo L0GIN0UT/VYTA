@@ -33,6 +33,7 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val BannerBorder = 1.dp
+private val ErrorBorder = 1.5.dp
 private val BannerIconSize = 24.dp
 private val BannerPaddingVertical = 10.dp
 private val BannerPaddingHorizontal = 14.dp
@@ -43,9 +44,16 @@ data class VytaBannerAction(
     val onClick: () -> Unit,
 )
 
+/** Calm: status that loses nothing (offline). Error: something failed and needs the user's attention. */
+enum class VytaBannerTone { Calm, Error }
+
 /**
- * Calm status strip (offline, unsent records). A live region, so a screen reader announces it when it appears.
- * Not an error style on purpose: the data is safe on the phone, nothing is lost.
+ * Status strip (offline, unsent records, a failed request). A live region, so a screen reader announces it when it
+ * appears: polite for [VytaBannerTone.Calm], assertive for [VytaBannerTone.Error]. Calm is deliberately not an error
+ * style: the data is safe on the phone, nothing is lost. Error keeps the surface and gets a 1.5 dp error border and
+ * an error icon, so it never relies on colour alone.
+ *
+ * The [action] sits under the text, aligned to the end, so a long message never squeezes it.
  */
 @Composable
 fun VytaBanner(
@@ -54,45 +62,55 @@ fun VytaBanner(
     title: String? = null,
     @DrawableRes icon: Int = R.drawable.ic_ph_wifi_slash,
     action: VytaBannerAction? = null,
+    tone: VytaBannerTone = VytaBannerTone.Calm,
 ) {
     val colors = VytaTheme.colors
-    Row(
+    val isError = tone == VytaBannerTone.Error
+    val shape = if (title != null || action != null) VytaShapes.Button else VytaShapes.Control
+    Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = VytaSpacing.MinTouchTarget)
-                .clip(VytaShapes.Control)
-                .background(colors.surf2)
-                .border(BannerBorder, colors.dockLine, VytaShapes.Control)
-                .padding(horizontal = BannerPaddingHorizontal, vertical = BannerPaddingVertical)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
-        verticalAlignment = Alignment.CenterVertically,
+                .clip(shape)
+                .background(if (isError) colors.surf else colors.surf2)
+                .border(
+                    if (isError) ErrorBorder else BannerBorder,
+                    if (isError) colors.error else colors.dockLine,
+                    shape,
+                ).padding(horizontal = BannerPaddingHorizontal, vertical = BannerPaddingVertical)
+                .semantics {
+                    liveRegion = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite
+                },
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
     ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = colors.sec,
-            modifier = Modifier.size(BannerIconSize),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            if (title != null) {
-                Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (title != null) colors.sec else colors.ink,
+        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M), verticalAlignment = Alignment.Top) {
+            Icon(
+                painter = painterResource(if (isError) R.drawable.ic_ph_warning_circle else icon),
+                contentDescription = null,
+                tint = if (isError) colors.error else colors.sec,
+                modifier = Modifier.size(BannerIconSize),
             )
+            Column(modifier = Modifier.weight(1f)) {
+                if (title != null) {
+                    Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (title != null) colors.sec else colors.ink,
+                )
+            }
         }
         if (action != null) {
             Box(
                 modifier =
                     Modifier
+                        .align(Alignment.End)
                         .heightIn(min = VytaSpacing.MinTouchTarget)
                         .clip(VytaShapes.Control)
                         .clickable(role = Role.Button, onClick = action.onClick)
-                        .padding(horizontal = VytaSpacing.S),
+                        .padding(horizontal = VytaSpacing.M),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(text = action.label, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
@@ -109,9 +127,15 @@ private fun BannerPreview() {
             VytaBanner(text = "Нет сети: записи сохраняются на телефоне и отправятся позже")
             VytaBanner(
                 title = "Не все записи отправлены",
-                text = "Сервер пока не принял часть записей. Они останутся на телефоне.",
+                text = "Сервер не принял часть записей. Можно отправить их ещё раз.",
                 icon = R.drawable.ic_ph_cloud_warning,
                 action = VytaBannerAction("Повторить", {}),
+            )
+            VytaBanner(
+                title = "Не удалось связаться с сервером",
+                text = "Проверьте интернет и попробуйте ещё раз. Почта и пароль остались в полях.",
+                action = VytaBannerAction("Повторить", {}),
+                tone = VytaBannerTone.Error,
             )
         }
     }

@@ -1,13 +1,16 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package app.vyta.shared.presentation
 
 import app.cash.turbine.test
 import app.vyta.shared.auth.FakeAuthRepository
 import app.vyta.shared.auth.SessionState
 import app.vyta.shared.auth.testUser
-import app.vyta.shared.common.MutableClock
-import app.vyta.shared.goals.ObserveCurrentPlan
+import app.vyta.shared.goals.ObserveHasPlan
 import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.shared.presentation.app.AppStartViewModel
+import app.vyta.shared.sync.SyncLogger
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -16,6 +19,7 @@ import kotlin.test.assertEquals
 
 class AppStartViewModelTest {
     private val profiles = FakeProfileRepository()
+    private val messages = UserMessages(SilentLogger)
 
     @BeforeTest
     fun setUp() = installTestMain()
@@ -23,8 +27,7 @@ class AppStartViewModelTest {
     @AfterTest
     fun tearDown() = removeTestMain()
 
-    private fun viewModel(auth: FakeAuthRepository) =
-        AppStartViewModel(auth, ObserveCurrentPlan(profiles, MutableClock()))
+    private fun viewModel(auth: FakeAuthRepository) = AppStartViewModel(auth, ObserveHasPlan(profiles), messages)
 
     @Test
     fun staysLoadingUntilTheStoredSessionIsRestoredNeverFlashingTheAuthScreen() =
@@ -123,6 +126,51 @@ class AppStartViewModelTest {
         }
 
     @Test
+    fun resubscribingAfterTheStopTimeoutShowsNoLoadingFlash() =
+        runTest {
+            val auth = FakeAuthRepository(storedSession = SessionState.SignedIn(testUser))
+            profiles.plan.value = aPlan()
+            val viewModel = viewModel(auth)
+
+            viewModel.state.test {
+                awaitItem()
+                auth.restore()
+                assertEquals(AppDestination.Main, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            advanceTimeBy(STOP_TIMEOUT_PLUS)
+
+            viewModel.state.test {
+                assertEquals(AppDestination.Main, awaitItem(), "the last destination is replayed, never Loading")
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun pendingMessagesAreDroppedWhenTheSessionEnds() =
+        runTest {
+            val auth = FakeAuthRepository(storedSession = SessionState.SignedIn(testUser))
+            profiles.plan.value = aPlan()
+
+            viewModel(auth).state.test {
+                awaitItem()
+                auth.restore()
+                assertEquals(AppDestination.Main, awaitItem())
+                messages.post(UserMessage.EntryDeleted)
+
+                auth.state.value = SessionState.SignedOut
+                assertEquals(AppDestination.Auth, awaitItem())
+
+                messages.messages.test {
+                    expectNoEvents()
+                    cancelAndIgnoreRemainingEvents()
+                }
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
     fun aFailedRestoreIsTreatedAsSignedOut() =
         runTest {
             val auth = FakeAuthRepository(restoreFailure = IllegalStateException("keystore"))
@@ -134,4 +182,10 @@ class AppStartViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+}
+
+private const val STOP_TIMEOUT_PLUS = 6_000L
+
+private object SilentLogger : SyncLogger {
+    override fun warn(message: String) = Unit
 }

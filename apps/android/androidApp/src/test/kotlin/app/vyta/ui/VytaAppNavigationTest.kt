@@ -16,6 +16,7 @@ import app.vyta.R
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.app.AppDestination
+import app.vyta.shared.sync.SyncLogger
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.theme.VytaTheme
@@ -24,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /** Root graph switching, tabs, pushed screens and the "soon" sheet, on the real navigation graph with stub screens. */
@@ -33,7 +35,12 @@ class VytaAppNavigationTest {
     val compose = createComposeRule()
 
     private val destination = mutableStateOf<AppDestination>(AppDestination.Loading)
-    private val messages = UserMessages()
+    private val messages =
+        UserMessages(
+            object : SyncLogger {
+                override fun warn(message: String) = Unit
+            },
+        )
     private lateinit var nav: NavHostController
     private lateinit var navigator: VytaNavigator
     private val date = LocalDate(2026, 3, 10)
@@ -173,13 +180,82 @@ class VytaAppNavigationTest {
     }
 
     @Test
+    fun theSoonSheetOfAFoodFeatureOffersSearchForTheMealTheUserCameFrom() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.SCANNER, date, "lunch") }
+        compose.onNodeWithText(text(R.string.coming_soon_meanwhile)).assertExists()
+
+        compose.onNodeWithText(text(R.string.coming_soon_search)).performClick()
+        compose.waitForIdle()
+
+        assertShown(R.string.search_stub_title)
+        assertNotShown(R.string.coming_soon_scanner)
+    }
+
+    @Test
+    fun theTabBarStaysWhileASheetIsOpenOverATab() {
+        start(AppDestination.Main)
+
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.WEIGHT) }
+
+        compose.onNodeWithText(text(R.string.nav_progress)).assertExists()
+    }
+
+    @Test
+    fun aDoubleBackPopsOnlyOneScreen() {
+        start(AppDestination.Main)
+        compose.runOnIdle { navigator.openSearch(date, null) }
+        compose.runOnIdle { navigator.openManualFood(date, "lunch") }
+
+        compose.runOnIdle {
+            navigator.back()
+            navigator.back()
+        }
+        compose.waitForIdle()
+
+        assertShown(R.string.search_stub_title)
+    }
+
+    @Test
+    fun pressingUndoOnALoggedEntryReportsItsId() {
+        val undone = mutableListOf<String>()
+        destination.value = AppDestination.Main
+        compose.setContent {
+            nav = rememberNavController()
+            navigator = VytaNavigator(nav)
+            VytaTheme {
+                VytaApp(destination.value, messages.messages, onUndoEntry = { undone += it }, navController = nav)
+            }
+        }
+
+        messages.post(UserMessage.EntryLogged("entry-7", "lunch", 480))
+        compose.waitUntil { compose.onAllNodes(hasText(text(R.string.action_undo))).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.action_undo)).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf("entry-7"), undone)
+    }
+
+    @Test
+    fun aLaterLoadingStateDoesNotTearTheScreenDown() {
+        start(AppDestination.Main)
+        compose.runOnIdle { navigator.openSearch(date, null) }
+
+        destination.value = AppDestination.Loading
+        compose.waitForIdle()
+
+        assertShown(R.string.search_stub_title)
+    }
+
+    @Test
     fun appLevelMessagesAppearAsASnackbarWithTheirOwnText() {
         start(AppDestination.Main)
 
         messages.post(UserMessage.EntryLogged("entry-1", "lunch", 480))
 
         val expected =
-            text(R.string.message_entry_logged_slot, text(R.string.slot_lunch), text(R.string.message_kcal, "480"))
+            text(R.string.message_entry_logged, text(R.string.message_logged_lunch), text(R.string.message_kcal, "480"))
         compose.waitUntil { compose.onAllNodes(hasText(expected)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(expected).assertExists()
     }

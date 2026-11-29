@@ -39,4 +39,7 @@
   <string name="dock_scan">Сканировать</string>
   <string name="dock_photo">Фото</string>
   <string name="dock_search">Поиск</string>
+  <!-- Spoken names when the dock shows icons only (narrow screen or large font). -->
+  <string name="dock_photo_description">Фото еды</string>
+  <string name="dock_search_description">Поиск продукта</string>
 </resources>

@@ -1,25 +1,32 @@
 package app.vyta.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.vyta.ui.theme.VytaTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -120,6 +127,7 @@ class FormComponentsTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h800dp")
     fun dockReportsEachActionAndKeepsTargetsLarge() {
         val taps = mutableListOf<String>()
         compose.setContent {
@@ -177,6 +185,84 @@ class FormComponentsTest {
     }
 
     @Test
+    fun theSendingStateReplacesThePrimaryActionAndDisablesTheDestructiveOne() {
+        compose.setContent {
+            VytaTheme {
+                VytaConfirmDialogContent(
+                    title = "Выйти из аккаунта?",
+                    message = "Отправляем 3 изменения.",
+                    primary = VytaDialogAction("Отправить и выйти") {},
+                    destructive = VytaDialogAction("Выйти без отправки") {},
+                    cancel = VytaDialogAction("Отмена") {},
+                    sending = VytaDialogSending("Отправляем…"),
+                )
+            }
+        }
+
+        compose.onNodeWithText("Отправляем…").assertExists()
+        compose.onAllNodesWithText("Отправить и выйти").assertCountEquals(0)
+        compose.onNodeWithText("Выйти без отправки").assertIsNotEnabled()
+        compose
+            .onNodeWithText("Выйти без отправки")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Отправляем…"))
+    }
+
+    @Test
+    fun aDisabledButtonSpeaksItsReason() {
+        compose.setContent {
+            VytaTheme {
+                VytaPrimaryButton(
+                    text = "Записать",
+                    onClick = {},
+                    enabled = false,
+                    disabledReason = "Укажите вес порции",
+                )
+            }
+        }
+
+        compose
+            .onNodeWithText("Записать")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Укажите вес порции"))
+    }
+
+    @Test
+    fun errorBannerIsAnAssertiveLiveRegion() {
+        compose.setContent { VytaTheme { VytaBanner(text = "Нет связи", tone = VytaBannerTone.Error) } }
+
+        compose
+            .onNode(
+                SemanticsMatcher("assertive region") {
+                    it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Assertive
+                },
+            ).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h800dp")
+    fun theDockShowsIconsOnlyWithASpokenNameWhenTheFontIsLarge() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                VytaTheme {
+                    VytaDock(
+                        onScan = {},
+                        onPhoto = {},
+                        onSearch = {},
+                        photoLabel = "Фото",
+                        searchLabel = "Поиск",
+                        photoDescription = "Фото еды",
+                        searchDescription = "Поиск продукта",
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("Фото еды").assertHeightIsAtLeast(52.dp)
+        compose.onNodeWithContentDescription("Поиск продукта").assertHeightIsAtLeast(52.dp)
+        compose.onAllNodesWithText("Фото").assertCountEquals(0)
+    }
+
+    @Test
     fun confirmDialogOffersACancelAndANamedAction() {
         val taps = mutableListOf<String>()
         compose.setContent {
@@ -184,10 +270,9 @@ class FormComponentsTest {
                 VytaConfirmDialogContent(
                     title = "Удалить запись?",
                     message = "Овсянка исчезнет.",
-                    confirmLabel = "Удалить",
-                    dismissLabel = "Отмена",
-                    onConfirm = { taps += "confirm" },
-                    onDismiss = { taps += "dismiss" },
+                    primary = null,
+                    destructive = VytaDialogAction("Удалить") { taps += "confirm" },
+                    cancel = VytaDialogAction("Отмена") { taps += "dismiss" },
                 )
             }
         }

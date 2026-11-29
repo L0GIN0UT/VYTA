@@ -69,6 +69,7 @@
   <string name="showcase_confirm_title">Удалить запись?</string>
   <string name="showcase_confirm_message">Овсянка на молоке, 250 г исчезнет из завтрака.</string>
   <string name="showcase_confirm_delete">Удалить</string>
+  <string name="showcase_sending">Отправляем…</string>
   <string name="showcase_ok">Понятно</string>
   <string name="showcase_footer">Только для отладки</string>
   <string name="showcase_edit">Изменить</string>

@@ -29,14 +29,18 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
@@ -75,7 +79,7 @@ data class VytaPasswordToggle(
  * With [passwordToggle] the text is masked until the toggle is switched.
  */
 @Composable
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "CyclomaticComplexMethod")
 fun VytaTextField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -95,12 +99,17 @@ fun VytaTextField(
     val colors = VytaTheme.colors
     val focused by interactionSource.collectIsFocusedAsState()
     val hasError = errorText != null
+    // Resting border is `line` (3.7:1 on the surface), not the decorative `emptyLine`: the field edge is the
+    // boundary of an interactive control and must pass 3:1.
     val border =
         when {
+            !enabled -> BorderStroke(FieldBorder, colors.emptyLine)
             hasError -> BorderStroke(FieldBorderFocused, colors.error)
             focused -> BorderStroke(FieldBorderFocused, colors.accent)
-            else -> BorderStroke(FieldBorder, colors.emptyLine)
+            else -> BorderStroke(FieldBorder, colors.line)
         }
+    // Passwords autofill as a password unless the caller says it is a new one or a numeric one.
+    val effectiveContentType = contentType ?: if (passwordToggle != null) ContentType.Password else null
     val masked = passwordToggle != null && !passwordToggle.shown
     val options =
         if (passwordToggle != null) keyboardOptions.copy(keyboardType = KeyboardType.Password) else keyboardOptions
@@ -109,14 +118,15 @@ fun VytaTextField(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = colors.sec,
-            modifier = Modifier.padding(start = LabelInset),
+            // The label is the field's accessibility name (set on the field itself); reading it twice is noise.
+            modifier = Modifier.padding(start = LabelInset).clearAndSetSemantics {},
         )
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
             singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) colors.ink else colors.sec),
             cursorBrush = SolidColor(colors.accent),
             visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = options,
@@ -128,13 +138,19 @@ fun VytaTextField(
                     .semantics {
                         contentDescription = label
                         if (errorText != null) error(errorText)
-                        if (contentType != null) this.contentType = contentType
+                        if (effectiveContentType != null) this.contentType = effectiveContentType
                     },
             decorationBox = { inner ->
-                FieldBox(border = border) {
+                FieldBox(border = border, enabled = enabled) {
                     Box(modifier = Modifier.weight(1f).padding(vertical = VytaSpacing.S)) {
                         if (value.isEmpty() && placeholder != null) {
-                            Text(text = placeholder, style = MaterialTheme.typography.bodyLarge, color = colors.sec)
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.sec,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         inner()
                     }
@@ -152,6 +168,7 @@ fun VytaTextField(
 @Composable
 private fun FieldBox(
     border: BorderStroke,
+    enabled: Boolean,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val colors = VytaTheme.colors
@@ -160,7 +177,7 @@ private fun FieldBox(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = VytaSpacing.ButtonLarge)
-                .background(colors.surf, VytaShapes.Button)
+                .background(if (enabled) colors.surf else colors.surf2, VytaShapes.Button)
                 .border(border, VytaShapes.Button)
                 .padding(start = FieldHorizontalPadding, end = VytaSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +222,7 @@ private fun FieldMessage(errorText: String?, supportingText: String?) {
     when {
         errorText != null -> {
             Row(
-                modifier = Modifier.padding(start = LabelInset),
+                modifier = Modifier.padding(start = LabelInset).semantics { liveRegion = LiveRegionMode.Polite },
                 horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
                 verticalAlignment = Alignment.Top,
             ) {

@@ -4,20 +4,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.DialogNavigator
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
@@ -30,8 +36,9 @@ import app.vyta.ui.messages.UserMessageEffect
 import app.vyta.ui.messages.VytaSnackbarHost
 import app.vyta.ui.nav.AboutRoute
 import app.vyta.ui.nav.AuthGraph
+import app.vyta.ui.nav.BottomObstruction
 import app.vyta.ui.nav.DiaryRoute
-import app.vyta.ui.nav.LoginRoute
+import app.vyta.ui.nav.LocalBottomObstruction
 import app.vyta.ui.nav.MainGraph
 import app.vyta.ui.nav.MainTab
 import app.vyta.ui.nav.OnboardingGraph
@@ -48,54 +55,87 @@ import kotlinx.coroutines.flow.Flow
 
 /**
  * The whole UI below the theme. [destination] (from AppStartViewModel) decides which root graph is shown;
- * nothing is composed while it is [AppDestination.Loading] (the system splash is still up).
+ * nothing is composed until the first real destination arrives (the system splash is still up). After that the
+ * content is never torn down again: a later [AppDestination.Loading] keeps showing the last real destination, so
+ * the back stack and the screen state survive it.
+ *
+ * [onUndoEntry] is called with the entry id when the user presses "Отменить" on a logged-entry snackbar.
  */
 @Composable
 fun VytaApp(
     destination: AppDestination,
     userMessages: Flow<UserMessage>,
     modifier: Modifier = Modifier,
+    onUndoEntry: (String) -> Unit = {},
     // Hoisted so a test can drive navigation; production always uses the default.
     navController: NavHostController = rememberNavController(),
 ) {
-    if (destination == AppDestination.Loading) {
+    // A plain holder, not state: it only remembers the last real destination, the parameter drives recomposition.
+    val last = remember { LastDestination() }
+    if (destination != AppDestination.Loading) last.value = destination
+    val shown = last.value
+    if (shown == null) {
         Box(modifier = modifier.fillMaxSize().background(VytaTheme.colors.bg))
     } else {
-        VytaAppContent(destination, userMessages, navController, modifier)
+        VytaAppContent(shown, userMessages, onUndoEntry, navController, modifier)
     }
+}
+
+private class LastDestination {
+    var value: AppDestination? = null
 }
 
 @Composable
 private fun VytaAppContent(
     destination: AppDestination,
     userMessages: Flow<UserMessage>,
+    onUndoEntry: (String) -> Unit,
     navController: NavHostController,
     modifier: Modifier,
 ) {
     val navigator = remember(navController) { VytaNavigator(navController) }
     val snackbarState = remember { SnackbarHostState() }
+    val obstruction = remember { BottomObstruction() }
     // The graph first shown is the one that was resolved when the NavHost was created; later changes navigate.
     val startGraph = remember { destination.startGraph() }
-    UserMessageEffect(userMessages, snackbarState)
+    UserMessageEffect(userMessages, snackbarState, onUndoEntry)
     RootGraphEffect(navController, destination)
 
-    val currentEntry by navController.currentBackStackEntryAsState()
-    val selectedTab =
-        currentEntry?.destination?.let { current -> MainTab.entries.firstOrNull { current.hasRoute(it.route::class) } }
+    val backStack by navController.currentBackStack.collectAsState()
+    val selectedTab = backStack.selectedTab()
 
-    Scaffold(
-        modifier = modifier,
-        containerColor = VytaTheme.colors.bg,
-        // Screens apply their own insets; the bottom bar handles the navigation-bar inset itself.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { VytaSnackbarHost(snackbarState) },
-        bottomBar = {
-            if (selectedTab != null) {
-                VytaBottomBar(selected = selectedTab, onSelect = { navController.openTab(it) })
-            }
-        },
-    ) { padding ->
-        VytaNavHost(navController, navigator, startGraph, Modifier.padding(padding))
+    CompositionLocalProvider(LocalBottomObstruction provides obstruction) {
+        Scaffold(
+            modifier = modifier,
+            containerColor = VytaTheme.colors.bg,
+            // Screens apply their own insets; the bottom bar handles the navigation-bar inset itself.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                // Above a docked element of the screen (the scan dock) and, without a bottom bar, above the
+                // navigation bar.
+                VytaSnackbarHost(
+                    state = snackbarState,
+                    modifier =
+                        Modifier
+                            .then(
+                                if (selectedTab ==
+                                    null
+                                ) {
+                                    Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                                } else {
+                                    Modifier
+                                },
+                            ).padding(bottom = obstruction.height),
+                )
+            },
+            bottomBar = {
+                if (selectedTab != null) {
+                    VytaBottomBar(selected = selectedTab, onSelect = { navController.openTab(it, selectedTab) })
+                }
+            },
+        ) { padding ->
+            VytaNavHost(navController, navigator, startGraph, Modifier.padding(padding))
+        }
     }
 }
 
@@ -134,7 +174,7 @@ private fun RootGraphEffect(navController: NavController, destination: AppDestin
         val editingGoalOverMain = destination == AppDestination.Main && navController.isEditingGoal()
         if (current != null && !alreadyThere && !editingGoalOverMain) {
             navController.navigate(target) {
-                popUpTo(0) { inclusive = true }
+                popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
             }
         }
@@ -154,7 +194,21 @@ private fun NavController.isEditingGoal(): Boolean =
         ?.toRoute<OnboardingGraph>()
         ?.mode == OnboardingMode.EDIT_GOAL
 
-private fun NavController.openTab(tab: MainTab) {
+/**
+ * The tab of the topmost real screen. Sheets and dialogs are skipped, so the bar does not vanish (and the tab does
+ * not lose its selection) behind a bottom sheet; a pushed screen has no tab, so the bar hides there.
+ */
+private fun List<NavBackStackEntry>.selectedTab(): MainTab? {
+    val top = lastOrNull { it.destination !is DialogNavigator.Destination && it.destination !is NavGraph }
+    return top?.destination?.let { current -> MainTab.entries.firstOrNull { current.hasRoute(it.route::class) } }
+}
+
+private fun NavController.openTab(tab: MainTab, selected: MainTab?) {
+    if (tab == selected) {
+        // Reselecting the current tab returns to its root.
+        popBackStack(tab.route, inclusive = false)
+        return
+    }
     navigate(tab.route) {
         // One back stack per tab, restored on re-selection, rooted at the diary.
         popUpTo<DiaryRoute> { saveState = true }

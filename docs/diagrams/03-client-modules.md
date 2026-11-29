@@ -60,7 +60,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    Start["AppStartViewModel:<br/>restore() завершён? сессия? план?"]
+    Start["AppStartViewModel:<br/>restore() завершён? сессия? есть ли любой план?"]
     Start -- "не восстановлено" --> L["Loading: сплэш остаётся"]
     Start -- "SignedOut" --> A["AuthGraph<br/>Welcome → Register или Login"]
     Start -- "SignedIn, плана нет" --> O["OnboardingGraph(FIRST_RUN)<br/>About → Activity → Goal → PlanResult"]
@@ -152,7 +152,7 @@ flowchart TB
         Eng["SyncEngine, OutboxPusher,<br/>PullApplier, RequeueDeadOps"]
         Scope["CoroutineScope 'app'<br/>SupervisorJob"]
         Trig["OutboxSyncTrigger, SyncLifecycle,<br/>factory SyncNow, AppBootstrap"]
-        Stat["factory ObserveSyncStatus,<br/>RetryUnsynced"]
+        Stat["factory ObserveSyncStatus (dead и parked раздельно),<br/>RetryUnsynced (только dead)"]
     end
 
     Cfg["appModule: ApiConfig,<br/>appVersion = VERSION_NAME + VERSION_CODE"]

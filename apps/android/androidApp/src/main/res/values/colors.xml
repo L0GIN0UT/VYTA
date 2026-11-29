@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <!-- The splash follows the SYSTEM night mode (it starts before the app can read the in-app theme choice); the
+       first app frame then switches to the chosen theme. -->
   <!-- Window and splash background; values mirror VytaColors.bg and accent (checked by a unit test). -->
   <color name="vyta_window_bg">#F0F2EF</color>
   <color name="vyta_splash_icon">#0E7C74</color>

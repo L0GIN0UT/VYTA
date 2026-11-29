@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,6 +46,8 @@ private val EmptyBorder = 1.5.dp
 private val TextActionPadding = 16.dp
 private val RepeatPaddingHorizontal = 14.dp
 private val RepeatIconSize = 20.dp
+private const val STACK_FONT_SCALE = 1.3f
+private const val STACK_WIDTH_DP = 360
 
 @Composable
 internal fun MealTitle(title: String, time: String) {
@@ -132,49 +136,62 @@ fun VytaEmptyMealCard(
     repeat: VytaRepeatAction? = null,
 ) {
     val colors = VytaTheme.colors
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(VytaShapes.Card)
-                .then(
-                    if (repeat !=
-                        null
-                    ) {
-                        Modifier.clickable(role = Role.Button, onClickLabel = actionDescription, onClick = onAdd)
-                    } else {
-                        Modifier
-                    },
-                ).border(EmptyBorder, colors.emptyLine, VytaShapes.Card)
-                .padding(start = CardPaddingStart, top = VytaSpacing.Xs, end = VytaSpacing.Xs, bottom = VytaSpacing.Xs),
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+    // On a narrow screen or with a large font the pill would squeeze the text to nothing: it goes below it.
+    val narrow =
+        LocalDensity.current.fontScale >= STACK_FONT_SCALE || LocalConfiguration.current.screenWidthDp < STACK_WIDTH_DP
+    val stackedRepeat = if (narrow) repeat else null
+    val container =
+        modifier
+            .fillMaxWidth()
+            .clip(VytaShapes.Card)
+            .then(
+                if (repeat != null) {
+                    Modifier.clickable(role = Role.Button, onClickLabel = actionDescription, onClick = onAdd)
+                } else {
+                    Modifier
+                },
+            ).border(EmptyBorder, colors.emptyLine, VytaShapes.Card)
+            .padding(start = CardPaddingStart, top = VytaSpacing.Xs, end = VytaSpacing.Xs, bottom = VytaSpacing.Xs)
+    val text: @Composable (Modifier) -> Unit = { textModifier ->
+        Column(modifier = textModifier) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
             if (hint != null) {
                 Text(
                     text = hint,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.sec,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (repeat != null) {
-            RepeatButton(repeat)
-        } else {
-            Box(
-                modifier =
-                    Modifier
-                        .heightIn(min = VytaSpacing.MinTouchTarget)
-                        .clip(VytaShapes.Card)
-                        .clickable(role = Role.Button, onClickLabel = actionDescription, onClick = onAdd)
-                        .padding(horizontal = TextActionPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = actionLabel, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
+    }
+    if (stackedRepeat != null) {
+        Column(modifier = container, verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
+            text(Modifier.padding(top = VytaSpacing.S, end = VytaSpacing.M))
+            Box(modifier = Modifier.align(Alignment.End)) { RepeatButton(stackedRepeat) }
+        }
+    } else {
+        Row(
+            modifier = container,
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            text(Modifier.weight(1f))
+            if (repeat != null) {
+                RepeatButton(repeat)
+            } else {
+                Box(
+                    modifier =
+                        Modifier
+                            .heightIn(min = VytaSpacing.MinTouchTarget)
+                            .clip(VytaShapes.Card)
+                            .clickable(role = Role.Button, onClickLabel = actionDescription, onClick = onAdd)
+                            .padding(horizontal = TextActionPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = actionLabel, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
+                }
             }
         }
     }
@@ -228,8 +245,8 @@ private fun MealCardsPreview() {
                 onAdd = {},
             )
             VytaEmptyMealCard(
-                title = "Ужин · обычно в 19:30",
-                hint = "Вчера: Гречка с курицей 250 г, салат",
+                title = "Ужин · обычно в 19:30",
+                hint = "Вчера: Гречка с курицей 250 г, салат",
                 actionLabel = "Добавить",
                 actionDescription = "Добавить ужин",
                 onAdd = {},

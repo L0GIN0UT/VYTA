@@ -41,6 +41,7 @@ import app.vyta.shared.food.SqlDelightRecipeRepository
 import app.vyta.shared.food.ToggleFavorite
 import app.vyta.shared.goals.AgeOn
 import app.vyta.shared.goals.ObserveCurrentPlan
+import app.vyta.shared.goals.ObserveHasPlan
 import app.vyta.shared.goals.ObservePlanFor
 import app.vyta.shared.goals.ObserveProfile
 import app.vyta.shared.goals.ProfileRepository
@@ -109,6 +110,8 @@ val sharedModule =
         factory { ObserveCurrentPlan(get(), get()) }
         factory { ObservePlanFor(get()) }
         factory { ObserveProfile(get()) }
+        factory { ObserveHasPlan(get()) }
+        factory { ObserveHasPlan(get()) }
         factory { AgeOn(get()) }
         factory { SaveManualFood(get(), get(), get(), get()) }
         factory { ToggleFavorite(get()) }

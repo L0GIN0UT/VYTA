@@ -93,4 +93,7 @@ enum class ComingSoonFeature { SCANNER, PHOTO, WEIGHT, PROGRESS, ADMIN }
 @Serializable
 data class ComingSoonRoute(
     val feature: ComingSoonFeature,
+    /** Day and meal slot the user came from; with them the sheet can offer search and manual entry. */
+    val date: String? = null,
+    val slotKey: String? = null,
 )

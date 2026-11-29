@@ -7,19 +7,16 @@ import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.UserMessage
 
 /**
- * Russian text of an app-level message. Takes [Resources] instead of being composable so the snackbar effect can
- * resolve it outside composition. Custom meal slots are not known here, so they get the generic wording.
+ * Russian text of an app-level message ("Обед записан · 486 ккал"). Takes [Resources] instead of being composable
+ * so the snackbar effect can resolve it outside composition. Custom meal slots are not known here, so they get the
+ * generic wording.
  */
 fun UserMessage.toText(resources: Resources): String =
     when (this) {
         is UserMessage.EntryLogged -> {
             val kcalText = resources.getString(R.string.message_kcal, NumberFormat.integer(kcal))
-            val slotName = slotKey.defaultSlotName(resources)
-            if (slotName != null) {
-                resources.getString(R.string.message_entry_logged_slot, slotName, kcalText)
-            } else {
-                resources.getString(R.string.message_entry_logged, kcalText)
-            }
+            val headline = slotKey.loggedHeadline(resources)
+            resources.getString(R.string.message_entry_logged, headline, kcalText)
         }
 
         UserMessage.EntryDeleted -> {
@@ -31,11 +28,18 @@ fun UserMessage.toText(resources: Resources): String =
         }
     }
 
-private fun String.defaultSlotName(resources: Resources): String? =
+/** The action label of a message, or null when it has none. */
+fun UserMessage.actionLabel(resources: Resources): String? =
     when (this) {
-        MealSlotKeys.BREAKFAST -> resources.getString(R.string.slot_breakfast)
-        MealSlotKeys.LUNCH -> resources.getString(R.string.slot_lunch)
-        MealSlotKeys.DINNER -> resources.getString(R.string.slot_dinner)
-        MealSlotKeys.SNACK -> resources.getString(R.string.slot_snack)
-        else -> null
+        is UserMessage.EntryLogged -> resources.getString(R.string.action_undo)
+        UserMessage.EntryDeleted, UserMessage.SyncRetried -> null
+    }
+
+private fun String.loggedHeadline(resources: Resources): String =
+    when (this) {
+        MealSlotKeys.BREAKFAST -> resources.getString(R.string.message_logged_breakfast)
+        MealSlotKeys.LUNCH -> resources.getString(R.string.message_logged_lunch)
+        MealSlotKeys.DINNER -> resources.getString(R.string.message_logged_dinner)
+        MealSlotKeys.SNACK -> resources.getString(R.string.message_logged_snack)
+        else -> resources.getString(R.string.message_logged_generic)
     }

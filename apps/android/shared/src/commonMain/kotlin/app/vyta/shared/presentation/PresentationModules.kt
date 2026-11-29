@@ -9,7 +9,7 @@ import org.koin.dsl.module
 /** App-wide presentation objects: the root routing state and the user-message mailbox. */
 val appUiModule =
     module {
-        single { UserMessages() }
+        single { UserMessages(get()) }
         viewModelOf(::AppStartViewModel)
         viewModelOf(::AppThemeViewModel)
     }

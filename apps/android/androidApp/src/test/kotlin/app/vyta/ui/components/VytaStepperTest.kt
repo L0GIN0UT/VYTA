@@ -3,8 +3,10 @@ package app.vyta.ui.components
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -109,7 +111,7 @@ class VytaStepperTest {
         compose.onNode(hasSetTextAction()).performImeAction()
 
         assertEquals(81.5, typed)
-        compose.onNodeWithContentDescription(LABEL).assertExistsAfterEditing()
+        compose.onNodeWithContentDescription(LABEL).assertExists()
     }
 
     @Test
@@ -134,9 +136,62 @@ class VytaStepperTest {
         assertEquals(null, typed)
     }
 
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertExistsAfterEditing() = assertExists()
+    @Test
+    fun aDragThatStartsOnAButtonIsAScrollNotAStep() {
+        stepper()
+
+        compose.onNodeWithContentDescription(MORE).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 300f))
+            up()
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+
+        assertEquals(0, steps)
+    }
+
+    @Test
+    fun stoppedAtTheBoundByAHoldTheOtherButtonStillWorksAndNothingKeepsRunning() {
+        compose.setContent {
+            VytaTheme {
+                VytaStepper(
+                    label = LABEL,
+                    valueText = steps.toString(),
+                    unit = "",
+                    decrementDescription = LESS,
+                    incrementDescription = MORE,
+                    onDecrement = { steps-- },
+                    onIncrement = { steps++ },
+                    rangeInfo = ProgressBarRangeInfo(steps.toFloat(), 0f..BOUND.toFloat()),
+                    canIncrement = steps < BOUND,
+                    canDecrement = steps > 0,
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(MORE).performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(StepperRepeat.HOLD_DELAY_MILLIS + 5_000)
+        assertEquals(BOUND, steps)
+        compose.onNodeWithContentDescription(MORE).performTouchInput { up() }
+
+        compose.onNodeWithContentDescription(LESS).performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+
+        assertEquals(BOUND - 1, steps, "one step down, and no leftover repeat pushing the value back up")
+    }
+
+    @Test
+    fun theButtonsAreDisabledWhileTheValueIsBeingTyped() {
+        stepper(withTyping = true)
+
+        compose.onNodeWithContentDescription(LABEL).performClick()
+
+        compose.onNodeWithContentDescription(MORE).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(LESS).assertIsNotEnabled()
+    }
 
     private companion object {
+        const val BOUND = 5
         const val MIN_REPEATS = 4
     }
 }

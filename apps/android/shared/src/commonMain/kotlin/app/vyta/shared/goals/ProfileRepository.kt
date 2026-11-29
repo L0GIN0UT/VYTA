@@ -1,6 +1,7 @@
 package app.vyta.shared.goals
 
 import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.vyta.shared.db.Goal_plans
 import app.vyta.shared.db.User_profile
@@ -18,11 +19,17 @@ interface ProfileRepository {
     /** The plan in force on [date]: the latest one with `validFrom <= date`, or null before the first plan. */
     fun observePlanFor(date: LocalDate): Flow<SavedPlan?>
 
+    /** True once any plan exists, whatever its date: routing must not depend on today's date. */
+    fun observeHasAnyPlan(): Flow<Boolean>
+
     /** The whole history, oldest first. */
     suspend fun plans(): List<SavedPlan>
 
-    /** Replaces the profile and the plan of the same `validFrom` day in one transaction. */
-    suspend fun save(profile: UserProfile, plan: SavedPlan)
+    /**
+     * Writes the profile and the plan in one transaction. A plan of the same `validFrom` day is updated in place:
+     * it keeps its id and `createdAt`. Returns the plan as stored.
+     */
+    suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan
 }
 
 class SqlDelightProfileRepository(
@@ -45,18 +52,28 @@ class SqlDelightProfileRepository(
             .mapToOneOrNull(dispatcher)
             .map { it?.toDomain() }
 
+    override fun observeHasAnyPlan(): Flow<Boolean> = queries.hasAnyPlan().asFlow().mapToOne(dispatcher)
+
     override suspend fun plans(): List<SavedPlan> =
         withContext(dispatcher) { queries.selectPlans().executeAsList().map { it.toDomain() } }
 
-    override suspend fun save(profile: UserProfile, plan: SavedPlan) {
+    override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan =
         withContext(dispatcher) {
-            database.transaction {
-                queries.deletePlanValidFrom(plan.validFrom.toString())
-                queries.insertPlan(plan.toRow())
+            database.transactionWithResult {
+                val existing = queries.selectPlanByValidFrom(plan.validFrom.toString()).executeAsOneOrNull()
+                val stored =
+                    if (existing ==
+                        null
+                    ) {
+                        plan
+                    } else {
+                        plan.copy(id = existing.id, createdAt = existing.created_at)
+                    }
+                queries.upsertPlan(stored.toRow())
                 queries.upsertProfile(profile.toRow())
+                stored
             }
         }
-    }
 }
 
 private const val SINGLE_PROFILE_ID = 1L
@@ -90,6 +107,7 @@ private fun Goal_plans.toDomain() =
         validFrom = LocalDate.parse(valid_from),
         goalType = GoalType.valueOf(goal_type.uppercase()),
         rateKgPerWeek = rate_kg_week,
+        effectiveRateKgPerWeek = effective_rate_kg_week,
         macros = MacroSettings(protein_g_kg, fat_g_kg),
         bmr = bmr,
         tdee = tdee,
@@ -109,6 +127,7 @@ private fun SavedPlan.toRow() =
         valid_from = validFrom.toString(),
         goal_type = goalType.name.lowercase(),
         rate_kg_week = rateKgPerWeek,
+        effective_rate_kg_week = effectiveRateKgPerWeek,
         protein_g_kg = macros.proteinGPerKg,
         fat_g_kg = macros.fatGPerKg,
         bmr = bmr,

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,8 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vyta.R
@@ -35,16 +38,22 @@ import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
-private enum class ButtonKind { Primary, Secondary, Outline }
+private enum class ButtonKind { Primary, Secondary, Outline, Destructive, Text }
 
 private val OutlineWidth = 1.5.dp
 private val SecondaryBorderWidth = 1.dp
-private val DockLabelSize = 15.sp
+private val DockMaxLabelSize = 15.sp
+private val DockMinLabelSize = 12.sp
 private val IconSize = 22.dp
 private val PrimaryIconSize = 24.dp
-private val ContentPadding = 18.dp
+private val ContentPadding = 24.dp
+private val DockContentPadding = 4.dp
+private val DockIconGap = 6.dp
 
-/** Filled accent button: the one primary action on a screen. Text names the action ("Записать в обед"). */
+/**
+ * Filled accent button: the one primary action on a screen. Text names the action ("Записать в обед").
+ * [disabledReason] is spoken as the state of a disabled button, so a screen reader says why it is off.
+ */
 @Composable
 fun VytaPrimaryButton(
     text: String,
@@ -53,7 +62,19 @@ fun VytaPrimaryButton(
     size: VytaButtonSize = VytaButtonSize.Large,
     enabled: Boolean = true,
     @DrawableRes leadingIcon: Int? = null,
-) = VytaButton(ButtonKind.Primary, text, onClick, modifier, size, enabled, leadingIcon)
+    disabledReason: String? = null,
+    iconOnlyDescription: String? = null,
+) = VytaButton(
+    ButtonKind.Primary,
+    text,
+    onClick,
+    modifier,
+    size,
+    enabled,
+    leadingIcon,
+    disabledReason,
+    iconOnlyDescription,
+)
 
 /** Quiet filled button (surf2) for alternatives next to the primary action. */
 @Composable
@@ -64,7 +85,19 @@ fun VytaSecondaryButton(
     size: VytaButtonSize = VytaButtonSize.Medium,
     enabled: Boolean = true,
     @DrawableRes leadingIcon: Int? = null,
-) = VytaButton(ButtonKind.Secondary, text, onClick, modifier, size, enabled, leadingIcon)
+    disabledReason: String? = null,
+    iconOnlyDescription: String? = null,
+) = VytaButton(
+    ButtonKind.Secondary,
+    text,
+    onClick,
+    modifier,
+    size,
+    enabled,
+    leadingIcon,
+    disabledReason,
+    iconOnlyDescription,
+)
 
 /** Outlined button for the least prominent actions. The outline passes 3:1 non-text contrast. */
 @Composable
@@ -75,7 +108,28 @@ fun VytaOutlineButton(
     size: VytaButtonSize = VytaButtonSize.Medium,
     enabled: Boolean = true,
     @DrawableRes leadingIcon: Int? = null,
-) = VytaButton(ButtonKind.Outline, text, onClick, modifier, size, enabled, leadingIcon)
+    disabledReason: String? = null,
+) = VytaButton(ButtonKind.Outline, text, onClick, modifier, size, enabled, leadingIcon, disabledReason, null)
+
+/** Outlined button for a destructive action ("Выйти без отправки"): error-coloured text, never a red fill. */
+@Composable
+fun VytaDestructiveButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: VytaButtonSize = VytaButtonSize.Medium,
+    enabled: Boolean = true,
+    disabledReason: String? = null,
+) = VytaButton(ButtonKind.Destructive, text, onClick, modifier, size, enabled, null, disabledReason, null)
+
+/** Borderless text action ("Отмена", "Понятно"), 48 dp, accent text. */
+@Composable
+fun VytaTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = VytaButton(ButtonKind.Text, text, onClick, modifier, VytaButtonSize.Medium, enabled, null, null, null)
 
 private fun containerColor(
     kind: ButtonKind,
@@ -83,7 +137,8 @@ private fun containerColor(
     colors: VytaColors,
 ): Color =
     when {
-        kind == ButtonKind.Outline -> Color.Transparent
+        kind == ButtonKind.Outline || kind == ButtonKind.Text -> Color.Transparent
+        kind == ButtonKind.Destructive -> if (enabled) Color.Transparent else colors.surf2
         !enabled -> colors.track
         kind == ButtonKind.Primary -> colors.accent
         else -> colors.surf2
@@ -97,6 +152,8 @@ private fun contentColor(
     when {
         !enabled -> colors.sec
         kind == ButtonKind.Primary -> colors.onAccent
+        kind == ButtonKind.Destructive -> colors.error
+        kind == ButtonKind.Text -> colors.accentText
         else -> colors.ink
     }
 
@@ -113,6 +170,10 @@ private fun outlineModifier(
             )
         }
 
+        kind == ButtonKind.Destructive && enabled -> {
+            Modifier.border(BorderStroke(SecondaryBorderWidth, colors.line), VytaShapes.Button)
+        }
+
         kind == ButtonKind.Secondary && enabled -> {
             Modifier.border(BorderStroke(SecondaryBorderWidth, colors.dockLine), VytaShapes.Button)
         }
@@ -123,6 +184,7 @@ private fun outlineModifier(
     }
 
 @Composable
+@Suppress("LongParameterList", "CyclomaticComplexMethod")
 private fun VytaButton(
     kind: ButtonKind,
     text: String,
@@ -131,14 +193,18 @@ private fun VytaButton(
     size: VytaButtonSize,
     enabled: Boolean,
     @DrawableRes leadingIcon: Int?,
+    disabledReason: String?,
+    iconOnlyDescription: String?,
 ) {
     val colors = VytaTheme.colors
     val container = containerColor(kind, enabled, colors)
     val content = contentColor(kind, enabled, colors)
     val outline = outlineModifier(kind, enabled, colors)
+    val dock = size == VytaButtonSize.Dock
+    val iconOnly = iconOnlyDescription != null && leadingIcon != null
     val labelStyle =
         when {
-            size == VytaButtonSize.Dock -> MaterialTheme.typography.labelMedium.copy(fontSize = DockLabelSize)
+            dock -> MaterialTheme.typography.labelMedium.copy(fontSize = DockMaxLabelSize)
             kind == ButtonKind.Primary -> MaterialTheme.typography.labelLarge
             else -> MaterialTheme.typography.labelMedium
         }
@@ -151,8 +217,12 @@ private fun VytaButton(
                 .background(container)
                 .then(outline)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = ContentPadding),
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterHorizontally),
+                .semantics {
+                    if (iconOnly) contentDescription = iconOnlyDescription.orEmpty()
+                    if (!enabled && disabledReason != null) stateDescription = disabledReason
+                }.padding(horizontal = if (dock) DockContentPadding else ContentPadding),
+        horizontalArrangement =
+            Arrangement.spacedBy(if (dock) DockIconGap else VytaSpacing.S, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
@@ -163,13 +233,22 @@ private fun VytaButton(
                 modifier = Modifier.size(if (kind == ButtonKind.Primary) PrimaryIconSize else IconSize),
             )
         }
-        Text(
-            text = text,
-            style = labelStyle,
-            color = content,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(vertical = VytaSpacing.S),
-        )
+        if (!iconOnly) {
+            Text(
+                text = text,
+                style = labelStyle,
+                color = content,
+                textAlign = TextAlign.Center,
+                maxLines = if (dock) 1 else Int.MAX_VALUE,
+                softWrap = !dock,
+                autoSize = if (dock) TextAutoSize.StepBased(DockMinLabelSize, DockMaxLabelSize) else null,
+                modifier =
+                    Modifier
+                        .padding(
+                            vertical = VytaSpacing.S,
+                        ).then(if (dock) Modifier.weight(1f, fill = false) else Modifier),
+            )
+        }
     }
 }
 
@@ -184,6 +263,7 @@ private fun ButtonsPreview() {
                 onClick = {},
                 modifier = Modifier.fillMaxWidth(),
                 enabled = false,
+                disabledReason = "Сначала укажите вес порции",
             )
             VytaSecondaryButton(text = "Фото", onClick = {}, leadingIcon = R.drawable.ic_ph_camera)
             VytaSecondaryButton(
@@ -195,6 +275,14 @@ private fun ButtonsPreview() {
             )
             VytaOutlineButton(text = "Поиск", onClick = {}, leadingIcon = R.drawable.ic_ph_magnifying_glass)
             VytaOutlineButton(text = "Поиск", onClick = {}, enabled = false)
+            VytaDestructiveButton(text = "Выйти без отправки", onClick = {}, modifier = Modifier.fillMaxWidth())
+            VytaDestructiveButton(
+                text = "Выйти без отправки",
+                onClick = {},
+                modifier = Modifier.fillMaxWidth(),
+                enabled = false,
+            )
+            VytaTextButton(text = "Отмена", onClick = {}, modifier = Modifier.fillMaxWidth())
         }
     }
 }

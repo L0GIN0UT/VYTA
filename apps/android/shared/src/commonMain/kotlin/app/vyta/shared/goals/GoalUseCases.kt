@@ -5,7 +5,9 @@ import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.IdGenerator
 import app.vyta.shared.common.invalid
 import app.vyta.shared.common.today
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.datetime.LocalDate
 
 /** `DomainError.Invalid.field` values of [SavePlan]; the UI maps them to messages. */
@@ -14,6 +16,9 @@ object PlanField {
 
     /** Valid input that the app deliberately does not serve (under 18). */
     const val AGE_MINOR = "age_minor"
+
+    /** The pace exceeds the recommended share of body weight and the user has not acknowledged the warning. */
+    const val PACE_UNCONFIRMED = "pace_unconfirmed"
 }
 
 /**
@@ -38,15 +43,40 @@ class SavePlan(
 
     private suspend fun store(input: PlanInput, calculated: Plan): DomainResult<SavePlanResult> {
         val target = if (calculated.goalType == GoalType.MAINTAIN) null else input.targetWeightKg
-        if (target != null && !isValidTarget(calculated.goalType, input.weightKg, target)) {
-            return invalid(PlanField.TARGET_WEIGHT)
+        val needsAcknowledgement =
+            calculated.warnings.any { it is PlanWarning.RateTooAggressive } && !input.acknowledgeAggressivePace
+        return when {
+            target != null &&
+                !isValidTarget(
+                    calculated.goalType,
+                    input.weightKg,
+                    target,
+                )
+            -> invalid(PlanField.TARGET_WEIGHT)
+
+            needsAcknowledgement -> invalid(PlanField.PACE_UNCONFIRMED)
+
+            else -> persist(input, calculated, target)
         }
+    }
+
+    private suspend fun persist(
+        input: PlanInput,
+        calculated: Plan,
+        target: Double?,
+    ): DomainResult<SavePlanResult> {
         val now = clock.nowMillis()
         val today = clock.today()
-        val plan = calculated.toSaved(ids.newId(), today, input, target, now)
+        val effective = calculated.effectiveRateKgPerWeek(config)
+        val plan = calculated.toSaved(ids.newId(), today, input, target, effective, now)
         val profile = UserProfile(input.sex, input.ageYears, today, input.heightCm, input.weightKg, input.activity, now)
-        profiles.save(profile, plan)
-        return DomainResult.Success(SavePlanResult(plan, calculated.warnings))
+        val stored = profiles.save(profile, plan)
+        return DomainResult.Success(
+            SavePlanResult(
+                stored,
+                calculated.warnings + unreachableWarning(stored, input.weightKg, today),
+            ),
+        )
     }
 
     private fun calculate(input: PlanInput): PlanResult =
@@ -69,17 +99,31 @@ class SavePlan(
         return inBounds && rightSide
     }
 
+    private fun unreachableWarning(
+        plan: SavedPlan,
+        currentKg: Double,
+        today: LocalDate,
+    ): List<PlanWarning> =
+        if (plan.targetWeightKg == null || plan.expectedGoalDate(currentKg, today) != null) {
+            emptyList()
+        } else {
+            listOf(PlanWarning.TargetUnreachable)
+        }
+
+    @Suppress("LongParameterList")
     private fun Plan.toSaved(
         id: String,
         validFrom: LocalDate,
         input: PlanInput,
         target: Double?,
+        effectiveRate: Double,
         now: Long,
     ) = SavedPlan(
         id = id,
         validFrom = validFrom,
         goalType = goalType,
         rateKgPerWeek = input.rateKgPerWeek,
+        effectiveRateKgPerWeek = effectiveRate,
         macros = input.macros,
         bmr = bmr,
         tdee = tdee,
@@ -94,12 +138,20 @@ class SavePlan(
     )
 }
 
-/** The plan in force today; re-evaluated each time the flow is collected. */
+/** The plan in force today; follows the date, so it switches by itself at midnight. */
 class ObserveCurrentPlan(
     private val profiles: ProfileRepository,
     private val clock: AppClock,
 ) {
-    operator fun invoke(): Flow<SavedPlan?> = profiles.observePlanFor(clock.today())
+    @OptIn(ExperimentalCoroutinesApi::class)
+    operator fun invoke(): Flow<SavedPlan?> = todayFlow(clock).flatMapLatest { profiles.observePlanFor(it) }
+}
+
+/** Whether the user has finished onboarding: any plan counts, whatever its date (used for routing). */
+class ObserveHasPlan(
+    private val profiles: ProfileRepository,
+) {
+    operator fun invoke(): Flow<Boolean> = profiles.observeHasAnyPlan()
 }
 
 /** The plan in force on [date], for showing past diary days against the goal of that time. */

@@ -115,13 +115,13 @@ private fun StepProgressBar(progress: VytaStepProgress) {
                 .fillMaxWidth()
                 .padding(horizontal = VytaSpacing.Screen, vertical = VytaSpacing.S)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = progress.description
                     stateDescription = progress.description
                     progressBarRangeInfo =
                         ProgressBarRangeInfo(
                             progress.current.toFloat(),
                             1f..progress.total.toFloat(),
-                            progress.total - 1,
+                            // Positions strictly between the first and the last step.
+                            (progress.total - 2).coerceAtLeast(0),
                         )
                 },
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),

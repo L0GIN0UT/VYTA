@@ -26,7 +26,10 @@ data class SavedPlan(
     val id: String,
     val validFrom: LocalDate,
     val goalType: GoalType,
+    /** The pace the user asked for. */
     val rateKgPerWeek: Double,
+    /** The pace the final kcal target really gives; differs when the calorie floor raised the target. */
+    val effectiveRateKgPerWeek: Double,
     val macros: MacroSettings,
     val bmr: Double,
     val tdee: Double,
@@ -39,7 +42,15 @@ data class SavedPlan(
     val targetWeightKg: Double?,
     val createdAt: Long,
     val updatedAt: Long,
-)
+) {
+    /**
+     * Estimated date of reaching [targetWeightKg] from [currentKg], from the EFFECTIVE pace, not the requested one:
+     * a target raised by the calorie floor would otherwise promise a date that is not achievable. Null without a
+     * target or when the effective pace does not lead to it.
+     */
+    fun expectedGoalDate(currentKg: Double, today: LocalDate): LocalDate? =
+        targetWeightKg?.let { ExpectedGoalDate(currentKg, it, effectiveRateKgPerWeek, today) }
+}
 
 /** Everything the onboarding collects; [ageYears] is the age today. */
 data class PlanInput(
@@ -52,6 +63,11 @@ data class PlanInput(
     val macros: MacroSettings = MacroSettings(),
     val allowBelowFloor: Boolean = false,
     val targetWeightKg: Double? = null,
+    /**
+     * The user saw the pace warning ([PlanWarning.RateTooAggressive]) and chose to go on. Without it such a plan
+     * is refused with [PlanField.PACE_UNCONFIRMED], like [allowBelowFloor] for the calorie floor.
+     */
+    val acknowledgeAggressivePace: Boolean = false,
 )
 
 data class SavePlanResult(

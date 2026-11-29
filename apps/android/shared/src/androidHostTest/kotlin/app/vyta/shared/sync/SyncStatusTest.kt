@@ -24,7 +24,10 @@ class SyncStatusTest : DbTest() {
     @Test
     fun aFreshDatabaseHasNothingToSyncAndNoSuccessYet() =
         runTest {
-            assertEquals(SyncStatus(pending = 0, failed = 0, lastSuccessAt = null, online = true), observe().first())
+            assertEquals(
+                SyncStatus(pending = 0, dead = 0, parked = 0, lastSuccessAt = null, online = true),
+                observe().first(),
+            )
         }
 
     @Test
@@ -40,7 +43,8 @@ class SyncStatusTest : DbTest() {
             val status = observe().first()
 
             assertEquals(1, status.pending)
-            assertEquals(2, status.failed)
+            assertEquals(1, status.dead)
+            assertEquals(1, status.parked)
         }
 
     @Test
@@ -77,7 +81,7 @@ class SyncStatusTest : DbTest() {
         }
 
     @Test
-    fun retryPutsDeadAndParkedOpsBackAndRequestsASync() =
+    fun retryPutsOnlyDeadOpsBackAndLeavesParkedOnesForTheUpgrade() =
         runTest {
             env.diary.addWater(DAY, 100)
             env.diary.addWater(DAY, 200)
@@ -88,7 +92,7 @@ class SyncStatusTest : DbTest() {
             retry()
 
             val status = observe().first()
-            assertEquals(SyncStatus(pending = 2, failed = 0, lastSuccessAt = null, online = true), status)
+            assertEquals(SyncStatus(pending = 1, dead = 0, parked = 1, lastSuccessAt = null, online = true), status)
             assertEquals(1, scheduler.syncRequests)
         }
 }

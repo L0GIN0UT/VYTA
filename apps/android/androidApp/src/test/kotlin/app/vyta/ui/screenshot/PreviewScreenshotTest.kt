@@ -1,7 +1,10 @@
 package app.vyta.ui.screenshot
 
+import android.content.Context
 import android.content.res.Configuration
+import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,6 +55,10 @@ class PreviewScreenshotTest(
     private fun Render(preview: ComposablePreview<AndroidPreviewInfo>) = preview()
 
     private fun applyEnvironment(info: AndroidPreviewInfo) {
+        // "Remove animations": the theme then renders every loop (spinner, pulsing skeletons) static. Without it a
+        // recording waits forever for a screen that never becomes idle, and frames would never match a golden.
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         val night = info.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val qualifiers =
             listOfNotNull(

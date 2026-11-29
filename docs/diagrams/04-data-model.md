@@ -343,9 +343,10 @@ erDiagram
     }
     goal_plans {
         text id PK "UUIDv7"
-        text valid_from UK "YYYY-MM-DD, план на день D это последний с valid_from не позже D"
+        text valid_from UK "YYYY-MM-DD, естественный ключ; повторное сохранение за день обновляет строку на месте"
         text goal_type "cut, maintain, gain"
-        real rate_kg_week
+        real rate_kg_week "запрошенный темп, -1.5..1.0, знак как у goal_type"
+        real effective_rate_kg_week "темп итоговой нормы: (kcal_target - tdee) * 7 / 7700"
         real protein_g_kg
         real fat_g_kg
         real bmr

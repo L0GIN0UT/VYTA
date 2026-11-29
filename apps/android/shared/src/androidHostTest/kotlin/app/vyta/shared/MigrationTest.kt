@@ -232,12 +232,18 @@ class MigrationTest {
         val badProfile =
             "INSERT INTO user_profile VALUES (1, 'male', 17, '2026-03-10', 180.0, 80.0, 'light', 1)"
         val badPlanKcal =
-            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'cut', -0.5, 1.8, 0.8, 1700.0, 2600.0, 999," +
+            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'cut', -0.5, -0.5, 1.8, 0.8, 1700.0, 2600.0, 999," +
                 " 140, 60, 200, 0, NULL, 1, 1)"
         val badTarget =
-            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'cut', -0.5, 1.8, 0.8, 1700.0, 2600.0, 2000," +
+            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'cut', -0.5, -0.5, 1.8, 0.8, 1700.0, 2600.0, 2000," +
                 " 140, 60, 200, 0, 20.0, 1, 1)"
-        listOf(badProfile, badPlanKcal, badTarget).forEach { sql ->
+        val signMismatch =
+            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'gain', -0.5, -0.5, 1.8, 0.8, 1700.0, 2600.0, 2000," +
+                " 140, 60, 200, 0, NULL, 1, 1)"
+        val rateOutOfBounds =
+            "INSERT INTO goal_plans VALUES ('p', '2026-03-10', 'cut', -2.0, -2.0, 1.8, 0.8, 1700.0, 2600.0, 2000," +
+                " 140, 60, 200, 0, NULL, 1, 1)"
+        listOf(badProfile, badPlanKcal, badTarget, signMismatch, rateOutOfBounds).forEach { sql ->
             val rejected = runCatching { driver.execute(null, sql, 0) }.isFailure
             assertTrue(rejected, "expected a CHECK violation for: $sql")
         }

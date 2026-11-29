@@ -1,5 +1,6 @@
 package app.vyta.ui.nav
 
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import kotlinx.datetime.LocalDate
 
@@ -10,8 +11,14 @@ import kotlinx.datetime.LocalDate
 class VytaNavigator(
     private val controller: NavController,
 ) {
+    /**
+     * Pops one screen. Ignored unless the current screen is resumed: a second tap during the exit animation (or a
+     * double tap) would otherwise pop the screen below as well.
+     */
     fun back() {
-        controller.popBackStack()
+        if (controller.currentBackStackEntry?.lifecycle?.currentState == Lifecycle.State.RESUMED) {
+            controller.popBackStack()
+        }
     }
 
     fun openRegister() = controller.navigate(RegisterRoute)
@@ -36,7 +43,12 @@ class VytaNavigator(
         prefillName: String? = null,
     ) = controller.navigate(ManualFoodRoute(date.toString(), slotKey, prefillName))
 
-    fun openComingSoon(feature: ComingSoonFeature) = controller.navigate(ComingSoonRoute(feature))
+    /** [date] and [slotKey] let the sheet offer search and manual entry for the meal the user was adding to. */
+    fun openComingSoon(
+        feature: ComingSoonFeature,
+        date: LocalDate? = null,
+        slotKey: String? = null,
+    ) = controller.navigate(ComingSoonRoute(feature, date?.toString(), slotKey))
 
     /** Back to the diary, dropping everything pushed above it (after a product was logged). */
     fun backToDiary() {

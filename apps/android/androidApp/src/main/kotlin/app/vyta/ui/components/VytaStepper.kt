@@ -1,12 +1,15 @@
 package app.vyta.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,12 +40,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -64,6 +72,7 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.heroAutoSize
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private val HeroIconSize = 24.dp
@@ -138,13 +147,14 @@ fun VytaStepper(
             icon = R.drawable.ic_ph_minus,
             description = decrementDescription,
             hero = hero,
-            enabled = canDecrement,
+            enabled = canDecrement && !editing,
             onClick = onDecrement,
         )
         val valueModifier = valueSemantics.then(Modifier.weight(1f))
         when {
             editing && typing != null -> {
                 StepperValueEditor(
+                    label = label,
                     initialText = StepperInput.editableText(valueText),
                     hero = hero,
                     typing = typing,
@@ -165,7 +175,7 @@ fun VytaStepper(
             icon = R.drawable.ic_ph_plus,
             description = incrementDescription,
             hero = hero,
-            enabled = canIncrement,
+            enabled = canIncrement && !editing,
             onClick = onIncrement,
         )
     }
@@ -228,7 +238,7 @@ private fun CompactValue(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = if (unit.isEmpty()) valueText else "$valueText $unit",
+            text = if (unit.isEmpty()) valueText else "$valueText $unit",
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
             color = colors.ink,
             textAlign = TextAlign.Center,
@@ -239,6 +249,7 @@ private fun CompactValue(
 /** Numeric field that replaces the value while typing; commits on "Done" or when focus is lost. */
 @Composable
 private fun StepperValueEditor(
+    label: String,
     initialText: String,
     hero: Boolean,
     typing: VytaStepperTyping,
@@ -276,6 +287,7 @@ private fun StepperValueEditor(
                 .heightIn(min = VytaSpacing.ButtonMedium)
                 .border(FieldBorderWidth, colors.accent, VytaShapes.Control)
                 .focusRequester(focusRequester)
+                .semantics { contentDescription = label }
                 .onFocusChanged {
                     if (it.isFocused) {
                         hadFocus = true
@@ -298,16 +310,19 @@ private fun StepperButton(
     val colors = VytaTheme.colors
     val side: Dp = if (hero) VytaSpacing.ButtonLarge else VytaSpacing.ButtonMedium
     val radius = if (hero) VytaRadius.Button else VytaRadius.Control
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier
                 .size(side)
                 .clip(RoundedCornerShape(radius))
                 .background(colors.surf2)
-                .repeatingClickable(enabled = enabled, onClick = onClick)
+                .indication(interactionSource, LocalIndication.current)
+                .repeatingClickable(enabled, interactionSource, onClick)
                 .semantics {
                     contentDescription = description
                     role = Role.Button
+                    if (!enabled) disabled()
                     // Screen readers activate the button without pointer events.
                     onClick(label = description) {
                         if (enabled) onClick()
@@ -326,34 +341,72 @@ private fun StepperButton(
 }
 
 /**
- * Click that repeats while the pointer stays down: one step at once, then after [StepperRepeat.HOLD_DELAY_MILLIS]
- * more steps at a shortening interval. Restarts its gesture handling when [enabled] changes, which also stops a
- * repeat that has reached its bound.
+ * Press handling of the -/+ buttons.
+ *
+ * - A tap steps once, on release.
+ * - Holding the finger still (within the touch slop) for [StepperRepeat.HOLD_DELAY_MILLIS] starts repeating at a
+ *   shortening interval; the loop stops when the finger lifts, the gesture is cancelled, the button becomes
+ *   disabled (a bound was reached) or the composable leaves the composition.
+ * - Moving beyond the slop (the start of a scroll) cancels the gesture without a step.
+ *
+ * The gesture block is keyed on nothing, so a state change while holding cannot orphan the repeat job; the job is
+ * always cancelled in a finally block.
  */
-private fun Modifier.repeatingClickable(enabled: Boolean, onClick: () -> Unit): Modifier =
+private fun Modifier.repeatingClickable(
+    enabled: Boolean,
+    interactionSource: MutableInteractionSource,
+    onClick: () -> Unit,
+): Modifier =
     composed {
         val scope = rememberCoroutineScope()
         val currentClick by rememberUpdatedState(onClick)
-        pointerInput(enabled) {
-            if (!enabled) return@pointerInput
+        val currentEnabled by rememberUpdatedState(enabled)
+        pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown().consume()
+                val down = awaitFirstDown(requireUnconsumed = true)
+                if (!currentEnabled) return@awaitEachGesture
+                val press = PressInteraction.Press(down.position)
+                interactionSource.tryEmit(press)
+                var repeated = false
                 val repeat =
                     scope.launch {
-                        currentClick()
                         delay(StepperRepeat.HOLD_DELAY_MILLIS)
                         var interval = StepperRepeat.START_INTERVAL_MILLIS
-                        while (true) {
+                        while (isActive && currentEnabled) {
+                            repeated = true
                             currentClick()
                             delay(interval)
                             interval = StepperRepeat.nextInterval(interval)
                         }
                     }
-                waitForUpOrCancellation()
-                repeat.cancel()
+                var tapped = false
+                try {
+                    tapped = waitForTapOrAbort(down.id, down.position, viewConfiguration.touchSlop)
+                } finally {
+                    repeat.cancel()
+                    val end = if (tapped) PressInteraction.Release(press) else PressInteraction.Cancel(press)
+                    interactionSource.tryEmit(end)
+                }
+                if (tapped && !repeated && currentEnabled) currentClick()
             }
         }
     }
+
+/** True if the pointer went up within [slop] of [start] without being consumed; false on cancel or a drag. */
+private suspend fun AwaitPointerEventScope.waitForTapOrAbort(
+    id: PointerId,
+    start: Offset,
+    slop: Float,
+): Boolean {
+    while (true) {
+        val change = awaitPointerEvent().changes.firstOrNull { it.id == id } ?: return false
+        when {
+            change.isConsumed -> return false
+            change.changedToUp() -> return true
+            (change.position - start).getDistance() > slop -> return false
+        }
+    }
+}
 
 @VytaPreviews
 @Composable

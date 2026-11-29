@@ -16,6 +16,7 @@ fun aPlan() =
         validFrom = LocalDate(2026, 3, 10),
         goalType = GoalType.MAINTAIN,
         rateKgPerWeek = 0.0,
+        effectiveRateKgPerWeek = 0.0,
         macros = MacroSettings(),
         bmr = 1700.0,
         tdee = 2600.0,

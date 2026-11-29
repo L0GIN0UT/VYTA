@@ -83,6 +83,7 @@ data class BodyProfile(
         const val MIN_WEIGHT_KG = 30.0
         const val MAX_WEIGHT_KG = 300.0
 
+        /** Not used by the app (age is stored as age plus the date it was recorded); kept for tests and tools. */
         fun fromBirthDate(
             sex: Sex,
             birthDate: CalendarDate,
@@ -134,6 +135,9 @@ data class GoalsConfig(
     val tdeeMinBmrMultiplier: Double = 1.1,
     val tdeeMaxBmrMultiplier: Double = 2.5,
     val hardMinKcal: Int = 1000,
+    /** Hard bound of the requested pace (kg/week); beyond it a plan is refused. The 1 % and 0.5 % limits only warn. */
+    val maxCutKgPerWeek: Double = 1.5,
+    val maxGainKgPerWeek: Double = 1.0,
 ) {
     init {
         require(kcalPerKg > 0.0 && daysPerWeek > 0.0) { "kcalPerKg and daysPerWeek must be positive" }
@@ -148,6 +152,7 @@ data class GoalsConfig(
         }
         require(hardMinKcal > 0) { "hardMinKcal must be positive" }
         require(minCompleteDays >= 1) { "minCompleteDays must be >= 1" }
+        require(maxCutKgPerWeek > 0.0 && maxGainKgPerWeek > 0.0) { "pace bounds must be positive" }
     }
 
     /** Daily kcal delta for a weekly rate: r * 7700 / 7. Negative for a cut. */

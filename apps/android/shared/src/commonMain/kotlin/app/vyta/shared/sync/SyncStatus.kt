@@ -18,12 +18,15 @@ interface NetworkMonitor {
 }
 
 /**
- * What the sync indicator shows. [pending] ops wait for the next run; [failed] ops are dead or parked and need
- * [RetryUnsynced]; [lastSuccessAt] is epoch millis of the last good run, null if none yet.
+ * What the sync indicator shows. [pending] ops wait for the next run. [dead] ops were refused for good and are put
+ * back by [RetryUnsynced]. [parked] ops were not understood by the server (an unknown entity) and wait for a newer
+ * app version, which requeues them by itself: retrying cannot help them, so the UI must not offer it for them.
+ * [lastSuccessAt] is epoch millis of the last good run, null if none yet.
  */
 data class SyncStatus(
     val pending: Int,
-    val failed: Int,
+    val dead: Int,
+    val parked: Int,
     val lastSuccessAt: Long?,
     val online: Boolean,
 )
@@ -34,35 +37,29 @@ class ObserveSyncStatus(
     private val dispatcher: CoroutineDispatcher,
 ) {
     operator fun invoke(): Flow<SyncStatus> {
-        val pending =
-            database.outboxQueries
-                .countPending()
-                .asFlow()
-                .mapToOne(dispatcher)
-        val failed =
-            database.outboxQueries
-                .countDeadOrParked()
-                .asFlow()
-                .mapToOne(dispatcher)
+        val outbox = database.outboxQueries
+        val pending = outbox.countPending().asFlow().mapToOne(dispatcher)
+        val dead = outbox.countDead().asFlow().mapToOne(dispatcher)
+        val parked = outbox.countParked().asFlow().mapToOne(dispatcher)
         val lastSuccess =
             database.syncStateQueries
                 .selectState(SyncStateStore.LAST_SUCCESS_AT)
                 .asFlow()
                 .mapToOneOrNull(dispatcher)
                 .map { it?.toLongOrNull() }
-        return combine(pending, failed, lastSuccess, network.isOnline) { p, f, at, online ->
-            SyncStatus(p.toInt(), f.toInt(), at, online)
+        return combine(pending, dead, parked, lastSuccess, network.isOnline) { p, d, k, at, online ->
+            SyncStatus(p.toInt(), d.toInt(), k.toInt(), at, online)
         }.distinctUntilChanged()
     }
 }
 
-/** "Retry" action: puts every dead or parked op back to pending and asks for a sync. */
+/** "Retry" action: puts the dead ops back to pending and asks for a sync; parked ops are left for the upgrade. */
 class RetryUnsynced(
     private val requeue: RequeueDeadOps,
     private val scheduler: SyncScheduler,
 ) {
     suspend operator fun invoke() {
-        requeue(null)
+        requeue.onlyDead()
         scheduler.requestSync()
     }
 }

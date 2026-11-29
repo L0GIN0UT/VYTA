@@ -28,7 +28,8 @@ class AndroidNetworkMonitor(
                 }
 
                 override fun onLost(network: Network) {
-                    online.value = false
+                    // Another network may have taken over at the same moment; the answer is the current state.
+                    online.value = currentlyOnline()
                 }
             },
         )

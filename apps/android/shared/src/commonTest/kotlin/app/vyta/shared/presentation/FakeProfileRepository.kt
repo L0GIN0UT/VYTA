@@ -16,9 +16,12 @@ class FakeProfileRepository : ProfileRepository {
 
     override fun observePlanFor(date: LocalDate): Flow<SavedPlan?> = plan.map { it }
 
+    override fun observeHasAnyPlan(): Flow<Boolean> = plan.map { it != null }
+
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
-    override suspend fun save(profile: UserProfile, plan: SavedPlan) {
+    override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan {
         this.plan.value = plan
+        return plan
     }
 }

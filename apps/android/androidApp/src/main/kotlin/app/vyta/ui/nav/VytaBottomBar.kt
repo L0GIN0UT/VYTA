@@ -1,5 +1,6 @@
 package app.vyta.ui.nav
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -9,8 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
+
+private val LabelMinSize = 10.sp
+private val LabelMaxSize = 12.sp
 
 /** Bottom navigation in brand tokens: the selected tab sits in a soft accent pill; selection is also a state. */
 @Composable
@@ -25,8 +30,18 @@ fun VytaBottomBar(
             NavigationBarItem(
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
-                icon = { Icon(painter = painterResource(tab.icon), contentDescription = null) },
-                label = { Text(stringResource(tab.label)) },
+                icon = {
+                    val icon = if (tab == selected) tab.selectedIcon else tab.icon
+                    Icon(painter = painterResource(icon), contentDescription = null)
+                },
+                label = {
+                    Text(
+                        text = stringResource(tab.label),
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = LabelMinSize, maxFontSize = LabelMaxSize),
+                    )
+                },
                 colors =
                     NavigationBarItemDefaults.colors(
                         selectedIconColor = colors.ink,

@@ -3,6 +3,8 @@
 -dontwarn java.lang.management.**
 
 # Type-safe navigation looks the route serializers up at runtime by class; keep the routes and their serializers.
--keep,includedescriptorclasses class app.vyta.ui.nav.** { *; }
--keepclassmembers class app.vyta.ui.nav.** { *** Companion; }
--keepclasseswithmembers class app.vyta.ui.nav.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep @kotlinx.serialization.Serializable class app.vyta.ui.nav.** { *; }
+-keepclassmembers @kotlinx.serialization.Serializable class app.vyta.ui.nav.** {
+    *** Companion;
+    kotlinx.serialization.KSerializer serializer(...);
+}
