@@ -1,0 +1,87 @@
+name: infra
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - "backend/Dockerfile"
+      - "backend/app/jobs/**"
+      - ".github/workflows/infra.yml"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  infra-backup:
+    name: infra-backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: infra
+    env:
+      # Throwaway values for this job only.
+      POSTGRES_PASSWORD: ci-postgres
+      BACKUP_DB_PASSWORD: ci-backup
+      JWT_SECRET: ci-only-jwt-secret-0123456789abcdef0123
+      COMPOSE_PROJECT_NAME: vyta-ci
+    steps:
+      # Pinned by commit SHA (v7).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: ShellCheck
+        run: shellcheck -x backup/*.sh postgres/init/*.sh
+
+      - name: Start postgres and the backend (runs the migrations)
+        run: |
+          docker compose up -d --build postgres backend
+          for _ in $(seq 1 60); do
+            if docker compose exec -T postgres psql -U vyta -d vyta -Atc 'SELECT 1 FROM server_state' | grep -q 1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "migrations never completed" >&2
+          exit 1
+
+      - name: Start the backup service and wait for its first verified backup
+        run: |
+          docker compose up -d backup
+          # The first tick of the loop takes a backup and verifies it.
+          for _ in $(seq 1 60); do
+            if docker compose exec -T backup grep -q '"restore_verify":{"status":"ok"' /status/status.json 2>/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "backup loop never reported a verified backup" >&2
+          exit 1
+
+      - name: Backup, restore verification, corruption and retention checks
+        run: bash backup/test-backup.sh vyta-ci
+
+      - name: Restore into a fresh database (rolls a newer schema back)
+        run: |
+          dump=$(docker compose exec -T backup bash -c 'ls -1 /backups/vyta-*.dump | tail -n 1' | tr -d '\r')
+          # Stands in for a migration applied after the backup was taken.
+          docker compose exec -T postgres psql -U vyta -d vyta -c 'CREATE TABLE ci_newer_schema (id int)'
+          bash backup/restore.sh "$dump" --yes
+          for _ in $(seq 1 30); do
+            if docker compose exec -T backend python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"; then
+              break
+            fi
+            sleep 2
+          done
+          test -z "$(docker compose exec -T postgres psql -U vyta -d vyta -Atc "SELECT to_regclass('ci_newer_schema')")"
+          test "$(docker compose exec -T postgres psql -U vyta -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname LIKE 'vyta_pre_restore_%'")" = 1
+          docker compose exec -T backend python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color backup postgres backend maintenance
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
