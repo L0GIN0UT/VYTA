@@ -36,9 +36,9 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "RUF"]
-# Russian text is first-class here (names, test data, comments); the "ambiguous character" rules
-# would flag any Cyrillic letter that looks like a Latin one.
-ignore = ["RUF001", "RUF002", "RUF003"]
+# Russian text is first-class here (names, test data, comments). The ambiguous-character rules
+# stay on for everything else (homoglyphs, Greek, invisible characters); Cyrillic letters are fine.
+allowed-confusables = ["А", "Б", "В", "Г", "Д", "Е", "Ж", "З", "И", "Й", "К", "Л", "М", "Н", "О", "П", "Р", "С", "Т", "У", "Ф", "Х", "Ц", "Ч", "Ш", "Щ", "Ъ", "Ы", "Ь", "Э", "Ю", "Я", "а", "б", "в", "г", "д", "е", "ж", "з", "и", "й", "к", "л", "м", "н", "о", "п", "р", "с", "т", "у", "ф", "х", "ц", "ч", "ш", "щ", "ъ", "ы", "ь", "э", "ю", "я", "ё", "Ё"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]
@@ -56,5 +56,4 @@ files = ["app", "tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
-filterwarnings = ["ignore:Computed default on:UserWarning"]
 testpaths = ["tests"]

@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Integer, String
+from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,20 +15,26 @@ class LookupOutcome(enum.StrEnum):
     FOUND = "found"
     NOT_FOUND = "not_found"
     NEEDS_REVIEW = "needs_review"
-    ERROR = "error"
 
 
 class BarcodeLookup(Base):
     """Server-side result of the last Open Food Facts lookup of a GTIN (the negative cache).
 
     Deliberately has no user column: which user scanned which code is never stored. Transient
-    upstream failures are not recorded (nothing is cached on 503); `error` is reserved.
+    upstream failures are not recorded (nothing is cached on 503).
+
+    `attempts` counts the upstream lookups and refresh back-offs recorded for this code since it
+    was first seen; it is never reset (an operational counter, not a rule).
     """
 
     __tablename__ = "barcode_lookups"
     __table_args__ = (
         CheckConstraint(f"gtin14 ~ '^[0-9]{{{GTIN14_LENGTH}}}$'", name="gtin14_digits"),
         CheckConstraint("attempts >= 0", name="attempts_nonneg"),
+        # FK column of a SET NULL reference: deleting a food must not scan the table.
+        Index(
+            "ix_barcode_lookups_food_id", "food_id", postgresql_where=text("food_id IS NOT NULL")
+        ),
     )
 
     gtin14: Mapped[str] = mapped_column(String(GTIN14_LENGTH), primary_key=True)

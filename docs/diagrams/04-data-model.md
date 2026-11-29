@@ -166,7 +166,7 @@ erDiagram
     }
     barcode_lookups {
         char14 gtin14 PK
-        enum outcome "found, not_found, needs_review, error"
+        enum outcome "found, not_found, needs_review"
         uuid food_id FK "SET NULL"
         jsonb payload "needs_review: черновик"
         timestamptz fetched_at
@@ -175,7 +175,7 @@ erDiagram
     }
 ```
 
-`barcode_lookups` намеренно без столбца пользователя: не хранится, кто что сканировал. `error` зарезервирован: временные сбои не кэшируются.
+`barcode_lookups` намеренно без столбца пользователя: не хранится, кто что сканировал. Временные сбои не кэшируются. Частичный индекс `ix_barcode_lookups_food_id` — по внешнему ключу.
 
 ## Сервер: планируется
 

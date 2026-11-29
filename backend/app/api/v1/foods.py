@@ -142,7 +142,7 @@ def _needs_review(gtin14: str, result: NeedsReview) -> FoodNeedsReview:
 
 def _parse_ids(raw: str, max_ids: int) -> list[uuid.UUID]:
     parts = [p.strip() for p in raw.split(",")]
-    if not parts or len(parts) > max_ids or any(not p for p in parts):
+    if len(parts) > max_ids or any(not p for p in parts):
         raise BatchInvalid(f"ids must hold 1 to {max_ids} comma-separated uuids")
     try:
         parsed = [uuid.UUID(p) for p in parts]

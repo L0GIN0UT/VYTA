@@ -5,6 +5,12 @@ fetched_at, off_last_modified, locked_at; a partial unique index on gtin14 for s
 and the barcode_lookups negative cache. The plausibility CHECK no longer exempts every off row:
 only quarantined (status <> 'approved') ones, so an approved off food is always plausible.
 
+Locking: ADD COLUMN ... GENERATED ... STORED rewrites `foods` under an ACCESS EXCLUSIVE lock
+for the duration of the rewrite, and the new CHECK constraints are validated by a full scan.
+That is instant on the empty/small table this ships on. If it is ever run on a populated
+catalog, schedule a maintenance window or first pre-check that no existing row violates the new
+CHECKs (off rows with an owner or `server_seq`; approved off rows that are implausible).
+
 Downgrade is destructive for catalog metadata: drops barcode_lookups and the new columns
 (quality flags, fetch times, moderation locks). Foods themselves are kept.
 
@@ -111,7 +117,7 @@ def upgrade() -> None:
         sa.Column("gtin14", sa.String(14), nullable=False),
         sa.Column(
             "outcome",
-            sa.Enum("found", "not_found", "needs_review", "error", name="lookup_outcome"),
+            sa.Enum("found", "not_found", "needs_review", name="lookup_outcome"),
             nullable=False,
         ),
         sa.Column("food_id", sa.UUID(), nullable=True),
@@ -128,6 +134,12 @@ def upgrade() -> None:
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("gtin14", name=op.f("pk_barcode_lookups")),
+    )
+    op.create_index(
+        "ix_barcode_lookups_food_id",
+        "barcode_lookups",
+        ["food_id"],
+        postgresql_where=sa.text("food_id IS NOT NULL"),
     )
 
 

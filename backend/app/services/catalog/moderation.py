@@ -1,7 +1,7 @@
 """Moderation of catalog foods (admin-only callers; no HTTP surface yet, see ADR-0010).
 
 Each function runs inside the caller's transaction and does not commit. Every decision names
-the `updated_at` the moderator reviewed; if the food changed since, it is refused. Decisions made here win
+the `updated_at` the moderator reviewed; if the food changed since, it is refused. Decisions win
 over imports: hidden/rejected off rows are never resurrected by a refresh, and a hand-fixed row is
 `locked` against refresh. A decision on a user's own food also takes a new per-user sequence
 number so that the author's next `pull` receives the new status.

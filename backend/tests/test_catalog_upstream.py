@@ -17,6 +17,35 @@ from tests.helpers import count_rows
 from tests.test_catalog_lookup import lookup, url
 
 
+async def test_losing_the_insert_race_never_downgrades_an_approved_row(
+    catalog_app: FastAPI,
+) -> None:
+    """Two writers for one GTIN (approved data and quarantined data) in any interleaving."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.services.catalog.off_cleaning import clean_product
+    from app.services.catalog.store import store_off_product
+    from tests.catalog_support import mismatching_off_product
+    from tests.helpers import fetch_all
+
+    good, doubtful = clean_product(off_product()), clean_product(mismatching_off_product())
+    assert good.approved and not doubtful.approved and doubtful.storable
+    now, ttl = datetime.now(UTC), timedelta(days=1)
+    sessions = catalog_app.state.sessionmaker
+    for i in range(8):
+        code = f"0{with_check(f'46010000020{i}')}"
+        await asyncio.gather(
+            store_off_product(sessions, code, doubtful, now, ttl, ttl),
+            store_off_product(sessions, code, good, now, ttl, ttl),
+            store_off_product(sessions, code, doubtful, now, ttl, ttl),
+        )
+        rows = await fetch_all(
+            catalog_app,
+            f"SELECT status::text, name FROM foods WHERE gtin14 = '{code}'",  # noqa: S608
+        )
+        assert [tuple(r) for r in rows] == [("approved", "Йогурт")], rows
+
+
 async def test_nothing_is_cached_when_upstream_is_unavailable(
     capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub, catalog_app: FastAPI
 ) -> None:
