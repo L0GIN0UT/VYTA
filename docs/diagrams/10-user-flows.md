@@ -126,8 +126,6 @@ flowchart TD
 | Экран | Логика в коде |
 |---|---|
 | Профиль: цель, статус синхронизации, тема, смена пароля, выход | есть: `ProfileViewModel`, `ChangePasswordViewModel`, клиент `AccountPasswordRepository` для `/v1/me/password`; сервер контракта  — на main (4.1b) |
-| Регистрация, вход, админка инвайтов | есть: `AuthRepository`, `AdminInvitesApi`, backend 4.1 |
-| Онбординг, «Ваш план» | есть домен: `PlanCalculator` (4.2a); профиль и цели на сервере — планируется |
 | Приветствие, вход, регистрация по коду из письма, восстановление пароля | **есть** (экраны и `EmailFlowViewModel`, `LoginViewModel`); клиент `AuthRepository` под контракт «код из письма» |
 | Админка инвайтов | есть: `AdminInvitesApi`, backend 4.1; экран — 4.8 |
 | Онбординг (о себе, активность, цель, «Ваш план»), редактирование цели | **есть** (`OnboardingViewModel`, `PlanCalculator`); профиль и цели на сервере — планируется |

@@ -36,12 +36,9 @@ flowchart TD
     classDef done fill:#d8f3dc,stroke:#2d6a4f,color:#1b4332
     classDef active fill:#fff3bf,stroke:#b08900,color:#5c4400
     classDef todo fill:#f1f3f5,stroke:#868e96,color:#343a40,stroke-dasharray: 5 5
-    class P0,P1,P2,P3,DS,FND,S41,AE,S42,S43,S44,S45a,UIC,UID done
-    class UIA,S45b,S48 active
-    class UIB,S46,S47,S49,S410,V11,V2 todo
-    class P0,P1,P2,P3,DS,FND,S41,AE,UIA,S42,S43,S44,S45a,UIC done
+    class P0,P1,P2,P3,DS,FND,S41,AE,UIA,S42,S43,S44,S45a,UIC,UID done
     class S45b,S48 active
-    class UIB,UID,S46,S47,S49,S410,V11,V2 todo
+    class UIB,S46,S47,S49,S410,V11,V2 todo
 ```
 
 | Значок | Статус |
