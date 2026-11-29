@@ -439,7 +439,15 @@ class MealEditViewModelTest : DbTest() {
                 advanceTimeBy(PORTION_SETTLE_MILLIS + 1)
 
                 assertEquals(MealEditEffect.ActionFailed, awaitItem())
-                assertEquals(120.0, latest().items.single().item.quantity.grams, EPS, "shows what is stored")
+                assertEquals(
+                    120.0,
+                    latest()
+                        .items
+                        .single()
+                        .item.quantity.grams,
+                    EPS,
+                    "shows what is stored",
+                )
                 cancelAndIgnoreRemainingEvents()
             }
         }

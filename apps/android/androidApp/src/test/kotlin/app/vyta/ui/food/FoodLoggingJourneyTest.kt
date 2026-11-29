@@ -97,6 +97,15 @@ class FoodLoggingJourneyTest {
         }
     }
 
+    /** The real "Поиск" button of the diary dock (icon only on a narrow screen, so its spoken name is accepted too). */
+    private fun tapDockSearch() {
+        taps++
+        compose
+            .onNode(
+                hasText(text(R.string.dock_search)) or hasContentDescription(text(R.string.dock_search_description)),
+            ).performClick()
+    }
+
     private fun tap(tag: String) {
         taps++
         compose.onNodeWithTag(tag).performClick()
@@ -152,8 +161,7 @@ class FoodLoggingJourneyTest {
         val pack = runBlocking { TestApp.get<FoodRepository>().units(buckwheat.id).single() }
 
         // Tap 1 is the "Поиск" button of the diary dock.
-        taps++
-        compose.runOnIdle { navigator.openSearch(date, null) }
+        tapDockSearch()
         waitForTag(FoodTags.SEARCH_FIELD)
         compose.onNode(hasSetTextAction()).performTextInput("греч")
         waitForTag(FoodTags.SEARCH_ROW)
@@ -183,11 +191,8 @@ class FoodLoggingJourneyTest {
     fun aFoodIsLoggedInThreeTapsFromTheDiary() {
         seed("Овсянка", Nutrients(370.0, 13.0, 7.0, 60.0))
 
-        // Interim: the dock "Поиск" tap (1) is simulated with the navigator because the diary screen is not
-        // built yet; switch to a real dock click once it is. Then the food row (2) and "Записать" (3).
-        // Typing is not a tap.
-        taps++
-        compose.runOnIdle { navigator.openSearch(date, null) }
+        // The dock "Поиск" (1), the food row (2) and "Записать" (3). Typing is not a tap.
+        tapDockSearch()
         waitForTag(FoodTags.SEARCH_FIELD)
         compose.onNode(hasSetTextAction()).performTextInput("овс")
         waitForTag(FoodTags.SEARCH_ROW)
