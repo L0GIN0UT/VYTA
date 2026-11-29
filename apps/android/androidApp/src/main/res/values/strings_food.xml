@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="search_stub_title">Экран поиска</string>
+  <string name="product_stub_title">Экран продукта</string>
+  <string name="manual_food_stub_title">Экран своего продукта</string>
+</resources>

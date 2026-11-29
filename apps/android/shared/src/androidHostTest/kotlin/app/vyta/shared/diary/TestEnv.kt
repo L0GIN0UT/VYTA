@@ -18,6 +18,8 @@ import app.vyta.shared.food.SaveManualFood
 import app.vyta.shared.food.SqlDelightFoodRepository
 import app.vyta.shared.food.SqlDelightRecipeRepository
 import app.vyta.shared.food.UnitInput
+import app.vyta.shared.goals.SavePlan
+import app.vyta.shared.goals.SqlDelightProfileRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -41,6 +43,8 @@ class TestEnv {
     val diary = SqlDelightDiaryRepository(database, outboxWriter, ids, clock, dispatcher)
     val slots = SqlDelightMealSlotRepository(database, outboxWriter, ids, clock, dispatcher)
     val guard = SqlDelightLocalDataGuard(database, dispatcher)
+    val profiles = SqlDelightProfileRepository(database, dispatcher)
+    val savePlan = SavePlan(profiles, clock, ids)
     val syncState = SqlDelightSyncStateStore(database, dispatcher)
     val gate = MealSlotEditGate(guard, syncState)
 

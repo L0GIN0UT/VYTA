@@ -1,18 +1,25 @@
 package app.vyta
 
+import androidx.lifecycle.ViewModel
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.vyta.shared.auth.StoredSession
 import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.settings.InMemorySettingsStore
+import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.AppScope
+import app.vyta.shared.sync.NetworkMonitor
 import app.vyta.shared.sync.SyncScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.core.KoinApplication
 import org.koin.core.annotation.KoinInternalApi
+import org.koin.core.parameter.ParametersDefinition
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
+import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -26,6 +33,12 @@ import kotlin.test.assertTrue
  */
 @OptIn(KoinInternalApi::class)
 class KoinGraphTest {
+    /**
+     * ViewModels that take navigation arguments through `parametersOf`: type to a parameters supplier. Add an
+     * entry when a feature ViewModel declares parameters; the graph test cannot invent them.
+     */
+    private val viewModelParams: Map<KClass<*>, ParametersDefinition> = emptyMap()
+
     private val fakeScheduler =
         object : SyncScheduler {
             override fun requestSync() = Unit
@@ -39,7 +52,11 @@ class KoinGraphTest {
 
     private val contextFreeOverrides =
         module {
-            single<SqlDriver> { JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { VytaDatabase.Schema.create(it) } }
+            single<SqlDriver> {
+                // Registers the driver for this class loader even after Robolectric tests registered it for theirs.
+                Class.forName("org.sqlite.JDBC")
+                JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { VytaDatabase.Schema.create(it) }
+            }
             single<TokenStore> {
                 object : TokenStore {
                     override suspend fun save(session: StoredSession) = Unit
@@ -50,6 +67,12 @@ class KoinGraphTest {
                 }
             }
             single<SyncScheduler> { fakeScheduler }
+            single<NetworkMonitor> {
+                object : NetworkMonitor {
+                    override val isOnline = MutableStateFlow(true)
+                }
+            }
+            single<SettingsStore> { InMemorySettingsStore() }
         }
 
     private fun app(): KoinApplication = koinApplication { modules(appModules() + contextFreeOverrides) }
@@ -60,7 +83,13 @@ class KoinGraphTest {
         try {
             val definitions = appModules().flatMap { module -> module.mappings.values.map { it.beanDefinition } }
             assertTrue(definitions.size > 40, "expected the whole graph, found ${definitions.size} definitions")
-            definitions.forEach { app.koin.get<Any>(it.primaryType, it.qualifier) }
+            definitions.forEach { app.koin.get<Any>(it.primaryType, it.qualifier, viewModelParams[it.primaryType]) }
+            val known = definitions.map { it.primaryType }.toSet()
+            assertTrue(viewModelParams.keys.all { it in known }, "viewModelParams has entries for unknown types")
+            assertTrue(
+                definitions.any { ViewModel::class.java.isAssignableFrom(it.primaryType.java) },
+                "no ViewModel in the graph",
+            )
         } finally {
             app.koin.get<CoroutineScope>(AppScope).cancel()
             app.close()

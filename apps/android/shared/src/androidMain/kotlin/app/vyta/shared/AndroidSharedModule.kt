@@ -9,7 +9,11 @@ import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.auth.createAndroidTokenStore
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.db.clampPendingOutboxPayloads
+import app.vyta.shared.settings.SettingsStore
+import app.vyta.shared.settings.createAndroidSettingsStore
+import app.vyta.shared.sync.AndroidNetworkMonitor
 import app.vyta.shared.sync.AndroidSyncLogger
+import app.vyta.shared.sync.NetworkMonitor
 import app.vyta.shared.sync.SyncLogger
 import app.vyta.shared.sync.SyncScheduler
 import app.vyta.shared.sync.WorkManagerSyncScheduler
@@ -46,4 +50,6 @@ val androidSharedModule =
         single<CoroutineDispatcher>(DefaultDispatcher) { Dispatchers.Default }
         single<SyncScheduler> { WorkManagerSyncScheduler(androidContext(), get()) }
         single<SyncLogger> { AndroidSyncLogger }
+        single<NetworkMonitor> { AndroidNetworkMonitor(androidContext()) }
+        single<SettingsStore> { createAndroidSettingsStore(androidContext()) }
     }

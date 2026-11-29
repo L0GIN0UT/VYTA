@@ -25,6 +25,9 @@ interface SyncStateStore {
 
         /** Present once a pull from the start of the server history has reached its end (see MealSlotEditGate). */
         const val INITIAL_PULL_COMPLETE = "initial_pull_complete"
+
+        /** Epoch millis at which the last fully successful sync run finished (shown in the profile). */
+        const val LAST_SUCCESS_AT = "last_success_at"
     }
 }
 

@@ -56,8 +56,8 @@ flowchart TB
 
 | Слой | Технологии | Ответственность |
 |---|---|---|
-| UI | Compose Multiplatform, Material 3, Navigation | Экраны, тема (светлая/тёмная), строки в ресурсах (RU, i18n-ready) |
-| Presentation | ViewModel (KMP lifecycle), StateFlow | Состояние экранов, UDF |
+| UI | Jetpack Compose (только Android), Material 3, Navigation Compose | Экраны, тема (светлая/тёмная), строки в ресурсах (RU, i18n-ready), типобезопасные маршруты |
+| Presentation | ViewModel (KMP `androidx.lifecycle`) в `shared/commonMain`, StateFlow | Состояние экранов, UDF: `state` / `onEvent` / `effects`; маршрутизация верхнего уровня выводится из сессии и плана ([ADR-0009](adr/0009-ui-architecture.md)) |
 | Domain | Чистый Kotlin (commonMain) | Расчёт норм, адаптивный TDEE, суммирование КБЖУ, разбор GS1, правила рецептов |
 | Data | SQLDelight, Ktor Client, kotlinx.serialization | Локальная БД, outbox, синк, API |
 | DI | Koin | Связывание модулей |
@@ -67,6 +67,8 @@ flowchart TB
 
 - Вся бизнес-логика — в `shared/commonMain` и покрыта unit-тестами (kotlin.test). Так iOS позже переиспользует домен и данные целиком.
 - UI никогда не ходит в сеть напрямую: только через репозитории, которые пишут в локальную БД и outbox.
+- UI-состояние ViewModel типизировано и не содержит строк: русский текст собирается из ресурсов в `androidApp`. Корневой граф навигации выбирает `AppStartViewModel` (Loading / Auth / Onboarding / Main), экраны сами графы не переключают.
+- Скриншот-тесты (Roborazzi) и Compose UI-тесты (Robolectric) входят в `testDebugUnitTest`; эталоны скриншотов записывает и проверяет Linux-CI.
 - Секреты (сессия с refresh-токеном) — шифруются Tink AEAD (AES-256-GCM) и хранятся в DataStore; ключевой набор обёрнут ключом Android Keystore. Данные авторизации исключены из бэкапа и переноса на новое устройство.
 - ML Kit Barcode Scanning используется в «bundled»-варианте (модель внутри APK), чтобы не зависеть от Google Play Services. *Проверить на этапе каркаса: размер APK и работу на устройстве без GMS.*
 
@@ -156,8 +158,8 @@ sequenceDiagram
 | `users` | id, email (unique, citext), password_hash, role (user/admin), status, session_version, created_at | `session_version` растёт при сбросе пароля и блокировке: вход, проверивший старые данные, отклоняется |
 | `invites` | id, code_hash, created_by, expires_at, used_by, used_at, revoked_at | Код хранится в виде хэша |
 | `refresh_tokens` | id, user_id, token_hash, family_id, expires_at, revoked_at, replaced_by | Ротация + обнаружение повторного использования |
-| `profiles` | user_id, sex, birth_date, height_cm, activity_level, settings (jsonb) | Настройки отображения (приёмы пищи вынесены в `meal_slots`) |
-| `goals` | id, user_id, type (cut/bulk/maintain), rate_kg_week, protein_g_kg, fat_g_kg, kcal_target, tdee, valid_from | История норм |
+| `profiles` | user_id, sex, birth_date, height_cm, activity_level, settings (jsonb) | Настройки отображения (приёмы пищи вынесены в `meal_slots`). На клиенте пока локально, см. «Профиль и планы на клиенте» ниже |
+| `goals` | id, user_id, type (cut/bulk/maintain), rate_kg_week, protein_g_kg, fat_g_kg, kcal_target, tdee, valid_from, target_weight_kg (nullable) | История норм. На клиенте пока локально, см. «Профиль и планы на клиенте» ниже |
 | `foods` | id, gtin (nullable, index), name, brand, per_100 (kcal, protein, fat, carbs, fiber, sugar, salt), source (off/user/admin), status (pending/approved/rejected/hidden), created_by, gtin14 (вычисляемый, уникален для off), search_text и search_vector (вычисляемые, GIN), quality_flags, fetched_at, off_last_modified, locked_at | Общий каталог |
 | `barcode_lookups` | gtin14 (PK), outcome (found/not_found/needs_review), food_id (SET NULL), payload (черновик needs_review), fetched_at, next_attempt_at, attempts; **без столбца пользователя** | Негативный кэш запросов к OFF |
 | `food_units` | id, food_id, name, grams | «штука», «упаковка», «ложка» |
@@ -178,6 +180,23 @@ sequenceDiagram
 | `pending_file_deletions` | id, storage_key (unique), reason, created_at, attempts, next_attempt_at, last_error | Очередь удаления файлов, ставится в той же транзакции, что и удаление владельца |
 
 Ограничения — в схеме, а не только в коде: `CHECK (grams > 0)`, `grams <= 5000` для записи дневника и `<= 2000` для бытовой меры (мл и г считаются 1:1), `date GLOB 'YYYY-MM-DD'`, `updated_at >= created_at`, непустые имена, `CHECK (kg BETWEEN 20 AND 400)`, внешние ключи с индексами, первичный ключ `(user_id, date)` для `diary_days`, `cooked_weight_g <= 50000`, `ml BETWEEN 1 AND 5000`.
+
+### Профиль и планы на клиенте (локально, без синка)
+
+До среза профиля на сервере профиль и история норм живут только в локальной БД (SQLDelight, миграция `3.sqm`, схема версии 4); `LocalDataGuard` очищает их при смене аккаунта. Серверные `profiles` и `goals` из таблицы выше появятся вместе с сущностями outbox позже; формат намеренно близок, чтобы перенос был прямым.
+
+| Таблица (клиент) | Поля | Примечания |
+|---|---|---|
+| `user_profile` | id (всегда 1), sex, age_years, age_recorded_on, height_cm, weight_kg, activity, updated_at | Одна строка. **Дата рождения не хранится**: возраст сегодня = `age_years` + полных лет с `age_recorded_on` (`UserProfile.ageOn`). `weight_kg` — вес **на момент расчёта**, а не текущий (учёт веса — отдельный срез). CHECK зеркалят границы `BodyProfile` (возраст 18–100, рост 120–230, вес 30–300) |
+| `goal_plans` | id (UUIDv7), valid_from (**естественный ключ**, UNIQUE), goal_type (cut/maintain/gain), rate_kg_week (запрошенный темп, CHECK −1.5…+1.0 и знак согласован с goal_type), **effective_rate_kg_week** (темп, который реально даёт итоговая норма), protein_g_kg, fat_g_kg, bmr, tdee, kcal_target (CHECK ≥ 1000), protein_g, fat_g, carb_g, below_floor_confirmed, **target_weight_kg** (nullable, CHECK 30–300), created_at, updated_at | Один план на `valid_from`; план на день D — последний с `valid_from <= D` (`ObservePlanFor`). Повторное сохранение в тот же день **обновляет строку на месте**: `id` и `created_at` сохраняются (при будущем синке id не меняется, а значит нет tombstone на каждое сохранение) |
+
+**Эффективный темп** — `(kcal_target − tdee) · 7 / 7700`: планка калорий или жёсткий минимум могут поднять норму над запрошенной, и реальный темп окажется меньше (52 кг, малоподвижная, −0,75 кг/нед. даёт 1210 ккал и около −0,22 кг/нед.). Ожидаемая дата считается по эффективному темпу (`SavedPlan.expectedGoalDate`); если при снижении итоговая норма не ниже TDEE, даты нет и `SavePlan` добавляет предупреждение `TargetUnreachable`. Запрошенный темп жёстко ограничен (снижение не быстрее 1.5, набор не быстрее 1.0 кг/нед. — `InputError.RATE`); превышение рекомендованной доли веса (1 %/нед. при снижении, 0.5 % при наборе) остаётся предупреждением `RateTooAggressive`, но сохранение требует явного подтверждения (`PlanInput.acknowledgeAggressivePace`, иначе `Invalid("pace_unconfirmed")`), как и `allowBelowFloor` для калорийной планки.
+
+Маршрутизация «онбординг пройден» опирается на **наличие любого плана** (`ObserveHasPlan`), а не на «план действует сегодня»: перевод часов назад не должен отправлять пользователя в онбординг. `ObserveCurrentPlan` следит за датой (`todayFlow`) и переключается в полночь сам.
+
+Целевой вес (`target_weight_kg`): для набора и снижения необязателен; для «поддержания» всегда `NULL`. `SavePlan` проверяет, что цель **ниже** текущего веса при снижении и **выше** при наборе и лежит в границах веса, иначе возвращает `DomainError.Invalid("target_weight")`. Ожидаемая дата достижения — чистая функция `ExpectedGoalDate(currentKg, targetKg, rateKgPerWeek, today)`: прямая линия по постоянной скорости, целые недели с округлением вверх; `null` при нулевой скорости, скорости «от цели», нечисловых данных или дате дальше 10 лет. Это **оценка**, а не обещание: реальный вес меняется неравномерно, а адаптивный TDEE корректирует скорость.
+
+Статус синка для UI считает `ObserveSyncStatus`: ожидающие операции outbox, **`dead` и `parked` раздельно** (`dead` — сервер отказал окончательно, их возвращает ручное «Повторить» `RetryUnsynced`; `parked` — сервер не знает сущность, они ждут новую версию приложения и возвращаются сами при обновлении, поэтому «Повторить» их не трогает и интерфейс не обещает, что повтор поможет), время последнего успешного прогона (`sync_state.last_success_at`) и состояние сети (`NetworkMonitor`). Настройки отображения (тема, детальные нутриенты) хранятся на устройстве в отдельном файле DataStore `settings`, не в БД и не вместе с токенами.
 
 ## 6. Офлайн-first синхронизация
 
@@ -287,7 +306,7 @@ sequenceDiagram
 |---|---|
 | backend | ruff (lint + format check) → mypy → pytest с сервисом PostgreSQL → проверка миграций Alembic (upgrade/downgrade) |
 | ml-worker | ruff → mypy → pytest (VLM замокан на уровне HTTP-контракта) |
-| android | ktlint + detekt → unit-тесты shared и androidApp → `assembleRelease` |
+| android | ktlint + detekt → unit-тесты shared и androidApp (включая Compose UI-тесты на Robolectric) → проверка эталонов скриншотов Roborazzi (`verifyRoborazziDebug`, если эталоны есть) → `assembleRelease`. Ручной запуск (`workflow_dispatch`) записывает эталоны и выкладывает их артефактом |
 | release | по тегу `v*`: сборка подписанного APK (ключ — в секретах GitHub) → GitHub Releases |
 
 Ветки: `main` защищена, работа в feature-ветках, слияние через PR после зелёного CI.

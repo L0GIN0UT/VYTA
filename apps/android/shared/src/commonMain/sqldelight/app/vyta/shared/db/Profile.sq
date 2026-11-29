@@ -1,0 +1,67 @@
+-- Local-only for now (not synced): the profile and the history of goal plans. A later slice adds server
+-- tables and outbox entities; until then LocalDataGuard wipes both on an account switch.
+
+-- Single row (id = 1). The age is stored together with the date it was recorded on; the age today is
+-- age_years plus the full years elapsed since age_recorded_on, so no birth date is ever stored.
+-- CHECKs mirror the bounds of BodyProfile in the goals domain.
+CREATE TABLE user_profile (
+    id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+    sex TEXT NOT NULL CHECK (sex IN ('male', 'female')),
+    age_years INTEGER NOT NULL CHECK (age_years BETWEEN 18 AND 100),
+    age_recorded_on TEXT NOT NULL CHECK (age_recorded_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    height_cm REAL NOT NULL CHECK (height_cm BETWEEN 120 AND 230),
+    weight_kg REAL NOT NULL CHECK (weight_kg BETWEEN 30 AND 300),
+    activity TEXT NOT NULL CHECK (activity IN ('sedentary', 'light', 'moderate', 'high', 'very_high')),
+    updated_at INTEGER NOT NULL
+);
+
+-- One plan per valid_from date; the plan in force on a day is the latest one with valid_from <= day.
+CREATE TABLE goal_plans (
+    id TEXT PRIMARY KEY NOT NULL,
+    valid_from TEXT NOT NULL CHECK (valid_from GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    goal_type TEXT NOT NULL CHECK (goal_type IN ('cut', 'maintain', 'gain')),
+    -- The requested pace; effective_rate_kg_week is what the final kcal target really gives (the calorie floor can raise it).
+    rate_kg_week REAL NOT NULL CHECK (rate_kg_week BETWEEN -1.5 AND 1.0),
+    effective_rate_kg_week REAL NOT NULL,
+    protein_g_kg REAL NOT NULL CHECK (protein_g_kg > 0),
+    fat_g_kg REAL NOT NULL CHECK (fat_g_kg > 0),
+    bmr REAL NOT NULL CHECK (bmr > 0),
+    tdee REAL NOT NULL CHECK (tdee > 0),
+    kcal_target INTEGER NOT NULL CHECK (kcal_target >= 1000),
+    protein_g INTEGER NOT NULL CHECK (protein_g >= 0),
+    fat_g INTEGER NOT NULL CHECK (fat_g >= 0),
+    carb_g INTEGER NOT NULL CHECK (carb_g >= 0),
+    below_floor_confirmed INTEGER NOT NULL CHECK (below_floor_confirmed IN (0, 1)),
+    target_weight_kg REAL CHECK (target_weight_kg IS NULL OR target_weight_kg BETWEEN 30 AND 300),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CONSTRAINT goal_plans_type_matches_rate CHECK (
+        (goal_type = 'cut' AND rate_kg_week < 0) OR
+        (goal_type = 'maintain' AND rate_kg_week = 0) OR
+        (goal_type = 'gain' AND rate_kg_week > 0)
+    ),
+    CONSTRAINT goal_plans_updated_after_created CHECK (updated_at >= created_at)
+);
+
+CREATE UNIQUE INDEX goal_plans_valid_from_idx ON goal_plans (valid_from);
+
+selectProfile:
+SELECT * FROM user_profile WHERE id = 1;
+
+upsertProfile:
+INSERT OR REPLACE INTO user_profile VALUES ?;
+
+selectPlanFor:
+SELECT * FROM goal_plans WHERE valid_from <= :date ORDER BY valid_from DESC LIMIT 1;
+
+selectPlanByValidFrom:
+SELECT * FROM goal_plans WHERE valid_from = ?;
+
+hasAnyPlan:
+SELECT EXISTS (SELECT 1 FROM goal_plans);
+
+selectPlans:
+SELECT * FROM goal_plans ORDER BY valid_from;
+
+upsertPlan:
+INSERT OR REPLACE INTO goal_plans VALUES ?;

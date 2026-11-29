@@ -31,3 +31,9 @@ DELETE FROM meal_slots;
 
 wipeSyncState:
 DELETE FROM sync_state;
+
+wipeProfile:
+DELETE FROM user_profile;
+
+wipeGoalPlans:
+DELETE FROM goal_plans;

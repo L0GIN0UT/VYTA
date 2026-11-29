@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="diary_stub_title">Экран дневника</string>
+  <string name="meal_edit_stub_title">Экран приёма пищи</string>
+</resources>

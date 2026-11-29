@@ -15,9 +15,9 @@ kotlin {
     }
 
     // iOS targets are skipped on non-macOS hosts; declared to keep the source set layout iOS-ready.
+    // No iosX64 (Intel simulator): androidx.lifecycle ViewModel no longer publishes it.
     iosArm64()
     iosSimulatorArm64()
-    iosX64()
 
     sourceSets {
         commonMain.dependencies {
@@ -28,6 +28,9 @@ kotlin {
             implementation(libs.ktor.serialization.json)
             implementation(libs.kotlinx.datetime)
             implementation(libs.koin.core)
+            implementation(libs.koin.core.viewmodel)
+            implementation(libs.androidx.lifecycle.viewmodel)
+            implementation(libs.androidx.lifecycle.viewmodel.savedstate)
             implementation(libs.sqldelight.coroutines)
         }
         commonTest.dependencies {

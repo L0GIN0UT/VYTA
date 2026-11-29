@@ -32,10 +32,16 @@ import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.format.DayProgress
 import app.vyta.shared.format.NumberFormat
+import app.vyta.ui.components.VytaBanner
+import app.vyta.ui.components.VytaBannerAction
 import app.vyta.ui.components.VytaButtonSize
 import app.vyta.ui.components.VytaChip
 import app.vyta.ui.components.VytaChipRow
+import app.vyta.ui.components.VytaConfirmDialogContent
 import app.vyta.ui.components.VytaDayProgress
+import app.vyta.ui.components.VytaDialogAction
+import app.vyta.ui.components.VytaDialogSending
+import app.vyta.ui.components.VytaDock
 import app.vyta.ui.components.VytaDraftChip
 import app.vyta.ui.components.VytaDraftItem
 import app.vyta.ui.components.VytaDraftMealCard
@@ -47,14 +53,23 @@ import app.vyta.ui.components.VytaMacroRow
 import app.vyta.ui.components.VytaMealCard
 import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaOutlineButton
+import app.vyta.ui.components.VytaPasswordToggle
 import app.vyta.ui.components.VytaPendingMeal
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaRadioChipRow
+import app.vyta.ui.components.VytaRepeatAction
 import app.vyta.ui.components.VytaSecondaryButton
+import app.vyta.ui.components.VytaSheetBody
+import app.vyta.ui.components.VytaSheetHandle
+import app.vyta.ui.components.VytaStepProgress
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
+import app.vyta.ui.components.VytaStepperTyping
+import app.vyta.ui.components.VytaTextField
+import app.vyta.ui.components.VytaTopBar
 import app.vyta.ui.components.macroDescription
+import app.vyta.ui.components.spokenKcal
 import app.vyta.ui.components.vytaHatch
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -68,6 +83,7 @@ private const val START_GRAMS = 250f
 private const val MAX_WEIGHT = 300f
 private const val MAX_GRAMS = 10_000f
 private const val PERCENT = 100
+private const val BREAKFAST_KCAL = 420
 private val SwatchHeight = 24.dp
 
 /** Debug-only gallery of every design-system token and component, with theme and font-scale switches. */
@@ -151,6 +167,13 @@ fun DesignShowcase() {
                         onIncrement = { grams += GRAM_STEP },
                         rangeInfo = ProgressBarRangeInfo(grams, 0f..MAX_GRAMS),
                         size = VytaStepperSize.Compact,
+                        typing =
+                            VytaStepperTyping(
+                                min = 0.0,
+                                max = MAX_GRAMS.toDouble(),
+                                onValue = { grams = it.toFloat() },
+                                actionDescription = stringResource(R.string.showcase_type_weight),
+                            ),
                     )
                 }
                 Section(R.string.showcase_section_chips) {
@@ -196,10 +219,10 @@ fun DesignShowcase() {
                     VytaMealCard(
                         title = stringResource(R.string.showcase_breakfast),
                         time = stringResource(R.string.showcase_breakfast_time),
-                        kcal = 420,
+                        kcal = BREAKFAST_KCAL,
                         kcalUnit = stringResource(R.string.showcase_kcal),
                         items = listOf(stringResource(R.string.showcase_item_oats)),
-                        description = stringResource(R.string.showcase_breakfast_description),
+                        description = "${stringResource(R.string.showcase_breakfast)}, ${spokenKcal(BREAKFAST_KCAL)}",
                         clickLabel = stringResource(R.string.showcase_edit),
                         onClick = {},
                     )
@@ -239,6 +262,84 @@ fun DesignShowcase() {
                         actionLabel = stringResource(R.string.showcase_add),
                         actionDescription = stringResource(R.string.showcase_add_snack),
                         onAdd = {},
+                    )
+                    VytaEmptyMealCard(
+                        title = stringResource(R.string.showcase_dinner_title),
+                        hint = stringResource(R.string.showcase_dinner_hint),
+                        actionLabel = stringResource(R.string.showcase_add),
+                        actionDescription = stringResource(R.string.showcase_add_dinner),
+                        onAdd = {},
+                        repeat =
+                            VytaRepeatAction(
+                                stringResource(R.string.showcase_repeat),
+                                stringResource(R.string.showcase_repeat_description),
+                                {},
+                            ),
+                    )
+                }
+                Section(R.string.showcase_section_forms) {
+                    var email by rememberSaveable { mutableStateOf("") }
+                    var shown by rememberSaveable { mutableStateOf(false) }
+                    VytaTextField(
+                        value = email.ifEmpty { stringResource(R.string.showcase_email_value) },
+                        onValueChange = { email = it },
+                        label = stringResource(R.string.showcase_email_label),
+                    )
+                    VytaTextField(
+                        value = "",
+                        onValueChange = {},
+                        label = stringResource(R.string.showcase_password_label),
+                        placeholder = stringResource(R.string.showcase_password_hint),
+                        passwordToggle =
+                            VytaPasswordToggle(
+                                shown,
+                                stringResource(R.string.showcase_password_show),
+                                stringResource(R.string.showcase_password_hide),
+                            ) { shown = !shown },
+                    )
+                    VytaTextField(
+                        value = "short",
+                        onValueChange = {},
+                        label = stringResource(R.string.showcase_password_label),
+                        errorText = stringResource(R.string.showcase_password_error),
+                    )
+                    VytaTopBar(onBack = {}, title = stringResource(R.string.showcase_topbar_title))
+                    VytaTopBar(
+                        onBack = {},
+                        progress = VytaStepProgress(2, 4, stringResource(R.string.showcase_step_spoken)),
+                    )
+                    VytaBanner(text = stringResource(R.string.sync_banner_offline))
+                    VytaBanner(
+                        title = stringResource(R.string.sync_banner_failed_title),
+                        text = stringResource(R.string.sync_banner_failed_body),
+                        icon = R.drawable.ic_ph_cloud_warning,
+                        action = VytaBannerAction(stringResource(R.string.sync_retry)) {},
+                    )
+                    VytaDock(onScan = {}, onPhoto = {}, onSearch = {})
+                }
+                Section(R.string.showcase_section_overlays) {
+                    VytaSheetHandle()
+                    VytaSheetBody(
+                        title = stringResource(R.string.showcase_sheet_title),
+                        message = stringResource(R.string.showcase_sheet_message),
+                        icon = R.drawable.ic_ph_clock,
+                    ) {
+                        VytaSecondaryButton(stringResource(R.string.showcase_ok), {}, Modifier.fillMaxWidth())
+                    }
+                    VytaConfirmDialogContent(
+                        title = stringResource(R.string.showcase_confirm_title),
+                        message = stringResource(R.string.showcase_confirm_message),
+                        primary = null,
+                        destructive = VytaDialogAction(stringResource(R.string.showcase_confirm_delete)) {},
+                        cancel = VytaDialogAction(stringResource(R.string.showcase_cancel)) {},
+                    )
+                    VytaConfirmDialogContent(
+                        title = stringResource(R.string.showcase_confirm_title),
+                        message = stringResource(R.string.showcase_confirm_message),
+                        primary = null,
+                        destructive = VytaDialogAction(stringResource(R.string.showcase_confirm_delete)) {},
+                        cancel = VytaDialogAction(stringResource(R.string.showcase_cancel)) {},
+                        sending = VytaDialogSending(stringResource(R.string.showcase_sending)),
                     )
                 }
                 Section(R.string.showcase_section_numbers) {

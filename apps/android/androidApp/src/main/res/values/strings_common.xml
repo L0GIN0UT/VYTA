@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">VYTA</string>
+
+  <!-- Bottom navigation -->
+  <string name="nav_diary">Дневник</string>
+  <string name="nav_progress">Прогресс</string>
+  <string name="nav_profile">Профиль</string>
+
+  <!-- Shared actions -->
+  <string name="action_back">Назад</string>
+  <string name="action_close">Закрыть</string>
+  <string name="action_cancel">Отмена</string>
+  <string name="action_ok">Понятно</string>
+  <string name="action_undo">Отменить</string>
+
+  <!-- Placeholder screens until their slice lands -->
+  <string name="stub_body">Этот экран появится в одном из следующих обновлений.</string>
+
+  <!-- "Coming soon" sheet: scanner, photo, weight, progress, admin entry points -->
+  <string name="coming_soon_title">Скоро</string>
+  <string name="coming_soon_meanwhile">Пока можно</string>
+  <string name="coming_soon_search">Поиск</string>
+  <string name="coming_soon_manual">Ввести вручную</string>
+  <string name="coming_soon_scanner">Сканер штрихкодов пока в работе.</string>
+  <string name="coming_soon_photo">Фото еды пока в работе.</string>
+  <string name="coming_soon_weight">Запись веса пока в работе.</string>
+  <string name="coming_soon_progress">Графики веса и калорий пока в работе.</string>
+  <string name="coming_soon_admin">Управление приглашениями пока в работе.</string>
+
+  <!-- App-level snackbars (UserMessage) -->
+  <string name="message_entry_logged">%1$s&#160;· %2$s</string>
+  <string name="message_logged_breakfast">Завтрак записан</string>
+  <string name="message_logged_lunch">Обед записан</string>
+  <string name="message_logged_dinner">Ужин записан</string>
+  <string name="message_logged_snack">Перекус записан</string>
+  <string name="message_logged_generic">Запись добавлена</string>
+  <string name="message_entry_deleted">Запись удалена</string>
+  <string name="message_undo_failed">Не удалось отменить запись</string>
+  <string name="message_sync_retried">Пробуем отправить ещё раз</string>
+  <string name="message_kcal">%1$s&#160;ккал</string>
+</resources>

@@ -46,6 +46,12 @@ sealed interface PlanWarning {
         val minKcal: Int,
     ) : PlanWarning
 
+    /**
+     * The chosen target weight cannot be reached at the pace of the final target (a cut whose target ended up at or
+     * above the TDEE, for instance after the calorie floor raised it): no date is promised.
+     */
+    data object TargetUnreachable : PlanWarning
+
     /** Protein and fat alone exceed the calorie target; carbs are set to 0. */
     data class CarbsNegative(
         val shortfallKcal: Int,
@@ -62,7 +68,14 @@ data class Plan(
     val fatG: Int,
     val carbG: Int,
     val warnings: List<PlanWarning>,
-)
+) {
+    /**
+     * The pace the final target really gives, in kg per week: (target - TDEE) * 7 / 7700. It differs from the
+     * requested rate when the calorie floor or the hard minimum raised the target.
+     */
+    fun effectiveRateKgPerWeek(config: GoalsConfig = GoalsConfig()): Double =
+        (kcalTarget - tdee) * config.daysPerWeek / config.kcalPerKg
+}
 
 /** Outcome of [PlanCalculator.initialPlan]: never throws on bad input. */
 sealed interface PlanResult {
@@ -139,7 +152,11 @@ object PlanCalculator {
         config: GoalsConfig = GoalsConfig(),
     ): PlanResult {
         profile.validate()?.let { return it }
-        if (!rateKgPerWeek.isFinite()) return PlanResult.Invalid(InputError.RATE)
+        if (!rateKgPerWeek.isFinite() || rateKgPerWeek < -config.maxCutKgPerWeek ||
+            rateKgPerWeek > config.maxGainKgPerWeek
+        ) {
+            return PlanResult.Invalid(InputError.RATE)
+        }
         if (!macros.isValid) return PlanResult.Invalid(InputError.MACROS)
 
         val bmr = Bmr.of(profile)
