@@ -117,11 +117,11 @@
   <string name="password_code_confirmed">Код подтверждён</string>
   <string name="password_label">Пароль</string>
   <string name="password_support">10–128 символов, любые. Надёжнее пароль, которого нет в других сервисах</string>
-  <string name="password_rule_ok">10–128 символов: подходит. Надёжнее пароль, которого нет в других сервисах</string>
+  <string name="auth_password_rule_ok">10–128 символов: подходит. Надёжнее пароль, которого нет в других сервисах</string>
   <string name="password_too_long">Не больше 128 символов</string>
   <string name="password_too_short">Пароль короче 10 символов: сейчас %1$d. Добавьте ещё %2$d</string>
-  <string name="password_repeat_label">Повторите пароль</string>
-  <string name="password_repeat_placeholder">Тот же пароль ещё раз</string>
+  <string name="auth_password_repeat_label">Повторите пароль</string>
+  <string name="auth_password_repeat_placeholder">Тот же пароль ещё раз</string>
   <string name="password_mismatch">Пароли не совпадают. Нажмите на значок глаза, чтобы увидеть пароль</string>
   <string name="password_match">Пароли совпадают</string>
   <string name="password_submit_register">Создать аккаунт</string>

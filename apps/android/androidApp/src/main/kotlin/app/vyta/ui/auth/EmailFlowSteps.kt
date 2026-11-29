@@ -331,8 +331,8 @@ internal fun PasswordStep(
         VytaTextField(
             value = form.repeat,
             onValueChange = { onEvent(EmailFlowEvent.RepeatChanged(it)) },
-            label = stringResource(R.string.password_repeat_label),
-            placeholder = stringResource(R.string.password_repeat_placeholder),
+            label = stringResource(R.string.auth_password_repeat_label),
+            placeholder = stringResource(R.string.auth_password_repeat_placeholder),
             readOnly = form.busy,
             contentType = ContentType.NewPassword,
             errorText = if (form.mismatch) stringResource(R.string.password_mismatch) else null,
@@ -387,7 +387,7 @@ private fun passwordFieldError(form: PasswordState): String? =
 @Composable
 private fun passwordRuleText(form: PasswordState): String =
     if (form.password.length in AuthValidation.PASSWORD_MIN..AuthValidation.PASSWORD_MAX) {
-        stringResource(R.string.password_rule_ok)
+        stringResource(R.string.auth_password_rule_ok)
     } else {
         stringResource(R.string.password_support)
     }
