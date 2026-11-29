@@ -149,7 +149,7 @@ sequenceDiagram
 
 ## 5. Модель данных (черновик)
 
-Все идентификаторы — UUIDv7 (генерируются клиентом для синхронизируемых сущностей). У синхронизируемых таблиц есть `updated_at`, `deleted_at` (tombstone) и `server_seq` (монотонный номер изменения для pull).
+Все идентификаторы — UUIDv7 (генерируются клиентом для синхронизируемых сущностей). У синхронизируемых таблиц есть `updated_at`, `deleted_at` (tombstone, где он предусмотрен), `server_seq` (номер изменения на пользователя для pull), `last_op_id` (последняя записавшая операция) и `server_updated_at`. Синхронизируемые пользовательские таблицы (`diary_entries`, `diary_days`, `water_entries`, `meal_slots`, `recipes`, `recipe_items`, `favorites`) имеют составной первичный ключ `(user_id, …)` и `UNIQUE (user_id, server_seq)`: id клиента не может пересечься с чужим. `foods` и `food_units` — общий каталог с PK `id`; принадлежность задают `created_by` и `owner_id`. Подробности — [ADR-0008](adr/0008-sync-sequence-and-tombstones.md).
 
 | Таблица | Ключевые поля | Примечания |
 |---|---|---|
@@ -160,20 +160,23 @@ sequenceDiagram
 | `goals` | id, user_id, type (cut/bulk/maintain), rate_kg_week, protein_g_kg, fat_g_kg, kcal_target, tdee, valid_from | История норм |
 | `foods` | id, gtin (nullable, index), name, brand, per_100 (kcal, protein, fat, carbs, fiber, sugar, salt), source (off/user/admin), status (pending/approved/rejected/hidden), created_by, search_vector | Общий каталог |
 | `food_units` | id, food_id, name, grams | «штука», «упаковка», «ложка» |
-| `recipes` | id, user_id, name, cooked_weight_g | Синхронизируемая |
-| `recipe_items` | id, recipe_id, food_id, grams | |
-| `diary_entries` | id, user_id, date, meal_slot, food_id / recipe_id, grams, unit_id, nutrients_snapshot (jsonb), status (draft/recognizing/confirmed), photo_job_id | Снимок КБЖУ на момент записи |
-| `diary_days` | user_id, date, completed, updated_at | Только флаг «день завершён» (свой `updated_at`) |
-| `water_entries` | id, user_id, date, ml, created_at, updated_at, deleted_at | Append-only; «отмена» = tombstone последней записи; вода за день = сумма живых записей |
-| `meal_slots` | user_id, key, name, sort_order, default_minute, hidden, updated_at | Синхронизируемая сущность (PK `(user_id, key)`). Дефолтные 4 слота создаются клиентом локально с `updated_at = 0`, поэтому любая версия с сервера выигрывает LWW у «семени» |
+| `recipes` | (user_id, id) PK, name, cooked_weight_g | Синхронизируемая |
+| `recipe_items` | (user_id, id) PK, recipe_id, food_id, grams | |
+| `diary_entries` | (user_id, id) PK, date, meal_slot, food_id / recipe_id, grams, unit_id, nutrients_snapshot (jsonb), status (draft/recognizing/confirmed), photo_job_id | Снимок КБЖУ на момент записи |
+| `diary_days` | (user_id, date) PK, completed, updated_at | Только флаг «день завершён» (свой `updated_at`) |
+| `water_entries` | (user_id, id) PK, date, ml, created_at, updated_at, deleted_at | Append-only; «отмена» = tombstone последней записи; вода за день = сумма живых записей |
+| `meal_slots` | (user_id, key) PK, name, sort_order, default_minute, hidden, updated_at | Синхронизируемая сущность (PK `(user_id, key)`). Дефолтные 4 слота создаются клиентом локально с `updated_at = 0`, поэтому любая версия с сервера выигрывает LWW у «семени» |
 | `weight_entries` | id, user_id, measured_at, kg | |
 | `photo_jobs` | id, user_id, entry_id, kind (dish/label), status (queued/processing/done/failed), attempts, run_after, locked_by, locked_at, result (jsonb), model, error, consent_dataset | |
 | `dataset_samples` | id, user_id, photo_key, prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in |
-| `sync_ops` | idempotency_key (PK), user_id, received_at, result | Журнал применённых операций |
+| `user_sync_state` | user_id (PK), last_seq | Счётчик `server_seq` пользователя; строка блокируется на время push |
+| `sync_ops` | (user_id, op_id) PK, entity, entity_id, request_hash, result (jsonb), received_at | Журнал операций для идемпотентности; хранение 90 дней |
 
-Ограничения — в схеме, а не только в коде: `CHECK (grams > 0)`, `grams <= 5000` для записи дневника и `<= 2000` для бытовой меры (мл и г считаются 1:1), `date GLOB 'YYYY-MM-DD'`, `updated_at >= created_at`, непустые имена, `CHECK (kg BETWEEN 20 AND 400)`, внешние ключи с индексами, уникальность `(user_id, date)` для `diary_days`.
+Ограничения — в схеме, а не только в коде: `CHECK (grams > 0)`, `grams <= 5000` для записи дневника и `<= 2000` для бытовой меры (мл и г считаются 1:1), `date GLOB 'YYYY-MM-DD'`, `updated_at >= created_at`, непустые имена, `CHECK (kg BETWEEN 20 AND 400)`, внешние ключи с индексами, первичный ключ `(user_id, date)` для `diary_days`, `cooked_weight_g <= 50000`, `ml BETWEEN 1 AND 5000`.
 
 ## 6. Офлайн-first синхронизация
+
+Контракт API — [docs/api/sync.md](api/sync.md); решения — [ADR-0004](adr/0004-offline-first-sync.md) и [ADR-0008](adr/0008-sync-sequence-and-tombstones.md).
 
 ```mermaid
 sequenceDiagram
@@ -183,39 +186,38 @@ sequenceDiagram
     participant API as Backend /v1/sync
     participant DB as PostgreSQL
 
-    App->>Out: Локальная запись + op {idempotency_key, entity, id, payload, updated_at}
+    App->>Out: Локальная запись + op {op_id, entity, entity_id, op_type, payload}
     Note over App,Out: Работает без сети
     App->>API: POST /v1/sync/push [ops...]
-    API->>DB: Для каждой op: уже есть в sync_ops? → вернуть прошлый результат
-    API->>DB: Иначе применить LWW по updated_at, записать server_seq, сохранить в sync_ops
-    API-->>App: [{key, status: applied|stale|rejected}]
-    App->>Out: Удалить подтверждённые ops
-    App->>API: GET /v1/sync/pull?cursor=N
-    API-->>App: изменения с server_seq > N (включая tombstones), next_cursor
-    App->>App: Применить, если server.updated_at > local.updated_at
+    API->>DB: Блокировка user_sync_state, для каждой op: есть в sync_ops (user_id, op_id)? → прошлый результат
+    API->>DB: Иначе LWW / delete-wins, server_seq = last_seq + 1, запись результата в sync_ops
+    API-->>App: [{op_id, status: applied|stale|rejected, current?}]
+    App->>Out: Удалить applied/stale, rejected → dead/parked, current применить как pull-строку
+    App->>API: GET /v1/sync/pull?cursor=C
+    API-->>App: изменения с server_seq > C (включая tombstones), next_cursor, has_more
+    App->>App: Применить страницу и курсор одной транзакцией
 ```
 
 Правила:
 
 - **Идентификаторы** — UUIDv7, генерирует клиент; создание записи не требует сервера.
-- **Outbox** — каждая локальная мутация пишется в ту же транзакцию, что и данные, вместе с `idempotency_key`.
-- **Идемпотентность** — повтор того же `idempotency_key` возвращает сохранённый результат и ничего не меняет.
-- **Конфликты** — last-write-wins на уровне записи по `updated_at` клиента; на сервере дополнительно хранится `server_seq`. Для дневника этого достаточно: конфликт — это один и тот же пользователь на двух устройствах.
-- **Удаления** — tombstone (`deleted_at`), физическая очистка tombstones старше 90 дней.
-- **Pull** — по курсору `server_seq`, страницами; первичная загрузка нового устройства — тот же механизм с `cursor = 0`.
-- **Часы клиента** — если `updated_at` клиента больше `server_now + 5 мин`, сервер **не отвергает** операцию, а подрезает значение до `server_now` и логирует это.
+- **Outbox** — каждая локальная мутация пишется в ту же транзакцию, что и данные, с `op_id`. Поля `attempts`, `last_error`, `status` (`pending` / `dead` / `parked`): `dead` — отклонено сервером, `parked` — сервер не знает сущность; оба не отправляются автоматически и возвращаются в `pending` при смене версии приложения.
+- **`server_seq`** — счётчик на пользователя (`user_sync_state.last_seq`), единый для всех таблиц. Push блокирует строку счётчика до `COMMIT`, поэтому транзакции пользователя фиксируются в порядке номеров, а pull в снимке `REPEATABLE READ` видит префикс без «дыр». Единственный путь выдачи номера — `allocate_seq`; любой новый писатель синхронизируемых строк (модерация, админка, воркер) обязан использовать его.
+- **Идемпотентность** — журнал `sync_ops (user_id, op_id)` хранит хэш содержимого и результат; повтор возвращает тот же результат (для `stale`/`rejected` `current` читается заново), тот же `op_id` с другим содержимым — `rejected/op_id_reused`.
+- **Конфликты** — LWW по паре `(updated_at, op_id)`: при равных `updated_at` выигрывает больший `op_id`, порядок детерминирован на всех устройствах.
+- **Удаления** — **delete-wins**: `delete` по живой строке всегда превращает её в tombstone (`updated_at = deleted_at = max(входящее, сохранённое)`), tombstone «липкий» — любая последующая операция `stale`. Исключение — `favorites`: множество по `food_id`, чистый LWW в обе стороны, более новый `upsert` оживляет tombstone. Сущности без tombstone (`food`, `diary_day`, `meal_slot`) не удаляются. Физическая очистка tombstones **не реализована**; для неё понадобятся `purged_through_seq` и `409 cursor_reset` (см. ADR-0008). Журнал `sync_ops` очищается по сроку `SYNC_OPS_RETENTION_DAYS` (функция есть, расписание — в срезе фоновых задач).
+- **Часы клиента** — если время операции больше `server_now + 5 мин`, сервер **не отвергает** операцию, а подрезает значение до `server_now` и логирует это.
 - **Монотонность `updated_at`** — при любой мутации существующей строки клиент ставит `updated_at = max(now, previous.updated_at + 1)`; значения одной строки строго возрастают, даже если часы устройства откатились.
-- **Ничья в LWW** — при равных `updated_at` побеждает операция с большим `(updated_at, op_id)` (op_id — UUIDv7 из outbox), порядок детерминирован на всех устройствах.
-- **Tombstone «липкий»** — upsert к id, у которого есть tombstone, сервер отвечает `stale`; pull никогда не очищает локальный `deleted_at`; клиент так же не «оживляет» tombstone в своих путях записи (исключение — `favorites`: это множество по `food_id`, повторное добавление в избранное допустимо, LWW).
-- **Каталог** — сервер игнорирует присланные клиентом `source`, `status`, `created_by` продуктов: они выставляются сервером (пользовательский продукт — `user`/`pending`). Клиент редактирует на месте только продукты с `source = user` **и** `created_by` = текущий владелец локальных данных (`created_by` хранится только локально и на сервер не уходит; продукты, созданные до первого входа, получают его при первом входе); правка любого другого продукта (OFF/админ/чужой) создаёт пользовательскую копию с новым id. Правка одобренного пользовательского продукта возвращает его в `pending` (повторная модерация).
-- **Владелец локальных данных** — id пользователя хранится в `app_meta`; при входе под другим пользователем локальные данные и outbox стираются (схема остаётся), синк обязан отказаться от push, если владелец не совпадает.
-- **Pull — сервер авторитетен** — для сущности без ожидающей локальной op клиент применяет строку сервера безусловно (включая серверный `updated_at`); сравнение `updated_at` выполняется только если по сущности есть ожидающая локальная op. Ответ push возвращает сохранённый `updated_at` (после подрезки часов), и клиент перезаписывает им свою строку. Строки, нарушающие локальные CHECK, при pull пропускаются и логируются.
-- **Схема сервера зеркалит CHECK клиента** — лимиты граммов (запись дневника ≤ 5000, бытовая мера ≤ 2000, ингредиент ≤ 5000), формат `date`, непустые имена, `updated_at >= created_at`.
-- **Приёмы пищи на свежей установке** — до первого полного pull клиент не разрешает править слоты (иначе локальное «семя» с `updated_at = 0` конфликтовало бы с серверными слотами); проверка реализуется в слайсе 4.4.
-- **Курсор и сброс** — курсор pull лежит в локальной таблице `sync_state` и стирается вместе с данными при входе под другим пользователем; в той же транзакции заново создаются 4 слота по умолчанию.
-- **Tombstone** — `deleted_at` и `updated_at` при удалении всегда равны.
-- **Outbox** — помимо `op_id`, `entity`, `entity_id`, `op_type`, `payload` хранит `attempts`, `last_error`, `status` (`pending`/`dead`) для учёта доставки; `dead` не отправляются повторно автоматически.
-- Синк запускает WorkManager: периодически, при появлении сети и сразу после локальных изменений (с debounce).
+- **Pull** — по непрозрачному курсору (`base64url({"v":1,"seq":N})`), страницами до 500 (по умолчанию 200); первичная загрузка нового устройства — тот же механизм без курсора. `409 cursor_reset` (курсор впереди сервера) и `422 invalid_cursor` → клиент один раз начинает с начала. Только собственные данные пользователя; каталожные продукты — в срезе 4.5.
+- **Pull — сервер авторитетен** — для сущности без ожидающей локальной op клиент применяет строку сервера безусловно; при ожидающей op сервер выигрывает, если его `(updated_at, op_id)` больше. Серверный tombstone применяется всегда; живая строка не оживляет локальный tombstone, пока удаление ждёт отправки (кроме `favorites`). Результат `stale` и `rejected` содержит `current` — победившую строку, которая применяется тем же кодом, что и pull; `updated_at` из ответа push клиент не использует. Строки, нарушающие локальные CHECK, при pull пропускаются и логируются, после обновления приложения история загружается заново.
+- **Каталог** — сервер игнорирует присланные клиентом `source`, `status`, `created_by` продуктов: они выставляются сервером (пользовательский продукт — `user`/`pending`). Клиент редактирует на месте только продукты с `source = user` **и** `created_by` = текущий владелец локальных данных (`created_by` хранится только локально и на сервер не уходит; продукты, созданные до первого входа, получают его при первом входе); правка любого другого продукта (OFF/админ/чужой) создаёт пользовательскую копию с новым id. Правка одобренного пользовательского продукта возвращает его в `pending` (повторная модерация). Чужой или каталожный продукт нельзя изменить через push (`rejected/not_found`).
+- **Схема сервера зеркалит CHECK клиента** — лимиты граммов (запись дневника ≤ 5000, бытовая мера ≤ 2000, ингредиент ≤ 5000), вес готового блюда ≤ 50000, вода 1…5000 мл, формат `date`, непустые имена, `updated_at >= created_at`; границы снимка КБЖУ считаются от граммов записи. Текстовые поля отклоняют управляющие символы C0/C1/DEL, bidi-управляющие и одиночные суррогаты.
+- **Защита push** — один push на пользователя одновременно (иначе `429 sync_busy`), `lock_timeout`/`statement_timeout` транзакции, при транзиентных сбоях БД `503 sync_unavailable`; оба ответа с `Retry-After`. Тело push до 256 KiB только при корректно сформированном Bearer, иначе общий лимит 64 KiB.
+- **Ошибки на клиенте** — транзиентные (сеть, 408, 429, 5xx, ответы без нашего `problem+json`) никогда не переводят op в `dead`; только `400`/`413`/`422` с `problem+json` делят пакет пополам до единственной op-причины. `Retry-After` сохраняется как `not_before` (30 с … 6 ч).
+- **Владелец локальных данных** — id пользователя хранится в `app_meta`; при входе под другим пользователем локальные данные, outbox и `sync_state` стираются (схема остаётся, заново создаются 4 слота по умолчанию), идущий синк отменяется (`SyncLock.exclusive`), синк отказывается от push, если владелец не совпадает.
+- **Приёмы пищи на свежей установке** — до завершения первой полной загрузки (`initial_pull_complete`) клиент не разрешает править слоты (`DomainError.SyncPending`), иначе локальное «семя» с `updated_at = 0` конфликтовало бы с серверными слотами. Дефолтные слоты создаются локально с `updated_at = 0`, поэтому любая версия сервера выигрывает LWW.
+- **Курсор** — лежит в локальной таблице `sync_state` (вместе с `not_before`, `app_version`, `pull_skipped`, `initial_pull_complete`).
+- **Триггеры** — WorkManager: уникальные работы `vyta-sync-now` (после локальных изменений с debounce 3 с, входа, при остатке работы, отложенный по `Retry-After`) и `vyta-sync-periodic` (раз в час); условие — сеть. Выход отменяет обе.
 
 ## 7. API (набросок, `/v1`)
 
@@ -225,7 +227,8 @@ sequenceDiagram
 | `GET /v1/me` | текущий пользователь |
 | `POST /v1/auth/login` / `POST /v1/auth/refresh` / `POST /v1/auth/logout` | сессии |
 | `GET/PUT /v1/me/profile` | профиль и настройки |
-| `POST /v1/sync/push`, `GET /v1/sync/pull` | синхронизация дневника, веса, рецептов, целей |
+| `POST /v1/sync/push` | пакет операций outbox (до 100), результат по каждой; см. [api/sync.md](api/sync.md) |
+| `GET /v1/sync/pull?cursor=&limit=` | изменения пользователя после курсора (tombstones включены); см. [api/sync.md](api/sync.md). Синхронизируются: `food`, `food_unit`, `favorite`, `recipe`, `recipe_item`, `diary_entry`, `diary_day`, `water_entry`, `meal_slot`; вес и цели — в своих срезах |
 | `GET /v1/foods/by-gtin/{gtin}` | поиск по штрихкоду (каталог → OFF) |
 | `GET /v1/foods/search?q=` | полнотекстовый поиск, пагинация по курсору |
 | `POST /v1/foods` | добавить продукт (status = pending) |
@@ -243,7 +246,7 @@ sequenceDiagram
 - Пароли — Argon2id (`argon2-cffi`), параметры проверяются на целевом железе.
 - Access-токен JWT, TTL 15 мин; refresh-токен непрозрачный, хранится хэшем, ротация при каждом использовании, повторное использование старого токена отзывает всё семейство (кроме окна 30 с сразу после ротации — защита от двойного refresh на плохой сети); подробности — `docs/api/auth.md`.
 - Авторизация на каждом запросе: все запросы к пользовательским данным фильтруются по `user_id` из токена (защита от IDOR); админские маршруты — проверка роли.
-- Rate limiting: логин/регистрация, загрузка фото (в т.ч. квота фото в день на пользователя).
+- Rate limiting: логин/регистрация, синхронизация (push 60/мин, pull 120/мин на пользователя; параллельный push — `429 sync_busy`), загрузка фото (в т.ч. квота фото в день на пользователя).
 - Загрузка фото: проверка типа и размера, перекодирование на сервере, удаление EXIF (геолокация) — и на клиенте, и на сервере.
 - Фото без opt-in удаляются после обработки; удаление аккаунта каскадно удаляет данные и файлы.
 - Секреты — только через переменные окружения / docker secrets, не в репозитории.
