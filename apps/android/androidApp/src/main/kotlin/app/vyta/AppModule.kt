@@ -3,6 +3,7 @@ package app.vyta
 import app.vyta.shared.androidSharedModule
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.authModule
+import app.vyta.shared.presentation.presentationModules
 import app.vyta.shared.sharedModule
 import app.vyta.shared.sync.AppVersionName
 import app.vyta.shared.sync.syncModule
@@ -18,4 +19,5 @@ val appModule =
     }
 
 /** Every production module, in override order; the single source for the app and the graph test. */
-fun appModules(): List<Module> = listOf(sharedModule, androidSharedModule, authModule, syncModule, appModule)
+fun appModules(): List<Module> =
+    listOf(sharedModule, androidSharedModule, authModule, syncModule, appModule) + presentationModules()

@@ -1,0 +1,24 @@
+package app.vyta.shared.presentation
+
+import app.vyta.shared.presentation.app.AppStartViewModel
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.module
+
+/** App-wide presentation objects: the root routing state and the user-message mailbox. */
+val appUiModule =
+    module {
+        single { UserMessages() }
+        viewModelOf(::AppStartViewModel)
+    }
+
+// One module per feature so each feature slice only touches its own file; the feature ViewModels are added
+// there. Screens receive navigation arguments through Koin `parametersOf`, built from the typed routes.
+val authUiModule = module { }
+val onboardingUiModule = module { }
+val diaryUiModule = module { }
+val foodUiModule = module { }
+val profileUiModule = module { }
+
+fun presentationModules(): List<Module> =
+    listOf(appUiModule, authUiModule, onboardingUiModule, diaryUiModule, foodUiModule, profileUiModule)
