@@ -470,3 +470,20 @@ async def test_lifecycle_checks_reject_bad_rows(api_app: FastAPI, admin: User) -
         await conn.execute(text("DELETE FROM users WHERE id = CAST(:u AS uuid)"), {"u": uid})
     # deleting the user removes their codes (register codes have no user and stay)
     assert await count_rows(api_app, "email_codes") == 1
+
+
+@pytest.mark.filterwarnings("ignore:Computed default on:UserWarning")  # alembic check
+async def test_admin_queue_index_matches_models_and_roundtrips(clean_db: str) -> None:
+    engine = create_async_engine(clean_db, poolclass=NullPool)
+    try:
+        await alembic_upgrade()
+        await asyncio.to_thread(command.check, _alembic_config())
+        index_sql = "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_foods_moderation_queue'"
+        definition = str(await _scalar(engine, index_sql))
+        assert "(status, created_at, id)" in definition
+        assert "status <> 'approved'" in definition
+        await alembic_downgrade("0005")
+        assert await _scalar(engine, "SELECT to_regclass('ix_foods_moderation_queue') IS NULL")
+        await alembic_upgrade()
+    finally:
+        await engine.dispose()
