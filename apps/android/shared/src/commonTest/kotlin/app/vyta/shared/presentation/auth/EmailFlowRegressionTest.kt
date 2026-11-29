@@ -3,6 +3,7 @@
 package app.vyta.shared.presentation.auth
 
 import androidx.lifecycle.SavedStateHandle
+import app.cash.turbine.test
 import app.vyta.shared.auth.AuthError
 import app.vyta.shared.auth.AuthResult
 import app.vyta.shared.auth.FakeAuthRepository
@@ -193,4 +194,33 @@ class EmailFlowRegressionTest {
         assertFalse("654321" in text)
         assertFalse("super-secret-password" in text)
     }
+
+    @Test
+    fun theSystemBackOnTheDoneStepKeepsTheAddressForSignIn() =
+        runVmTest {
+            auth.passwordForgotResult = AuthResult.Success(Unit)
+            auth.passwordVerifyResult = AuthResult.Success(token)
+            auth.passwordResetResult = AuthResult.Success(Unit)
+            val vm = EmailFlowViewModel(EmailFlowKind.RESET, auth, clock)
+            vm.effects.test {
+                vm.onEvent(EmailFlowEvent.EmailChanged("me@mail.ru"))
+                vm.onEvent(EmailFlowEvent.SubmitStart)
+                vm.onEvent(EmailFlowEvent.CodeChanged("123456"))
+                vm.onEvent(EmailFlowEvent.PasswordChanged("longenough1"))
+                vm.onEvent(EmailFlowEvent.RepeatChanged("longenough1"))
+                vm.onEvent(EmailFlowEvent.SubmitPassword)
+                vm.onEvent(EmailFlowEvent.Back)
+                assertEquals(EmailFlowEffect.ToLogin("me@mail.ru"), awaitItem())
+            }
+        }
+
+    @Test
+    fun aRateLimitedForgotRequestShowsTheCooldownBanner() =
+        runVmTest {
+            auth.passwordForgotResult = AuthResult.Failure(AuthError.RateLimited(30))
+            val vm = EmailFlowViewModel(EmailFlowKind.RESET, auth, clock)
+            vm.onEvent(EmailFlowEvent.EmailChanged("me@mail.ru"))
+            vm.onEvent(EmailFlowEvent.SubmitStart)
+            assertEquals(StartBanner.Cooldown(30), vm.current.start.banner)
+        }
 }

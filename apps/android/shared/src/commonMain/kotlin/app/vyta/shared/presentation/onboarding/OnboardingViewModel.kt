@@ -270,6 +270,7 @@ class OnboardingViewModel(
         )
     }
 
+    @Suppress("ReturnCount")
     private fun calculate(allowBelowFloor: Boolean, floorAccepted: Boolean) {
         val state = mutableState.value
         if (state.step != OnboardingStep.GOAL || state.goalBlock != null) return
@@ -344,7 +345,8 @@ class OnboardingViewModel(
         val effective = plan.effectiveRateKgPerWeek(config)
         val (date, showYear) =
             if (target == null) null to false else GoalMath.dateFor(input.weightKg, target, effective, today)
-        // Saving would add this warning; the result screen must already say so (a floor above TDEE moves away from the goal).
+        // Saving would add this warning; the result screen must already say so
+        // (a floor above TDEE moves away from the goal).
         val unreachable = if (target != null && date == null) listOf(PlanWarning.TargetUnreachable) else emptyList()
         return PlanPreview(
             kcal = plan.kcalTarget,

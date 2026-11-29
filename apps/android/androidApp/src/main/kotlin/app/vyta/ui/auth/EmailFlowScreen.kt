@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package app.vyta.ui.auth
 
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -63,7 +66,7 @@ private fun StartStep(
             VytaPrimaryButton(
                 text = stringResource(R.string.register_send_code),
                 onClick = send,
-                enabled = !form.busy,
+                busyLabel = if (form.busy) stringResource(R.string.register_send_code_busy) else null,
                 modifier = Modifier.fillMaxWidth().testTag(AuthTags.FLOW_SEND_CODE),
             )
             VytaTextButton(
@@ -82,6 +85,8 @@ private fun StartStep(
                 value = form.invite,
                 onValueChange = { onEvent(EmailFlowEvent.InviteChanged(it)) },
                 label = stringResource(R.string.invite_label),
+                enabled = !form.busy,
+                visualTransformation = InviteVisualTransformation,
                 errorText = inviteErrorText(form.inviteError),
                 supportingText = stringResource(R.string.invite_support),
                 keyboardOptions =
@@ -96,6 +101,7 @@ private fun StartStep(
             value = form.email,
             onValueChange = { onEvent(EmailFlowEvent.EmailChanged(it)) },
             label = stringResource(R.string.auth_email_label),
+            enabled = !form.busy,
             errorText = emailErrorText(form.emailError),
             supportingText =
                 stringResource(
@@ -131,8 +137,7 @@ private fun StartBannerView(banner: StartBanner?, onRetry: () -> Unit) {
             }
 
             is StartBanner.Cooldown -> {
-                banner.seconds?.let { stringResource(R.string.start_banner_cooldown_body, formatCountdown(it.toInt())) }
-                    ?: stringResource(R.string.start_banner_cooldown_body_unknown)
+                banner.seconds?.let { cooldownText(it) } ?: stringResource(R.string.start_banner_cooldown_body_unknown)
             }
         }
     VytaBanner(
@@ -151,6 +156,15 @@ private fun StartBannerView(banner: StartBanner?, onRetry: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     )
 }
+
+/** Plural minutes, rounded up: the text changes once a minute instead of ticking inside a live region. */
+@Composable
+private fun cooldownText(seconds: Long): String {
+    val minutes = ((seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE).toInt().coerceAtLeast(1)
+    return pluralStringResource(R.plurals.start_banner_cooldown_minutes, minutes, minutes)
+}
+
+private const val SECONDS_PER_MINUTE = 60L
 
 @Composable
 private fun DoneStep(onEvent: (EmailFlowEvent) -> Unit, modifier: Modifier) {

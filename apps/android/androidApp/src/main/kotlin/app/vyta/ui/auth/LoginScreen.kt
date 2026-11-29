@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -40,6 +41,7 @@ fun LoginScreen(
 ) {
     var passwordShown by rememberSaveable { mutableStateOf(false) }
     val locked = state.lockSecondsLeft > 0
+    SecureWindowEffect()
     val submit = { onEvent(LoginEvent.Submit) }
     AuthFrame(
         onBack = onBack,
@@ -48,7 +50,9 @@ fun LoginScreen(
             VytaPrimaryButton(
                 text = stringResource(R.string.login_submit),
                 onClick = submit,
-                enabled = !state.busy && !locked,
+                enabled = !locked,
+                busyLabel = if (state.busy) stringResource(R.string.login_busy) else null,
+                showReason = true,
                 disabledReason =
                     if (locked) {
                         stringResource(
@@ -70,6 +74,7 @@ fun LoginScreen(
             onValueChange = { onEvent(LoginEvent.EmailChanged(it)) },
             label = stringResource(R.string.auth_email_label),
             errorText = emailErrorText(state.emailError),
+            enabled = !state.busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             contentType = ContentType.EmailAddress,
             modifier = Modifier.testTag(AuthTags.LOGIN_EMAIL),
@@ -80,6 +85,7 @@ fun LoginScreen(
             label = stringResource(R.string.login_password_label),
             placeholder = stringResource(R.string.login_password_placeholder),
             errorText = if (state.passwordEmpty) stringResource(R.string.login_password_error_empty) else null,
+            enabled = !state.busy,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             passwordToggle =
@@ -105,10 +111,12 @@ private fun LoginBanner(state: LoginUiState, onRetry: () -> Unit) {
     val retry = VytaBannerAction(stringResource(R.string.auth_retry), onRetry)
     when {
         state.lockSecondsLeft > 0 -> {
+            // Calm, not an error: nothing is wrong with the data. The text changes only once a minute; the exact
+            // countdown lives in the button's reason.
             VytaBanner(
                 title = stringResource(R.string.login_limited_title),
-                text = stringResource(R.string.login_limited_body, formatCountdown(state.lockSecondsLeft)),
-                tone = VytaBannerTone.Error,
+                text = limitedText(state.lockSecondsLeft),
+                icon = R.drawable.ic_ph_clock,
                 modifier = modifier,
             )
         }
@@ -152,6 +160,14 @@ private fun LoginBanner(state: LoginUiState, onRetry: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun limitedText(seconds: Int): String {
+    val minutes = (seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE
+    return pluralStringResource(R.plurals.login_limited_minutes, minutes, minutes)
+}
+
+private const val SECONDS_PER_MINUTE = 60
 
 @Composable
 internal fun emailErrorText(error: EmailError?): String? =

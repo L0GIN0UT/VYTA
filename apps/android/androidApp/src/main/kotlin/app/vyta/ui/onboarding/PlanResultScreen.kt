@@ -28,7 +28,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.goals.ActivityLevel
@@ -44,7 +46,9 @@ import app.vyta.ui.auth.AuthHeader
 import app.vyta.ui.components.VytaBanner
 import app.vyta.ui.components.VytaBannerTone
 import app.vyta.ui.components.VytaHeroNumber
+import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaPrimaryButton
+import app.vyta.ui.components.vytaDashedBorder
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -53,7 +57,8 @@ import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val IconSize = 20.dp
+private val DateCardBorder = 1.5.dp
+private val MacroValueSize = 20.sp
 
 @Composable
 fun PlanResultScreen(
@@ -69,15 +74,12 @@ fun PlanResultScreen(
             VytaPrimaryButton(
                 text = stringResource(R.string.plan_start),
                 onClick = { onEvent(OnboardingEvent.StartDiary) },
-                enabled = !state.saving,
+                busyLabel = if (state.saving) stringResource(R.string.plan_start_busy) else null,
                 modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.PLAN_START),
             )
         },
     ) {
         AuthHeader(title = stringResource(R.string.plan_title), subtitle = planSubtitle(plan))
-        NormCard(plan)
-        GoalDateCard(plan, state.today, state.weightKg)
-        PlanWarnings(plan)
         if (state.saveError != null) {
             VytaBanner(
                 text = stringResource(R.string.plan_save_error),
@@ -86,6 +88,9 @@ fun PlanResultScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        NormCard(plan)
+        GoalDateCard(plan, state.today, state.weightKg)
+        PlanWarnings(plan)
         if (plan.goal == GoalChoice.MAINTAIN || plan.targetWeightKg == null) EstimateNote()
         HowCalculated(plan)
     }
@@ -161,14 +166,19 @@ private fun MacroFigure(
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = VytaTheme.colors.sec)
-        Text(
-            text = stringResource(R.string.plan_macro_value, NumberFormat.integer(grams)),
-            style = MaterialTheme.typography.titleMedium,
-            color = VytaTheme.colors.ink,
+        VytaNumberText(
+            value = grams,
+            unit = stringResource(R.string.plan_macro_unit),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = MacroValueSize, fontWeight = FontWeight.Bold),
+            unitStyle = MaterialTheme.typography.bodySmall,
         )
     }
 }
 
+/**
+ * The date is an estimate, so the card is dashed like every unconfirmed thing in the app. The pace in the sentence
+ * is the EFFECTIVE one (what the final norm really gives), not the requested one.
+ */
 @Composable
 private fun GoalDateCard(
     plan: PlanPreview,
@@ -178,25 +188,41 @@ private fun GoalDateCard(
     val date = plan.goalDate ?: return
     val target = plan.targetWeightKg ?: return
     val diff = plan.diffKg ?: return
-    val sign = if (plan.goal == GoalChoice.CUT) "−" else "+"
-    VytaBanner(
-        title =
-            stringResource(
-                R.string.plan_goal_date_title,
-                kgText(target),
-                goalDateText(date, plan.goalDateShowYear),
-            ),
-        text =
-            stringResource(
-                R.string.plan_goal_date_body,
-                kgText(diff),
-                sign + paceText(abs(plan.kgPerWeek)),
-                kgText(weightKg),
-                today?.let { dayMonthText(it) }.orEmpty(),
-            ),
-        icon = R.drawable.ic_ph_calendar,
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val colors = VytaTheme.colors
+    val sign = if (plan.effectiveKgPerWeek < 0) "−" else "+"
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(VytaShapes.Card)
+                .background(colors.surf)
+                .vytaDashedBorder(colors.line, VytaShapes.Card, DateCardBorder)
+                .padding(VytaSpacing.L),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+    ) {
+        Text(
+            text =
+                stringResource(
+                    R.string.plan_goal_date_title,
+                    kgText(target),
+                    goalDateText(date, plan.goalDateShowYear),
+                ),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+            color = colors.ink,
+        )
+        Text(
+            text =
+                stringResource(
+                    R.string.plan_goal_date_body,
+                    kgText(diff),
+                    sign + paceText(abs(plan.effectiveKgPerWeek)),
+                    kgText(weightKg),
+                    today?.let { dayMonthText(it) }.orEmpty(),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.sec,
+        )
+    }
 }
 
 @Composable
@@ -244,68 +270,70 @@ private fun PlanWarnings(plan: PlanPreview) {
     }
 }
 
+/** Always open: the calculation is the reason to trust the number, so it is not hidden behind a tap. */
 @Composable
 private fun HowCalculated(plan: PlanPreview) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
     val colors = VytaTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(VytaShapes.Control)
-                    .clickable(role = Role.Button) { expanded = !expanded }
-                    .padding(vertical = VytaSpacing.S)
-                    .semantics { stateDescription = if (expanded) "▲" else "▼" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = stringResource(R.string.plan_how_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.ink,
-            )
-            Icon(
-                painter = painterResource(if (expanded) R.drawable.ic_ph_minus else R.drawable.ic_ph_plus),
-                contentDescription = null,
-                tint = colors.sec,
-                modifier = Modifier.size(IconSize),
-            )
+        Text(
+            text = stringResource(R.string.plan_how_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.ink,
+        )
+        HowRow(stringResource(R.string.plan_how_bmr), plan.bmrKcal.roundToInt())
+        HowRow(
+            stringResource(R.string.plan_how_activity, activityName(plan.activity)),
+            null,
+            factor =
+                stringResource(
+                    R.string.plan_how_factor,
+                    NumberFormat.decimal(plan.activity.multiplier, 2).trimEnd('0').trimEnd(','),
+                ),
+        )
+        HowRow(stringResource(R.string.plan_how_tdee), plan.tdeeKcal.roundToInt())
+        if (plan.goal != GoalChoice.MAINTAIN) {
+            val pace = paceText(abs(plan.kgPerWeek))
+            val label =
+                if (plan.goal == GoalChoice.CUT) {
+                    stringResource(R.string.plan_how_delta_cut, pace)
+                } else {
+                    stringResource(R.string.plan_how_delta_gain, pace)
+                }
+            HowRow(label, abs(plan.deltaKcal).roundToInt())
         }
-        if (expanded) {
-            HowRow(stringResource(R.string.plan_how_bmr), plan.bmrKcal.roundToInt())
-            HowRow(stringResource(R.string.plan_how_activity, activityName(plan.activity)), null)
-            HowRow(stringResource(R.string.plan_how_tdee), plan.tdeeKcal.roundToInt())
-            if (plan.goal != GoalChoice.MAINTAIN) {
-                val pace = paceText(abs(plan.kgPerWeek))
-                val label =
-                    if (plan.goal ==
-                        GoalChoice.CUT
-                    ) {
-                        stringResource(R.string.plan_how_delta_cut, pace)
-                    } else {
-                        stringResource(R.string.plan_how_delta_gain, pace)
-                    }
-                HowRow(label, abs(plan.deltaKcal).roundToInt())
-            }
-            Text(
-                text = stringResource(R.string.plan_how_footer, NumberFormat.integer(plan.kcal)),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.sec,
-            )
-        }
+        // The raw result before rounding, e.g. "2 153, округляем до 10 ккал": the norm is never a surprise.
+        val raw = (plan.tdeeKcal + plan.deltaKcal).roundToInt()
+        HowRow(stringResource(R.string.plan_how_round, NumberFormat.integer(raw)), plan.kcal)
+        Text(
+            text = stringResource(R.string.plan_how_footer, NumberFormat.integer(plan.kcal)),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.sec,
+        )
     }
 }
 
 @Composable
-private fun HowRow(label: String, kcal: Int?) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+private fun HowRow(
+    label: String,
+    kcal: Int?,
+    factor: String? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = VytaTheme.colors.sec,
             modifier = Modifier.weight(1f),
         )
+        if (factor !=
+            null
+        ) {
+            Text(text = factor, style = MaterialTheme.typography.titleSmall, color = VytaTheme.colors.ink)
+        }
         if (kcal != null) {
             Text(
                 text = stringResource(R.string.plan_how_value, NumberFormat.integer(kcal)),
@@ -330,6 +358,7 @@ private fun previewPlan(
     carbG = 255,
     goal = goal,
     kgPerWeek = if (goal == GoalChoice.MAINTAIN) 0.0 else -0.5,
+    effectiveKgPerWeek = if (goal == GoalChoice.MAINTAIN) 0.0 else -0.5,
     targetWeightKg = target,
     goalDate = date,
     goalDateShowYear = false,

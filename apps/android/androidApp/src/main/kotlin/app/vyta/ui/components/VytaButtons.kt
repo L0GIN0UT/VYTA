@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package app.vyta.ui.components
 
 import androidx.annotation.DrawableRes
@@ -21,8 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -61,7 +63,8 @@ private val DockIconGap = 6.dp
  * [showReason] it is also printed (13 sp, secondary) right above the button, so a sighted user is told too.
  *
  * With [busyLabel] the button shows work in progress ("Входим…"): accent fill, a spinning icon and the label as a
- * polite live region; clicks are ignored (the button stays accent, unlike a disabled one, so the screen does not flash).
+ * polite live region; clicks are ignored (the button stays accent, unlike a disabled one, so the screen does not
+ * flash).
  */
 @Composable
 fun VytaPrimaryButton(

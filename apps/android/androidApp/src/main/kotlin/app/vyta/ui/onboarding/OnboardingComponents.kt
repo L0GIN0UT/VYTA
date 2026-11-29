@@ -27,7 +27,9 @@ import app.vyta.ui.theme.VytaTheme
 
 private val CardBorder = 1.dp
 private val CardBorderSelected = 2.dp
-private const val STACK_FONT_SCALE = 1.5f
+
+// Three cards ("Держать вес", "быстро") stop fitting a 360 dp row well before 150 %.
+private const val STACK_FONT_SCALE = 1.15f
 
 /**
  * A single-choice card (sex, activity, goal, pace). Selected is the 2 dp accent border on the soft accent fill, so

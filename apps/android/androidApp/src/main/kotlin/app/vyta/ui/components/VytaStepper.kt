@@ -17,12 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -55,6 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
@@ -63,10 +60,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -118,9 +118,11 @@ data class VytaStepperTyping(
  * @param rangeInfo current/range for the adjustable semantics.
  * @param typing enables tap-to-type on the value; null keeps the value read-only.
  * @param showLabel Compact only: a form row on `surf` (80 dp) with the label printed on the left (15 sp / 600) and the
- * value at 32 sp / 800 with a 14 sp secondary unit, as in the onboarding mockups. Off keeps the bordered list-row field.
+ * value at 32 sp / 800 with a 14 sp secondary unit, as in the onboarding mockups. Off keeps the bordered list-row
+ * field.
  */
 @Composable
+@Suppress("CyclomaticComplexMethod")
 fun VytaStepper(
     label: String,
     valueText: String,
@@ -184,7 +186,10 @@ fun VytaStepper(
             enabled = canDecrement && !editing,
             onClick = onDecrement,
         )
-        val valueModifier = valueSemantics.then(if (formRow) Modifier.widthIn(min = FormValueMinWidth) else Modifier.weight(1f))
+        val valueModifier =
+            valueSemantics.then(
+                if (formRow) Modifier.widthIn(min = FormValueMinWidth) else Modifier.weight(1f),
+            )
         when {
             editing && typing != null -> {
                 StepperValueEditor(
@@ -274,7 +279,9 @@ private fun FormValue(
                 append(valueText)
                 if (unit.isNotEmpty()) {
                     append(' ')
-                    withStyle(SpanStyle(color = colors.sec, fontSize = FormUnitSize, fontWeight = FontWeight.Normal)) { append(unit) }
+                    withStyle(
+                        SpanStyle(color = colors.sec, fontSize = FormUnitSize, fontWeight = FontWeight.Normal),
+                    ) { append(unit) }
                 }
             },
         style = MaterialTheme.typography.displaySmall.copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold),

@@ -323,7 +323,8 @@ class EmailFlowViewModel(
     private fun submitCode() {
         val code = mutableState.value.code
         val blocked = code.problem == CodeProblem.DEAD || code.problem == CodeProblem.LOCKED
-        if (mutableState.value.step != EmailFlowStep.CODE || !code.isFull || code.checking || blocked) return
+        val canCheck = code.isFull && !code.checking && !blocked
+        if (mutableState.value.step != EmailFlowStep.CODE || !canCheck) return
         editCode { copy(checking = true, problem = CodeProblem.NONE) }
         val email = mutableState.value.sentTo
         requestJob?.cancel()
@@ -411,7 +412,8 @@ class EmailFlowViewModel(
     private fun resend() {
         val code = mutableState.value.code
         if (mutableState.value.step != EmailFlowStep.CODE) return
-        if (code.resendSecondsLeft > 0 || code.checking || code.resending || code.problem == CodeProblem.LOCKED) return
+        val busy = code.checking || code.resending
+        if (code.resendSecondsLeft > 0 || busy || code.problem == CodeProblem.LOCKED) return
         // Set before the coroutine starts, so a second tap in the same frame is already refused.
         editCode { copy(resending = true) }
         val email = mutableState.value.sentTo
@@ -501,8 +503,13 @@ class EmailFlowViewModel(
 
     private fun back() {
         when (mutableState.value.step) {
-            EmailFlowStep.START, EmailFlowStep.DONE -> effectChannel.trySend(EmailFlowEffect.Close)
+            EmailFlowStep.START -> effectChannel.trySend(EmailFlowEffect.Close)
+
+            // The system back on the finished screen is "Войти": the address is kept for the sign-in form.
+            EmailFlowStep.DONE -> effectChannel.trySend(EmailFlowEffect.ToLogin(mutableState.value.sentTo))
+
             EmailFlowStep.CODE -> goToStart()
+
             EmailFlowStep.PASSWORD -> mutableState.update { it.copy(leaveDialog = true) }
         }
     }

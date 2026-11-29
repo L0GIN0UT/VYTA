@@ -50,7 +50,10 @@ class OnboardingViewModelTest {
     private val profiles = StoredProfiles()
     private val clock = ManualClock()
 
-    private fun vm() = OnboardingViewModel(profiles, SavePlan(profiles, clock, IdGenerator { "plan-1" }), auth, clock)
+    private fun vm(
+        mode: OnboardingFlowMode = OnboardingFlowMode.FIRST_RUN,
+        handle: SavedStateHandle = SavedStateHandle(),
+    ) = OnboardingViewModel(mode, profiles, SavePlan(profiles, clock, IdGenerator { "plan-1" }), auth, clock, handle)
 
     private val OnboardingViewModel.current get() = state.value
 

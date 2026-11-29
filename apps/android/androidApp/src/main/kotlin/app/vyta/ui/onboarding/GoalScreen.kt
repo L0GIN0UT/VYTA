@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +60,7 @@ fun GoalScreen(
                 onClick = { onEvent(OnboardingEvent.Calculate) },
                 enabled = block == null,
                 disabledReason = block?.let { blockReason(it) },
+                showReason = true,
                 modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.GOAL_CALCULATE),
             )
         },
@@ -146,6 +148,7 @@ private fun TargetSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -
         onIncrement = { onEvent(OnboardingEvent.TargetChanged(target + TARGET_STEP)) },
         rangeInfo = ProgressBarRangeInfo(target.toFloat(), MIN_TARGET.toFloat()..MAX_TARGET.toFloat()),
         size = VytaStepperSize.Compact,
+        showLabel = true,
         canDecrement = target > MIN_TARGET,
         canIncrement = target < MAX_TARGET,
         typing =
@@ -156,6 +159,11 @@ private fun TargetSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -
                 stringResource(R.string.target_typing),
             ),
         modifier = Modifier.testTag(OnboardingTags.GOAL_TARGET),
+    )
+    Text(
+        text = stringResource(R.string.target_typing_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = VytaTheme.colors.sec,
     )
     GoalHintText(state)
 }
@@ -171,6 +179,10 @@ private fun GoalHintText(state: OnboardingUiState) {
                     if (hint.goal == GoalChoice.CUT) R.string.goal_wrong_side_cut else R.string.goal_wrong_side_gain,
                     kgText(hint.currentKg),
                 ) to true
+            }
+
+            is GoalHint.NoRoomToCut -> {
+                stringResource(R.string.goal_no_room_to_cut, kgText(hint.minTargetKg)) to true
             }
 
             is GoalHint.Estimate -> {
@@ -270,6 +282,7 @@ private fun PaceNoteView(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(min = VytaSpacing.MinTouchTarget)
                     .toggleable(
                         value = state.paceAcknowledged,
                         role = Role.Checkbox,

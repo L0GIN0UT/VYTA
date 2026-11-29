@@ -2,7 +2,6 @@ package app.vyta.ui.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +38,6 @@ fun NavGraphBuilder.authDestinations(navigator: VytaNavigator) {
             kind = EmailFlowKind.REGISTER,
             onClose = navigator::back,
             onHaveAccount = navigator::openLogin,
-            onToLogin = {},
         )
     }
     composable<LoginRoute> { LoginHost(navigator) }
@@ -82,18 +80,17 @@ private fun EmailFlowHost(
     kind: EmailFlowKind,
     onClose: () -> Unit,
     onHaveAccount: () -> Unit,
-    onToLogin: (String) -> Unit,
     modifier: Modifier = Modifier,
+    // Only the recovery flow ends at the sign-in form; registration signs in by itself.
+    onToLogin: (String) -> Unit = {},
     viewModelKey: String? = null,
 ) {
     val viewModel: EmailFlowViewModel = koinViewModel(key = viewModelKey) { parametersOf(kind) }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(viewModel) {
-        viewModel.effects.collect { effect ->
-            when (effect) {
-                EmailFlowEffect.Close -> onClose()
-                is EmailFlowEffect.ToLogin -> onToLogin(effect.email)
-            }
+    CollectEffects(viewModel.effects) { effect ->
+        when (effect) {
+            EmailFlowEffect.Close -> onClose()
+            is EmailFlowEffect.ToLogin -> onToLogin(effect.email)
         }
     }
     BackHandler { viewModel.onEvent(EmailFlowEvent.Back) }

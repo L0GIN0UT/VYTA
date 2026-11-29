@@ -3,6 +3,7 @@
   <!-- Shared -->
   <string name="onboarding_next">Дальше</string>
   <string name="onboarding_step_description">Шаг %1$d из %2$d</string>
+  <string name="onboarding_step_label">%1$d из %2$d</string>
 
   <!-- About -->
   <string name="about_title">Расскажите о себе</string>
@@ -33,7 +34,7 @@
 
   <!-- Under 18 -->
   <string name="under18_title">Пока только для взрослых</string>
-  <string name="under18_body">VYTA рассчитана на взрослых, норму для младше 18 лет мы не считаем. Данные не сохраняются.</string>
+  <string name="under18_body">VYTA рассчитана на взрослых: норму для тех, кому ещё нет 18, мы не считаем. Данные не сохраняются.</string>
   <string name="under18_mistake_title">Ошиблись с возрастом?</string>
   <string name="under18_mistake_body">Вернитесь на шаг назад и поправьте возраст, если указали его неверно.</string>
   <string name="under18_change_age">Изменить возраст</string>
@@ -86,11 +87,13 @@
   <string name="goal_wrong_side_cut">Для сушки цель должна быть ниже текущего веса — %1$s кг.</string>
   <string name="goal_wrong_side_gain">Для набора цель должна быть выше текущего веса — %1$s кг.</string>
   <string name="goal_wrong_side_reason">Исправьте целевой вес, чтобы продолжить</string>
+  <string name="goal_no_room_to_cut">При весе %1$s кг и меньше сушку не посчитать: ниже %1$s кг цель не выбрать. Можно держать вес или набирать.</string>
   <string name="goal_estimate">До цели %1$s кг. При %2$s кг в неделю — примерно %3$s.</string>
   <string name="goal_estimate_no_date">До цели %1$s кг. При %2$s кг в неделю дату назвать трудно.</string>
   <string name="goal_bmi_below">Для роста %1$d см это ниже обычного диапазона: цель можно выбрать выше.</string>
   <string name="goal_bmi_above">Для роста %1$d см это выше обычного диапазона: цель можно выбрать ниже.</string>
   <string name="goal_calculate">Посчитать мою норму</string>
+  <string name="goal_calculate_busy">Считаем…</string>
   <string name="goal_save_error">Не получилось посчитать норму. Проверьте цель и темп и попробуйте ещё раз.</string>
 
   <!-- Dates: genitive after "к" for a day, dative for month + year -->
@@ -137,13 +140,15 @@
   <string name="plan_macro_protein">Белки</string>
   <string name="plan_macro_fat">Жиры</string>
   <string name="plan_macro_carb">Углеводы</string>
-  <string name="plan_macro_value">%1$s г</string>
+  <string name="plan_macro_unit">г</string>
   <string name="plan_goal_date_title">Цели %1$s кг вы достигнете примерно %2$s</string>
   <string name="plan_goal_date_body">Это оценка: %1$s кг при %2$s кг в неделю от вашего веса %3$s кг на %4$s. Дату мы пересчитываем раз в неделю по вашему реальному весу, поэтому она может сдвинуться.</string>
   <string name="plan_estimate_title">Пока это оценка.</string>
   <string name="plan_estimate_body">Через 2 недели уточним норму по вашему весу и дневнику.</string>
   <string name="plan_how_title">Как посчитали</string>
-  <string name="plan_how_bmr">Расход в покое (Миффлин — Сан Жеор)</string>
+  <string name="plan_how_bmr">Расход в покое по Миффлину — Сан Жеору</string>
+  <string name="plan_how_factor">× %1$s</string>
+  <string name="plan_how_round">%1$s, округляем до 10 ккал</string>
   <string name="plan_how_activity">× активность «%1$s»</string>
   <string name="plan_how_tdee">Ваш расход за день</string>
   <string name="plan_how_delta_cut">дефицит для %1$s кг в неделю</string>
@@ -152,19 +157,25 @@
   <string name="plan_how_footer">Итог округлён до %1$s. Белок 1,8 г на кг веса, жиры 0,8 г на кг, остальное — углеводы.</string>
   <string name="plan_warning_carbs">Белок и жиры уже занимают всю норму: углеводов остаётся 0 г. Можно выбрать более мягкий темп.</string>
   <string name="plan_warning_floor_raised">Норму подняли до нижней границы: %1$s ккал.</string>
-  <string name="plan_warning_below_floor">Вы оставили норму ниже нижней границы: %1$s ккал.</string>
+  <string name="plan_warning_below_floor">Вы выбрали норму ниже границы (%1$s ккал). Изменить можно в цели.</string>
   <string name="plan_warning_unreachable">При этой норме целевой вес не достигается: дату мы не называем.</string>
   <string name="plan_start">Начать дневник</string>
+  <string name="plan_start_busy">Сохраняем план…</string>
   <string name="plan_save_error">Не получилось сохранить план. Попробуйте ещё раз.</string>
 
   <!-- Calorie floor dialog -->
   <string name="floor_title_soft">Норма ниже границы</string>
+  <string name="floor_title_bmr">Норма ниже границы для вас</string>
   <string name="floor_title_hard">Эту норму мы не предлагаем</string>
-  <string name="floor_body">Расход за день у вас %1$s ккал. Для темпа −%2$s кг в неделю норма вышла бы %3$s ккал. %4$s</string>
+  <string name="floor_body_cut">Расход за день у вас %1$s ккал. Для темпа −%2$s кг в неделю норма вышла бы %3$s ккал. %4$s</string>
+  <string name="floor_body_gain">Расход за день у вас %1$s ккал. Для темпа +%2$s кг в неделю норма вышла бы %3$s ккал. %4$s</string>
+  <string name="floor_body_maintain">Расход за день у вас %1$s ккал, а норма вышла бы %3$s ккал. %4$s</string>
   <string name="floor_limit_bmr">Нижняя граница для вас — %1$s ккал: это ваш расход в покое.</string>
   <string name="floor_limit_fixed">Нижняя граница — %1$s ккал.</string>
   <string name="floor_limit_hard">Меньше %1$s ккал мы не предлагаем.</string>
-  <string name="floor_compare">С нормой %1$s ккал темп будет около −%2$s кг в неделю.</string>
+  <string name="floor_compare_label">С нормой %1$s ккал темп будет</string>
+  <string name="floor_compare_loss">около −%1$s кг в неделю</string>
+  <string name="floor_compare_hold">вес будет держаться или медленно расти</string>
   <string name="floor_choose">Выбрать %1$s ккал</string>
   <string name="floor_keep">Оставить %1$s ккал</string>
   <string name="floor_change_pace">Изменить темп</string>

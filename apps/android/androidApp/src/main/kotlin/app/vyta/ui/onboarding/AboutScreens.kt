@@ -3,6 +3,7 @@ package app.vyta.ui.onboarding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +43,14 @@ internal fun StepTopBar(step: Int, onBack: (() -> Unit)?) {
     VytaTopBar(
         onBack = onBack,
         progress = VytaStepProgress(step, STEPS, stringResource(R.string.onboarding_step_description, step, STEPS)),
+        actions = {
+            Text(
+                text = stringResource(R.string.onboarding_step_label, step, STEPS),
+                style = MaterialTheme.typography.labelMedium,
+                color = VytaTheme.colors.sec,
+                modifier = Modifier.padding(end = VytaSpacing.L),
+            )
+        },
     )
 }
 
@@ -62,6 +71,7 @@ fun AboutScreen(
                 onClick = { onEvent(OnboardingEvent.AboutNext) },
                 enabled = block == null,
                 disabledReason = block?.let { stringResource(R.string.sex_reason) },
+                showReason = true,
                 modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.ABOUT_NEXT),
             )
             Text(
@@ -109,6 +119,7 @@ fun AboutScreen(
                     OnboardingUiState.MIN_AGE.toFloat()..OnboardingUiState.MAX_AGE.toFloat(),
                 ),
             size = VytaStepperSize.Compact,
+            showLabel = true,
             canDecrement = state.ageYears > OnboardingUiState.MIN_AGE,
             canIncrement = state.ageYears < OnboardingUiState.MAX_AGE,
             typing =
@@ -134,6 +145,7 @@ fun AboutScreen(
                     BodyProfile.MIN_HEIGHT_CM.toFloat()..BodyProfile.MAX_HEIGHT_CM.toFloat(),
                 ),
             size = VytaStepperSize.Compact,
+            showLabel = true,
             canDecrement = state.heightCm > BodyProfile.MIN_HEIGHT_CM,
             canIncrement = state.heightCm < BodyProfile.MAX_HEIGHT_CM,
             typing =
@@ -158,6 +170,7 @@ fun AboutScreen(
                     BodyProfile.MIN_WEIGHT_KG.toFloat()..BodyProfile.MAX_WEIGHT_KG.toFloat(),
                 ),
             size = VytaStepperSize.Compact,
+            showLabel = true,
             canDecrement = state.weightKg > BodyProfile.MIN_WEIGHT_KG,
             canIncrement = state.weightKg < BodyProfile.MAX_WEIGHT_KG,
             typing =

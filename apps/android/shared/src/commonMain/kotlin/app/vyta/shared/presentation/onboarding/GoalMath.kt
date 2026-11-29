@@ -92,6 +92,7 @@ internal object GoalMath {
         )
     }
 
+    @Suppress("ReturnCount")
     fun hint(state: OnboardingUiState): GoalHint? {
         val target = state.targetWeightKg ?: return null
         val weight = state.weightKg

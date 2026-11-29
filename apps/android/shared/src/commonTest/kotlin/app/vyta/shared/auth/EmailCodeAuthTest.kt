@@ -194,4 +194,26 @@ class EmailCodeAuthTest {
             val offline = fixture { error("offline") }
             assertIs<AuthResult.Failure>(offline.repository.passwordReset(token, goodPassword))
         }
+
+    @Test
+    fun aRateLimitOnRegisterStartAndForgotIsATypedFailureWithRetryAfter() =
+        runTest {
+            val limited = fixture { problem(HttpStatusCode.TooManyRequests, "rate_limited", "120") }
+            assertEquals(
+                AuthResult.Failure(AuthError.RateLimited(120)),
+                limited.repository.registerStart(goodInvite, "a@b.ru"),
+            )
+            assertEquals(AuthResult.Failure(AuthError.RateLimited(120)), limited.repository.passwordForgot("a@b.ru"))
+        }
+
+    @Test
+    fun everyCodeOfTheContractMapsToItsTypedError() {
+        assertEquals(AuthError.CodeInvalid, mapProblem(400, "code_invalid"))
+        assertEquals(AuthError.FlowTokenInvalid, mapProblem(400, "registration_token_invalid"))
+        assertEquals(AuthError.FlowTokenInvalid, mapProblem(400, "reset_token_invalid"))
+        assertEquals(AuthError.RateLimited(30), mapProblem(429, "rate_limited", 30))
+        assertEquals(AuthError.CodeCooldown(30), mapProblem(429, "code_cooldown", 30))
+        assertEquals(AuthError.WeakPassword, mapProblem(422, "weak_password"))
+        assertEquals(AuthError.InviteInvalid, mapProblem(400, "invite_invalid"))
+    }
 }

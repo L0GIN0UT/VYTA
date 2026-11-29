@@ -59,6 +59,7 @@ class OnboardingJudgeRoundTest {
 
     private val OnboardingViewModel.current get() = state.value
 
+    @Suppress("LongParameterList")
     private fun OnboardingViewModel.fill(
         sex: Sex,
         age: Int,

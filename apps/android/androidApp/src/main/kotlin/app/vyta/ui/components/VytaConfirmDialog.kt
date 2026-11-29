@@ -96,8 +96,15 @@ fun VytaConfirmDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         VytaConfirmDialogContent(
-            title, message, primary, destructive, cancel,
-            icon = icon, sending = sending, secondary = secondary, body = body,
+            title,
+            message,
+            primary,
+            destructive,
+            cancel,
+            icon = icon,
+            sending = sending,
+            secondary = secondary,
+            body = body,
         )
     }
 }

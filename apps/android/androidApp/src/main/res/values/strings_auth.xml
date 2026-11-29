@@ -2,6 +2,7 @@
 <resources>
   <!-- Welcome -->
   <string name="welcome_brand_description">VYTA</string>
+  <string name="welcome_wordmark">VYTA</string>
   <string name="welcome_title">Сфотографируйте тарелку — остальное посчитаем</string>
   <string name="welcome_body">Калории и БЖУ по фото. Вы проверяете и поправляете — в дневник попадает только подтверждённое.</string>
   <string name="welcome_invite_only">Регистрация только по приглашению</string>
@@ -25,7 +26,8 @@
   <string name="login_password_error_empty">Введите пароль</string>
   <string name="login_forgot">Забыли пароль?</string>
   <string name="login_submit">Войти</string>
-  <string name="login_no_account">Нет аккаунта? Нужен инвайт</string>
+  <string name="login_busy">Входим…</string>
+  <string name="login_no_account">Нет аккаунта? Нужно приглашение</string>
   <string name="login_error_credentials_title">Почта или пароль не подошли</string>
   <string name="login_error_credentials_body">Проверьте пароль значком глаза и попробуйте ещё раз.</string>
   <string name="login_error_disabled_title">Аккаунт отключён</string>
@@ -34,7 +36,12 @@
   <string name="login_error_unknown_body">Что-то пошло не так. Попробуйте ещё раз чуть позже.</string>
   <string name="login_network_body">Проверьте интернет и попробуйте ещё раз. Почта и пароль остались в полях.</string>
   <string name="login_limited_title">Слишком много попыток</string>
-  <string name="login_limited_body">Подождите %1$s и попробуйте снова. Пароль можно проверить значком глаза.</string>
+  <plurals name="login_limited_minutes">
+    <item quantity="one">Подождите около %1$d минуты и попробуйте снова. Пароль можно проверить значком глаза.</item>
+    <item quantity="few">Подождите около %1$d минут и попробуйте снова. Пароль можно проверить значком глаза.</item>
+    <item quantity="many">Подождите около %1$d минут и попробуйте снова. Пароль можно проверить значком глаза.</item>
+    <item quantity="other">Подождите около %1$d минуты и попробуйте снова. Пароль можно проверить значком глаза.</item>
+  </plurals>
   <string name="login_limited_reason">Войти можно через %1$s</string>
 
   <!-- Register / reset: first step -->
@@ -46,11 +53,17 @@
   <string name="invite_error_invalid">Проверьте код приглашения</string>
   <string name="register_email_support">Пришлём на неё 6-значный код. Позже по ней можно восстановить пароль</string>
   <string name="register_send_code">Отправить код</string>
+  <string name="register_send_code_busy">Отправляем…</string>
   <string name="register_have_account">Уже есть аккаунт? Войти</string>
   <string name="start_banner_network_title">Не удалось отправить код</string>
   <string name="start_banner_network_body">Нет связи с сервером. Проверьте интернет и нажмите «Отправить код» ещё раз.</string>
   <string name="start_banner_unknown_body">Что-то пошло не так. Попробуйте ещё раз чуть позже.</string>
-  <string name="start_banner_cooldown_body">Код уже отправляли. Новый можно запросить через %1$s.</string>
+  <plurals name="start_banner_cooldown_minutes">
+    <item quantity="one">Код уже отправляли. Новый можно запросить примерно через %1$d минуту.</item>
+    <item quantity="few">Код уже отправляли. Новый можно запросить примерно через %1$d минуты.</item>
+    <item quantity="many">Код уже отправляли. Новый можно запросить примерно через %1$d минут.</item>
+    <item quantity="other">Код уже отправляли. Новый можно запросить примерно через %1$d минуты.</item>
+  </plurals>
   <string name="start_banner_cooldown_body_unknown">Код уже отправляли. Новый можно запросить чуть позже.</string>
   <string name="reset_title">Восстановление пароля</string>
   <string name="reset_subtitle">Укажите почту, с которой вы регистрировались. Если такой аккаунт есть, мы отправим код.</string>
@@ -58,7 +71,10 @@
   <string name="reset_back_to_login">Вспомнили пароль? Войти</string>
 
   <!-- Code step -->
-  <string name="code_title">Код из письма</string>
+  <string name="code_title">Введите код из письма</string>
+  <string name="code_submit">Подтвердить</string>
+  <string name="code_submit_reason">Введите 6 цифр из письма</string>
+  <string name="code_checking_busy">Проверяем…</string>
   <string name="code_subtitle_register">Код отправлен на %1$s</string>
   <string name="code_subtitle_reset">Если такой аккаунт есть, код отправлен на %1$s</string>
   <string name="code_field_description">Код из письма, 6 цифр</string>
@@ -76,7 +92,7 @@
   <string name="code_expired_title">Код устарел</string>
   <string name="code_expired_body">Он действовал 15 минут. Запросите новый: прежний больше не подойдёт.</string>
   <string name="code_locked_title">Слишком много попыток</string>
-  <string name="code_locked_body">Ввод кода временно закрыт, чтобы защитить аккаунт. Можно снова через час, после %1$s.</string>
+  <string name="code_locked_body">Ввод кода временно закрыт, чтобы защитить аккаунт. Можно снова после %1$s.</string>
   <string name="code_locked_reason">Ввод закрыт до %1$s</string>
   <string name="code_network_body">Проверьте интернет и нажмите «Повторить». Код остался в полях, попытка не потрачена.</string>
   <string name="code_resend_network_body">Не удалось запросить новый код. Проверьте интернет и попробуйте ещё раз.</string>
@@ -93,14 +109,18 @@
   <string name="password_title_reset">Новый пароль</string>
   <string name="password_subtitle_reset">Прежний пароль перестанет работать. Другие устройства выйдут из аккаунта.</string>
   <string name="password_email_confirmed">Почта %1$s подтверждена</string>
+  <string name="password_code_confirmed">Код подтверждён</string>
   <string name="password_label">Пароль</string>
-  <string name="password_support">Не короче 10 символов. Длинная фраза тоже подойдёт</string>
-  <string name="password_too_short">Пароль короче 10 символов: сейчас %1$d</string>
+  <string name="password_support">10–128 символов, любые. Длинная фраза тоже подойдёт</string>
+  <string name="password_rule_ok">10–128 символов: подходит</string>
+  <string name="password_too_long">Не больше 128 символов</string>
+  <string name="password_too_short">Пароль короче 10 символов: сейчас %1$d. Добавьте ещё %2$d</string>
   <string name="password_repeat_label">Повторите пароль</string>
   <string name="password_repeat_placeholder">Тот же пароль ещё раз</string>
   <string name="password_mismatch">Пароли не совпадают. Нажмите на значок глаза, чтобы увидеть пароль</string>
   <string name="password_match">Пароли совпадают</string>
   <string name="password_submit_register">Создать аккаунт</string>
+  <string name="password_submit_busy">Сохраняем…</string>
   <string name="password_submit_reset">Сохранить пароль</string>
   <string name="password_reason_short">Введите пароль не короче 10 символов</string>
   <string name="password_reason_repeat">Повторите пароль в нижнем поле</string>
@@ -115,8 +135,8 @@
   <!-- Leave dialog -->
   <string name="leave_title_register">Прервать регистрацию?</string>
   <string name="leave_title_reset">Прервать восстановление?</string>
-  <string name="leave_message_register">Почта подтверждена, но аккаунт ещё не создан. Если выйти сейчас, придётся начать заново. Код уже использован — придётся запросить новый.</string>
-  <string name="leave_message_reset">Почта подтверждена, но пароль ещё не изменён. Если выйти сейчас, придётся начать заново. Код уже использован — придётся запросить новый.</string>
+  <string name="leave_message_register">Почта подтверждена, но аккаунт ещё не создан. Если выйти сейчас, придётся начать заново. Приглашение останется действительным.</string>
+  <string name="leave_message_reset">Пароль ещё не изменён. Код уже использован — если выйти, придётся запросить новый.</string>
   <string name="leave_continue_register">Продолжить регистрацию</string>
   <string name="leave_continue_reset">Продолжить</string>
   <string name="leave_confirm">Прервать</string>

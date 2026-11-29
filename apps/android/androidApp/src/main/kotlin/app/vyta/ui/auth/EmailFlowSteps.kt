@@ -2,6 +2,7 @@
 
 package app.vyta.ui.auth
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -21,6 +23,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import app.vyta.R
+import app.vyta.shared.auth.AuthValidation
 import app.vyta.shared.presentation.auth.CodeProblem
 import app.vyta.shared.presentation.auth.CodeState
 import app.vyta.shared.presentation.auth.EmailFlowEvent
@@ -49,6 +52,7 @@ internal fun CodeStep(
     onEvent: (EmailFlowEvent) -> Unit,
     modifier: Modifier,
 ) {
+    SecureWindowEffect()
     val code = state.code
     val closed = code.problem == CodeProblem.DEAD || code.problem == CodeProblem.LOCKED
     val register = state.kind == EmailFlowKind.REGISTER
@@ -69,7 +73,8 @@ internal fun CodeStep(
         CodeField(
             digits = code.digits,
             onDigitsChange = { onEvent(EmailFlowEvent.CodeChanged(it)) },
-            enabled = !closed && !code.checking,
+            enabled = !closed,
+            readOnly = code.checking,
             errorText = wrongCodeText(code),
             modifier = Modifier.testTag(AuthTags.FLOW_CODE),
         )
@@ -162,34 +167,83 @@ private fun CodeProblemBanner(code: CodeState, onEvent: (EmailFlowEvent) -> Unit
             Unit
         }
     }
+    // A failed request for a new code next to a dead or expired code: the field stays closed, the failure is shown.
+    if (code.resendFailed && code.problem != CodeProblem.RESEND_NETWORK) {
+        VytaBanner(
+            text = stringResource(R.string.code_resend_network_body),
+            modifier = modifier,
+            title = stringResource(R.string.auth_network_title),
+            tone = VytaBannerTone.Error,
+        )
+    }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.CodeActions(
-    code: CodeState,
-    onEvent: (EmailFlowEvent) -> Unit,
-) {
+private fun ColumnScope.CodeActions(code: CodeState, onEvent: (EmailFlowEvent) -> Unit) {
     val needsNewCode = code.problem == CodeProblem.DEAD || code.problem == CodeProblem.EXPIRED
     val locked = code.problem == CodeProblem.LOCKED
-    val waiting = code.resendSecondsLeft > 0
+    val waiting = code.resendSecondsLeft > 0 || code.resending
     val resendLabel =
         when {
-            waiting -> stringResource(R.string.code_resend_in, formatCountdown(code.resendSecondsLeft))
-            needsNewCode -> stringResource(R.string.code_resend_new)
-            else -> stringResource(R.string.code_resend)
+            code.resendSecondsLeft > 0 -> {
+                stringResource(
+                    R.string.code_resend_in,
+                    formatCountdown(code.resendSecondsLeft),
+                )
+            }
+
+            needsNewCode -> {
+                stringResource(R.string.code_resend_new)
+            }
+
+            else -> {
+                stringResource(R.string.code_resend)
+            }
         }
-    if (!locked) {
-        if (needsNewCode) {
+    val resend = { onEvent(EmailFlowEvent.Resend) }
+    when {
+        locked -> {
+            Unit
+        }
+
+        code.checking -> {
+            VytaPrimaryButton(
+                text = stringResource(R.string.code_submit),
+                onClick = {},
+                busyLabel = stringResource(R.string.code_checking_busy),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        needsNewCode -> {
             VytaPrimaryButton(
                 text = resendLabel,
-                onClick = { onEvent(EmailFlowEvent.Resend) },
+                onClick = resend,
                 enabled = !waiting,
                 modifier = Modifier.fillMaxWidth().testTag(AuthTags.FLOW_RESEND),
             )
-        } else {
+        }
+
+        code.problem == CodeProblem.NETWORK -> {
+            VytaPrimaryButton(
+                text = stringResource(R.string.auth_retry),
+                onClick = { onEvent(EmailFlowEvent.SubmitCode) },
+                modifier = Modifier.fillMaxWidth().testTag(AuthTags.FLOW_CODE_RETRY),
+            )
+        }
+
+        else -> {
+            VytaPrimaryButton(
+                text = stringResource(R.string.code_submit),
+                onClick = { onEvent(EmailFlowEvent.SubmitCode) },
+                enabled = code.isFull,
+                disabledReason = stringResource(R.string.code_submit_reason),
+                showReason = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             VytaTextButton(
                 text = resendLabel,
-                onClick = { onEvent(EmailFlowEvent.Resend) },
+                onClick = resend,
                 enabled = !waiting,
                 modifier = Modifier.testTag(AuthTags.FLOW_RESEND),
             )
@@ -215,6 +269,7 @@ internal fun PasswordStep(
     onEvent: (EmailFlowEvent) -> Unit,
     modifier: Modifier,
 ) {
+    SecureWindowEffect()
     val form = state.password
     val register = state.kind == EmailFlowKind.REGISTER
     var passwordShown by rememberSaveable { mutableStateOf(false) }
@@ -231,8 +286,10 @@ internal fun PasswordStep(
                         if (register) R.string.password_submit_register else R.string.password_submit_reset,
                     ),
                 onClick = submit,
-                enabled = block == null && !form.busy,
+                enabled = block == null,
                 disabledReason = block?.let { blockReason(it) },
+                showReason = true,
+                busyLabel = if (form.busy) stringResource(R.string.password_submit_busy) else null,
                 modifier = Modifier.fillMaxWidth().testTag(AuthTags.FLOW_SUBMIT_PASSWORD),
             )
         },
@@ -244,14 +301,20 @@ internal fun PasswordStep(
                     if (register) R.string.password_subtitle_register else R.string.password_subtitle_reset,
                 ),
         )
-        if (state.sentTo.isNotEmpty()) VytaChip(stringResource(R.string.password_email_confirmed, state.sentTo))
+        if (state.kind == EmailFlowKind.REGISTER && state.sentTo.isNotEmpty()) {
+            VytaChip(stringResource(R.string.password_email_confirmed, state.sentTo))
+        } else if (state.kind == EmailFlowKind.RESET) {
+            VytaChip(stringResource(R.string.password_code_confirmed))
+        }
         PasswordErrorBanner(form.error, onEvent)
         VytaTextField(
             value = form.password,
             onValueChange = { onEvent(EmailFlowEvent.PasswordChanged(it)) },
             label = stringResource(R.string.password_label),
+            enabled = !form.busy,
+            contentType = ContentType.NewPassword,
             errorText = passwordFieldError(form),
-            supportingText = stringResource(R.string.password_support),
+            supportingText = passwordRuleText(form),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             passwordToggle = toggle(passwordShown) { passwordShown = !passwordShown },
             modifier = Modifier.testTag(AuthTags.FLOW_PASSWORD),
@@ -261,6 +324,8 @@ internal fun PasswordStep(
             onValueChange = { onEvent(EmailFlowEvent.RepeatChanged(it)) },
             label = stringResource(R.string.password_repeat_label),
             placeholder = stringResource(R.string.password_repeat_placeholder),
+            enabled = !form.busy,
+            contentType = ContentType.NewPassword,
             errorText = if (form.mismatch) stringResource(R.string.password_mismatch) else null,
             supportingText = if (block == null) stringResource(R.string.password_match) else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -292,9 +357,30 @@ private fun blockReason(block: PasswordBlock): String =
 @Composable
 private fun passwordFieldError(form: PasswordState): String? =
     when {
-        form.error == PasswordError.WEAK -> stringResource(R.string.password_error_weak)
-        form.password.isNotEmpty() && form.isTooShort -> stringResource(R.string.password_too_short, form.length)
-        else -> null
+        form.error == PasswordError.WEAK -> {
+            stringResource(R.string.password_error_weak)
+        }
+
+        form.password.isNotEmpty() && form.isTooShort -> {
+            stringResource(R.string.password_too_short, form.length, AuthValidation.PASSWORD_MIN - form.length)
+        }
+
+        form.length > AuthValidation.PASSWORD_MAX -> {
+            stringResource(R.string.password_too_long)
+        }
+
+        else -> {
+            null
+        }
+    }
+
+/** The length rule as a row that turns into "подходит" once it holds. */
+@Composable
+private fun passwordRuleText(form: PasswordState): String =
+    if (form.password.length in AuthValidation.PASSWORD_MIN..AuthValidation.PASSWORD_MAX) {
+        stringResource(R.string.password_rule_ok)
+    } else {
+        stringResource(R.string.password_support)
     }
 
 @Composable

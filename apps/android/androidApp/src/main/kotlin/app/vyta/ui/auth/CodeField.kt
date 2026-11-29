@@ -24,7 +24,9 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
@@ -50,6 +52,8 @@ private val CellGap = 8.dp
  * suggestion all land in the same field, and the cells only draw it. The ViewModel strips non-digits, so a
  * pasted "Код: 123 456" arrives as six digits.
  *
+ * @param readOnly keeps the field focused (and the keyboard up) while a code is being checked; [enabled] is only
+ * turned off when no code can be typed at all (dead or locked).
  * @param errorText marks the cells as invalid (error border and a spoken error), e.g. "Неверный код".
  */
 @Composable
@@ -58,6 +62,7 @@ fun CodeField(
     onDigitsChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    readOnly: Boolean = false,
     errorText: String? = null,
     requestFocus: Boolean = true,
 ) {
@@ -66,11 +71,12 @@ fun CodeField(
     val focused by interaction.collectIsFocusedAsState()
     val focus = remember { FocusRequester() }
     val description = stringResource(R.string.code_field_description)
-    LaunchedEffect(requestFocus, enabled) { if (requestFocus && enabled) runCatching { focus.requestFocus() } }
+    LaunchedEffect(requestFocus, enabled) { if (requestFocus && enabled) focus.requestFocus() }
     BasicTextField(
         value = digits,
         onValueChange = onDigitsChange,
         enabled = enabled,
+        readOnly = readOnly,
         singleLine = true,
         interactionSource = interaction,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -86,7 +92,11 @@ fun CodeField(
                     if (errorText != null) error(errorText)
                 },
         decorationBox = {
-            Row(horizontalArrangement = Arrangement.spacedBy(CellGap), modifier = Modifier.fillMaxWidth()) {
+            // The cells only draw the field: the field itself carries the one spoken description and value.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(CellGap),
+                modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+            ) {
                 repeat(AuthValidation.CODE_LENGTH) { index ->
                     val active =
                         focused && enabled && errorText == null &&
@@ -127,7 +137,12 @@ private fun CodeFieldPreview() {
         androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.L)) {
             CodeField(digits = "", onDigitsChange = {}, requestFocus = false)
             CodeField(digits = "1234", onDigitsChange = {}, requestFocus = false)
-            CodeField(digits = "123456", onDigitsChange = {}, errorText = "Неверный код", requestFocus = false)
+            CodeField(
+                digits = "123456",
+                onDigitsChange = {},
+                errorText = pluralStringResource(R.plurals.code_attempts_left, 3, 3),
+                requestFocus = false,
+            )
             CodeField(digits = "123456", onDigitsChange = {}, enabled = false, requestFocus = false)
         }
     }
