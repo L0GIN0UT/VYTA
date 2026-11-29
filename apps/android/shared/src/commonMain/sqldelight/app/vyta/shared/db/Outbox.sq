@@ -56,5 +56,8 @@ UPDATE outbox SET status = 'dead', last_error = :error WHERE op_id = :opId;
 selectLatestPendingFor:
 SELECT * FROM outbox WHERE entity = :entity AND entity_id = :entityId AND status = 'pending' ORDER BY seq DESC LIMIT 1;
 
+countDeadOrParked:
+SELECT COUNT(*) FROM outbox WHERE status IN ('dead', 'parked');
+
 countPending:
 SELECT COUNT(*) FROM outbox WHERE status = 'pending';

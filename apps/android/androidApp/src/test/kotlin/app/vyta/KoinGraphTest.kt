@@ -5,10 +5,14 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.vyta.shared.auth.StoredSession
 import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.settings.InMemorySettingsStore
+import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.AppScope
+import app.vyta.shared.sync.NetworkMonitor
 import app.vyta.shared.sync.SyncScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.core.KoinApplication
 import org.koin.core.annotation.KoinInternalApi
 import org.koin.dsl.koinApplication
@@ -50,6 +54,12 @@ class KoinGraphTest {
                 }
             }
             single<SyncScheduler> { fakeScheduler }
+            single<NetworkMonitor> {
+                object : NetworkMonitor {
+                    override val isOnline = MutableStateFlow(true)
+                }
+            }
+            single<SettingsStore> { InMemorySettingsStore() }
         }
 
     private fun app(): KoinApplication = koinApplication { modules(appModules() + contextFreeOverrides) }

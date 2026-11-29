@@ -89,6 +89,22 @@ class SyncEngineTest : DbTest() {
         }
 
     @Test
+    fun aSuccessfulRunRecordsWhenItFinishedAndAFailedOneKeepsTheOldTime() =
+        runTest {
+            signInAsOwner()
+            api.pullHandler = { _, _ -> emptyPage("c-1") }
+            env.clock.millis = 5_000L
+            engine().sync()
+            assertEquals("5000", env.syncState.get(SyncStateStore.LAST_SUCCESS_AT))
+
+            env.clock.millis = 9_000L
+            api.pullHandler = { _, _ -> SyncResult.Failure(SyncError.Network) }
+            engine().sync()
+
+            assertEquals("5000", env.syncState.get(SyncStateStore.LAST_SUCCESS_AT))
+        }
+
+    @Test
     fun pullsPageAfterPageResumingFromTheSavedCursor() =
         runTest {
             signInAsOwner()

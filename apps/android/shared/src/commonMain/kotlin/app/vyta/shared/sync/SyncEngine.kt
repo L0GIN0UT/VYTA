@@ -158,6 +158,7 @@ class SyncEngine(
             state.set(SyncStateStore.NOT_BEFORE, (clock.nowMillis() + pause * MILLIS_PER_SECOND).toString())
         } else if (outcome is SyncOutcome.Success) {
             state.remove(SyncStateStore.NOT_BEFORE)
+            state.set(SyncStateStore.LAST_SUCCESS_AT, clock.nowMillis().toString())
         }
         return outcome
     }

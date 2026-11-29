@@ -53,5 +53,7 @@ val syncModule =
         single { OutboxSyncTrigger(get(), get(), get(AppScope), get(DbDispatcher)) }
         single { SyncLifecycle(get(), get(), get(), get(AppScope)) }
         factory { SyncNow(get()) }
+        factory { ObserveSyncStatus(get(), get(), get(DbDispatcher)) }
+        factory { RetryUnsynced(get(), get()) }
         single { AppBootstrap(get(), get()) { get<SyncLifecycle>().start() } }
     }
