@@ -1,0 +1,25 @@
+{
+  "result": "needs_review",
+  "gtin": "04601000000029",
+  "prefill": {
+    "name": "Сомнительный напиток",
+    "brand": "Бренд",
+    "per100": {
+      "kcal": 10.0,
+      "protein": 5.0,
+      "fat": 7.0,
+      "carbs": 9.6,
+      "fiber": null,
+      "sugar": 9.0,
+      "salt": 0.1
+    }
+  },
+  "flags": [
+    "energy_mismatch"
+  ],
+  "attribution": {
+    "source": "off",
+    "license": "ODbL-1.0",
+    "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+  }
+}

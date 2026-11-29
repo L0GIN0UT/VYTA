@@ -1,0 +1,27 @@
+{
+  "foods": [
+    {
+      "id": "018f0000-0000-7000-8000-0000000000a1",
+      "gtin": null,
+      "name": "Овсяная каша",
+      "brand": "Бренд",
+      "per100": {
+        "kcal": 100.0,
+        "protein": 5.0,
+        "fat": 3.0,
+        "carbs": 15.0,
+        "fiber": null,
+        "sugar": null,
+        "salt": null
+      },
+      "source": "admin",
+      "status": "approved",
+      "owned": false,
+      "created_at": 1764000000000,
+      "updated_at": 1764000000000,
+      "units": [],
+      "attribution": null
+    }
+  ],
+  "next_cursor": "eyJ2IjoxLCJvIjoxfQ"
+}

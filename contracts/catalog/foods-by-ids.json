@@ -1,0 +1,61 @@
+{
+  "foods": [
+    {
+      "id": "018f0000-0000-7000-8000-0000000000a1",
+      "gtin": "4601000000012",
+      "name": "Овсяные хлопья",
+      "brand": "Мистраль",
+      "per100": {
+        "kcal": 100.0,
+        "protein": 5.0,
+        "fat": 3.0,
+        "carbs": 15.0,
+        "fiber": 10.0,
+        "sugar": null,
+        "salt": null
+      },
+      "source": "admin",
+      "status": "approved",
+      "owned": false,
+      "created_at": 1764000000000,
+      "updated_at": 1764000000000,
+      "units": [
+        {
+          "id": "018f0000-0000-7000-8000-000000000001",
+          "name": "ложка",
+          "grams": 12.0
+        }
+      ],
+      "attribution": null
+    },
+    {
+      "id": "018f0000-0000-7000-8000-0000000000a2",
+      "gtin": "4601000000029",
+      "name": "Йогурт",
+      "brand": null,
+      "per100": {
+        "kcal": 100.0,
+        "protein": 5.0,
+        "fat": 3.0,
+        "carbs": 15.0,
+        "fiber": null,
+        "sugar": null,
+        "salt": null
+      },
+      "source": "off",
+      "status": "approved",
+      "owned": false,
+      "created_at": 1764000000000,
+      "updated_at": 1764000000000,
+      "units": [],
+      "attribution": {
+        "source": "off",
+        "license": "ODbL-1.0",
+        "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+      }
+    }
+  ],
+  "missing": [
+    "018f0000-0000-7000-8000-0000000000ff"
+  ]
+}
