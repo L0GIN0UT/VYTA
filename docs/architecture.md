@@ -155,7 +155,7 @@ sequenceDiagram
 
 | Таблица | Ключевые поля | Примечания |
 |---|---|---|
-| `users` | id, email (unique, citext), password_hash, role (user/admin), status, created_at | |
+| `users` | id, email (unique, citext), password_hash, role (user/admin), status, session_version, created_at | `session_version` растёт при сбросе пароля и блокировке: вход, проверивший старые данные, отклоняется |
 | `invites` | id, code_hash, created_by, expires_at, used_by, used_at, revoked_at | Код хранится в виде хэша |
 | `refresh_tokens` | id, user_id, token_hash, family_id, expires_at, revoked_at, replaced_by | Ротация + обнаружение повторного использования |
 | `profiles` | user_id, sex, birth_date, height_cm, activity_level, settings (jsonb) | Настройки отображения (приёмы пищи вынесены в `meal_slots`). На клиенте пока локально, см. «Профиль и планы на клиенте» ниже |
@@ -174,6 +174,10 @@ sequenceDiagram
 | `dataset_samples` | id, user_id, photo_key, prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in |
 | `user_sync_state` | user_id (PK), last_seq | Счётчик `server_seq` пользователя; строка блокируется на время push |
 | `sync_ops` | (user_id, op_id) PK, entity, entity_id, request_hash, result (jsonb), received_at | Журнал операций для идемпотентности; хранение 90 дней |
+| `email_codes` | id, purpose (register/password_reset/password_change), email (citext), user_id (CASCADE, NULL только для register), code_hash (HMAC-SHA256 с серверным pepper), attempts, max_attempts, created_by (SET NULL, если код выдал админ), created_at, expires_at, consumed_at, revoked_at | Одноразовые коды из письма; один активный код на (purpose, email); число попыток ограничено; код в открытом виде не хранится |
+| `server_state` | id (всегда 1), sync_epoch | Единственная строка; эпоха синхронизации растёт после восстановления из бэкапа, старые курсоры pull сбрасываются |
+| `job_runs` | name (PK), last_started_at, last_finished_at, last_success_at, last_status (ok/error/running), last_error, last_rows | Последний запуск фоновой задачи; без пользовательских данных |
+| `pending_file_deletions` | id, storage_key (unique), reason, created_at, attempts, next_attempt_at, last_error | Очередь удаления файлов, ставится в той же транзакции, что и удаление владельца |
 
 Ограничения — в схеме, а не только в коде: `CHECK (grams > 0)`, `grams <= 5000` для записи дневника и `<= 2000` для бытовой меры (мл и г считаются 1:1), `date GLOB 'YYYY-MM-DD'`, `updated_at >= created_at`, непустые имена, `CHECK (kg BETWEEN 20 AND 400)`, внешние ключи с индексами, первичный ключ `(user_id, date)` для `diary_days`, `cooked_weight_g <= 50000`, `ml BETWEEN 1 AND 5000`.
 
@@ -255,7 +259,7 @@ sequenceDiagram
 | `POST /v1/photos` | загрузить фото блюда/этикетки → 202 + job_id |
 | `GET /v1/photos/{job_id}` | статус и результат |
 | `GET /v1/me/export?format=json|csv` | экспорт данных |
-| `DELETE /v1/me` | удаление аккаунта |
+| `POST /v1/me/delete` `{password}` → 204 | удаление аккаунта |
 | `/v1/admin/invites`, `/v1/admin/foods/pending`, `/v1/admin/users`, `/v1/admin/worker-status` | админка (role = admin) |
 | `GET /health`, `GET /ready` | liveness / readiness |
 
@@ -271,7 +275,9 @@ sequenceDiagram
 - Фото без opt-in удаляются после обработки; удаление аккаунта каскадно удаляет данные и файлы.
 - Секреты — только через переменные окружения / docker secrets, не в репозитории.
 - Наружу открыт только `cloudflared`; PostgreSQL, воркер и VLM не публикуются.
-- Удаление аккаунта (`DELETE /v1/me`, ещё не реализовано): `refresh_tokens` и `invites` связаны с `users` через `ON DELETE CASCADE`. Чтобы не получить взаимную блокировку с конкурирующим refresh (он берёт advisory-lock семейства, затем блокирует строку токена), порядок такой: сначала `SELECT ... FROM refresh_tokens WHERE user_id = :id ORDER BY id FOR UPDATE`, затем `DELETE FROM users`; при ошибке `40P01` (deadlock) — повторить транзакцию.
+- Удаление аккаунта (`POST /v1/me/delete`, ещё не реализовано): `refresh_tokens` и `invites` связаны с `users` через `ON DELETE CASCADE`. Порядок блокировок: сначала `SELECT ... FROM refresh_tokens WHERE user_id = :id ORDER BY id FOR UPDATE`, затем `user_sync_state` (`FOR UPDATE`), затем `DELETE FROM users` (`lock_user_for_deletion` в `app/services/sessions.py`). `DELETE` берёт `FOR UPDATE` на строке пользователя, а она конфликтует с `FOR KEY SHARE` от вставки токена и от push синхронизации (push держит `user_sync_state` и затем берёт этот `KEY SHARE`), поэтому счётчик синхронизации нужно заблокировать до удаления. При ошибке `40P01` (deadlock) транзакция повторяется.
+- Канонический порядок блокировок: `refresh_tokens` (по `id`) → `user_sync_state` → строка `users`. Refresh/logout/обнаружение повторного использования после advisory-lock семейства блокируют ВСЕ токены семейства по `id` и только потом перечитывают предъявленный токен (иначе при самом большом `id` порядок инвертируется относительно массового отзыва). Блокировка/разблокировка/сброс и смена пароля берут строку `users` как `FOR NO KEY UPDATE` только через `lock_user_for_credential_change` (токены, затем строка пользователя; `lock_user` всегда идёт после `lock_user_tokens`), чтобы не конфликтовать с `KEY SHARE` вставки токена, и `user_sync_state` им не нужен. Порядок по `id` (UUIDv7) важен только как единый для всех. Предполагается `READ COMMITTED`.
+- Сессии после сброса пароля, смены пароля и блокировки: все refresh-токены отзываются и `users.session_version` увеличивается. Access-токен несёт claim `sv` (версия на момент выдачи); `current_user` сравнивает его с `users.session_version`, поэтому старые access-токены перестают действовать сразу, а не через `JWT_ACCESS_TTL_S`. Login после Argon2 перечитывает строку `FOR SHARE` и отклоняет вход, если версия изменилась; обновление хэша пароля (rehash) выполняется отдельной короткой транзакцией с условием `WHERE password_hash = :old AND session_version = :sv`, без Argon2 под блокировками.
 
 ## 9. Развёртывание
 

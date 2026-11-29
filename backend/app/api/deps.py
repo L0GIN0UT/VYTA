@@ -115,6 +115,9 @@ async def current_user(
     # Disabled users are cut off immediately, not only when the access token expires.
     if user is None or user.status is not UserStatus.ACTIVE:
         raise TokenInvalid
+    # A password reset/change or a disable bumps session_version: older access tokens die at once.
+    if user.session_version != claims.session_version:
+        raise TokenInvalid
     return user
 
 

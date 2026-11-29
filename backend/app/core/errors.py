@@ -1,7 +1,7 @@
 """Domain exceptions and their single mapping to RFC 9457 problem+json responses."""
 
 from http import HTTPStatus
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import structlog
 from fastapi import FastAPI, Request
@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
 log = structlog.get_logger()
+RESERVED_PROBLEM_KEYS = frozenset({"type", "title", "status", "code", "detail"})
 
 
 class DomainError(Exception):
@@ -22,6 +23,8 @@ class DomainError(Exception):
         super().__init__(detail or self.title)
         self.detail = detail
         self.headers = headers
+        # Extra problem+json members (machine-readable, never user data).
+        self.extra: dict[str, Any] = {}
 
 
 class InviteInvalid(DomainError):
@@ -68,9 +71,15 @@ class InvalidCursor(DomainError):
 
 
 class CursorReset(DomainError):
-    """Cursor is ahead of the server (e.g. restored backup): client must re-pull from scratch."""
+    """Cursor is invalid for this server state (ahead after a restore, or the epoch changed):
+    the client must re-pull from scratch. `reason` is a machine-readable problem member."""
 
-    status, code, title = 409, "cursor_reset", "Sync cursor is ahead of the server"
+    status, code, title = 409, "cursor_reset", "Sync cursor must be reset"
+
+    def __init__(self, reason: Literal["epoch_changed", "ahead"] | None = None) -> None:
+        super().__init__()
+        if reason is not None:
+            self.extra = {"reason": reason}
 
 
 class BatchInvalid(DomainError):
@@ -113,6 +122,50 @@ class UpstreamUnavailable(DomainError):
         super().__init__(headers={"Retry-After": str(retry_after_s), "Cache-Control": "no-store"})
 
 
+class TemporarilyUnavailable(DomainError):
+    """Generic transient contention (e.g. a lock timeout): retry later."""
+
+    status, code, title = 503, "temporarily_unavailable", "Temporarily unavailable, retry later"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(headers={"Retry-After": str(retry_after_s)})
+
+
+class ModerationConflict(DomainError):
+    """The moderator decided on a stale version of the food (it changed in the meantime)."""
+
+    status, code, title = 409, "moderation_conflict", "The food was changed; reload and retry"
+
+
+class EmailCodeInvalid(DomainError):
+    """Uniform for wrong, expired, used and over-attempted codes (and disabled accounts)."""
+
+    status, code, title = 400, "code_invalid", "Code is invalid or expired"
+
+
+class EmailCodeCooldown(DomainError):
+    """A new code was requested too soon after the previous one."""
+
+    status, code, title = 429, "code_cooldown", "Wait before requesting another code"
+
+    def __init__(self, retry_after_s: int) -> None:
+        super().__init__(headers={"Retry-After": str(retry_after_s)})
+
+
+class LastAdmin(DomainError):
+    status, code, title = 409, "last_admin", "The last active administrator cannot be removed"
+
+
+class CannotModifySelf(DomainError):
+    status, code, title = 409, "cannot_modify_self", "You cannot do this to your own account"
+
+
+class PasswordMismatch(DomainError):
+    # 403, not 401: the session is valid, only the re-confirmation failed (a 401 would make the
+    # client drop its tokens and log the user out).
+    status, code, title = 403, "invalid_password", "Password is incorrect"
+
+
 class RateLimited(DomainError):
     status, code, title = 429, "rate_limited", "Too many requests"
 
@@ -128,6 +181,9 @@ def problem(
     headers: dict[str, str] | None = None,
     **extra: Any,
 ) -> JSONResponse:
+    clash = RESERVED_PROBLEM_KEYS & extra.keys()
+    if clash:
+        raise ValueError(f"problem extra members must not override {sorted(clash)}")
     body: dict[str, Any] = {"type": "about:blank", "title": title, "status": status, "code": code}
     if detail is not None:
         body["detail"] = detail
@@ -137,7 +193,7 @@ def problem(
 
 async def _domain_error(_: Request, exc: Exception) -> JSONResponse:
     exc = cast(DomainError, exc)
-    return problem(exc.status, exc.code, exc.title, exc.detail, exc.headers)
+    return problem(exc.status, exc.code, exc.title, exc.detail, exc.headers, **exc.extra)
 
 
 async def _validation_error(_: Request, exc: Exception) -> JSONResponse:

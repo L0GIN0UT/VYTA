@@ -370,3 +370,103 @@ async def test_sync_checks_reject_bad_rows(api_app: FastAPI, admin: User) -> Non
     # Catalog (non-user) rows may be implausible: upstream data is noisy.
     async with api_app.state.engine.begin() as conn:
         await conn.execute(text(render(k=950, p=0, f=0, c=0, fi="NULL", s="NULL", src="off")))
+
+
+def test_single_alembic_head() -> None:
+    from alembic.script import ScriptDirectory
+
+    heads = ScriptDirectory.from_config(_alembic_config()).get_heads()
+    assert len(heads) == 1, heads
+
+
+@pytest.mark.filterwarnings("ignore:Computed default on:UserWarning")  # alembic check
+async def test_lifecycle_schema_matches_models_and_roundtrips(clean_db: str) -> None:
+    engine = create_async_engine(clean_db, poolclass=NullPool)
+    try:
+        await alembic_upgrade()
+        await asyncio.to_thread(command.check, _alembic_config())
+        assert await _scalar(engine, "SELECT sync_epoch FROM server_state WHERE id = 1") == 1
+        assert await _scalar(engine, "SELECT count(*) FROM server_state") == 1
+        fk_action = await _scalar(
+            engine,
+            "SELECT confdeltype::text FROM pg_constraint "
+            "WHERE conrelid = 'email_codes'::regclass AND contype = 'f' "
+            "AND conname LIKE '%created_by%'",
+        )
+        assert fk_action == "n"
+
+        await alembic_downgrade("0004")
+        for table in ("email_codes", "server_state", "job_runs", "pending_file_deletions"):
+            assert await _scalar(engine, "SELECT to_regclass(:t) IS NULL", t=table) is True
+        assert (
+            await _scalar(
+                engine,
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_name = 'users' AND column_name = 'session_version'",
+            )
+        ) == 0
+        await alembic_upgrade()
+    finally:
+        await engine.dispose()
+
+
+EMAIL_CODE_INSERT = (
+    "INSERT INTO email_codes "
+    "(id, purpose, email, user_id, code_hash, created_at, expires_at{cols}) "
+    "VALUES (gen_random_uuid(), '{purpose}', '{email}', {user}, :h, now(), "
+    "now() + interval '15 minutes'{vals})"
+)
+
+
+def _code_sql(
+    purpose: str = "password_reset",
+    email: str = "a@example.com",
+    user: str = "CAST(:u AS uuid)",
+    cols: str = "",
+    vals: str = "",
+) -> str:
+    return EMAIL_CODE_INSERT.format(purpose=purpose, email=email, user=user, cols=cols, vals=vals)
+
+
+async def test_lifecycle_checks_reject_bad_rows(api_app: FastAPI, admin: User) -> None:
+    uid = str(admin.id)
+    h = "a" * 64
+    bad = [
+        _code_sql(purpose="bogus"),
+        _code_sql(purpose="register"),  # register must not carry a user
+        _code_sql(user="NULL"),  # non-register must carry a user
+        _code_sql(cols=", attempts", vals=", -1"),
+        _code_sql(cols=", max_attempts", vals=", 0"),
+        _code_sql(cols=", attempts, max_attempts", vals=", 6, 5"),
+        _code_sql().replace(":h", "'short'"),
+        _code_sql().replace("now() + interval '15 minutes'", "now()"),
+        _code_sql(cols=", consumed_at, revoked_at", vals=", now(), now()"),
+        "INSERT INTO pending_file_deletions (id, storage_key, reason) "
+        "VALUES (gen_random_uuid(), 'k2', '')",
+        "INSERT INTO server_state (id, sync_epoch) VALUES (2, 1)",
+        "UPDATE server_state SET sync_epoch = 0",
+        "INSERT INTO job_runs (name, last_status) VALUES ('x', 'weird')",
+        "INSERT INTO pending_file_deletions (id, storage_key, reason) "
+        "VALUES (gen_random_uuid(), 'k', 'r'), (gen_random_uuid(), 'k', 'r')",
+    ]
+    for sql in bad:
+        async with api_app.state.engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(text(sql), {"u": uid, "h": h})
+
+    async with api_app.state.engine.begin() as conn:
+        await conn.execute(text(_code_sql(email="B@Example.com")), {"u": uid, "h": h})
+        await conn.execute(text(_code_sql(purpose="register", user="NULL")), {"h": h})
+    # one active code per (purpose, e-mail), e-mail compared case-insensitively
+    async with api_app.state.engine.connect() as conn:
+        with pytest.raises(IntegrityError):
+            await conn.execute(text(_code_sql(email="b@example.com")), {"u": uid, "h": h})
+    # a consumed or revoked code frees the slot
+    async with api_app.state.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE email_codes SET revoked_at = now() WHERE email = 'b@example.com'")
+        )
+        await conn.execute(text(_code_sql(email="b@example.com")), {"u": uid, "h": h})
+        await conn.execute(text("DELETE FROM users WHERE id = CAST(:u AS uuid)"), {"u": uid})
+    # deleting the user removes their codes (register codes have no user and stay)
+    assert await count_rows(api_app, "email_codes") == 1

@@ -55,7 +55,12 @@ async def test_password_hash_is_argon2id_and_verifies() -> None:
 
 
 def _token(**kwargs: object) -> str:
-    base: dict[str, object] = {"user_id": uuid.uuid4(), "role": "user", "secret": SECRET}
+    base: dict[str, object] = {
+        "user_id": uuid.uuid4(),
+        "role": "user",
+        "session_version": 0,
+        "secret": SECRET,
+    }
     base.update(kwargs)
     return security.create_access_token(now=NOW, ttl_s=900, **base)  # type: ignore[arg-type]
 
@@ -107,6 +112,7 @@ def test_access_token_requires_audience_and_type() -> None:
     base: dict[str, object] = {
         "sub": str(uuid.uuid4()),
         "role": "user",
+        "sv": 0,
         "iat": int(now.timestamp()),
         "exp": int(now.timestamp()) + 600,
         "jti": "j",
@@ -121,6 +127,7 @@ def test_access_token_requires_audience_and_type() -> None:
         {**base, "typ": "refresh"},
         {k: v for k, v in base.items() if k != "aud"},
         {k: v for k, v in base.items() if k != "typ"},
+        {k: v for k, v in base.items() if k != "sv"},
     ):
         with pytest.raises(security.AccessTokenError):
             security.decode_access_token(

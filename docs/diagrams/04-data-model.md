@@ -177,6 +177,53 @@ erDiagram
 
 `barcode_lookups` намеренно без столбца пользователя: не хранится, кто что сканировал. Временные сбои не кэшируются. Частичный индекс `ix_barcode_lookups_food_id` — по внешнему ключу.
 
+## Сервер: администрирование и жизненный цикл данных (схема, 4.8/4.9)
+
+Миграция `20261129_0005_admin_and_lifecycle`. `users.session_version` (int, по умолчанию 0) растёт при сбросе пароля и блокировке. `email_codes` — одноразовые коды из письма (регистрация, забытый пароль, смена пароля; админский сброс — запасной путь). Хэш кода — HMAC-SHA256 с серверным pepper из окружения: 6-значный код против голого хэша подбирается мгновенно. Один активный код на пару (purpose, email) — частичный уникальный индекс. `created_by` — `ON DELETE SET NULL`.
+
+```mermaid
+erDiagram
+    users |o--o{ email_codes : "для (user_id, CASCADE)"
+    users |o--o{ email_codes : "выдал (created_by, SET NULL)"
+
+    email_codes {
+        uuid id PK "UUIDv7"
+        varchar purpose "register, password_reset, password_change"
+        citext email "до создания пользователя тоже"
+        uuid user_id FK "NULL только для register"
+        varchar code_hash "HMAC-SHA256, 64 символа"
+        int attempts "от 0 до max_attempts"
+        smallint max_attempts "больше 0, по умолчанию 5"
+        uuid created_by FK "nullable, админ"
+        timestamptz created_at
+        timestamptz expires_at "больше created_at"
+        timestamptz consumed_at "не вместе с revoked_at"
+        timestamptz revoked_at
+    }
+    server_state {
+        smallint id PK "всегда 1"
+        bigint sync_epoch "не меньше 1"
+    }
+    job_runs {
+        text name PK
+        timestamptz last_started_at
+        timestamptz last_finished_at
+        timestamptz last_success_at
+        varchar last_status "ok, error, running"
+        varchar last_error "до 500 символов"
+        bigint last_rows
+    }
+    pending_file_deletions {
+        uuid id PK
+        text storage_key UK
+        varchar reason
+        timestamptz created_at
+        int attempts
+        timestamptz next_attempt_at "индекс"
+        varchar last_error
+    }
+```
+
 ## Сервер: планируется
 
 Таблицы из архитектуры (§5), которых в коде ещё нет.
