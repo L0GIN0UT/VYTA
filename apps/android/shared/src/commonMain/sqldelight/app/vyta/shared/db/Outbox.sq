@@ -11,8 +11,11 @@ CREATE TABLE outbox (
     created_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     last_error TEXT,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dead'))
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dead', 'parked'))
 );
+
+-- Pull applying looks up the pending op of an entity before overwriting its row.
+CREATE INDEX outbox_entity_idx ON outbox (entity, entity_id, status);
 
 insertOp:
 INSERT INTO outbox (op_id, entity, entity_id, op_type, payload, created_at) VALUES (?, ?, ?, ?, ?, ?);
@@ -31,6 +34,27 @@ UPDATE outbox SET attempts = attempts + 1, last_error = :error WHERE op_id = :op
 
 markDead:
 UPDATE outbox SET status = 'dead' WHERE op_id = ?;
+
+-- 'parked' ops were understood by the server as "unknown entity": kept for a newer app version, never sent again before.
+parkWithError:
+UPDATE outbox SET status = 'parked', last_error = :error WHERE op_id = :opId;
+
+requeueDead:
+UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL
+WHERE status IN ('dead', 'parked') AND last_error IN :codes;
+
+requeueAllDead:
+UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL WHERE status IN ('dead', 'parked');
+
+countOutstandingDeleteOps:
+SELECT COUNT(*) FROM outbox
+WHERE entity = :entity AND entity_id = :entityId AND op_type = 'delete' AND status IN ('pending', 'parked');
+
+markDeadWithError:
+UPDATE outbox SET status = 'dead', last_error = :error WHERE op_id = :opId;
+
+selectLatestPendingFor:
+SELECT * FROM outbox WHERE entity = :entity AND entity_id = :entityId AND status = 'pending' ORDER BY seq DESC LIMIT 1;
 
 countPending:
 SELECT COUNT(*) FROM outbox WHERE status = 'pending';

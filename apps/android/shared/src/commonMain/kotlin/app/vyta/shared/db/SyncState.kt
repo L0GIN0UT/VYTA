@@ -9,8 +9,22 @@ interface SyncStateStore {
 
     suspend fun set(key: String, value: String)
 
+    suspend fun remove(key: String)
+
     companion object {
         const val PULL_CURSOR = "pull_cursor"
+
+        /** App version that last ran a sync; a change requeues parked ops. */
+        const val APP_VERSION = "app_version"
+
+        /** Set when a pull skipped a row it could not decode or validate; cleared by the re-pull after an upgrade. */
+        const val PULL_SKIPPED = "pull_skipped"
+
+        /** Epoch millis before which the server asked us not to sync again (Retry-After). */
+        const val NOT_BEFORE = "not_before"
+
+        /** Present once a pull from the start of the server history has reached its end (see MealSlotEditGate). */
+        const val INITIAL_PULL_COMPLETE = "initial_pull_complete"
     }
 }
 
@@ -23,5 +37,9 @@ class SqlDelightSyncStateStore(
 
     override suspend fun set(key: String, value: String) {
         withContext(dispatcher) { database.syncStateQueries.upsertState(key, value) }
+    }
+
+    override suspend fun remove(key: String) {
+        withContext(dispatcher) { database.syncStateQueries.deleteState(key) }
     }
 }

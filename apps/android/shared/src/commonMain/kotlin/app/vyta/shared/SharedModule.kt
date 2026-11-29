@@ -20,6 +20,7 @@ import app.vyta.shared.diary.AddWater
 import app.vyta.shared.diary.CopyDiaryEntries
 import app.vyta.shared.diary.DeleteDiaryEntry
 import app.vyta.shared.diary.DiaryRepository
+import app.vyta.shared.diary.MealSlotEditGate
 import app.vyta.shared.diary.MealSlotRepository
 import app.vyta.shared.diary.ObserveDay
 import app.vyta.shared.diary.RenameMealSlot
@@ -38,12 +39,19 @@ import app.vyta.shared.food.SaveRecipe
 import app.vyta.shared.food.SqlDelightFoodRepository
 import app.vyta.shared.food.SqlDelightRecipeRepository
 import app.vyta.shared.food.ToggleFavorite
+import app.vyta.shared.sync.SyncLock
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+/** Without timeouts a stalled connection would hold the sync lock (and the worker) indefinitely. */
+const val REQUEST_TIMEOUT_MILLIS = 60_000L
+const val CONNECT_TIMEOUT_MILLIS = 15_000L
+const val SOCKET_TIMEOUT_MILLIS = 30_000L
 
 /**
  * Builds the app HTTP client. When [apiConfig] and [sessions] are given, a bearer token is attached (to that
@@ -59,10 +67,18 @@ fun createHttpClient(
         install(ContentNegotiation) {
             json(AuthJson)
         }
+        install(HttpTimeout) {
+            requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
+            connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
+            socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
+        }
     }.also { client -> if (apiConfig != null && sessions != null) client.installBearerRefresh(apiConfig, sessions) }
 
 /** Qualifier of the CoroutineDispatcher used for all database work; provided by the platform module. */
 val DbDispatcher = named("db")
+
+/** Qualifier of the CoroutineDispatcher for CPU-light background coordination (sync scope). */
+val DefaultDispatcher = named("default")
 
 /**
  * Platform-independent Koin bindings. Platform modules provide the database driver, HTTP engine
@@ -73,12 +89,14 @@ val sharedModule =
         single<AppClock> { SystemAppClock }
         single<IdGenerator> { UuidV7Generator(get()) }
         single { OutboxWriter(get<VytaDatabase>().outboxQueries, get(), get()) }
+        single { SyncLock() }
         single<SyncStateStore> { SqlDelightSyncStateStore(get(), get(DbDispatcher)) }
         single<LocalDataGuard> { SqlDelightLocalDataGuard(get(), get(DbDispatcher)) }
         single<FoodRepository> { SqlDelightFoodRepository(get(), get(), get(), get(DbDispatcher)) }
         single<RecipeRepository> { SqlDelightRecipeRepository(get(), get(), get(), get(DbDispatcher)) }
         single<DiaryRepository> { SqlDelightDiaryRepository(get(), get(), get(), get(), get(DbDispatcher)) }
         single<MealSlotRepository> { SqlDelightMealSlotRepository(get(), get(), get(), get(), get(DbDispatcher)) }
+        single { MealSlotEditGate(get(), get()) }
         factory { SaveManualFood(get(), get(), get(), get()) }
         factory { ToggleFavorite(get()) }
         factory { ComputeRecipePer100(get()) }
@@ -91,8 +109,8 @@ val sharedModule =
         factory { UndoWater(get()) }
         factory { SetDayCompleted(get()) }
         factory { ObserveDay(get()) }
-        factory { RenameMealSlot(get()) }
-        factory { AddMealSlot(get()) }
-        factory { SetMealSlotHidden(get()) }
-        factory { ReorderMealSlots(get()) }
+        factory { RenameMealSlot(get(), get()) }
+        factory { AddMealSlot(get(), get()) }
+        factory { SetMealSlotHidden(get(), get()) }
+        factory { ReorderMealSlots(get(), get()) }
     }

@@ -1,5 +1,6 @@
 package app.vyta.shared
 
+import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import app.vyta.shared.auth.ApiConfig
@@ -7,6 +8,11 @@ import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.auth.createAndroidTokenStore
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.db.clampPendingOutboxPayloads
+import app.vyta.shared.sync.AndroidSyncLogger
+import app.vyta.shared.sync.SyncLogger
+import app.vyta.shared.sync.SyncScheduler
+import app.vyta.shared.sync.WorkManagerSyncScheduler
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineDispatcher
@@ -18,9 +24,26 @@ private const val DATABASE_NAME = "vyta.db"
 
 val androidSharedModule =
     module {
-        single<SqlDriver> { AndroidSqliteDriver(VytaDatabase.Schema, androidContext(), DATABASE_NAME) }
+        // Foreign keys are intentionally NOT enabled (the default): references between synced rows are soft
+        // (a pulled unit may arrive before its food), see ADR-0008 D3. Do not turn PRAGMA foreign_keys on.
+        single<SqlDriver> {
+            AndroidSqliteDriver(
+                VytaDatabase.Schema,
+                androidContext(),
+                DATABASE_NAME,
+                callback =
+                    AndroidSqliteDriver.Callback(
+                        VytaDatabase.Schema,
+                        // Migration 2.sqm clamps out-of-range values; pending ops must carry the clamped ones.
+                        AfterVersion(2) { clampPendingOutboxPayloads(it) },
+                    ),
+            )
+        }
         single { VytaDatabase(get()) }
         single<HttpClient> { createHttpClient(OkHttp.create(), get<ApiConfig>()) { get<SessionManager>() } }
         single<TokenStore> { createAndroidTokenStore(androidContext()) }
         single<CoroutineDispatcher>(DbDispatcher) { Dispatchers.IO }
+        single<CoroutineDispatcher>(DefaultDispatcher) { Dispatchers.Default }
+        single<SyncScheduler> { WorkManagerSyncScheduler(androidContext(), get()) }
+        single<SyncLogger> { AndroidSyncLogger }
     }

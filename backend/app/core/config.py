@@ -29,6 +29,10 @@ class Settings(DatabaseSettings):
     ARGON2_MAX_CONCURRENCY: int = Field(default=3, gt=0)
     MAX_REQUEST_BODY_BYTES: int = Field(default=64 * 1024, gt=0)
 
+    DB_POOL_SIZE: int = Field(default=5, gt=0)
+    DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
+    DB_POOL_TIMEOUT_S: float = Field(default=10.0, gt=0)
+
     # Rate limits (in-memory, per process; see app/core/ratelimit.py).
     LOGIN_IP_RATE_LIMIT: int = Field(default=30, gt=0)
     LOGIN_IP_RATE_WINDOW_S: int = Field(default=15 * 60, gt=0)
@@ -36,6 +40,27 @@ class Settings(DatabaseSettings):
     LOGIN_RATE_WINDOW_S: int = Field(default=15 * 60, gt=0)
     REGISTER_RATE_LIMIT: int = Field(default=5, gt=0)
     REGISTER_RATE_WINDOW_S: int = Field(default=3600, gt=0)
+
+    # Sync (docs/architecture.md section 6). Limits are mirrored by the client where noted.
+    SYNC_MAX_PUSH_OPS: int = Field(default=100, gt=0)
+    SYNC_MAX_OP_PAYLOAD_BYTES: int = Field(default=8192, gt=0)
+    SYNC_PUSH_MAX_BODY_BYTES: int = Field(default=262_144, gt=0)
+    SYNC_PULL_DEFAULT_LIMIT: int = Field(default=200, gt=0)
+    SYNC_PULL_MAX_LIMIT: int = Field(default=500, gt=0)
+    # Client clocks further ahead than this are clamped to server time (ADR-0004).
+    SYNC_CLOCK_SKEW_TOLERANCE_MS: int = Field(default=5 * 60_000, ge=0)
+    # A push holds the user's counter lock for the whole batch: bound waiting and run time so a
+    # stuck writer cannot pin pool connections (lock timeout -> 503 retryable).
+    SYNC_LOCK_TIMEOUT_MS: int = Field(default=5000, gt=0)
+    SYNC_STATEMENT_TIMEOUT_MS: int = Field(default=15_000, gt=0)
+    SYNC_OPS_RETENTION_DAYS: int = Field(default=90, gt=0)
+    SYNC_RETRY_AFTER_S: int = Field(default=2, gt=0)
+    # Rate limits are in-memory and per process (see app/core/ratelimit.py).
+    SYNC_PUSH_RATE_LIMIT: int = Field(default=60, gt=0)
+    SYNC_PUSH_RATE_WINDOW_S: int = Field(default=60, gt=0)
+    SYNC_PULL_RATE_LIMIT: int = Field(default=120, gt=0)
+    SYNC_PULL_RATE_WINDOW_S: int = Field(default=60, gt=0)
+
     # Only enable behind a trusted reverse proxy (cloudflared) that sets CF-Connecting-IP and is
     # the sole way to reach the app. Otherwise clients could spoof the header to dodge limits.
     TRUST_PROXY_HEADERS: bool = False
