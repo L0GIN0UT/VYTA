@@ -2,6 +2,7 @@ package app.vyta.shared.auth
 
 import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.sync.SyncLock
+import app.vyta.shared.sync.SyncLogger
 import app.vyta.shared.sync.SyncScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -29,7 +30,7 @@ interface AuthRepository {
 
     suspend fun login(email: String, password: String): AuthResult<User>
 
-    /** Always clears the local session, even if the network call fails. */
+    /** Always clears the local session and the local data, even if the network call fails. */
     suspend fun logout()
 }
 
@@ -38,12 +39,14 @@ interface AuthRepository {
  * to this user (adopt, keep or wipe) BEFORE the session starts, and only then is a sync requested, so no
  * push can mix two accounts. Both steps wait for a running sync of the previous session ([SyncLock]).
  */
+@Suppress("LongParameterList") // injected collaborators
 class DefaultAuthRepository(
     private val api: AuthApi,
     private val sessions: SessionManager,
     private val guard: LocalDataGuard,
     private val syncScheduler: SyncScheduler,
     private val syncLock: SyncLock,
+    private val logger: SyncLogger? = null,
     // The revoke timeout must run on a real clock: under a test scheduler a virtual-time timeout would
     // fire before an HTTP engine running on real threads could answer.
     private val revokeDispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -94,9 +97,31 @@ class DefaultAuthRepository(
 
     override suspend fun logout() {
         val refresh = sessions.refreshToken()
+        // Before the session goes: if the process dies right after, the next start still finds the marker.
+        guarded("sign-out marker failed") { guard.markWipePending() }
         sessions.clear()
-        syncLock.exclusive { Unit }
+        wipeLocalData()
         if (refresh != null) revoke(refresh)
+    }
+
+    /** Waits for a sync of the old session to stop, then takes the synced data off the phone (offline too). */
+    private suspend fun wipeLocalData() {
+        syncLock.exclusive { guarded("sign-out wipe failed") { guard.onLogout() } }
+    }
+
+    /**
+     * Sign-out must complete whatever the local database does. A failure is logged by class name only; the guard's
+     * "wipe pending" marker makes the next start and the next login repeat the wipe.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun guarded(failure: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger?.warn("$failure: ${e::class.simpleName}")
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")

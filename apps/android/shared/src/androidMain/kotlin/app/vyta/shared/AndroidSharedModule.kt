@@ -1,5 +1,6 @@
 package app.vyta.shared
 
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
@@ -36,11 +37,17 @@ val androidSharedModule =
                 androidContext(),
                 DATABASE_NAME,
                 callback =
-                    AndroidSqliteDriver.Callback(
+                    object : AndroidSqliteDriver.Callback(
                         VytaDatabase.Schema,
                         // Migration 2.sqm clamps out-of-range values; pending ops must carry the clamped ones.
                         AfterVersion(2) { clampPendingOutboxPayloads(it) },
-                    ),
+                    ) {
+                        override fun onOpen(db: SupportSQLiteDatabase) {
+                            super.onOpen(db)
+                            // A sign-out wipe must not leave the deleted diary readable in free pages of the file.
+                            db.query("PRAGMA secure_delete = ON").close()
+                        }
+                    },
             )
         }
         single { VytaDatabase(get()) }

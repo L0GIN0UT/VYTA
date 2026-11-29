@@ -15,27 +15,60 @@ import kotlinx.serialization.SerializationException
 /** Requests carrying this attribute are sent without a bearer token and never trigger a refresh. */
 val SkipAuthKey = AttributeKey<Boolean>("vyta.skipAuth")
 
+/** Raw outcome of a call to the API: either a decoded body or what the server (or the network) said. */
+internal sealed interface ProblemCall<out T> {
+    data class Success<T>(
+        val value: T,
+    ) : ProblemCall<T>
+
+    /** A non-2xx answer: HTTP [status], the problem `code` if the body had one, and the `Retry-After` seconds. */
+    data class Problem(
+        val status: Int,
+        val code: String?,
+        val retryAfterSeconds: Long?,
+    ) : ProblemCall<Nothing>
+
+    /** The answer could not be decoded; only the exception class name is kept, never the body. */
+    data class Malformed(
+        val reason: String?,
+    ) : ProblemCall<Nothing>
+
+    data object Network : ProblemCall<Nothing>
+}
+
+/**
+ * The one place that talks HTTP for the auth-style endpoints: decodes a 2xx body into [T] (nothing for [Unit]) and
+ * turns everything else into a [ProblemCall]; callers map it to their own typed error.
+ */
 @Suppress("TooGenericExceptionCaught")
-internal suspend inline fun <reified T> HttpClient.callJson(block: HttpRequestBuilder.() -> Unit): AuthResult<T> =
+internal suspend inline fun <reified T> HttpClient.callProblem(block: HttpRequestBuilder.() -> Unit): ProblemCall<T> =
     try {
         val response = request(HttpRequestBuilder().apply(block))
         if (response.status.isSuccess()) {
             @Suppress("UNCHECKED_CAST")
-            AuthResult.Success(if (T::class == Unit::class) Unit as T else response.body<T>())
+            ProblemCall.Success(if (T::class == Unit::class) Unit as T else response.body<T>())
         } else {
-            AuthResult.Failure(response.toError())
+            response.toProblem()
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: SerializationException) {
-        AuthResult.Failure(AuthError.Unknown(null, e::class.simpleName))
+        ProblemCall.Malformed(e::class.simpleName)
     } catch (ignored: Exception) {
-        AuthResult.Failure(AuthError.Network)
+        ProblemCall.Network
     }
 
-internal suspend fun HttpResponse.toError(): AuthError {
+internal suspend inline fun <reified T> HttpClient.callJson(block: HttpRequestBuilder.() -> Unit): AuthResult<T> =
+    when (val call = callProblem<T>(block)) {
+        is ProblemCall.Success -> AuthResult.Success(call.value)
+        is ProblemCall.Problem -> AuthResult.Failure(mapProblem(call.status, call.code, call.retryAfterSeconds))
+        is ProblemCall.Malformed -> AuthResult.Failure(AuthError.Unknown(null, call.reason))
+        ProblemCall.Network -> AuthResult.Failure(AuthError.Network)
+    }
+
+internal suspend fun HttpResponse.toProblem(): ProblemCall.Problem {
     val problem =
         runCatching { AuthJson.decodeFromString(ProblemDetails.serializer(), bodyAsText()) }.getOrNull()
     val retryAfter = headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull()
-    return mapProblem(status.value, problem?.code, retryAfter)
+    return ProblemCall.Problem(status.value, problem?.code, retryAfter)
 }

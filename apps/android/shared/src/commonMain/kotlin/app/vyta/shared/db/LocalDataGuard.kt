@@ -1,5 +1,7 @@
 package app.vyta.shared.db
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
 import app.vyta.shared.diary.seedDefaults
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -25,6 +27,13 @@ enum class LoginDataOutcome {
 /**
  * Guards against mixing data of two accounts in one local database. The owner user id lives in `app_meta`.
  * The sync engine (slice 4.4) must call [canSync] and refuse to push when it is false.
+ *
+ * Only an explicit sign-out ([onLogout]) wipes. A session that ends by itself (revoked or expired refresh token)
+ * keeps the data and the outbox, so the same user's next login loses nothing.
+ *
+ * The profile and goal plans are not synced yet, so they survive sign-out. When they become synced they must move
+ * into the sign-out wipe set, the "has a plan" routing must wait for the initial pull, and their migration must
+ * queue the existing local rows as upserts.
  */
 interface LocalDataGuard {
     suspend fun ownerUserId(): String?
@@ -34,11 +43,33 @@ interface LocalDataGuard {
 
     /** True only if the local data belongs to [userId]. */
     suspend fun canSync(userId: String): Boolean
+
+    /**
+     * Stores the "wipe pending" marker. Call it FIRST on sign-out, before the session is cleared: if the process dies
+     * in between, the next start ([finishPendingWipe]) still finds the marker and wipes.
+     */
+    suspend fun markWipePending()
+
+    /**
+     * Call on sign-out: wipes everything the server holds a copy of (diary, foods, recipes, favourites, meal slots,
+     * the outbox and the sync state) so the phone keeps no diary of the account. The profile and the goal plans stay
+     * (they are not synced yet) together with the owner, so the same user signing back in keeps them and a different
+     * user still triggers the full wipe of [onLogin]. The server's `not_before` pause is kept. Works offline. If the
+     * wipe fails, the marker stays and [finishPendingWipe] repeats it on the next start and before the next [onLogin].
+     * After a successful wipe the WAL file is checkpointed and truncated (outside the transaction), so the deleted
+     * rows do not linger in it.
+     */
+    suspend fun onLogout()
+
+    /** Repeats a sign-out wipe that did not finish; a no-op when none is pending. */
+    suspend fun finishPendingWipe()
 }
 
 class SqlDelightLocalDataGuard(
     private val database: VytaDatabase,
     private val dispatcher: CoroutineDispatcher,
+    /** Needed for the WAL checkpoint after a wipe; null skips it (nothing else changes). */
+    private val driver: SqlDriver? = null,
 ) : LocalDataGuard {
     override suspend fun ownerUserId(): String? =
         withContext(dispatcher) { database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull() }
@@ -46,6 +77,7 @@ class SqlDelightLocalDataGuard(
     override suspend fun onLogin(userId: String): LoginDataOutcome =
         withContext(dispatcher) {
             database.transactionWithResult {
+                finishWipeIfPending()
                 val owner = database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull()
                 if (owner != userId) database.appMetaQueries.upsert(OWNER_KEY, userId)
                 if (owner == null) database.foodQueries.adoptUserFoods(userId)
@@ -70,7 +102,42 @@ class SqlDelightLocalDataGuard(
 
     override suspend fun canSync(userId: String): Boolean = ownerUserId() == userId
 
-    private fun wipe() {
+    override suspend fun markWipePending() {
+        withContext(dispatcher) { database.appMetaQueries.upsert(WIPE_PENDING_KEY, WIPE_PENDING_VALUE) }
+    }
+
+    override suspend fun onLogout() {
+        withContext(dispatcher) {
+            // Outside the wipe transaction on purpose: it must survive a wipe that fails and rolls back.
+            database.appMetaQueries.upsert(WIPE_PENDING_KEY, WIPE_PENDING_VALUE)
+            database.transaction { finishWipeIfPending() }
+            checkpointWal()
+        }
+    }
+
+    override suspend fun finishPendingWipe() {
+        withContext(dispatcher) {
+            val wiped = database.transactionWithResult { finishWipeIfPending() }
+            if (wiped) checkpointWal()
+        }
+    }
+
+    /** True if a pending wipe was carried out. */
+    private fun finishWipeIfPending(): Boolean {
+        if (database.appMetaQueries.selectValue(WIPE_PENDING_KEY).executeAsOneOrNull() == null) return false
+        wipe(keepProfile = true)
+        database.appMetaQueries.deleteKey(WIPE_PENDING_KEY)
+        return true
+    }
+
+    /** Cannot run inside a transaction: moves the WAL into the main file and empties it. */
+    private fun checkpointWal() {
+        driver?.executeQuery(null, "PRAGMA wal_checkpoint(TRUNCATE)", { cursor ->
+            QueryResult.Value(cursor.next().value)
+        }, 0)
+    }
+
+    private fun wipe(keepProfile: Boolean = false) {
         with(database.localDataQueries) {
             wipeOutbox()
             wipeWater()
@@ -82,9 +149,11 @@ class SqlDelightLocalDataGuard(
             wipeFoodUnits()
             wipeFoods()
             wipeMealSlots()
-            wipeSyncState()
-            wipeGoalPlans()
-            wipeProfile()
+            if (keepProfile) wipeSyncStateKeepingNotBefore() else wipeSyncState()
+            if (!keepProfile) {
+                wipeGoalPlans()
+                wipeProfile()
+            }
         }
         database.mealSlotQueries.seedDefaults()
     }
@@ -92,3 +161,7 @@ class SqlDelightLocalDataGuard(
 
 /** `app_meta` key holding the user id that owns the local data. */
 internal const val OWNER_KEY = "owner_user_id"
+
+/** `app_meta` key set while a sign-out wipe has not finished. */
+internal const val WIPE_PENDING_KEY = "wipe_pending"
+private const val WIPE_PENDING_VALUE = "1"

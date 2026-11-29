@@ -12,5 +12,5 @@ val authModule =
         single<AuthApi> { KtorAuthApi(get<HttpClient>(), get<ApiConfig>()) }
         single<AdminInvitesApi> { KtorAdminInvitesApi(get<HttpClient>(), get<ApiConfig>()) }
         single { SessionManager(get(), get()) }
-        single<AuthRepository> { DefaultAuthRepository(get(), get(), get(), get(), get()) }
+        single<AuthRepository> { DefaultAuthRepository(get(), get(), get(), get(), get(), get()) }
     }

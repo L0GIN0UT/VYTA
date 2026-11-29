@@ -1,5 +1,11 @@
 package app.vyta.shared.presentation
 
+import app.vyta.shared.account.AccountPasswordApi
+import app.vyta.shared.account.AccountPasswordRepository
+import app.vyta.shared.account.DefaultAccountPasswordRepository
+import app.vyta.shared.account.KtorAccountPasswordApi
+import app.vyta.shared.auth.ApiConfig
+import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.food.LoadCardItem
 import app.vyta.shared.food.ObserveDayBudget
 import app.vyta.shared.food.ObserveFavoriteIds
@@ -11,6 +17,12 @@ import app.vyta.shared.presentation.app.AppThemeViewModel
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchViewModel
+import app.vyta.shared.presentation.profile.ChangePasswordViewModel
+import app.vyta.shared.presentation.profile.DefaultProfileSync
+import app.vyta.shared.presentation.profile.ProfileSync
+import app.vyta.shared.presentation.profile.ProfileViewModel
+import app.vyta.shared.sync.AppScope
+import io.ktor.client.HttpClient
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -43,7 +55,16 @@ val foodUiModule =
         }
         viewModel { params -> ManualFoodViewModel(params.get(), get(), get()) }
     }
-val profileUiModule = module { }
+val profileUiModule =
+    module {
+        single<AccountPasswordApi> { KtorAccountPasswordApi(get<HttpClient>(), get<ApiConfig>()) }
+        single<AccountPasswordRepository> {
+            DefaultAccountPasswordRepository(get(), get<SessionManager>(), get(), get(), get())
+        }
+        factory<ProfileSync> { DefaultProfileSync(get(), get(), get()) }
+        viewModel { ProfileViewModel(get(), get(), get(), get(), get(), get(), get(), get(AppScope)) }
+        viewModelOf(::ChangePasswordViewModel)
+    }
 
 fun presentationModules(): List<Module> =
     listOf(appUiModule, authUiModule, onboardingUiModule, diaryUiModule, foodUiModule, profileUiModule)

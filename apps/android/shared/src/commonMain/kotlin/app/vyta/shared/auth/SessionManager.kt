@@ -62,6 +62,23 @@ class SessionManager(
         }
     }
 
+    /**
+     * Swaps in a fresh session of the SAME user (a password change returns one). Checked under the same lock as
+     * every other session change, so a sign-out that happened meanwhile is never overwritten. False if not installed.
+     */
+    suspend fun replaceIfSameUser(dto: SessionDto): Boolean =
+        mutex.withLock {
+            val current = _state.value
+            if (current is SessionState.SignedIn && current.user.id == dto.user.id) {
+                generationCounter.update { it + 1 }
+                lastFailure = null
+                persist(dto)
+                true
+            } else {
+                false
+            }
+        }
+
     suspend fun clear() {
         mutex.withLock { wipe() }
     }

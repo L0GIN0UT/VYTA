@@ -99,7 +99,7 @@ val sharedModule =
         single { OutboxWriter(get<VytaDatabase>().outboxQueries, get(), get()) }
         single { SyncLock() }
         single<SyncStateStore> { SqlDelightSyncStateStore(get(), get(DbDispatcher)) }
-        single<LocalDataGuard> { SqlDelightLocalDataGuard(get(), get(DbDispatcher)) }
+        single<LocalDataGuard> { SqlDelightLocalDataGuard(get(), get(DbDispatcher), get()) }
         single<FoodRepository> { SqlDelightFoodRepository(get(), get(), get(), get(DbDispatcher)) }
         single<RecipeRepository> { SqlDelightRecipeRepository(get(), get(), get(), get(DbDispatcher)) }
         single<DiaryRepository> { SqlDelightDiaryRepository(get(), get(), get(), get(), get(DbDispatcher)) }
