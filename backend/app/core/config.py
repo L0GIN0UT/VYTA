@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -61,9 +61,41 @@ class Settings(DatabaseSettings):
     SYNC_PULL_RATE_LIMIT: int = Field(default=120, gt=0)
     SYNC_PULL_RATE_WINDOW_S: int = Field(default=60, gt=0)
 
+    # Catalog and Open Food Facts (docs/adr/0010-catalog-open-food-facts.md). The server is the
+    # only caller of OFF; clients never talk to it. OFF asks for an identifying User-Agent:
+    # "VYTA/<version> (<contact>)". The contact comes from the environment, never from code.
+    OFF_ENABLED: bool = True
+    OFF_BASE_URL: str = "https://world.openfoodfacts.org"
+    OFF_USER_AGENT: str = ""
+    OFF_CONNECT_TIMEOUT_S: float = Field(default=2.0, gt=0)
+    OFF_TOTAL_TIMEOUT_S: float = Field(default=5.0, gt=0)
+    OFF_MAX_RESPONSE_BYTES: int = Field(default=1024 * 1024, gt=0)
+    # Global (all users) request budget towards OFF. Our recollection of OFF's published read
+    # limit is ~100 product requests/minute; it was not re-verified (see ADR-0010), so we stay
+    # well below it and the value is configurable.
+    OFF_GLOBAL_RATE_LIMIT: int = Field(default=60, gt=0)
+    OFF_GLOBAL_RATE_WINDOW_S: int = Field(default=60, gt=0)
+    OFF_CIRCUIT_FAILURES: int = Field(default=5, gt=0)
+    OFF_CIRCUIT_OPEN_S: int = Field(default=60, gt=0)
+    CATALOG_NOT_FOUND_TTL_H: int = Field(default=168, gt=0)
+    CATALOG_REFRESH_DAYS: int = Field(default=30, gt=0)
+    CATALOG_IDS_MAX: int = Field(default=100, gt=0)
+    CATALOG_BARCODE_RATE_LIMIT: int = Field(default=60, gt=0)
+    CATALOG_BARCODE_RATE_WINDOW_S: int = Field(default=60, gt=0)
+    CATALOG_IDS_RATE_LIMIT: int = Field(default=30, gt=0)
+    CATALOG_IDS_RATE_WINDOW_S: int = Field(default=60, gt=0)
+    CATALOG_SEARCH_RATE_LIMIT: int = Field(default=60, gt=0)
+    CATALOG_SEARCH_RATE_WINDOW_S: int = Field(default=60, gt=0)
+
     # Only enable behind a trusted reverse proxy (cloudflared) that sets CF-Connecting-IP and is
     # the sole way to reach the app. Otherwise clients could spoof the header to dodge limits.
     TRUST_PROXY_HEADERS: bool = False
+
+    @model_validator(mode="after")
+    def _require_off_user_agent_in_prod(self) -> "Settings":
+        if self.ENV == "prod" and self.OFF_ENABLED and not self.OFF_USER_AGENT.strip():
+            raise ValueError("OFF_USER_AGENT is required in prod when OFF_ENABLED")
+        return self
 
 
 @lru_cache
