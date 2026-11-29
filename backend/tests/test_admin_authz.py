@@ -1,11 +1,18 @@
 """Meta-test: every /v1/admin route needs a token (401) and the admin role (403)."""
 
+import importlib
+import pkgutil
 import re
 import uuid
 
 import httpx
 from fastapi import FastAPI
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 from sqlalchemy import text
+
+import app.api.v1 as v1
+from app.api.deps import require_admin
 
 H = dict[str, str]
 
@@ -19,6 +26,28 @@ def _admin_routes(app: FastAPI) -> list[tuple[str, str]]:
             path = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), template)
             found.extend((method.upper(), path) for method in operations)
     return found
+
+
+def _calls(dependant: Dependant) -> set[object]:
+    found: set[object] = {dependant.call}
+    for child in dependant.dependencies:
+        found |= _calls(child)
+    return found
+
+
+def test_every_route_of_every_admin_router_depends_on_require_admin() -> None:
+    """Walks the router objects (not the OpenAPI schema), so routes with
+    `include_in_schema=False` cannot slip through either."""
+    checked = 0
+    for info in pkgutil.iter_modules(v1.__path__):
+        router = getattr(importlib.import_module(f"app.api.v1.{info.name}"), "router", None)
+        if router is None or not router.prefix.startswith("/admin"):
+            continue
+        for route in router.routes:
+            assert isinstance(route, APIRoute), (info.name, route)
+            assert require_admin in _calls(route.dependant), (info.name, route.path)
+            checked += 1
+    assert checked >= 13
 
 
 def test_the_meta_test_sees_the_admin_surface(api_app: FastAPI) -> None:

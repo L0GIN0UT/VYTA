@@ -5,7 +5,8 @@ conflict or a validation error leaves nothing behind. Admin identity is checked 
 """
 
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core import security
 from app.core.errors import FoodNotFound, InvalidCursor
 from app.models import Food, FoodSource, FoodStatus, FoodUnit, User
+from app.services.admin.actor import require_active_admin
 from app.services.catalog import moderation
 from app.services.catalog.wire import load_units
 from app.services.sync.nutrients import violation
@@ -27,6 +29,14 @@ Action = Literal["approve", "reject", "hide", "fix"]
 CURSOR_VERSION = "v1"
 MAX_CURSOR_MS = 2**63 - 1
 DEFAULT_STATUS = FoodStatus.PENDING
+
+
+@dataclass(frozen=True)
+class Reviewed:
+    """The version of the food the moderator looked at (see moderation._load)."""
+
+    updated_at: int
+    status: FoodStatus
 
 
 @dataclass(frozen=True)
@@ -130,31 +140,58 @@ class AdminFoodService:
                 raise FoodNotFound
             return (await _views(session, [(row[0], row[1])]))[0]
 
-    async def decide(
+    async def approve(
+        self, admin_id: uuid.UUID, food_id: uuid.UUID, reviewed: Reviewed
+    ) -> AdminFoodView:
+        async with self._transaction(admin_id) as (session, now):
+            changed = await moderation.approve(
+                session, food_id, reviewed.updated_at, reviewed.status, now
+            )
+        return await self._finish(admin_id, "approve", food_id, changed=changed)
+
+    async def reject(
+        self, admin_id: uuid.UUID, food_id: uuid.UUID, reviewed: Reviewed
+    ) -> AdminFoodView:
+        async with self._transaction(admin_id) as (session, now):
+            changed = await moderation.reject(
+                session, food_id, reviewed.updated_at, reviewed.status, now, self._negative_ttl
+            )
+        return await self._finish(admin_id, "reject", food_id, changed=changed)
+
+    async def hide(
+        self, admin_id: uuid.UUID, food_id: uuid.UUID, reviewed: Reviewed
+    ) -> AdminFoodView:
+        async with self._transaction(admin_id) as (session, now):
+            changed = await moderation.hide(
+                session, food_id, reviewed.updated_at, reviewed.status, now, self._negative_ttl
+            )
+        return await self._finish(admin_id, "hide", food_id, changed=changed)
+
+    async def fix(
         self,
         admin_id: uuid.UUID,
         food_id: uuid.UUID,
-        action: Action,
-        expected_updated_at: int,
-        fixes: Mapping[str, str | float | None] | None = None,
+        reviewed: Reviewed,
+        fixes: Mapping[str, str | float | None],
     ) -> AdminFoodView:
-        now = self._clock()
+        async with self._transaction(admin_id) as (session, now):
+            await moderation.lock_and_fix(
+                session, food_id, reviewed.updated_at, reviewed.status, fixes, now
+            )
+        return await self._finish(admin_id, "fix", food_id, changed=True)
+
+    @asynccontextmanager
+    async def _transaction(
+        self, admin_id: uuid.UUID
+    ) -> AsyncIterator[tuple[AsyncSession, datetime]]:
+        """One short write transaction that first re-checks the acting admin."""
         async with self._sessionmaker() as session, session.begin():
-            if action == "approve":
-                changed = await moderation.approve(session, food_id, expected_updated_at, now)
-            elif action == "reject":
-                changed = await moderation.reject(
-                    session, food_id, expected_updated_at, now, self._negative_ttl
-                )
-            elif action == "hide":
-                changed = await moderation.hide(
-                    session, food_id, expected_updated_at, now, self._negative_ttl
-                )
-            else:
-                await moderation.lock_and_fix(
-                    session, food_id, expected_updated_at, fixes or {}, now
-                )
-                changed = True
+            await require_active_admin(session, admin_id)
+            yield session, self._clock()
+
+    async def _finish(
+        self, admin_id: uuid.UUID, action: Action, food_id: uuid.UUID, *, changed: bool
+    ) -> AdminFoodView:
         # Ids only: never the food's content or the author's data.
         log.info(
             "admin_action",

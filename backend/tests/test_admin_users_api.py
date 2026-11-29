@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
 
-from app.core.errors import LastAdmin
+from app.core.errors import Forbidden
 from app.models import User, UserRole
 from app.services.admin.users import AdminUserService
 from tests.conftest import ADMIN_EMAIL, ADMIN_PASSWORD, MutableClock
@@ -176,20 +176,45 @@ async def test_an_admin_can_disable_another_admin_who_then_loses_access(
     assert (await api.get("/v1/admin/users", headers=second_h)).status_code == 401
 
 
-async def test_the_last_active_admin_cannot_be_disabled(api_app: FastAPI, admin: User) -> None:
-    """Not reachable by one admin acting alone (the actor is always a second active admin), but
-    it is when the actor was demoted between authentication and the transaction."""
+async def test_an_actor_who_lost_admin_rights_in_flight_is_refused(
+    api_app: FastAPI, admin: User
+) -> None:
+    """Demoted or disabled between `require_admin` and the transaction: the service re-checks
+    the actor under lock, so the action is refused and nothing changes (this also keeps the last
+    active admin from being disabled by a stale actor)."""
     target = await make_user(api_app, "only-admin@example.com", role=UserRole.ADMIN)
-    async with api_app.state.engine.begin() as conn:
-        await conn.execute(text(f"UPDATE users SET role = 'user' WHERE id = '{admin.id}'"))  # noqa: S608
     service = AdminUserService(api_app.state.sessionmaker, api_app.state.clock)
-    with pytest.raises(LastAdmin):
-        await service.disable(admin.id, target.id)
+    for change in ("UPDATE users SET role = 'user'", "UPDATE users SET status = 'disabled'"):
+        async with api_app.state.engine.begin() as conn:
+            await conn.execute(text(f"{change} WHERE id = '{admin.id}'"))
+        with pytest.raises(Forbidden):
+            await service.disable(admin.id, target.id)
+        with pytest.raises(Forbidden):
+            await service.enable(admin.id, target.id)
+        async with api_app.state.engine.begin() as conn:
+            await conn.execute(
+                text(f"UPDATE users SET role = 'admin', status = 'active' WHERE id = '{admin.id}'")  # noqa: S608
+            )
     status = await fetch_scalar(api_app, f"SELECT status::text FROM users WHERE id = '{target.id}'")  # noqa: S608
     assert status == "active"
 
 
-async def test_two_admins_disabling_each_other_leave_one_active(
+async def test_disable_and_enable_have_a_tighter_rate_limit(
+    api: httpx.AsyncClient, api_app: FastAPI, admin_h: H
+) -> None:
+    user = await make_user(api_app, "flapping@example.com")
+    limit = api_app.state.settings.ADMIN_STATUS_CHANGE_RATE_LIMIT
+    codes = [
+        (await api.post(f"/v1/admin/users/{user.id}/disable", headers=admin_h)).status_code
+        for _ in range(limit + 1)
+    ]
+    assert codes[:limit] == [200] * limit
+    assert codes[limit] == 429
+    # Reads use the general bucket and are not blocked by the exhausted one.
+    assert (await api.get("/v1/admin/users", headers=admin_h)).status_code == 200
+
+
+async def test_two_admins_disabling_each_other_leave_exactly_one_active(
     api: httpx.AsyncClient, api_app: FastAPI, admin_h: H, admin: User
 ) -> None:
     other = await make_user(api_app, "other-admin@example.com", role=UserRole.ADMIN)
@@ -206,8 +231,10 @@ async def test_two_admins_disabling_each_other_leave_one_active(
         active = await fetch_scalar(
             api_app, "SELECT count(*) FROM users WHERE role = 'admin' AND status = 'active'"
         )
-        assert active >= 1
-        assert all(r.status_code in {200, 409, 503} for r in results), [r.text for r in results]
+        # One request wins; the other queues behind it, finds its actor disabled and is refused
+        # (never a deadlock-induced 503).
+        assert active == 1
+        assert sorted(r.status_code for r in results) == [200, 403], [r.text for r in results]
 
 
 async def test_disable_races_with_login_and_leaves_no_usable_session(

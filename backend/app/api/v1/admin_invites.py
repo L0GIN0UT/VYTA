@@ -2,12 +2,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 
+from app.api.admin_limits import admin_rate_limit
 from app.api.deps import AdminUser, ClockDep, SessionDep, require_admin
 from app.schemas.invite import InviteCreate, InviteCreated, InviteItem, InvitePage
 from app.services.invites import InviteService
 
 # The router-level dependency guarantees no route here can be added without the admin check.
-router = APIRouter(prefix="/admin/invites", tags=["admin"], dependencies=[Depends(require_admin)])
+router = APIRouter(
+    prefix="/admin/invites",
+    tags=["admin"],
+    dependencies=[Depends(require_admin), Depends(admin_rate_limit)],
+)
 
 
 @router.post("", status_code=201)

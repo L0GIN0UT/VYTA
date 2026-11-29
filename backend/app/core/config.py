@@ -38,6 +38,12 @@ class Settings(DatabaseSettings):
     PASSWORD_RESET_RATE_LIMIT: int = Field(default=5, gt=0)
     PASSWORD_RESET_RATE_WINDOW_S: int = Field(default=3600, gt=0)
     WORKER_ONLINE_WINDOW_S: int = Field(default=60, gt=0)
+    # Per-admin request budget on /v1/admin/*; user disable/enable has its own tighter bucket.
+    ADMIN_RATE_LIMIT: int = Field(default=120, gt=0)
+    ADMIN_RATE_WINDOW_S: int = Field(default=60, gt=0)
+    ADMIN_STATUS_CHANGE_RATE_LIMIT: int = Field(default=20, gt=0)
+    # Disable/enable wait this long for row locks before answering 503 (retry later).
+    ADMIN_LOCK_TIMEOUT_MS: int = Field(default=5000, gt=0)
     EMAIL_CODE_TTL_MIN: int = Field(default=15, gt=0)
     EMAIL_CODE_MAX_ATTEMPTS: int = Field(default=5, gt=0)
     EMAIL_CODE_RESEND_COOLDOWN_S: int = Field(default=60, ge=0)

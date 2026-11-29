@@ -36,6 +36,7 @@ class ModerationError(DomainError):
 
 async def _load(session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int) -> Food:
     """Lock the food in the same order as sync push: the author's counter row, then the food.
+    Refuses (conflict) when the owner or `updated_at` differ from what the moderator reviewed.
 
     The owner is read unlocked first only to know which counter to lock; it is re-checked.
     """
@@ -53,6 +54,14 @@ async def _load(session: AsyncSession, food_id: uuid.UUID, expected_updated_at: 
     if food.created_by != owner or food.updated_at != expected_updated_at:
         raise ModerationConflict
     return food
+
+
+def _require_reviewed_status(food: Food, expected_status: FoodStatus) -> None:
+    """A decision on a user food leaves `updated_at` alone, so the status is the second half of
+    the reviewed version: two moderators who saw the same pending food must not overwrite each
+    other. Callers skip this check when the food already has the target status (a repeat)."""
+    if food.status is not expected_status:
+        raise ModerationConflict
 
 
 def _per100(food: Food) -> dict[str, float | None]:
@@ -83,12 +92,17 @@ async def _forget_cached_draft(
 
 
 async def approve(
-    session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int, now: datetime
+    session: AsyncSession,
+    food_id: uuid.UUID,
+    expected_updated_at: int,
+    expected_status: FoodStatus,
+    now: datetime,
 ) -> bool:
     """Approve; returns whether anything changed."""
     food = await _load(session, food_id, expected_updated_at)
     if food.status is FoodStatus.APPROVED:
         return False
+    _require_reviewed_status(food, expected_status)
     rule = violation(_per100(food))
     if rule is not None:
         raise ModerationError(f"values are implausible ({rule}); fix them first")
@@ -99,11 +113,14 @@ async def reject(
     session: AsyncSession,
     food_id: uuid.UUID,
     expected_updated_at: int,
+    expected_status: FoodStatus,
     now: datetime,
     negative_ttl: timedelta,
 ) -> bool:
     """Reject; returns whether anything changed."""
     food = await _load(session, food_id, expected_updated_at)
+    if food.status is not FoodStatus.REJECTED:
+        _require_reviewed_status(food, expected_status)
     if not await _set_status(session, food, FoodStatus.REJECTED, now):
         return False
     await _forget_cached_draft(session, food, now, negative_ttl)
@@ -114,11 +131,14 @@ async def hide(
     session: AsyncSession,
     food_id: uuid.UUID,
     expected_updated_at: int,
+    expected_status: FoodStatus,
     now: datetime,
     negative_ttl: timedelta,
 ) -> bool:
     """Hide; returns whether anything changed."""
     food = await _load(session, food_id, expected_updated_at)
+    if food.status is not FoodStatus.HIDDEN:
+        _require_reviewed_status(food, expected_status)
     if not await _set_status(session, food, FoodStatus.HIDDEN, now):
         return False
     await _forget_cached_draft(session, food, now, negative_ttl)
@@ -129,6 +149,7 @@ async def lock_and_fix(
     session: AsyncSession,
     food_id: uuid.UUID,
     expected_updated_at: int,
+    expected_status: FoodStatus,
     fixes: Mapping[str, str | float | None],
     now: datetime,
 ) -> None:
@@ -138,6 +159,7 @@ async def lock_and_fix(
     here: their author owns the content.
     """
     food = await _load(session, food_id, expected_updated_at)
+    _require_reviewed_status(food, expected_status)
     if food.source is FoodSource.USER:
         raise ModerationError("user foods are edited by their author")
     unknown = set(fixes) - {"name", "brand", *PER100_FIELDS}

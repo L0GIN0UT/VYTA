@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.api.admin_limits import admin_rate_limit
 from app.api.deps import AdminUser, ClockDep, SessionmakerDep, SettingsDep, require_admin
 from app.models import FoodSource, FoodStatus
 from app.schemas.admin_foods import (
@@ -16,14 +17,19 @@ from app.schemas.admin_foods import (
 )
 from app.schemas.catalog import Per100, UnitDto
 from app.services.admin.foods import (
-    Action,
+    DEFAULT_STATUS,
     AdminFoodService,
     AdminFoodView,
+    Reviewed,
     parse_food_id,
 )
 
 # The router-level dependency guarantees no route added here can skip the admin check.
-router = APIRouter(prefix="/admin/foods", tags=["admin"], dependencies=[Depends(require_admin)])
+router = APIRouter(
+    prefix="/admin/foods",
+    tags=["admin"],
+    dependencies=[Depends(require_admin), Depends(admin_rate_limit)],
+)
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 100
@@ -73,7 +79,7 @@ def admin_food(view: AdminFoodView) -> AdminFood:
 @router.get("")
 async def list_foods(
     service: ServiceDep,
-    status: FoodStatus = FoodStatus.PENDING,
+    status: FoodStatus = DEFAULT_STATUS,
     source: FoodSource | None = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
     cursor: Annotated[str | None, Query(max_length=128)] = None,
@@ -87,43 +93,39 @@ async def get_food(food_id: str, service: ServiceDep) -> AdminFood:
     return admin_food(await service.get(parse_food_id(food_id)))
 
 
-async def _decide(
-    action: Action, food_id: str, body: DecisionRequest, admin: AdminUser, service: AdminFoodService
-) -> AdminFood:
-    view = await service.decide(admin.id, parse_food_id(food_id), action, body.expected_updated_at)
-    return admin_food(view)
+def _reviewed(body: DecisionRequest) -> Reviewed:
+    return Reviewed(updated_at=body.expected_updated_at, status=body.expected_status)
 
 
 @router.post("/{food_id}/approve")
 async def approve_food(
     food_id: str, body: DecisionRequest, admin: AdminUser, service: ServiceDep
 ) -> AdminFood:
-    return await _decide("approve", food_id, body, admin, service)
+    view = await service.approve(admin.id, parse_food_id(food_id), _reviewed(body))
+    return admin_food(view)
 
 
 @router.post("/{food_id}/reject")
 async def reject_food(
     food_id: str, body: DecisionRequest, admin: AdminUser, service: ServiceDep
 ) -> AdminFood:
-    return await _decide("reject", food_id, body, admin, service)
+    view = await service.reject(admin.id, parse_food_id(food_id), _reviewed(body))
+    return admin_food(view)
 
 
 @router.post("/{food_id}/hide")
 async def hide_food(
     food_id: str, body: DecisionRequest, admin: AdminUser, service: ServiceDep
 ) -> AdminFood:
-    return await _decide("hide", food_id, body, admin, service)
+    view = await service.hide(admin.id, parse_food_id(food_id), _reviewed(body))
+    return admin_food(view)
 
 
 @router.patch("/{food_id}")
 async def fix_food(
     food_id: str, body: FixRequest, admin: AdminUser, service: ServiceDep
 ) -> AdminFood:
-    view = await service.decide(
-        admin.id,
-        parse_food_id(food_id),
-        "fix",
-        body.expected_updated_at,
-        body.fixes.model_dump(exclude_unset=True),
+    view = await service.fix(
+        admin.id, parse_food_id(food_id), _reviewed(body), body.fixes.model_dump(exclude_unset=True)
     )
     return admin_food(view)

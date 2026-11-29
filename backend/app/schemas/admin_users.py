@@ -4,10 +4,12 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 
 class AdminUserItem(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     id: uuid.UUID
     email: str
     role: Literal["user", "admin"]
@@ -22,5 +24,7 @@ class AdminUserDetail(AdminUserItem):
 
 
 class AdminUserPage(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     items: list[AdminUserItem]
     next_cursor: str | None

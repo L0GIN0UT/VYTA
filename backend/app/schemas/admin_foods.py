@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models import FoodStatus
 from app.models.recipe import MAX_NAME_LENGTH
 from app.schemas.catalog import Per100, UnitDto
 
@@ -46,11 +47,13 @@ class AdminFoodPage(BaseModel):
 
 
 class DecisionRequest(BaseModel):
-    """The `updated_at` of the food the moderator reviewed (optimistic concurrency)."""
+    """The version of the food the moderator reviewed (optimistic concurrency): `updated_at`
+    and `status` together, because a decision on a user's food does not move `updated_at`."""
 
     model_config = ConfigDict(extra="forbid")
 
     expected_updated_at: int = Field(ge=0)
+    expected_status: FoodStatus
 
 
 class FoodFixes(BaseModel):

@@ -12,27 +12,33 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import security
 from app.core.errors import (
     CannotModifySelf,
+    Forbidden,
     InvalidCursor,
     LastAdmin,
     NotFound,
     TemporarilyUnavailable,
 )
+from app.db.errors import DEADLOCK, LOCK_NOT_AVAILABLE, sqlstate_of
 from app.models import RefreshToken, User, UserRole, UserStatus
-from app.services.sessions import lock_user_for_credential_change, revoke_all_sessions
+from app.services.sessions import (
+    lock_user_for_credential_change,
+    lock_user_tokens,
+    revoke_all_sessions,
+)
 
 log = structlog.get_logger()
 
 CURSOR_VERSION = "v1"
-DEADLOCK_SQLSTATE = "40P01"
 MAX_DEADLOCK_RETRIES = 2
 RETRY_AFTER_S = 1
+DEFAULT_LOCK_TIMEOUT_MS = 5000
 MAX_QUERY_LENGTH = 64
 
 
@@ -71,21 +77,16 @@ def parse_user_id(raw: str) -> uuid.UUID:
         raise NotFound from exc
 
 
-def _is_deadlock(exc: DBAPIError) -> bool:
-    for candidate in (exc.orig, getattr(exc.orig, "__cause__", None)):
-        if getattr(candidate, "sqlstate", None) == DEADLOCK_SQLSTATE:
-            return True
-    return False
-
-
 class AdminUserService:
     def __init__(
         self,
         sessionmaker: async_sessionmaker[AsyncSession],
         clock: Callable[[], datetime],
+        lock_timeout_ms: int = DEFAULT_LOCK_TIMEOUT_MS,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._clock = clock
+        self._lock_timeout_ms = lock_timeout_ms
 
     async def list_page(
         self, *, status: UserStatus | None, q: str | None, limit: int, cursor: str | None
@@ -139,9 +140,12 @@ class AdminUserService:
             raise CannotModifySelf
         for attempt in range(MAX_DEADLOCK_RETRIES + 1):
             try:
-                changed = await self._change_status_once(user_id, target)
+                changed = await self._change_status_once(admin_id, user_id, target)
             except DBAPIError as exc:
-                if not _is_deadlock(exc):
+                state = sqlstate_of(exc)
+                if state == LOCK_NOT_AVAILABLE:
+                    raise TemporarilyUnavailable(RETRY_AFTER_S) from exc
+                if state != DEADLOCK:
                     raise
                 log.warning("admin_user_status_deadlock", attempt=attempt)
                 continue
@@ -156,16 +160,26 @@ class AdminUserService:
             return
         raise TemporarilyUnavailable(RETRY_AFTER_S)
 
-    async def _change_status_once(self, user_id: uuid.UUID, target: UserStatus) -> bool:
+    async def _change_status_once(
+        self, admin_id: uuid.UUID, user_id: uuid.UUID, target: UserStatus
+    ) -> bool:
         async with self._sessionmaker() as session, session.begin():
-            user = await lock_user_for_credential_change(session, user_id)
+            await session.execute(text(f"SET LOCAL lock_timeout = {int(self._lock_timeout_ms)}"))
+            role = await session.scalar(select(User.role).where(User.id == user_id))
+            if role is None:
+                raise NotFound
+            user, active_admins = await _lock_for_status_change(session, admin_id, user_id, role)
             if user is None:
                 raise NotFound
+            if user.role is not role:
+                raise TemporarilyUnavailable(RETRY_AFTER_S)  # changed hands while locking
+            if admin_id not in active_admins:
+                raise Forbidden  # the actor lost admin rights since `require_admin` ran
             if user.status is target:
                 return False  # idempotent: nothing to change, nothing to revoke
             if target is UserStatus.DISABLED:
-                if user.role is UserRole.ADMIN:
-                    await _require_another_active_admin(session, user_id)
+                if role is UserRole.ADMIN and not any(a != user_id for a in active_admins):
+                    raise LastAdmin
                 user.status = target
                 await session.flush()
                 await revoke_all_sessions(session, user_id, self._clock())
@@ -174,13 +188,38 @@ class AdminUserService:
             return True
 
 
-async def _require_another_active_admin(session: AsyncSession, user_id: uuid.UUID) -> None:
-    """Lock the active admins in id order and refuse to remove the last one."""
-    admin_ids = await session.scalars(
+async def _lock_for_status_change(
+    session: AsyncSession, admin_id: uuid.UUID, user_id: uuid.UUID, role: UserRole
+) -> tuple[User | None, set[uuid.UUID]]:
+    """Lock tokens, then the target, the actor and the active admins; return the fresh target
+    and the ids of the active admins.
+
+    Admin target: one statement locks target + actor + active admins in id order, so two admins
+    acting on each other queue behind one another instead of deadlocking (a target-first order
+    would invert it). Plain-user target: the usual credential-change entry point, then the
+    actor row; no other transaction waits on a plain user's row while holding an admin row.
+    """
+    if role is UserRole.ADMIN:
+        await lock_user_tokens(session, user_id)
+        rows = (
+            await session.scalars(
+                select(User)
+                .where(
+                    (User.role == UserRole.ADMIN) & (User.status == UserStatus.ACTIVE)
+                    | User.id.in_([user_id, admin_id])
+                )
+                .order_by(User.id)
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+        target = next((u for u in rows if u.id == user_id), None)
+        active = {u.id for u in rows if u.role is UserRole.ADMIN and u.status is UserStatus.ACTIVE}
+        return target, active
+    target = await lock_user_for_credential_change(session, user_id)
+    actor_active = await session.scalar(
         select(User.id)
-        .where(User.role == UserRole.ADMIN, User.status == UserStatus.ACTIVE)
-        .order_by(User.id)
-        .with_for_update(key_share=True)
+        .where(User.id == admin_id, User.role == UserRole.ADMIN, User.status == UserStatus.ACTIVE)
+        .with_for_update(read=True)
     )
-    if not any(other != user_id for other in admin_ids):
-        raise LastAdmin
+    return target, set() if actor_active is None else {actor_active}
