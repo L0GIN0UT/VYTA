@@ -2,4 +2,38 @@
 <resources>
   <string name="app_name">VYTA</string>
   <string name="home_title">VYTA — дневник питания</string>
+
+  <!-- Day progress (diary hero). Numbers are pre-formatted with NBSP grouping. -->
+  <string name="day_progress_remaining_label">Осталось на сегодня</string>
+  <string name="day_progress_remaining_label_past">Осталось</string>
+  <string name="day_progress_over_label">Сверх плана</string>
+  <string name="day_progress_no_goal_label">Съедено сегодня</string>
+  <string name="day_progress_no_goal_label_past">Съедено</string>
+  <string name="day_progress_unit">ккал</string>
+  <string name="day_progress_unit_of_goal">ккал из %1$s</string>
+  <string name="day_progress_eaten_label">съедено</string>
+  <string name="day_progress_plan">план %1$s</string>
+  <string name="day_progress_draft">≈ %1$s в черновике</string>
+  <!-- Spoken summaries: %1$s/%3$s/%4$s are kcal phrases ("1 730 килокалорий"), %2$s is a plain number. -->
+  <string name="day_progress_description">Осталось %1$s из %2$s. Съедено %3$s</string>
+  <string name="day_progress_description_draft">Осталось %1$s из %2$s. Съедено %3$s, около %4$s по фото ждут проверки</string>
+  <string name="day_progress_description_over">Съедено %1$s при плане %2$s, сверх плана %3$s</string>
+  <string name="day_progress_description_over_draft">Съедено %1$s при плане %2$s, сверх плана %3$s. Около %4$s по фото ждут проверки</string>
+  <string name="day_progress_description_no_goal">Съедено %1$s. Цель не задана</string>
+  <string name="day_progress_description_pending">Съедено %1$s, %2$s</string>
+
+  <plurals name="spoken_kcal">
+    <item quantity="one">%1$s килокалория</item>
+    <item quantity="few">%1$s килокалории</item>
+    <item quantity="many">%1$s килокалорий</item>
+    <item quantity="other">%1$s килокалории</item>
+  </plurals>
+  <!-- Genitive after "из": "из 141 грамма", "из 63 граммов". -->
+  <plurals name="spoken_grams_of">
+    <item quantity="one">%1$s грамма</item>
+    <item quantity="few">%1$s граммов</item>
+    <item quantity="many">%1$s граммов</item>
+    <item quantity="other">%1$s грамма</item>
+  </plurals>
+  <string name="macro_description">%1$s: %2$s из %3$s</string>
 </resources>

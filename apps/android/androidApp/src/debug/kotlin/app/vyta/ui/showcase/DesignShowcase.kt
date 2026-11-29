@@ -1,0 +1,303 @@
+package app.vyta.ui.showcase
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import app.vyta.R
+import app.vyta.shared.format.DayProgress
+import app.vyta.shared.format.NumberFormat
+import app.vyta.ui.components.VytaButtonSize
+import app.vyta.ui.components.VytaChip
+import app.vyta.ui.components.VytaChipRow
+import app.vyta.ui.components.VytaDayProgress
+import app.vyta.ui.components.VytaDraftChip
+import app.vyta.ui.components.VytaDraftItem
+import app.vyta.ui.components.VytaDraftMealCard
+import app.vyta.ui.components.VytaDraftState
+import app.vyta.ui.components.VytaEmptyMealCard
+import app.vyta.ui.components.VytaHeroNumber
+import app.vyta.ui.components.VytaMacro
+import app.vyta.ui.components.VytaMacroRow
+import app.vyta.ui.components.VytaMealCard
+import app.vyta.ui.components.VytaNumberText
+import app.vyta.ui.components.VytaOutlineButton
+import app.vyta.ui.components.VytaPendingMeal
+import app.vyta.ui.components.VytaPrimaryButton
+import app.vyta.ui.components.VytaRadioChip
+import app.vyta.ui.components.VytaRadioChipRow
+import app.vyta.ui.components.VytaSecondaryButton
+import app.vyta.ui.components.VytaStepper
+import app.vyta.ui.components.VytaStepperSize
+import app.vyta.ui.components.macroDescription
+import app.vyta.ui.components.vytaHatch
+import app.vyta.ui.theme.VytaShapes
+import app.vyta.ui.theme.VytaSpacing
+import app.vyta.ui.theme.VytaTheme
+
+private val FontScales = listOf(1f, 1.3f, 2f)
+private const val WEIGHT_STEP = 0.1f
+private const val GRAM_STEP = 10f
+private const val START_WEIGHT = 78.4f
+private const val START_GRAMS = 250f
+private const val MAX_WEIGHT = 300f
+private const val MAX_GRAMS = 10_000f
+private const val PERCENT = 100
+private val SwatchHeight = 24.dp
+
+/** Debug-only gallery of every design-system token and component, with theme and font-scale switches. */
+@Composable
+fun DesignShowcase() {
+    var dark by rememberSaveable { mutableStateOf(false) }
+    var scaleIndex by rememberSaveable { mutableIntStateOf(0) }
+    var unit by rememberSaveable { mutableIntStateOf(0) }
+    var weight by rememberSaveable { mutableFloatStateOf(START_WEIGHT) }
+    var grams by rememberSaveable { mutableFloatStateOf(START_GRAMS) }
+    val base = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(base.density, FontScales[scaleIndex])) {
+        VytaTheme(darkTheme = dark) {
+            val colors = VytaTheme.colors
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(colors.bg)
+                        .safeDrawingPadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(VytaSpacing.Screen),
+                verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
+            ) {
+                Text(
+                    stringResource(R.string.showcase_title),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = colors.ink,
+                )
+                Section(R.string.showcase_section_settings) {
+                    VytaRadioChipRow(label = stringResource(R.string.showcase_section_settings)) {
+                        VytaRadioChip(stringResource(R.string.showcase_light), !dark, onClick = { dark = false })
+                        VytaRadioChip(stringResource(R.string.showcase_dark), dark, onClick = { dark = true })
+                    }
+                    VytaRadioChipRow(label = stringResource(R.string.showcase_scale_label)) {
+                        FontScales.forEachIndexed { i, s ->
+                            VytaRadioChip("${(s * PERCENT).toInt()}%", scaleIndex == i, onClick = { scaleIndex = i })
+                        }
+                    }
+                }
+                Section(R.string.showcase_section_buttons) {
+                    VytaPrimaryButton(stringResource(R.string.showcase_action), {}, Modifier.fillMaxWidth())
+                    VytaPrimaryButton(
+                        stringResource(R.string.showcase_action),
+                        {},
+                        Modifier.fillMaxWidth(),
+                        enabled = false,
+                    )
+                    VytaSecondaryButton(
+                        text = stringResource(R.string.showcase_photo),
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth(),
+                        size = VytaButtonSize.Dock,
+                        leadingIcon = R.drawable.ic_ph_camera,
+                    )
+                    VytaOutlineButton(
+                        text = stringResource(R.string.showcase_search),
+                        onClick = {},
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = R.drawable.ic_ph_magnifying_glass,
+                    )
+                }
+                Section(R.string.showcase_section_stepper) {
+                    VytaStepper(
+                        label = stringResource(R.string.showcase_weight_label),
+                        valueText = NumberFormat.decimal(weight.toDouble(), 1),
+                        unit = stringResource(R.string.showcase_kg),
+                        decrementDescription = stringResource(R.string.showcase_less_weight),
+                        incrementDescription = stringResource(R.string.showcase_more_weight),
+                        onDecrement = { weight -= WEIGHT_STEP },
+                        onIncrement = { weight += WEIGHT_STEP },
+                        rangeInfo = ProgressBarRangeInfo(weight, 0f..MAX_WEIGHT),
+                    )
+                    VytaStepper(
+                        label = stringResource(R.string.showcase_grams_label),
+                        valueText = NumberFormat.integer(grams.toInt()),
+                        unit = stringResource(R.string.showcase_unit_g),
+                        decrementDescription = stringResource(R.string.showcase_less_grams),
+                        incrementDescription = stringResource(R.string.showcase_more_grams),
+                        onDecrement = { grams = (grams - GRAM_STEP).coerceAtLeast(0f) },
+                        onIncrement = { grams += GRAM_STEP },
+                        rangeInfo = ProgressBarRangeInfo(grams, 0f..MAX_GRAMS),
+                        size = VytaStepperSize.Compact,
+                    )
+                }
+                Section(R.string.showcase_section_chips) {
+                    VytaChipRow {
+                        VytaChip(stringResource(R.string.showcase_item_oats))
+                        VytaDraftChip(
+                            stringResource(R.string.showcase_item_draft),
+                            spokenText = stringResource(R.string.showcase_item_draft_spoken),
+                        )
+                    }
+                    VytaRadioChipRow {
+                        listOf(R.string.showcase_unit_g, R.string.showcase_unit_cup, R.string.showcase_unit_pack)
+                            .forEachIndexed { i, res ->
+                                VytaRadioChip(stringResource(res), selected = unit == i, onClick = { unit = i })
+                            }
+                    }
+                }
+                Section(R.string.showcase_section_progress) {
+                    VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 490))
+                    VytaDayProgress(DayProgress.of(goalKcal = 2150, eatenKcal = 2380, draftKcal = 490))
+                    VytaDayProgress(DayProgress.of(goalKcal = 0, eatenKcal = 320, draftKcal = 0), isToday = false)
+                    VytaDayProgress(
+                        DayProgress.of(goalKcal = 2150, eatenKcal = 420, draftKcal = 0),
+                        pending =
+                            VytaPendingMeal(
+                                footer = stringResource(R.string.showcase_pending_footer),
+                                spoken = stringResource(R.string.showcase_pending_spoken),
+                            ),
+                    )
+                    VytaDayProgress(
+                        DayProgress.of(goalKcal = 2150, eatenKcal = 0, draftKcal = 0),
+                        caption = stringResource(R.string.showcase_day_started),
+                    )
+                    VytaMacroRow(
+                        listOf(
+                            macro(R.string.showcase_protein, 15, 141, 0.11f),
+                            macro(R.string.showcase_fat, 11, 63, 0.16f),
+                            macro(R.string.showcase_carbs, 1284, 2550, 0.5f),
+                        ),
+                    )
+                }
+                Section(R.string.showcase_section_meals) {
+                    VytaMealCard(
+                        title = stringResource(R.string.showcase_breakfast),
+                        time = stringResource(R.string.showcase_breakfast_time),
+                        kcal = 420,
+                        kcalUnit = stringResource(R.string.showcase_kcal),
+                        items = listOf(stringResource(R.string.showcase_item_oats)),
+                        description = stringResource(R.string.showcase_breakfast_description),
+                        clickLabel = stringResource(R.string.showcase_edit),
+                        onClick = {},
+                    )
+                    VytaDraftMealCard(
+                        title = stringResource(R.string.showcase_lunch),
+                        time = stringResource(R.string.showcase_lunch_time),
+                        state =
+                            VytaDraftState.Processing(
+                                status = stringResource(R.string.showcase_processing),
+                                cancelLabel = stringResource(R.string.showcase_cancel),
+                                cancelDescription = stringResource(R.string.showcase_cancel_description),
+                                hint = stringResource(R.string.showcase_processing_hint),
+                                onCancel = {},
+                            ),
+                    )
+                    VytaDraftMealCard(
+                        title = stringResource(R.string.showcase_lunch),
+                        time = stringResource(R.string.showcase_lunch_time),
+                        state =
+                            VytaDraftState.Ready(
+                                summary = stringResource(R.string.showcase_draft_summary),
+                                summarySpoken = stringResource(R.string.showcase_draft_summary_spoken),
+                                actionLabel = stringResource(R.string.showcase_review),
+                                items =
+                                    listOf(
+                                        VytaDraftItem(
+                                            stringResource(R.string.showcase_item_draft),
+                                            stringResource(R.string.showcase_item_draft_spoken),
+                                        ),
+                                    ),
+                                onReview = {},
+                            ),
+                    )
+                    VytaEmptyMealCard(
+                        title = stringResource(R.string.showcase_snack),
+                        hint = stringResource(R.string.showcase_empty),
+                        actionLabel = stringResource(R.string.showcase_add),
+                        actionDescription = stringResource(R.string.showcase_add_snack),
+                        onAdd = {},
+                    )
+                }
+                Section(R.string.showcase_section_numbers) {
+                    VytaHeroNumber(
+                        value = NumberFormat.integer(1730),
+                        unit = stringResource(R.string.showcase_kcal_of_goal),
+                    )
+                    VytaHeroNumber(
+                        value = NumberFormat.integer(11_111),
+                        unit = stringResource(R.string.showcase_kcal_of_goal),
+                    )
+                    VytaNumberText(420, unit = stringResource(R.string.showcase_kcal))
+                }
+                Section(R.string.showcase_section_hatch) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(SwatchHeight)
+                                .vytaHatch(colors.hatch, colors.track, VytaShapes.Chip),
+                    ) {}
+                }
+                Text(
+                    text = stringResource(R.string.showcase_footer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.sec,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun macro(
+    @StringRes label: Int,
+    consumed: Int,
+    plan: Int,
+    fraction: Float,
+): VytaMacro {
+    val name = stringResource(label)
+    return VytaMacro(
+        label = name,
+        valueText = NumberFormat.integer(consumed),
+        ofText = stringResource(R.string.showcase_macro_of, NumberFormat.integer(plan)),
+        fraction = fraction,
+        description = macroDescription(name, consumed, plan),
+    )
+}
+
+@Composable
+private fun Section(
+    @StringRes titleRes: Int,
+    content: @Composable () -> Unit,
+) {
+    val colors = VytaTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+        Text(stringResource(titleRes), style = MaterialTheme.typography.titleSmall, color = colors.accentText)
+        content()
+    }
+}

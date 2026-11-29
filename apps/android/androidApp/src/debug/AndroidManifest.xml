@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- Debug only: cleartext allowed solely for the emulator loopback host and localhost. -->
-  <application android:networkSecurityConfig="@xml/network_security_config" />
+  <application android:networkSecurityConfig="@xml/network_security_config">
+    <!-- Debug only: design-system gallery, never shipped in release builds. -->
+    <activity
+      android:name=".ui.showcase.DesignShowcaseActivity"
+      android:exported="true"
+      android:icon="@drawable/ic_showcase_launcher"
+      android:label="@string/showcase_launcher_label">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
 </manifest>
