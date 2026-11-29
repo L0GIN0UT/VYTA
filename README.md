@@ -56,6 +56,8 @@ flowchart LR
 
 Details: [docs/architecture.md](docs/architecture.md) · Decisions: [docs/adr/](docs/adr/)
 
+Diagrams (in Russian, rendered by GitHub): [docs/diagrams/](docs/diagrams/README.md) — context, containers, data model, auth, sync, photo pipeline, domain, user flows, process, roadmap.
+
 ## Tech stack
 
 - **Client:** Kotlin Multiplatform, Compose Multiplatform (Material 3), SQLDelight, Ktor Client, Koin, CameraX, ML Kit Barcode Scanning, WorkManager. Android first; iOS is on the roadmap.
