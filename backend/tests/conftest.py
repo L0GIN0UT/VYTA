@@ -206,6 +206,8 @@ class OffStub:
         self.requests: list[httpx.Request] = []
         self.responses: dict[str, httpx.Response | Callable[[httpx.Request], httpx.Response]] = {}
         self.delay_s = 0.0
+        # When set, every request waits for it before answering (deterministic overlap).
+        self.gate: asyncio.Event | None = None
         self.on_request: Callable[[], None] | None = None
 
     @property
@@ -221,6 +223,8 @@ class OffStub:
         self.requests.append(request)
         if self.on_request is not None:
             self.on_request()
+        if self.gate is not None:
+            await self.gate.wait()
         if self.delay_s:
             await asyncio.sleep(self.delay_s)
         code = request.url.path.rsplit("/", 1)[-1]
