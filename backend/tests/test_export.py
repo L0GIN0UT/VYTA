@@ -17,8 +17,12 @@ from tests.sync_support import (
     favorite,
     food,
     food_op,
+    goal_plan,
+    goal_plan_op,
     meal_slot,
     op,
+    profile,
+    profile_op,
     push_ok,
     recipe,
     recipe_item,
@@ -55,6 +59,9 @@ async def seed(api: httpx.AsyncClient, headers: Headers) -> JSON:
         op("diary_day", "2026-03-10", diary_day()),
         op("water_entry", (w := water())["id"], w),
         op("meal_slot", "lunch", meal_slot("lunch", name="Обед")),
+        profile_op(),
+        goal_plan_op(goal_plan("2026-01-01")),
+        goal_plan_op(goal_plan("2026-03-01")),
     )
     return {"food": f, "entry": e, "dead": dead, "water": w}
 
@@ -95,6 +102,10 @@ async def test_json_export_has_every_section_and_a_matching_end_marker(
     assert set(body["invites_created"][0]) <= {"id", "note", "created_at", "expires_at", "status"}
     assert body["invites_created"][0]["status"] == "active"
     assert counts["food_units"] == counts["favorites"] == counts["recipes"] == 1
+    assert body["profile"] == [profile()]
+    plans = body["goal_plans"]
+    assert [x["valid_from"] for x in plans] == ["2026-01-01", "2026-03-01"]
+    assert plans[0]["target_weight_kg"] == 75.0 and plans[0]["below_floor_confirmed"] is False
 
 
 async def _user(app: FastAPI, email: str) -> Any:
