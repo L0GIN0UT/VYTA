@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_PEPPER_LENGTH = 32
@@ -16,9 +16,47 @@ class DatabaseSettings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://vyta:vyta@localhost:5432/vyta"
 
 
-class Settings(DatabaseSettings):
+class JobSettings(DatabaseSettings):
+    """What the maintenance service needs. It must not require auth or mail secrets."""
+
     ENV: Literal["dev", "test", "prod"] = "dev"
     LOG_LEVEL: str = "INFO"
+
+    # Retention (docs/adr/0011-background-jobs-and-backups.md).
+    SYNC_OPS_RETENTION_DAYS: int = Field(default=90, gt=0)
+    BARCODE_LOOKUP_RETENTION_DAYS: int = Field(default=30, gt=0)
+    REFRESH_TOKEN_PURGE_GRACE_DAYS: int = Field(default=1, ge=0)
+    BACKUP_RETENTION_DAYS: int = Field(default=14, gt=0)
+    # Append-only list of deleted user ids kept outside the database so a restored backup can
+    # re-apply deletions; contains ids and timestamps only.
+    ACCOUNT_DELETION_LEDGER_DIR: Path = Path("./data/ledger")
+    # status.json written by the backup service (read-only mount); the maintenance job mirrors it
+    # into job_runs so /v1/admin/maintenance shows backup health.
+    BACKUP_STATUS_FILE: Path | None = None
+    # Root of locally stored user files (photos, slice 4.7). None: nothing is stored locally yet.
+    FILE_STORAGE_DIR: Path | None = None
+
+    @field_validator("BACKUP_STATUS_FILE", "FILE_STORAGE_DIR", mode="before")
+    @classmethod
+    def _empty_means_unset(cls, value: object) -> object:
+        # docker compose passes unset optional paths as empty strings.
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _require_absolute_ledger_dir_in_prod(self) -> "JobSettings":
+        # A relative path would silently land inside the container filesystem and be lost.
+        if self.ENV == "prod" and not self.ACCOUNT_DELETION_LEDGER_DIR.is_absolute():
+            raise ValueError("ACCOUNT_DELETION_LEDGER_DIR must be an absolute path in prod")
+        if (
+            self.ENV == "prod"
+            and self.FILE_STORAGE_DIR is not None
+            and not self.FILE_STORAGE_DIR.is_absolute()
+        ):
+            raise ValueError("FILE_STORAGE_DIR must be an absolute path in prod")
+        return self
+
+
+class Settings(JobSettings):
     PUBLIC_BASE_URL: str = "http://localhost:8000"
 
     # Auth. JWT_SECRET has no default on purpose: the app must not start with a guessable key.
@@ -107,7 +145,6 @@ class Settings(DatabaseSettings):
     # stuck writer cannot pin pool connections (lock timeout -> 503 retryable).
     SYNC_LOCK_TIMEOUT_MS: int = Field(default=5000, gt=0)
     SYNC_STATEMENT_TIMEOUT_MS: int = Field(default=15_000, gt=0)
-    SYNC_OPS_RETENTION_DAYS: int = Field(default=90, gt=0)
     SYNC_RETRY_AFTER_S: int = Field(default=2, gt=0)
     # Rate limits are in-memory and per process (see app/core/ratelimit.py).
     SYNC_PUSH_RATE_LIMIT: int = Field(default=60, gt=0)
@@ -121,12 +158,10 @@ class Settings(DatabaseSettings):
     ACCOUNT_DELETE_RATE_LIMIT: int = Field(default=5, gt=0)
     ACCOUNT_DELETE_RATE_WINDOW_S: int = Field(default=900, gt=0)
     EXPORT_STATEMENT_TIMEOUT_MS: int = Field(default=30_000, gt=0)
-    # Append-only list of deleted user ids kept outside the database so a restored backup can
-    # re-apply deletions; contains ids and timestamps only.
-    ACCOUNT_DELETION_LEDGER_DIR: Path = Path("./data/ledger")
-    BARCODE_LOOKUP_RETENTION_DAYS: int = Field(default=30, gt=0)
-    REFRESH_TOKEN_PURGE_GRACE_DAYS: int = Field(default=1, ge=0)
-    BACKUP_RETENTION_DAYS: int = Field(default=14, gt=0)
+    # A slow or stalled client must not keep the export snapshot (and its connection) open: the
+    # transaction is aborted after this idle time, and the whole stream after the deadline.
+    EXPORT_IDLE_TX_TIMEOUT_MS: int = Field(default=60_000, gt=0)
+    EXPORT_MAX_DURATION_S: int = Field(default=600, gt=0)
 
     # Catalog and Open Food Facts (docs/adr/0010-catalog-open-food-facts.md). The server is the
     # only caller of OFF; clients never talk to it. OFF asks for an identifying User-Agent:
@@ -201,13 +236,6 @@ class Settings(DatabaseSettings):
                 raise ValueError("SMTP_HOST is required in prod")
         return self
 
-    @model_validator(mode="after")
-    def _require_absolute_ledger_dir_in_prod(self) -> "Settings":
-        # A relative path would silently land inside the container filesystem and be lost.
-        if self.ENV == "prod" and not self.ACCOUNT_DELETION_LEDGER_DIR.is_absolute():
-            raise ValueError("ACCOUNT_DELETION_LEDGER_DIR must be an absolute path in prod")
-        return self
-
 
 @lru_cache
 def get_database_settings() -> DatabaseSettings:
@@ -217,3 +245,8 @@ def get_database_settings() -> DatabaseSettings:
 @lru_cache
 def get_settings() -> Settings:
     return Settings()  # JWT_SECRET comes from the environment
+
+
+@lru_cache
+def get_job_settings() -> JobSettings:
+    return JobSettings()

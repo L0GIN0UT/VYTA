@@ -1,15 +1,36 @@
 name: vyta
 
+# Fails the whole file early when the backup password is missing (the secret would be empty).
+x-require-backup-password: ${BACKUP_DB_PASSWORD:?set BACKUP_DB_PASSWORD in infra/.env}
+
+# Settings shared by the API and the maintenance service (same image, same data).
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vyta}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vyta}
+  ENV: ${ENV:?ENV is required (dev or prod)}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  ACCOUNT_DELETION_LEDGER_DIR: /var/lib/vyta/ledger
+  SYNC_OPS_RETENTION_DAYS: ${SYNC_OPS_RETENTION_DAYS:-90}
+  BARCODE_LOOKUP_RETENTION_DAYS: ${BARCODE_LOOKUP_RETENTION_DAYS:-30}
+  REFRESH_TOKEN_PURGE_GRACE_DAYS: ${REFRESH_TOKEN_PURGE_GRACE_DAYS:-1}
+  BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+  # Empty = no local file storage yet (slice 4.7).
+  FILE_STORAGE_DIR: ${FILE_STORAGE_DIR:-}
+
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17.8
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-vyta}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
       POSTGRES_DB: ${POSTGRES_DB:-vyta}
+      # Used by postgres/init/10-backup-role.sh (first start only).
+      BACKUP_DB_PASSWORD_FILE: /run/secrets/backup_db_password
+    secrets:
+      - backup_db_password
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -23,9 +44,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vyta}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vyta}
-      ENV: ${ENV:?ENV is required (dev or prod)}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      <<: *backend-env
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (>= 32 chars) in infra/.env}
       JWT_ACCESS_TTL_S: ${JWT_ACCESS_TTL_S:-900}
@@ -51,6 +70,8 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_TLS_MODE: ${SMTP_TLS_MODE:-starttls}
+    volumes:
+      - ledger:/var/lib/vyta/ledger
     ports:
       # Loopback only: the public entry point is cloudflared. TRUST_PROXY_HEADERS may be enabled
       # in prod only because the app is reachable solely through cloudflared (otherwise clients
@@ -69,7 +90,77 @@ services:
   # TODO(roadmap phase 4.7): ml-worker (photo jobs from the Postgres queue).
   # TODO(roadmap phase 4.7): vlm (GPU profile).
   # TODO(roadmap, deployment): cloudflared (Cloudflare Tunnel, ADR-0006).
-  # TODO(roadmap, backups): backup (nightly pg_dump, architecture.md section 11).
+
+  # --- data lifecycle (docs/adr/0011-background-jobs-and-backups.md) ---------------------------
+
+  # Periodic maintenance: retention jobs, file-deletion drain, backup status mirror. Needs no
+  # JWT/mail secrets and sees only the status volume of the backup service, never the dumps.
+  maintenance:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    entrypoint: ["python", "-m", "app.jobs", "run"]
+    stop_grace_period: 30s
+    environment:
+      <<: *backend-env
+      BACKUP_STATUS_FILE: /backup-status/status.json
+    volumes:
+      - ledger:/var/lib/vyta/ledger
+      - backup-status:/backup-status:ro
+
+  # One-shot: hands the backup volumes to the unprivileged postgres user (uid 999).
+  backup-init:
+    image: postgres:17.8
+    user: root
+    restart: "no"
+    entrypoint: ["sh", "-c", "chown 999:999 /backups /status && chmod 700 /backups"]
+    volumes:
+      - backups:/backups
+      - backup-status:/status
+
+  # Daily verified pg_dump + weekly restore check; talks to Postgres as the read-only role
+  # vyta_backup, runs unprivileged and publishes nothing.
+  backup:
+    image: postgres:17.8
+    user: "999:999"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backup-init:
+        condition: service_completed_successfully
+    entrypoint: ["bash", "/opt/backup/backup-loop.sh"]
+    # A running dump gets the TERM and records its failure before the container is killed.
+    stop_grace_period: 5m
+    environment:
+      PGHOST: postgres
+      PGUSER: vyta_backup
+      PGDATABASE: ${POSTGRES_DB:-vyta}
+      BACKUP_DB_PASSWORD_FILE: /run/secrets/backup_db_password
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    secrets:
+      - backup_db_password
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - backups:/backups
+      - backup-status:/status
+      - ledger:/ledger:ro
+      - ./backup:/opt/backup:ro
+    # Scratch cluster of restore-verify.sh; RAM only, nothing of it survives.
+    tmpfs:
+      - /verify:size=2g,uid=999,gid=999,mode=0700
+
+secrets:
+  backup_db_password:
+    environment: BACKUP_DB_PASSWORD
 
 volumes:
   pgdata:
+  ledger:
+  backups:
+  backup-status:

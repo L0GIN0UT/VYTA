@@ -54,6 +54,10 @@ class TokenInvalid(DomainError):
         super().__init__(detail, headers or {"WWW-Authenticate": "Bearer"})
 
 
+class UserGone(TokenInvalid):
+    """The authenticated account was deleted while the request was in flight."""
+
+
 class RefreshReused(DomainError):
     status, code, title = 401, "refresh_reused", "Refresh token was already used"
 

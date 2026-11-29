@@ -1,11 +1,13 @@
 """Behaviour of the lookup when Open Food Facts misbehaves, and its load rules."""
 
 import asyncio
+from typing import Any
 
 import httpx
 import pytest
 from fastapi import FastAPI
 
+from app.services.catalog.singleflight import SingleFlight
 from tests.catalog_support import (
     GTIN_A,
     GTIN_B,
@@ -107,11 +109,30 @@ async def test_concurrent_scans_share_one_upstream_request(
 
 
 async def test_concurrent_failures_share_one_upstream_request(
-    capi: httpx.AsyncClient, alice_c: dict[str, str], off_stub: OffStub
+    capi: httpx.AsyncClient,
+    alice_c: dict[str, str],
+    off_stub: OffStub,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     off_stub.responses[GTIN_A] = httpx.Response(500)
-    off_stub.delay_s = 1.0  # long enough that all 5 requests overlap even on a loaded machine
-    responses = await asyncio.gather(*(capi.get(url(GTIN_A), headers=alice_c) for _ in range(5)))
+    off_stub.gate = asyncio.Event()
+    joined = 0
+    all_joined = asyncio.Event()
+    real_run = SingleFlight.run
+
+    async def counting_run(self: SingleFlight[Any], key: str, factory: Any) -> Any:
+        nonlocal joined
+        joined += 1  # registration with the shared task happens before the first await
+        if joined == 5:
+            all_joined.set()
+        return await real_run(self, key, factory)
+
+    monkeypatch.setattr(SingleFlight, "run", counting_run)
+    requests = [asyncio.create_task(capi.get(url(GTIN_A), headers=alice_c)) for _ in range(5)]
+    # Open the upstream only once all five callers share the in-flight request: no timing.
+    await asyncio.wait_for(all_joined.wait(), 10)
+    off_stub.gate.set()
+    responses = await asyncio.gather(*requests)
     assert [r.status_code for r in responses] == [503] * 5
     assert off_stub.calls == 1
 

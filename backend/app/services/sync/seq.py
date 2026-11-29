@@ -11,19 +11,33 @@ import uuid
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import UserGone
+from app.db.errors import FOREIGN_KEY_VIOLATION, sqlstate_of
 from app.models import UserSyncState
 
 
 async def lock_sync_state(session: AsyncSession, user_id: uuid.UUID) -> None:
-    """Serialize this transaction behind other writers of `user_id` (creates the counter row)."""
-    await session.execute(
-        insert(UserSyncState).values(user_id=user_id, last_seq=0).on_conflict_do_nothing()
-    )
-    await session.execute(
+    """Serialize this transaction behind other writers of `user_id` (creates the counter row).
+
+    Raises UserGone when the account no longer exists (deleted while this request waited): the
+    counter row's foreign key fails, or the row vanished with the user after the lock wait.
+    """
+    try:
+        await session.execute(
+            insert(UserSyncState).values(user_id=user_id, last_seq=0).on_conflict_do_nothing()
+        )
+    except IntegrityError as exc:
+        if sqlstate_of(exc) == FOREIGN_KEY_VIOLATION:
+            raise UserGone from exc
+        raise
+    locked = await session.scalar(
         select(UserSyncState.user_id).where(UserSyncState.user_id == user_id).with_for_update()
     )
+    if locked is None:  # the row was deleted (with its user) while we waited for the lock
+        raise UserGone
 
 
 async def allocate_seq(session: AsyncSession, user_id: uuid.UUID) -> int:

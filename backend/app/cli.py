@@ -1,20 +1,37 @@
-"""Operator CLI: `python -m app.cli create-admin --email you@example.com`."""
+"""Operator CLI.
+
+    python -m app.cli create-admin --email you@example.com
+    python -m app.cli bump-sync-epoch
+    python -m app.cli reapply-deletions --ledger /var/lib/vyta/ledger/ledger.jsonl
+    python -m app.cli revoke-all-sessions
+
+The last three are the post-restore steps (docs/ops/backup-restore.md).
+"""
 
 import argparse
 import asyncio
 import getpass
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
+from pathlib import Path
 
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.clock import utc_now
 from app.core.config import get_database_settings
 from app.core.emails import normalize_email
 from app.core.errors import DomainError
 from app.db.session import create_engine, create_sessionmaker
-from app.models import UserRole
+from app.models import RefreshToken, User, UserRole
+from app.services.account.reapply import reapply_deletions
 from app.services.auth import create_user
+from app.services.sync.epoch import bump_sync_epoch
 
 PASSWORD_ENV = "VYTA_ADMIN_PASSWORD"  # noqa: S105  (env var name, not a secret)
+
+Work = Callable[[async_sessionmaker[AsyncSession]], Awaitable[None]]
 
 
 def _read_password() -> str:
@@ -27,33 +44,101 @@ def _read_password() -> str:
     return first
 
 
-async def _create_admin(email: str, password: str) -> None:
+async def _with_sessionmaker(work: Work) -> None:
     engine = create_engine(get_database_settings().DATABASE_URL)
     try:
-        async with create_sessionmaker(engine)() as session:
-            await create_user(session, email=email, password=password, role=UserRole.ADMIN)
+        await work(create_sessionmaker(engine))
     finally:
         await engine.dispose()
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+async def _create_admin(email: str, password: str) -> None:
+    async def work(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        async with sessionmaker() as session:
+            await create_user(session, email=email, password=password, role=UserRole.ADMIN)
+
+    await _with_sessionmaker(work)
+
+
+async def _bump_epoch() -> int:
+    epochs: list[int] = []
+
+    async def work(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        async with sessionmaker() as session:
+            epochs.append(await bump_sync_epoch(session))
+            await session.commit()
+
+    await _with_sessionmaker(work)
+    return epochs[0]
+
+
+async def _revoke_everything() -> int:
+    """Revoke every live session of every user and invalidate outstanding access tokens."""
+    counts: list[int] = []
+
+    async def work(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        async with sessionmaker() as session, session.begin():
+            await session.execute(update(User).values(session_version=User.session_version + 1))
+            result = await session.execute(
+                update(RefreshToken)
+                .where(RefreshToken.revoked_at.is_(None))
+                .values(revoked_at=utc_now())
+            )
+            counts.append(int(result.rowcount))  # type: ignore[attr-defined]
+
+    await _with_sessionmaker(work)
+    return counts[0]
+
+
+async def _reapply(ledger: Path) -> tuple[int, int]:
+    out: list[tuple[int, int]] = []
+
+    async def work(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        result = await reapply_deletions(sessionmaker, ledger, utc_now)
+        out.append((result.requested, result.deleted))
+
+    await _with_sessionmaker(work)
+    return out[0]
+
+
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     create = sub.add_parser("create-admin", help="create an administrator account")
     create.add_argument("--email", required=True)
-    args = parser.parse_args(argv)
+    sub.add_parser("bump-sync-epoch", help="make every client re-pull from scratch")
+    reapply = sub.add_parser("reapply-deletions", help="replay the account deletion ledger")
+    reapply.add_argument("--ledger", type=Path, required=True)
+    sub.add_parser("revoke-all-sessions", help="log every user out")
+    return parser
 
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    try:
+        return _run(args)
+    except DomainError as exc:
+        print(f"Error: {exc.title} ({exc.code})", file=sys.stderr)
+        return 1
+
+
+def _run(args: argparse.Namespace) -> int:
+    if args.command == "bump-sync-epoch":
+        print(f"Sync epoch is now {asyncio.run(_bump_epoch())}")
+        return 0
+    if args.command == "revoke-all-sessions":
+        print(f"Revoked {asyncio.run(_revoke_everything())} sessions")
+        return 0
+    if args.command == "reapply-deletions":
+        requested, deleted = asyncio.run(_reapply(args.ledger))
+        print(f"Ledger: {requested} deletions requested, {deleted} accounts deleted")
+        return 0
     try:
         email = normalize_email(args.email, strict=True)
     except ValueError as exc:
         print(f"Invalid email: {exc}", file=sys.stderr)
         return 2
-    password = _read_password()
-    try:
-        asyncio.run(_create_admin(email, password))
-    except DomainError as exc:
-        print(f"Error: {exc.title} ({exc.code})", file=sys.stderr)
-        return 1
+    asyncio.run(_create_admin(email, _read_password()))
     print(f"Admin created: {email}")
     return 0
 
