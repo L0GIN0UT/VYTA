@@ -75,8 +75,9 @@ fun VytaApp(
 ) {
     // The last real destination, remembered so that a later Loading does not tear the content down.
     var last by remember { mutableStateOf<AppDestination?>(null) }
-    val shown = if (destination != AppDestination.Loading) destination else last
-    SideEffect { if (destination != AppDestination.Loading) last = destination }
+    // Interim: RestoringData is treated like Loading until its mockup-approved screen lands.
+    val shown = if (!destination.isTransient()) destination else last
+    SideEffect { if (!destination.isTransient()) last = destination }
     if (shown == null) {
         Box(modifier = modifier.fillMaxSize().background(VytaTheme.colors.bg))
     } else {
@@ -188,8 +189,11 @@ private fun AppDestination.startGraph(): Any =
     when (this) {
         AppDestination.Auth -> AuthGraph
         AppDestination.Onboarding -> OnboardingGraph(OnboardingMode.FIRST_RUN)
-        AppDestination.Main, AppDestination.Loading -> MainGraph
+        AppDestination.Main, AppDestination.Loading, is AppDestination.RestoringData -> MainGraph
     }
+
+private fun AppDestination.isTransient(): Boolean =
+    this == AppDestination.Loading || this is AppDestination.RestoringData
 
 private fun NavController.isEditingGoal(): Boolean =
     currentBackStack.value

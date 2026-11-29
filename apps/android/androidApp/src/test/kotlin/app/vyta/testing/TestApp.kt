@@ -1,10 +1,12 @@
 package app.vyta.testing
 
+import app.cash.sqldelight.db.SqlDriver
 import app.vyta.shared.AppBootstrap
 import app.vyta.shared.auth.StoredSession
 import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.auth.User
 import app.vyta.shared.common.DomainResult
+import app.vyta.shared.db.SyncStateStore
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.PlanInput
 import app.vyta.shared.goals.SavePlan
@@ -35,7 +37,14 @@ object TestApp {
                 is DomainResult.Success -> Unit
                 is DomainResult.Failure -> fail("could not store the test plan: ${result.error}")
             }
+            // The profile and plan ops it queued are dropped: tests that use this arrange their own outbox.
+            get<SqlDriver>().execute(null, "DELETE FROM outbox WHERE entity IN ('profile', 'goal_plan')", 0)
         }
+    }
+
+    /** What a finished first pull of an account without a plan leaves behind: routing may leave "restoring data". */
+    fun completeInitialPull() {
+        runBlocking { get<SyncStateStore>().set(SyncStateStore.INITIAL_PULL_COMPLETE, "1") }
     }
 
     /** What VytaApplication does at start: seed slots, restore the stored session, start the sync lifecycle. */

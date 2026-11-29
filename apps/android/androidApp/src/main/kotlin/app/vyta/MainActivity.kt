@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
         /** The splash stays while the session is being restored or the stored theme is unknown. */
         @VisibleForTesting
         internal fun keepSplash(destination: AppDestination, themeMode: ThemeMode?): Boolean =
-            destination == AppDestination.Loading || themeMode == null
+            destination == AppDestination.Loading || destination is AppDestination.RestoringData || themeMode == null
     }
 
     // The splash stays until the session is restored and the stored theme is known, so the first frame is final.
