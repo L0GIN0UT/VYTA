@@ -20,16 +20,22 @@ from app.models.recipe import MAX_NAME_LENGTH
 from app.services.sync.nutrients import violation
 
 KJ_PER_KCAL = 4.184  # thermochemical calorie
-# Atwater general factors, kcal/g (EU Regulation 1169/2011 Annex XIV): protein 4, fat 9,
-# available carbohydrate 4, fibre 2, alcohol 7, polyols 2.4.
+# Energy conversion factors, kcal/g (EU Regulation 1169/2011 Annex XIV): protein 4, fat 9,
+# carbohydrate (excluding polyols) 4, fibre 2, alcohol 7, polyols 2.4. EU "carbohydrate" includes
+# polyols, so the polyol share is priced at 2.4 instead of 4, never both.
 KCAL_PER_G_PROTEIN = 4.0
 KCAL_PER_G_FAT = 9.0
 KCAL_PER_G_CARBS = 4.0
 KCAL_PER_G_FIBER = 2.0
 KCAL_PER_G_ALCOHOL = 7.0
 KCAL_PER_G_POLYOLS = 2.4
-# Declared energy must be within max(15 %, 20 kcal) of the Atwater sum; 15 % is the EU labelling
-# tolerance for fat/carbohydrate declarations, the absolute floor covers near-zero products.
+# OFF's alcohol_100g is % vol; grams of ethanol per 100 ml = %vol x density (0.789 g/ml at 20 C).
+ETHANOL_DENSITY_G_PER_ML = 0.789
+# OFF's last_modified_t is epoch seconds; anything beyond 2^31 (year 2038) is treated as garbage.
+MAX_LAST_MODIFIED_S = 2**31
+# Declared energy must be within max(15 %, 20 kcal) of the Atwater sum. Empirical threshold (not a
+# legal tolerance): wide enough for rounded labels and factor differences, narrow enough to catch
+# kJ/kcal mix-ups; the absolute floor covers near-zero products.
 ENERGY_TOLERANCE_REL = 0.15
 ENERGY_TOLERANCE_ABS_KCAL = 20.0
 # Prefer the "fibre is inside carbohydrates" reading only if it fits clearly better (label values
@@ -80,7 +86,7 @@ def _number(value: object) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError:
+    except (ValueError, OverflowError):
         return None
     return number if math.isfinite(number) and number >= 0 else None
 
@@ -111,14 +117,24 @@ def _name(product: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _atwater(per100: Mapping[str, float | None], extras: Mapping[str, float | None]) -> float:
+def _atwater(
+    per100: Mapping[str, float | None],
+    extras: Mapping[str, float | None],
+    *,
+    carbs: float | None = None,
+    fiber_kcal_per_g: float = KCAL_PER_G_FIBER,
+) -> float:
+    """Energy implied by the macros. `carbs` includes polyols (EU labels)."""
+    total_carbs = per100["carbs"] if carbs is None else carbs
+    polyols = extras["polyols"] or 0.0
+    alcohol_g = (extras["alcohol"] or 0.0) * ETHANOL_DENSITY_G_PER_ML
     return (
         KCAL_PER_G_PROTEIN * (per100["protein"] or 0.0)
         + KCAL_PER_G_FAT * (per100["fat"] or 0.0)
-        + KCAL_PER_G_CARBS * (per100["carbs"] or 0.0)
-        + KCAL_PER_G_FIBER * (per100["fiber"] or 0.0)
-        + KCAL_PER_G_ALCOHOL * (extras["alcohol"] or 0.0)
-        + KCAL_PER_G_POLYOLS * (extras["polyols"] or 0.0)
+        + KCAL_PER_G_CARBS * max(0.0, (total_carbs or 0.0) - polyols)
+        + KCAL_PER_G_POLYOLS * polyols
+        + fiber_kcal_per_g * (per100["fiber"] or 0.0)
+        + KCAL_PER_G_ALCOHOL * alcohol_g
     )
 
 
@@ -155,20 +171,17 @@ def _countries(product: Mapping[str, Any]) -> set[str]:
     return {t for t in tags if isinstance(t, str)} if isinstance(tags, list) else set()
 
 
-def _subtract_fiber(carbs: float, fiber: float) -> float:
-    return max(0.0, carbs - fiber)
-
-
 def _fiber_adjusted_carbs(
     per100: Mapping[str, float | None],
     extras: Mapping[str, float | None],
     countries: set[str],
+    flags: list[str],
 ) -> float | None:
     """Carbs without fibre if the label counts fibre inside carbohydrate, else None."""
     carbs, fiber = per100["carbs"], per100["fiber"]
     if carbs is None or not fiber:
         return None
-    adjusted = _subtract_fiber(carbs, fiber)
+    adjusted = max(0.0, carbs - fiber)
     if countries and countries <= FIBER_IN_CARBS_COUNTRIES:
         return adjusted
     if countries and not countries & FIBER_IN_CARBS_COUNTRIES:
@@ -177,9 +190,15 @@ def _fiber_adjusted_carbs(
     kcal = per100["kcal"]
     if kcal is None or per100["protein"] is None or per100["fat"] is None:
         return None
-    as_declared = abs(kcal - _atwater(per100, extras))
-    reduced = abs(kcal - _atwater({**per100, "carbs": adjusted}, extras))
-    return adjusted if reduced + FIBER_FIT_MARGIN_KCAL < as_declared else None
+    separate = abs(kcal - _atwater(per100, extras))  # EU: fibre on top of carbohydrate
+    inside_at_2 = abs(kcal - _atwater(per100, extras, carbs=adjusted))
+    inside_at_4 = abs(kcal - _atwater(per100, extras, fiber_kcal_per_g=0.0))
+    best_inside = min(inside_at_2, inside_at_4)
+    if best_inside + FIBER_FIT_MARGIN_KCAL < separate:
+        return adjusted
+    if best_inside < separate + FIBER_FIT_MARGIN_KCAL:
+        flags.append("carbs_fiber_ambiguous")  # kept as declared, but the data cannot tell
+    return None
 
 
 def _units(product: Mapping[str, Any]) -> tuple[CleanedUnit, ...]:
@@ -205,7 +224,7 @@ def _per_100ml(product: Mapping[str, Any]) -> bool:
 
 def _modified(product: Mapping[str, Any]) -> int | None:
     value = _number(product.get("last_modified_t"))
-    return None if value is None else int(value)
+    return None if value is None else int(min(value, MAX_LAST_MODIFIED_S))
 
 
 def clean_product(product: Mapping[str, Any]) -> CleanedProduct:
@@ -225,17 +244,20 @@ def clean_product(product: Mapping[str, Any]) -> CleanedProduct:
         "alcohol": _number(nutriments.get("alcohol_100g")),
         "polyols": _number(nutriments.get("polyols_100g")),
     }
-    adjusted = _fiber_adjusted_carbs(per100, extras, _countries(product))
+    adjusted = _fiber_adjusted_carbs(per100, extras, _countries(product), flags)
     if adjusted is not None:
         per100["carbs"] = adjusted
         flags.append("carbs_fiber_adjusted")
-    if _per_100ml(product):
+    per_100ml = _per_100ml(product)
+    if per_100ml:
         flags.append("per_100ml")
 
     name = _name(product)
     problems = [f"missing_{k}" for k in REQUIRED if per100[k] is None]
     if name is None:
         problems.append("missing_name")
+    if not problems and not per_100ml and _all_zero(per100):
+        problems.append("all_zero")  # an empty label is far more likely missing data than reality
     if not problems:
         rule = violation(per100)
         if rule is not None:
@@ -252,6 +274,10 @@ def clean_product(product: Mapping[str, Any]) -> CleanedProduct:
         off_last_modified=_modified(product),
         approved=not problems,
     )
+
+
+def _all_zero(per100: Mapping[str, float | None]) -> bool:
+    return all(per100[k] == 0.0 for k in REQUIRED)
 
 
 def _energy_mismatch(

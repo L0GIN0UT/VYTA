@@ -285,3 +285,119 @@ def test_garbage_shapes_do_not_raise() -> None:
     assert not cleaned.approved
     cleaned = clean_product({"nutriments": None, "countries_tags": "en:russia"})
     assert not cleaned.approved
+
+
+def nutrition(**per100: float) -> JSON:
+    """A product whose nutriments are exactly `per100` (OFF keys)."""
+    p = product(countries_tags=["en:russia"])
+    p["nutriments"] = dict(per100)
+    return p
+
+
+def test_polyols_are_not_double_counted() -> None:
+    # Sugar-free gum: carbohydrates (65) include polyols (63): 4*2 + 2.4*63 + 9*0.5 = 163.7.
+    cleaned = clean_product(
+        nutrition(
+            **{
+                "energy-kcal_100g": 164.0,
+                "proteins_100g": 0.0,
+                "fat_100g": 0.5,
+                "carbohydrates_100g": 65.0,
+                "polyols_100g": 63.0,
+            }
+        )
+    )
+    assert cleaned.approved, cleaned.flags
+
+
+def test_alcohol_is_percent_by_volume() -> None:
+    vodka = {
+        "energy-kcal_100g": 224.0,
+        "proteins_100g": 0.0,
+        "fat_100g": 0.0,
+        "carbohydrates_100g": 0.0,
+        "alcohol_100g": 40.0,  # % vol: 40 * 0.789 g/ml * 7 kcal/g = 220.9
+    }
+    assert clean_product(product(nutriments=vodka, product_quantity_unit="ml")).approved
+    wine = {**vodka, "energy-kcal_100g": 76.0, "carbohydrates_100g": 2.6, "alcohol_100g": 12.0}
+    assert clean_product(product(nutriments=wine, product_quantity_unit="ml")).approved
+    # Read as grams, 40 % would be 280 kcal: that declared energy must not pass.
+    wrong = {**vodka, "energy-kcal_100g": 300.0}
+    assert "energy_mismatch" in clean_product(product(nutriments=wrong)).flags
+
+
+def test_fibre_counted_at_four_inside_carbs_is_recognised() -> None:
+    # 4P + 9F + 4C = 40 + 45 + 200 = 285, fibre (10 g) is inside the 50 g of carbs.
+    n = {
+        "energy-kcal_100g": 285.0,
+        "proteins_100g": 10.0,
+        "fat_100g": 5.0,
+        "carbohydrates_100g": 50.0,
+        "fiber_100g": 10.0,
+    }
+    cleaned = clean_product(product(countries_tags=[], nutriments=n))
+    assert cleaned.per100["carbs"] == 40.0
+    assert "carbs_fiber_adjusted" in cleaned.flags
+
+
+def test_indistinguishable_fibre_reading_is_flagged_ambiguous() -> None:
+    # Tiny fibre: every reading fits within noise; carbs stay as declared but the guess is flagged.
+    n = {
+        "energy-kcal_100g": 120.0,
+        "proteins_100g": 5.0,
+        "fat_100g": 7.0,
+        "carbohydrates_100g": 9.6,
+        "fiber_100g": 0.3,
+    }
+    cleaned = clean_product(product(countries_tags=[], nutriments=n))
+    assert cleaned.per100["carbs"] == 9.6
+    assert "carbs_fiber_ambiguous" in cleaned.flags
+    assert cleaned.approved
+
+
+def test_known_country_is_not_ambiguous() -> None:
+    n = {**product()["nutriments"], "fiber_100g": 0.3}
+    assert "carbs_fiber_ambiguous" not in clean_product(product(nutriments=n)).flags
+
+
+def test_all_zero_product_is_quarantined_unless_a_drink() -> None:
+    zero = {
+        "energy-kcal_100g": 0.0,
+        "proteins_100g": 0.0,
+        "fat_100g": 0.0,
+        "carbohydrates_100g": 0.0,
+    }
+    cleaned = clean_product(product(nutriments=zero))
+    assert not cleaned.approved
+    assert "all_zero" in cleaned.flags
+    water = clean_product(product(nutriments=zero, product_quantity_unit="ml"))
+    assert water.approved
+    assert "all_zero" not in water.flags
+
+
+def test_kilojoule_field_has_priority_over_generic_energy() -> None:
+    n = without("energy-kcal_100g")["nutriments"]
+    n.update({"energy-kj_100g": 502.0, "energy_100g": 9999.0})
+    assert clean_product(product(nutriments=n)).per100["kcal"] == pytest.approx(120.0, abs=0.1)
+
+
+def test_package_in_millilitres_becomes_a_unit() -> None:
+    cleaned = clean_product(product(product_quantity=330, product_quantity_unit="ml"))
+    assert ("упаковка", 330.0) in [(u.name, u.grams) for u in cleaned.units]
+
+
+@pytest.mark.parametrize("huge", [10**400, 1e300, "1e999", "9" * 400])
+def test_huge_numbers_do_not_raise(huge: Any) -> None:
+    cleaned = clean_product(
+        product(
+            last_modified_t=huge,
+            serving_quantity=huge,
+            nutriments={**product()["nutriments"], "fiber_100g": huge, "salt_100g": huge},
+        )
+    )
+    assert cleaned.per100["fiber"] is None or not cleaned.approved  # dropped, or quarantined
+    assert cleaned.off_last_modified is None or cleaned.off_last_modified <= 2**31
+
+
+def test_last_modified_is_clamped() -> None:
+    assert clean_product(product(last_modified_t=1e15)).off_last_modified == 2**31
