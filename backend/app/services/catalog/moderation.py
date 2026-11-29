@@ -1,6 +1,7 @@
 """Moderation of catalog foods (admin-only callers; no HTTP surface yet, see ADR-0010).
 
-Each function runs inside the caller's transaction and does not commit. Decisions made here win
+Each function runs inside the caller's transaction and does not commit. Every decision names
+the `updated_at` the moderator reviewed; if the food changed since, it is refused. Decisions made here win
 over imports: hidden/rejected off rows are never resurrected by a refresh, and a hand-fixed row is
 `locked` against refresh. A decision on a user's own food also takes a new per-user sequence
 number so that the author's next `pull` receives the new status.
@@ -9,31 +10,48 @@ number so that the author's next `pull` receives the new status.
 import math
 import uuid
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError, FoodNotFound
 from app.core.text import strip_unsafe
-from app.models import Food, FoodSource, FoodStatus
+from app.models import Food, FoodSource, FoodStatus, LookupOutcome
 from app.models.recipe import MAX_NAME_LENGTH
-from app.services.catalog.store import to_ms
+from app.services.catalog.store import record_lookup, to_ms
 from app.services.sync.nutrients import violation
-from app.services.sync.seq import allocate_seq
+from app.services.sync.seq import allocate_seq, lock_sync_state
 
 PER100_FIELDS = ("kcal", "protein", "fat", "carbs", "fiber", "sugar", "salt")
 REQUIRED_FIELDS = PER100_FIELDS[:4]
+# After a reject/hide the cached lookup of an off food becomes "not found" for this long (the
+# default CATALOG_NOT_FOUND_TTL_H); a stale needs_review draft must not keep being served.
+NEGATIVE_RECHECK = timedelta(hours=168)
 
 
 class ModerationError(DomainError):
     status, code, title = 422, "moderation_invalid", "Moderation change is not allowed"
 
 
-async def _load(session: AsyncSession, food_id: uuid.UUID) -> Food:
-    food = await session.scalar(select(Food).where(Food.id == food_id).with_for_update())
+async def _load(session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int) -> Food:
+    """Lock the food in the same order as sync push: the author's counter row, then the food.
+
+    The owner is read unlocked first only to know which counter to lock; it is re-checked.
+    """
+    owner = await session.scalar(select(Food.created_by).where(Food.id == food_id))
+    if owner is not None:
+        await lock_sync_state(session, owner)
+    food = await session.scalar(
+        select(Food)
+        .where(Food.id == food_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if food is None:
         raise FoodNotFound
+    if food.created_by != owner or food.updated_at != expected_updated_at:
+        raise ModerationError("food changed since review")
     return food
 
 
@@ -41,32 +59,51 @@ def _per100(food: Food) -> dict[str, float | None]:
     return {name: getattr(food, name) for name in PER100_FIELDS}
 
 
-async def _set_status(session: AsyncSession, food: Food, status: FoodStatus) -> None:
+async def _set_status(session: AsyncSession, food: Food, status: FoodStatus, now: datetime) -> None:
     food.status = status
     if food.source is FoodSource.USER and food.created_by is not None:
+        # updated_at is the author's LWW clock and stays; the new server_seq delivers the status.
         food.server_seq = await allocate_seq(session, food.created_by)
-        food.server_updated_at = func.now()
+        food.server_updated_at = now
+    else:
+        food.updated_at = max(food.updated_at + 1, to_ms(now))
 
 
-async def approve(session: AsyncSession, food_id: uuid.UUID) -> None:
-    food = await _load(session, food_id)
+async def _forget_cached_draft(session: AsyncSession, food: Food, now: datetime) -> None:
+    if food.source is FoodSource.OFF and food.gtin14 is not None:
+        await record_lookup(session, food.gtin14, LookupOutcome.NOT_FOUND, now, NEGATIVE_RECHECK)
+
+
+async def approve(
+    session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int, now: datetime
+) -> None:
+    food = await _load(session, food_id, expected_updated_at)
     rule = violation(_per100(food))
     if rule is not None:
         raise ModerationError(f"values are implausible ({rule}); fix them first")
-    await _set_status(session, food, FoodStatus.APPROVED)
+    await _set_status(session, food, FoodStatus.APPROVED, now)
 
 
-async def reject(session: AsyncSession, food_id: uuid.UUID) -> None:
-    await _set_status(session, await _load(session, food_id), FoodStatus.REJECTED)
+async def reject(
+    session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int, now: datetime
+) -> None:
+    food = await _load(session, food_id, expected_updated_at)
+    await _set_status(session, food, FoodStatus.REJECTED, now)
+    await _forget_cached_draft(session, food, now)
 
 
-async def hide(session: AsyncSession, food_id: uuid.UUID) -> None:
-    await _set_status(session, await _load(session, food_id), FoodStatus.HIDDEN)
+async def hide(
+    session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int, now: datetime
+) -> None:
+    food = await _load(session, food_id, expected_updated_at)
+    await _set_status(session, food, FoodStatus.HIDDEN, now)
+    await _forget_cached_draft(session, food, now)
 
 
 async def lock_and_fix(
     session: AsyncSession,
     food_id: uuid.UUID,
+    expected_updated_at: int,
     fixes: Mapping[str, str | float | None],
     now: datetime,
 ) -> None:
@@ -75,7 +112,7 @@ async def lock_and_fix(
     `fixes` may hold `name`, `brand` and the per-100 fields. Users' own foods are not editable
     here: their author owns the content.
     """
-    food = await _load(session, food_id)
+    food = await _load(session, food_id, expected_updated_at)
     if food.source is FoodSource.USER:
         raise ModerationError("user foods are edited by their author")
     unknown = set(fixes) - {"name", "brand", *PER100_FIELDS}
@@ -89,7 +126,7 @@ async def lock_and_fix(
     now_ms = to_ms(now)
     food.status = FoodStatus.APPROVED
     food.locked_at = now_ms
-    food.updated_at = max(food.updated_at, now_ms)
+    food.updated_at = max(food.updated_at + 1, now_ms)
 
 
 def _checked(field: str, value: str | float | None) -> str | float | None:

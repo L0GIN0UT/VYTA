@@ -40,7 +40,7 @@ class BarcodeLookup(Base):
         UUID(as_uuid=True), ForeignKey("foods.id", ondelete="SET NULL")
     )
     # needs_review only: cleaned prefill {name, brand, per100, flags} served while fresh.
-    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
