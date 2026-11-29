@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from app.core import security
 from app.models import User
-from app.services.sessions import lock_user, lock_user_tokens, revoke_all_sessions
+from app.services.sessions import lock_user_for_credential_change, revoke_all_sessions
 from tests.conftest import MutableClock
 from tests.helpers import JSON, PASSWORD, fetch_scalar, make_user, refresh
 
@@ -23,8 +23,7 @@ async def revoke_flow(
 ) -> int:
     """What disable / password reset do: tokens, then the user row, then the revoke."""
     async with app.state.sessionmaker() as session:
-        await lock_user_tokens(session, user_id)
-        user = await lock_user(session, user_id)
+        user = await lock_user_for_credential_change(session, user_id)
         assert user is not None
         if new_password_hash is not None:
             user.password_hash = new_password_hash

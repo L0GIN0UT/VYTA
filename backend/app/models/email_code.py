@@ -34,7 +34,8 @@ class EmailCode(Base):
       transaction before inserting the new one; map the partial-unique violation of a racing
       issuer to the uniform response, never a 500;
     - for 'password_reset' / 'password_change' the e-mail is taken from `users.email` under
-      `lock_user`, never from the request;
+      `lock_user_for_credential_change` (tokens first, then the user row), never from the
+      request;
     - set `created_at` from the injected clock.
     """
 

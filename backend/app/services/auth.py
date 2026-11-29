@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 import structlog
 from sqlalchemy import select, text, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
@@ -146,7 +146,13 @@ class AuthService:
         issued = await self._issue(user, family_id=uuid7(), now=self._clock())
         await self._session.commit()
         if new_hash is not None:
-            await self._rehash(user.id, old_hash, new_hash, seen_version)
+            try:
+                await self._rehash(user.id, old_hash, new_hash, seen_version)
+            except DBAPIError:
+                # The session is already committed and valid; the upgrade is retried next login.
+                await self._session.rollback()
+                await self._session.refresh(issued.user)
+                log.warning("login_rehash_failed", user_id=str(issued.user.id))
         return issued
 
     async def _rehash(

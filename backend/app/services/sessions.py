@@ -6,7 +6,9 @@ section 8): refresh_tokens (ORDER BY id) -> user_sync_state -> users row.
 - Token rows are locked in id order; ids are UUIDv7 and only the *order* matters, as long as every
   locker uses the same one (`ORDER BY id`). The refresh/logout path locks the whole family that
   way before reading the presented token.
-- Disable/enable/password reset lock the users row with FOR NO KEY UPDATE (`lock_user`): a
+- Disable/enable/password reset/password change lock the users row with FOR NO KEY UPDATE.
+  `lock_user` is ALWAYS preceded by `lock_user_tokens`: these flows must use the single entry
+  point `lock_user_for_credential_change` and never call `lock_user` on its own. A
   concurrent refresh/login INSERT of a token (FOR KEY SHARE on the user) must not conflict.
   They never need user_sync_state.
 - Account DELETE is different: DELETE takes FOR UPDATE on the user row, which DOES conflict with
@@ -39,7 +41,11 @@ async def lock_user_tokens(session: AsyncSession, user_id: uuid.UUID) -> None:
 
 
 async def lock_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
-    """Lock the user row FOR NO KEY UPDATE and return it fresh (None if it does not exist)."""
+    """Lock the user row FOR NO KEY UPDATE and return it fresh (None if it does not exist).
+
+    Low level: callers must already hold `lock_user_tokens`; use
+    `lock_user_for_credential_change` instead of calling this directly.
+    """
     return (
         await session.execute(
             select(User)
@@ -48,6 +54,17 @@ async def lock_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
+
+
+async def lock_user_for_credential_change(session: AsyncSession, user_id: uuid.UUID) -> User | None:
+    """Entry point for disable/enable/password reset/password change.
+
+    Takes the locks in canonical order (refresh_tokens by id, then the user row FOR NO KEY
+    UPDATE) and returns the fresh user (None if it does not exist). Follow with
+    `revoke_all_sessions` in the same transaction.
+    """
+    await lock_user_tokens(session, user_id)
+    return await lock_user(session, user_id)
 
 
 async def revoke_all_sessions(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> int:
