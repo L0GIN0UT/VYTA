@@ -1,7 +1,8 @@
+import uuid
 from collections.abc import AsyncIterator
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import Depends, Request
+from fastapi import BackgroundTasks, Depends, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -12,6 +13,10 @@ from app.core.errors import Forbidden, RateLimited, TokenInvalid
 from app.core.ratelimit import RateLimiter
 from app.models import User, UserRole, UserStatus
 from app.services.auth import AuthService
+from app.services.email_flow_common import AddressGate
+from app.services.mail import MailMessage, MailSender, dispatch
+from app.services.password_flows import PasswordService
+from app.services.registration import RegistrationService
 
 
 def get_settings_dep(request: Request) -> Settings:
@@ -55,6 +60,43 @@ def get_auth_service(session: SessionDep, settings: SettingsDep, clock: ClockDep
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
 
+def get_registration_service(
+    session: SessionDep, settings: SettingsDep, clock: ClockDep
+) -> RegistrationService:
+    return RegistrationService(session, settings, clock)
+
+
+def get_password_service(
+    session: SessionDep, settings: SettingsDep, clock: ClockDep
+) -> PasswordService:
+    return PasswordService(session, settings, clock)
+
+
+RegistrationServiceDep = Annotated[RegistrationService, Depends(get_registration_service)]
+PasswordServiceDep = Annotated[PasswordService, Depends(get_password_service)]
+
+
+async def no_store(response: Response) -> None:
+    """Responses carrying tokens, codes or sessions must never be cached."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+def get_mail_sender(request: Request) -> MailSender:
+    sender: MailSender = request.app.state.mail_sender
+    return sender
+
+
+MailSenderDep = Annotated[MailSender, Depends(get_mail_sender)]
+
+
+def send_after_response(
+    background: BackgroundTasks, sender: MailSender, message: MailMessage | None
+) -> None:
+    """Mail goes out after the response, so the response time never depends on the address."""
+    if message is not None:
+        background.add_task(dispatch, sender, message)
+
+
 def client_ip(request: Request, settings: Settings) -> str:
     if settings.TRUST_PROXY_HEADERS:
         forwarded = request.headers.get("cf-connecting-ip")
@@ -87,12 +129,73 @@ class AuthRateLimits:
         key = f"login:{self._ip}:{security.sha256_hex(email)[:32]}"
         await self._hit(key, s.LOGIN_RATE_LIMIT, s.LOGIN_RATE_WINDOW_S)
 
+    # ---- e-mail code flows -----------------------------------------------------------------
+
+    async def check_code_start_ip(self, *, register: bool) -> None:
+        """Per-IP limit; a 429 says nothing about any address."""
+        s = self._settings
+        if register:
+            await self.check_register()
+        else:
+            await self._hit(
+                f"forgot-ip:{self._ip}", s.CODE_START_IP_RATE_LIMIT, s.CODE_START_RATE_WINDOW_S
+            )
+
+    def address_gate(self, email: str) -> AddressGate:
+        """Silent per-address bucket: False means "answer 202 as usual but send nothing".
+
+        Handed to the service, which calls it only once the request is worth answering (a
+        valid invite for registration), so invalid requests never spend an address bucket.
+        """
+        s = self._settings
+
+        async def gate() -> bool:
+            result = await self._limiter.hit(
+                f"code-start:{security.sha256_hex(email)[:32]}",
+                limit=s.CODE_START_EMAIL_RATE_LIMIT,
+                window_s=s.CODE_START_RATE_WINDOW_S,
+            )
+            return result.allowed
+
+        return gate
+
+    async def check_code_verify(self, email: str) -> None:
+        s = self._settings
+        await self._hit(
+            f"code-verify-ip:{self._ip}", s.CODE_VERIFY_IP_RATE_LIMIT, s.CODE_VERIFY_RATE_WINDOW_S
+        )
+        key = f"code-verify:{self._ip}:{security.sha256_hex(email)[:32]}"
+        await self._hit(key, s.CODE_VERIFY_EMAIL_RATE_LIMIT, s.CODE_VERIFY_RATE_WINDOW_S)
+
+    async def check_token_redeem(self) -> None:
+        s = self._settings
+        await self._hit(
+            f"token-ip:{self._ip}", s.CODE_VERIFY_IP_RATE_LIMIT, s.CODE_VERIFY_RATE_WINDOW_S
+        )
+
+    async def check_me_password(
+        self, user_id: uuid.UUID, *, phase: Literal["start", "complete"]
+    ) -> None:
+        """Per user and per IP, before any Argon2 work. Starting (Argon2 + mail) and completing
+        (code guesses) have separate buckets so one cannot starve the other."""
+        s = self._settings
+        await self._hit(
+            f"me-password-ip:{self._ip}", s.CODE_VERIFY_IP_RATE_LIMIT, s.CODE_VERIFY_RATE_WINDOW_S
+        )
+        await self._hit(
+            f"me-password-{phase}:{user_id}",
+            s.ME_PASSWORD_RATE_LIMIT,
+            s.ME_PASSWORD_RATE_WINDOW_S,
+        )
+
+    async def check_admin_reset(self, admin_id: uuid.UUID) -> None:
+        s = self._settings
+        await self._hit(
+            f"admin-reset:{admin_id}", s.PASSWORD_RESET_RATE_LIMIT, s.PASSWORD_RESET_RATE_WINDOW_S
+        )
+
 
 AuthRateLimitsDep = Annotated[AuthRateLimits, Depends()]
-
-
-async def register_rate_limit(limits: AuthRateLimitsDep) -> None:
-    await limits.check_register()
 
 
 async def current_user(

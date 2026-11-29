@@ -487,3 +487,43 @@ async def test_admin_queue_index_matches_models_and_roundtrips(clean_db: str) ->
         await alembic_upgrade()
     finally:
         await engine.dispose()
+
+
+async def test_email_auth_migration_checks_and_cascade(api_app: FastAPI, admin: User) -> None:
+    h = "b" * 64
+    bad = [
+        # an invite binding only makes sense for register codes
+        "INSERT INTO email_codes (id, purpose, email, user_id, code_hash, invite_id, created_at, "
+        "expires_at) VALUES (gen_random_uuid(), 'password_reset', 'x@example.com', "
+        "CAST(:u AS uuid), :h, gen_random_uuid(), now(), now() + interval '1 hour')",
+        # wrong guesses cannot outnumber guesses
+        "INSERT INTO email_codes (id, purpose, email, user_id, code_hash, failed_attempts, "
+        "created_at, expires_at) VALUES (gen_random_uuid(), 'password_reset', 'y@example.com', "
+        "CAST(:u AS uuid), :h, 1, now(), now() + interval '1 hour')",
+        # token kinds carry exactly their binding
+        "INSERT INTO email_tokens (id, kind, token_hash, email, created_at, expires_at) "
+        "VALUES (gen_random_uuid(), 'registration', :h, 'x@example.com', "
+        "now(), now() + interval '1 hour')",
+        "INSERT INTO email_tokens (id, kind, token_hash, email, user_id, created_at, expires_at) "
+        "VALUES (gen_random_uuid(), 'bogus', :h, 'x@example.com', CAST(:u AS uuid), "
+        "now(), now() + interval '1 hour')",
+        "INSERT INTO email_tokens (id, kind, token_hash, email, user_id, created_at, expires_at) "
+        "VALUES (gen_random_uuid(), 'password_reset', 'short', 'x@example.com', "
+        "CAST(:u AS uuid), "
+        "now(), now() + interval '1 hour')",
+    ]
+    for sql in bad:
+        async with api_app.state.engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(text(sql), {"u": str(admin.id), "h": h})
+    ok = (
+        "INSERT INTO email_tokens (id, kind, token_hash, email, user_id, created_at, expires_at) "
+        "VALUES (gen_random_uuid(), 'password_reset', :h, 'x@example.com', CAST(:u AS uuid), "
+        "now(), now() + interval '1 hour')"
+    )
+    async with api_app.state.engine.begin() as conn:
+        await conn.execute(text(ok), {"u": str(admin.id), "h": h})
+        await conn.execute(
+            text("DELETE FROM users WHERE id = CAST(:u AS uuid)"), {"u": str(admin.id)}
+        )
+    assert await count_rows(api_app, "email_tokens") == 0  # cascades with the user

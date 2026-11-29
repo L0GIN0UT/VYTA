@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 
 import httpx
+import structlog
 from fastapi import FastAPI
 
 from app.api import health
@@ -18,6 +19,8 @@ from app.core.security import configure_argon2_concurrency
 from app.db.session import create_engine, create_sessionmaker
 from app.services.catalog.lookup import CatalogLookup
 from app.services.catalog.off_client import OffClient
+from app.services.mail import LogMailSender, MailSender
+from app.services.mail_smtp import SmtpMailSender
 
 
 def create_app(
@@ -26,9 +29,10 @@ def create_app(
     clock: Callable[[], datetime] = utc_now,
     rate_limiter: RateLimiter | None = None,
     off_transport: httpx.AsyncBaseTransport | None = None,
+    mail_sender: MailSender | None = None,
 ) -> FastAPI:
-    """`clock`, `rate_limiter` and `off_transport` are injectable for tests (time travel, fake
-    limiter, a mocked Open Food Facts)."""
+    """`clock`, `rate_limiter`, `off_transport` and `mail_sender` are injectable for tests (time
+    travel, fake limiter, a mocked Open Food Facts, an in-memory mailbox)."""
     settings = settings or get_settings()
     configure_logging(settings.LOG_LEVEL)
 
@@ -60,6 +64,12 @@ def create_app(
     # uvicorn worker (the DB lock timeout is the cross-process backstop).
     app.state.sync_push_inflight = set()  # user ids with a push running (see api/v1/sync.py)
     app.state.rate_limiter = rate_limiter or InMemoryRateLimiter(time.monotonic)
+    if not settings.EMAIL_CODE_PEPPER.get_secret_value():
+        # Dev only (prod and MAIL_ENABLED require it): codes use a per-process key.
+        structlog.get_logger().warning("email_code_pepper_missing")
+    app.state.mail_sender = mail_sender or (
+        SmtpMailSender(settings) if settings.MAIL_ENABLED else LogMailSender()
+    )
     configure_argon2_concurrency(settings.ARGON2_MAX_CONCURRENCY)
     register_error_handlers(app)
     app.add_middleware(RequestIdMiddleware)

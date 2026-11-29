@@ -1,12 +1,24 @@
-"""User management (docs/api/admin.md): list, details, disable, enable."""
+"""User management (docs/api/admin.md): list, details, disable, enable, password-reset code."""
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
 from app.api.admin_limits import admin_rate_limit, admin_status_change_rate_limit
-from app.api.deps import AdminUser, ClockDep, SessionmakerDep, SettingsDep, require_admin
+from app.api.deps import (
+    AdminUser,
+    AuthRateLimitsDep,
+    ClockDep,
+    PasswordServiceDep,
+    SessionmakerDep,
+    SettingsDep,
+    no_store,
+    require_admin,
+)
+from app.core.errors import NotFound
 from app.models import User, UserStatus
+from app.schemas.auth import AdminResetCodeOut
 from app.schemas.admin_users import AdminUserDetail, AdminUserItem, AdminUserPage
 from app.services.admin.users import (
     MAX_QUERY_LENGTH,
@@ -78,3 +90,17 @@ async def disable_user(user_id: str, admin: AdminUser, service: ServiceDep) -> A
 @router.post("/{user_id}/enable", dependencies=[Depends(admin_status_change_rate_limit)])
 async def enable_user(user_id: str, admin: AdminUser, service: ServiceDep) -> AdminUserDetail:
     return _detail(await service.enable(admin.id, parse_user_id(user_id)))
+
+
+@router.post("/{user_id}/password-reset", status_code=201, dependencies=[Depends(no_store)])
+async def issue_password_reset_code(
+    user_id: str, admin: AdminUser, service: PasswordServiceDep, limits: AuthRateLimitsDep
+) -> AdminResetCodeOut:
+    """Fallback when e-mail does not work: a one-time code, shown only in this response."""
+    try:
+        target = uuid.UUID(user_id)
+    except ValueError as exc:
+        raise NotFound from exc  # a malformed id is simply "no such user"
+    await limits.check_admin_reset(admin.id)
+    issued = await service.issue_admin_code(admin_id=admin.id, user_id=target)
+    return AdminResetCodeOut(code=issued.code, expires_at=issued.expires_at)

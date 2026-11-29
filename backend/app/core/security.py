@@ -89,6 +89,11 @@ def generate_refresh_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+# Upper bound for opaque tokens accepted from clients (ours are 43 chars); schemas and services
+# share it so over-long input is rejected before any hashing.
+TOKEN_MAX_LENGTH = 128
+
+
 def sha256_hex(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
