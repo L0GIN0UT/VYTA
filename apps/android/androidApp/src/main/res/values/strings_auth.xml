@@ -42,7 +42,12 @@
     <item quantity="many">Подождите около %1$d минут и попробуйте снова. Пароль можно проверить значком глаза.</item>
     <item quantity="other">Подождите около %1$d минуты и попробуйте снова. Пароль можно проверить значком глаза.</item>
   </plurals>
-  <string name="login_limited_reason">Войти можно через %1$s</string>
+  <plurals name="login_limited_reason">
+    <item quantity="one">Войти можно примерно через %1$d минуту</item>
+    <item quantity="few">Войти можно примерно через %1$d минуты</item>
+    <item quantity="many">Войти можно примерно через %1$d минут</item>
+    <item quantity="other">Войти можно примерно через %1$d минуты</item>
+  </plurals>
 
   <!-- Register / reset: first step -->
   <string name="register_title">Создайте аккаунт</string>
@@ -111,8 +116,8 @@
   <string name="password_email_confirmed">Почта %1$s подтверждена</string>
   <string name="password_code_confirmed">Код подтверждён</string>
   <string name="password_label">Пароль</string>
-  <string name="password_support">10–128 символов, любые. Длинная фраза тоже подойдёт</string>
-  <string name="password_rule_ok">10–128 символов: подходит</string>
+  <string name="password_support">10–128 символов, любые. Надёжнее пароль, которого нет в других сервисах</string>
+  <string name="password_rule_ok">10–128 символов: подходит. Надёжнее пароль, которого нет в других сервисах</string>
   <string name="password_too_long">Не больше 128 символов</string>
   <string name="password_too_short">Пароль короче 10 символов: сейчас %1$d. Добавьте ещё %2$d</string>
   <string name="password_repeat_label">Повторите пароль</string>

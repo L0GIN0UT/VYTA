@@ -191,6 +191,18 @@ class OnboardingJudgeRoundTest {
         }
 
     @Test
+    fun aRawNormThatRoundsUpToTheMinimumIsSoftNotHard() =
+        runVmTest {
+            // Female 30y 160cm 60kg sedentary: BMR 1289, TDEE 1546.8; minus 550 = 996.8, which rounds to 1 000.
+            val vm = vm()
+            vm.fill(Sex.FEMALE, 30, 160, 60.0, ActivityLevel.SEDENTARY, 0.5)
+            vm.onEvent(OnboardingEvent.Calculate)
+            val dialog = assertNotNull(vm.current.floorDialog)
+            assertEquals(1000, dialog.requestedKcal)
+            assertFalse(dialog.hard)
+        }
+
+    @Test
     fun whenTheFloorIsAboveTdeeTheFloorPaceIsNotALoss() =
         runVmTest {
             val vm = vm()
@@ -264,6 +276,6 @@ class OnboardingJudgeRoundTest {
             val vm = vm()
             vm.fill(Sex.MALE, 34, 180, 78.4, ActivityLevel.MODERATE, 0.5)
             vm.onEvent(OnboardingEvent.Calculate)
-            assertEquals(-0.5, assertNotNull(vm.current.preview).effectiveKgPerWeek, 0.05)
+            assertEquals(-0.5029, assertNotNull(vm.current.preview).effectiveKgPerWeek, 1e-4)
         }
 }

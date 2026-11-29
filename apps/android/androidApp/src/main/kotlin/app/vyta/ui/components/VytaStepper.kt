@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package app.vyta.ui.components
 
 import androidx.annotation.DrawableRes
@@ -14,15 +16,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +52,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -88,7 +93,9 @@ private val HeroUnitGap = 6.dp
 private val FieldBorderWidth = 1.5.dp
 private val ButtonBorderWidth = 1.dp
 private val FormRowHeight = 80.dp
-private val FormValueMinWidth = 72.dp
+private val FormValueWidth = 104.dp
+private val FormValueMinSize = 20.sp
+private const val STACK_LABEL_FONT_SCALE = 1.3f
 private val FormValueSize = 32.sp
 private val FormUnitSize = 14.sp
 
@@ -156,29 +163,8 @@ fun VytaStepper(
             }
         }
     val formRow = showLabel && !hero
-    Row(
-        modifier =
-            if (formRow) {
-                modifier
-                    .fillMaxWidth()
-                    .heightIn(min = FormRowHeight)
-                    .clip(VytaShapes.Button)
-                    .background(VytaTheme.colors.surf)
-                    .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S)
-            } else {
-                modifier.fillMaxWidth()
-            },
-        horizontalArrangement = if (hero) Arrangement.SpaceBetween else Arrangement.spacedBy(VytaSpacing.S),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (formRow) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = VytaTheme.colors.ink,
-                modifier = Modifier.weight(1f).clearAndSetSemantics {},
-            )
-        }
+    val stacked = formRow && LocalDensity.current.fontScale >= STACK_LABEL_FONT_SCALE
+    val controls: @Composable RowScope.() -> Unit = {
         StepperButton(
             icon = R.drawable.ic_ph_minus,
             description = decrementDescription,
@@ -187,9 +173,7 @@ fun VytaStepper(
             onClick = onDecrement,
         )
         val valueModifier =
-            valueSemantics.then(
-                if (formRow) Modifier.widthIn(min = FormValueMinWidth) else Modifier.weight(1f),
-            )
+            valueSemantics.then(if (formRow) Modifier.width(FormValueWidth) else Modifier.weight(1f))
         when {
             editing && typing != null -> {
                 StepperValueEditor(
@@ -198,7 +182,7 @@ fun VytaStepper(
                     hero = hero,
                     typing = typing,
                     onDone = { editing = false },
-                    modifier = Modifier.weight(1f),
+                    modifier = if (formRow) Modifier.width(FormValueWidth) else Modifier.weight(1f),
                 )
             }
 
@@ -222,7 +206,62 @@ fun VytaStepper(
             onClick = onIncrement,
         )
     }
+    val arrangement = if (hero) Arrangement.SpaceBetween else Arrangement.spacedBy(VytaSpacing.S)
+    when {
+        stacked -> {
+            // Large fonts: the label gets its own line, so neither it nor the value is squeezed or broken.
+            Column(
+                modifier = modifier.fillMaxWidth().formSurface(),
+                verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            ) {
+                FormLabel(label, Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { controls() }
+            }
+        }
+
+        formRow -> {
+            Row(
+                modifier = modifier.fillMaxWidth().formSurface(),
+                horizontalArrangement = arrangement,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FormLabel(label, Modifier.weight(1f))
+                controls()
+            }
+        }
+
+        else -> {
+            Row(
+                modifier = modifier.fillMaxWidth(),
+                horizontalArrangement = arrangement,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { controls() }
+        }
+    }
 }
+
+/** The label of a form row is printed for sighted users; the value node carries the one spoken name. */
+@Composable
+private fun FormLabel(label: String, modifier: Modifier) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        color = VytaTheme.colors.ink,
+        modifier = modifier.clearAndSetSemantics {},
+    )
+}
+
+@Composable
+private fun Modifier.formSurface(): Modifier =
+    this
+        .heightIn(min = FormRowHeight)
+        .clip(VytaShapes.Button)
+        .background(VytaTheme.colors.surf)
+        .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S)
 
 private fun VytaStepperTyping?.tapToType(onTap: () -> Unit): Modifier =
     if (this == null) {
@@ -287,6 +326,10 @@ private fun FormValue(
         style = MaterialTheme.typography.displaySmall.copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold),
         color = colors.ink,
         textAlign = TextAlign.Center,
+        // Never broken or clipped: it shrinks inside the fixed width instead.
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(FormValueMinSize, FormValueSize),
         modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
     )
 }

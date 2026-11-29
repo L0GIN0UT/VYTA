@@ -12,50 +12,57 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
 
+// Proportions of the F1_Welcome mark (250 dp square).
 private val PlateSize = 250.dp
-private val RingWidth = 18.dp
-private val InnerInset = 38.dp
-private val InnerStroke = 2.dp
-private val DashOn = 8.dp
-private val DashOff = 8.dp
-private val WordmarkSize = 46.sp
+private val RingWidth = 16.dp
+private val RingInset = 20.dp
+private val InnerRadius = 78.dp
+private val InnerStroke = 1.5.dp
+private val DraftDashOn = 3.dp
+private val DraftDashOff = 5.dp
+private val InnerDashOn = 4.dp
+private val InnerDashOff = 5.dp
+private val WordmarkHeight = 46.dp
 
-// Part of the plate that is "confirmed" (accent arc) and part that waits for a check (hatched arc), in degrees.
 private const val CONFIRMED_START = -90f
-private const val CONFIRMED_SWEEP = 200f
-private const val DRAFT_GAP = 14f
-private const val DRAFT_SWEEP = 110f
+private const val CONFIRMED_SWEEP = 230f
+private const val DRAFT_GAP = 8f
+private const val DRAFT_SWEEP = 62f
 private const val FULL_CIRCLE = 360f
 
 /**
  * The welcome mark of the brand: a plate ring (track, a solid accent arc for what is confirmed, a dashed arc for
- * what still waits for a check), a dashed inner circle and the wordmark. Decorative: it is spoken as the brand name.
+ * what still waits for a check), a dashed inner circle and the wordmark. Spoken as the brand name only; the wordmark
+ * keeps its size whatever the font scale is, because it is part of the drawing.
  */
 @Composable
 fun PlateMark(modifier: Modifier = Modifier) {
     val colors = VytaTheme.colors
     val description = stringResource(R.string.welcome_brand_description)
+    val wordmarkSize = with(LocalDensity.current) { WordmarkHeight.toSp() }
     Box(
         modifier = modifier.size(PlateSize).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(PlateSize)) {
             val ring = RingWidth.toPx()
-            val inset = ring / 2
-            val arcSize = Size(size.width - ring, size.height - ring)
+            val inset = RingInset.toPx()
             val topLeft = Offset(inset, inset)
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             drawArc(colors.track, 0f, FULL_CIRCLE, false, topLeft, arcSize, style = Stroke(ring))
             drawArc(
                 color = colors.accent,
@@ -64,8 +71,9 @@ fun PlateMark(modifier: Modifier = Modifier) {
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = Stroke(ring, cap = StrokeCap.Butt),
+                style = Stroke(ring, cap = StrokeCap.Round),
             )
+            val dashed = PathEffect.dashPathEffect(floatArrayOf(DraftDashOn.toPx(), DraftDashOff.toPx()))
             drawArc(
                 color = colors.hatch,
                 startAngle = CONFIRMED_START + CONFIRMED_SWEEP + DRAFT_GAP,
@@ -73,37 +81,34 @@ fun PlateMark(modifier: Modifier = Modifier) {
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style =
-                    Stroke(
-                        ring,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx())),
-                    ),
+                style = Stroke(ring, pathEffect = dashed),
             )
-            val innerInset = InnerInset.toPx() + ring
-            drawArc(
-                color = colors.emptyLine,
-                startAngle = 0f,
-                sweepAngle = FULL_CIRCLE,
-                useCenter = false,
-                topLeft = Offset(innerInset, innerInset),
-                size = Size(size.width - innerInset * 2, size.height - innerInset * 2),
-                style =
-                    Stroke(
-                        InnerStroke.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx())),
-                    ),
-            )
+            drawInnerCircle(colors.hatch, InnerRadius.toPx())
         }
         Text(
             text = stringResource(R.string.welcome_wordmark),
             style =
                 MaterialTheme.typography.displaySmall.copy(
-                    fontSize = WordmarkSize,
+                    fontSize = wordmarkSize,
                     fontWeight = FontWeight.ExtraBold,
                 ),
             color = colors.ink,
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
+}
+
+private fun DrawScope.drawInnerCircle(color: androidx.compose.ui.graphics.Color, radius: Float) {
+    drawCircle(
+        color = color,
+        radius = radius,
+        center = center,
+        style =
+            Stroke(
+                InnerStroke.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(InnerDashOn.toPx(), InnerDashOff.toPx())),
+            ),
+    )
 }
 
 @VytaPreviews

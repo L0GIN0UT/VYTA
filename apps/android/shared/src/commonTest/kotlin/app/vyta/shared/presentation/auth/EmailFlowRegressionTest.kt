@@ -10,6 +10,7 @@ import app.vyta.shared.auth.FakeAuthRepository
 import app.vyta.shared.auth.VerifiedToken
 import app.vyta.shared.presentation.ManualClock
 import app.vyta.shared.presentation.runVmTest
+import app.vyta.shared.sync.SyncLogger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlin.test.Test
@@ -152,19 +153,95 @@ class EmailFlowRegressionTest {
         }
 
     @Test
-    fun theNonSecretDraftSurvivesProcessDeath() =
+    fun registrationResumesAtTheFirstStepWithTheAddressButWithoutTheSecretInvite() =
         runVmTest {
             val handle = SavedStateHandle()
             val first = register(handle)
             first.toCodeStep()
-            first.onEvent(EmailFlowEvent.CodeChanged("123"))
 
             val second = register(handle)
+
+            assertEquals(EmailFlowStep.START, second.current.step)
+            assertEquals("me@mail.ru", second.current.start.email)
+            assertEquals("", second.current.start.invite)
+            assertFalse("ABCDEFGHJKMN" in handle.keys().joinToString { "${handle.get<Any>(it)}" })
+        }
+
+    @Test
+    fun recoveryResumesAtTheCodeStepAfterProcessDeath() =
+        runVmTest {
+            val handle = SavedStateHandle()
+            auth.passwordForgotResult = AuthResult.Success(Unit)
+            val first = EmailFlowViewModel(EmailFlowKind.RESET, auth, clock, handle)
+            first.onEvent(EmailFlowEvent.EmailChanged("me@mail.ru"))
+            first.onEvent(EmailFlowEvent.SubmitStart)
+
+            val second = EmailFlowViewModel(EmailFlowKind.RESET, auth, clock, handle)
+
             assertEquals(EmailFlowStep.CODE, second.current.step)
             assertEquals("me@mail.ru", second.current.sentTo)
-            assertEquals("ABCDEFGHJKMN", second.current.start.invite)
             assertEquals("", second.current.code.digits)
-            assertEquals("", second.current.password.password)
+        }
+
+    @Test
+    fun aBrokenDraftIsDiscardedAndLoggedByClassNameOnly() =
+        runVmTest {
+            val handle = SavedStateHandle()
+            handle["email_flow_draft"] = "{not json"
+            val warnings = mutableListOf<String>()
+            val logger =
+                object : SyncLogger {
+                    override fun warn(message: String) {
+                        warnings += message
+                    }
+                }
+
+            val vm = EmailFlowViewModel(EmailFlowKind.REGISTER, auth, clock, handle, logger)
+
+            assertEquals(EmailFlowStep.START, vm.current.step)
+            assertEquals(1, warnings.size)
+            assertFalse("not json" in warnings.single())
+        }
+
+    @Test
+    fun typingWhileANewCodeIsBeingRequestedIsRefused() =
+        runVmTest {
+            val vm = register()
+            vm.toCodeStep()
+            advanceTimeBy(60_001)
+            val gate = CompletableDeferred<Unit>()
+            auth.registerStartGate = gate
+            vm.onEvent(EmailFlowEvent.Resend)
+            vm.onEvent(EmailFlowEvent.CodeChanged("123456"))
+            assertEquals("", vm.current.code.digits)
+            assertTrue(auth.calls.none { it.startsWith("registerVerify") })
+            gate.complete(Unit)
+            assertFalse(vm.current.code.resending)
+            vm.onEvent(EmailFlowEvent.CodeChanged("1"))
+            assertEquals("1", vm.current.code.digits)
+        }
+
+    @Test
+    fun anInsertionAroundAnOutdatedCodeKeepsOnlyTheNewDigits() =
+        runVmTest {
+            val vm = register()
+            vm.toCodeStep()
+            auth.registerVerifyResult = AuthResult.Failure(AuthError.CodeInvalid)
+            vm.onEvent(EmailFlowEvent.CodeChanged("111111"))
+            vm.onEvent(EmailFlowEvent.CodeChanged("2111111"))
+            assertEquals("2", vm.current.code.digits)
+        }
+
+    @Test
+    fun aPasteOverTheWholeOutdatedCodeReplacesIt() =
+        runVmTest {
+            val vm = register()
+            vm.toCodeStep()
+            auth.registerVerifyResult = AuthResult.Failure(AuthError.CodeInvalid)
+            vm.onEvent(EmailFlowEvent.CodeChanged("111111"))
+            auth.registerVerifyResult = AuthResult.Success(token)
+            vm.onEvent(EmailFlowEvent.CodeChanged("654321"))
+            assertEquals("registerVerify(me@mail.ru,654321)", auth.calls.last())
         }
 
     @Test

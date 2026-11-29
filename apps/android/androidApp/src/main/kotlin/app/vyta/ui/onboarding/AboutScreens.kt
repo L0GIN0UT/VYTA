@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.vyta.R
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.BodyProfile
@@ -48,7 +49,8 @@ internal fun StepTopBar(step: Int, onBack: (() -> Unit)?) {
                 text = stringResource(R.string.onboarding_step_label, step, STEPS),
                 style = MaterialTheme.typography.labelMedium,
                 color = VytaTheme.colors.sec,
-                modifier = Modifier.padding(end = VytaSpacing.L),
+                // The progress bar already speaks the step; the printed "1 из 3" would repeat it.
+                modifier = Modifier.padding(end = VytaSpacing.L).clearAndSetSemantics {},
             )
         },
     )

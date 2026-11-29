@@ -29,7 +29,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -129,7 +131,12 @@ private fun BusyButton(
                 .clip(VytaShapes.Button)
                 .background(colors.accent)
                 .padding(horizontal = ContentPadding)
-                .semantics { liveRegion = LiveRegionMode.Polite },
+                .semantics {
+                    // Looks like the pressed button, so it is spoken as a button that cannot be used right now.
+                    role = Role.Button
+                    disabled()
+                    liveRegion = LiveRegionMode.Polite
+                },
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

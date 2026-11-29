@@ -22,6 +22,8 @@ import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavePlan
 import app.vyta.shared.goals.Sex
+import app.vyta.shared.presentation.NoopLogger
+import app.vyta.shared.sync.SyncLogger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -59,7 +62,7 @@ internal data class OnboardingDraft(
  * form from the stored plan (unless a draft of this very editing session survived a process death); finishing then
  * closes the flow, whereas the first plan makes the root graph switch by itself.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList") // injected collaborators plus the route mode and saved state
 class OnboardingViewModel(
     private val mode: OnboardingFlowMode,
     private val profiles: ProfileRepository,
@@ -67,6 +70,7 @@ class OnboardingViewModel(
     private val auth: AuthRepository,
     private val clock: AppClock,
     private val saved: SavedStateHandle = SavedStateHandle(),
+    private val logger: SyncLogger = NoopLogger,
 ) : ViewModel() {
     private val config = GoalsConfig()
     private val editing = mode == OnboardingFlowMode.EDIT_GOAL
@@ -90,8 +94,18 @@ class OnboardingViewModel(
         }
     }
 
-    private fun readDraft(): OnboardingDraft? =
-        saved.get<String>(DRAFT_KEY)?.let { runCatching { Json.decodeFromString<OnboardingDraft>(it) }.getOrNull() }
+    private fun readDraft(): OnboardingDraft? {
+        val text = saved.get<String>(DRAFT_KEY) ?: return null
+        return try {
+            Json.decodeFromString<OnboardingDraft>(text)
+        } catch (e: SerializationException) {
+            logger.warn("onboarding draft discarded: ${e::class.simpleName}")
+            null
+        } catch (e: IllegalArgumentException) {
+            logger.warn("onboarding draft discarded: ${e::class.simpleName}")
+            null
+        }
+    }
 
     private fun persist() {
         val s = mutableState.value

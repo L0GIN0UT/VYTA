@@ -85,7 +85,7 @@ private fun StartStep(
                 value = form.invite,
                 onValueChange = { onEvent(EmailFlowEvent.InviteChanged(it)) },
                 label = stringResource(R.string.invite_label),
-                enabled = !form.busy,
+                readOnly = form.busy,
                 visualTransformation = InviteVisualTransformation,
                 errorText = inviteErrorText(form.inviteError),
                 supportingText = stringResource(R.string.invite_support),
@@ -101,7 +101,7 @@ private fun StartStep(
             value = form.email,
             onValueChange = { onEvent(EmailFlowEvent.EmailChanged(it)) },
             label = stringResource(R.string.auth_email_label),
-            enabled = !form.busy,
+            readOnly = form.busy,
             errorText = emailErrorText(form.emailError),
             supportingText =
                 stringResource(

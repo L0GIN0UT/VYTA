@@ -59,7 +59,7 @@ class ScreenPiecesTest {
                 VytaTextField(
                     value = raw,
                     onValueChange = { raw = it.filter(Char::isLetterOrDigit).uppercase().take(INVITE_LENGTH) },
-                    label = "Приглашение",
+                    label = "Invite",
                     visualTransformation = InviteVisualTransformation,
                     modifier = Modifier.testTag("invite"),
                 )
@@ -91,16 +91,16 @@ class ScreenPiecesTest {
         compose.setContent {
             VytaTheme {
                 VytaPrimaryButton(
-                    text = "Войти",
+                    text = "Sign in",
                     onClick = { clicks++ },
-                    busyLabel = "Входим…",
+                    busyLabel = "Working",
                     modifier = Modifier.testTag("cta"),
                 )
             }
         }
 
-        compose.onNodeWithText("Входим…").assertExists()
-        compose.onAllNodesWithText("Войти").assertCountEquals(0)
+        compose.onNodeWithText("Working").assertExists()
+        compose.onAllNodesWithText("Sign in").assertCountEquals(0)
         compose.onNodeWithTag("cta").performClick()
         assertEquals(0, clicks)
     }
@@ -111,10 +111,10 @@ class ScreenPiecesTest {
             VytaTheme {
                 Column {
                     VytaPrimaryButton(
-                        text = "Дальше",
+                        text = "Next",
                         onClick = {},
                         enabled = false,
-                        disabledReason = "Выберите пол, чтобы продолжить",
+                        disabledReason = "Pick one first",
                         showReason = true,
                         modifier = Modifier.testTag("cta"),
                     )
@@ -122,7 +122,7 @@ class ScreenPiecesTest {
             }
         }
 
-        compose.onNodeWithText("Выберите пол, чтобы продолжить").assertExists()
+        compose.onNodeWithText("Pick one first").assertExists()
         compose.onNodeWithTag("cta").assertIsNotEnabled()
     }
 
@@ -131,11 +131,11 @@ class ScreenPiecesTest {
         compose.setContent {
             VytaTheme {
                 VytaStepper(
-                    label = "Вес сейчас",
+                    label = "Weight now",
                     valueText = "78,4",
                     unit = "кг",
-                    decrementDescription = "меньше",
-                    incrementDescription = "больше",
+                    decrementDescription = "less",
+                    incrementDescription = "more",
                     onDecrement = {},
                     onIncrement = {},
                     rangeInfo = ProgressBarRangeInfo(78.4f, 30f..300f),
@@ -146,7 +146,7 @@ class ScreenPiecesTest {
         }
 
         // The printed label is decorative for TalkBack: the value node carries the one spoken name.
-        compose.onNodeWithContentDescription("Вес сейчас").assertExists()
+        compose.onNodeWithContentDescription("Weight now").assertExists()
     }
 
     @Test
@@ -165,7 +165,7 @@ class ScreenPiecesTest {
     }
 
     @Test
-    fun effectsAreHeldBackWhileTheScreenIsStoppedAndDeliveredOnReturn() {
+    fun effectsAreHeldBackUntilTheScreenIsResumedNotJustStarted() {
         val owner = TestOwner()
         val channel = Channel<String>(Channel.BUFFERED)
         val received = mutableListOf<String>()
@@ -179,11 +179,12 @@ class ScreenPiecesTest {
         compose.waitForIdle()
         assertEquals(listOf("first"), received)
 
-        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.CREATED }
+        // Paused (a dialog or the permission screen is on top): started but not resumed, navigation would be ignored.
+        compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.STARTED }
         compose.waitForIdle()
         channel.trySend("close")
         compose.waitForIdle()
-        assertTrue("close" !in received, "an effect must wait while the screen is stopped")
+        assertTrue("close" !in received, "an effect must wait while the screen is only started")
 
         compose.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
         compose.waitForIdle()

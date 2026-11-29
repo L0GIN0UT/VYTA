@@ -14,7 +14,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Collects one-shot effects only while the screen is at least started. An effect sent while the app is in the
+ * Collects one-shot effects only while the screen is resumed (the navigator ignores calls from any other
+ * state). An effect sent while the app is in the
  * background stays in the (buffered) channel and is delivered on return, so a "close" is never lost or run
  * against a stopped navigation controller. The newest [onEffect] is always the one called.
  */
@@ -23,7 +24,7 @@ fun <T> CollectEffects(effects: Flow<T>, onEffect: (T) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val current by rememberUpdatedState(onEffect)
     LaunchedEffect(effects, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             effects.collect { current(it) }
         }
     }

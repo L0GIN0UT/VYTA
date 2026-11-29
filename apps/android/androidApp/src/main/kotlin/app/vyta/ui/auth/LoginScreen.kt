@@ -55,9 +55,11 @@ fun LoginScreen(
                 showReason = true,
                 disabledReason =
                     if (locked) {
-                        stringResource(
-                            R.string.login_limited_reason,
-                            formatCountdown(state.lockSecondsLeft),
+                        // Minute-level on purpose: the spoken state must not change every second.
+                        pluralStringResource(
+                            R.plurals.login_limited_reason,
+                            minutesLeft(state.lockSecondsLeft),
+                            minutesLeft(state.lockSecondsLeft),
                         )
                     } else {
                         null
@@ -74,7 +76,7 @@ fun LoginScreen(
             onValueChange = { onEvent(LoginEvent.EmailChanged(it)) },
             label = stringResource(R.string.auth_email_label),
             errorText = emailErrorText(state.emailError),
-            enabled = !state.busy,
+            readOnly = state.busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
             contentType = ContentType.EmailAddress,
             modifier = Modifier.testTag(AuthTags.LOGIN_EMAIL),
@@ -85,7 +87,7 @@ fun LoginScreen(
             label = stringResource(R.string.login_password_label),
             placeholder = stringResource(R.string.login_password_placeholder),
             errorText = if (state.passwordEmpty) stringResource(R.string.login_password_error_empty) else null,
-            enabled = !state.busy,
+            readOnly = state.busy,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             passwordToggle =
@@ -163,9 +165,11 @@ private fun LoginBanner(state: LoginUiState, onRetry: () -> Unit) {
 
 @Composable
 private fun limitedText(seconds: Int): String {
-    val minutes = (seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE
+    val minutes = minutesLeft(seconds)
     return pluralStringResource(R.plurals.login_limited_minutes, minutes, minutes)
 }
+
+private fun minutesLeft(seconds: Int): Int = ((seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE).coerceAtLeast(1)
 
 private const val SECONDS_PER_MINUTE = 60
 

@@ -301,9 +301,15 @@ private fun HowCalculated(plan: PlanPreview) {
                 }
             HowRow(label, abs(plan.deltaKcal).roundToInt())
         }
-        // The raw result before rounding, e.g. "2 153, округляем до 10 ккал": the norm is never a surprise.
-        val raw = (plan.tdeeKcal + plan.deltaKcal).roundToInt()
-        HowRow(stringResource(R.string.plan_how_round, NumberFormat.integer(raw)), plan.kcal)
+        val clamp = plan.warnings.filterIsInstance<PlanWarning.BelowFloor>().firstOrNull { it.clamped }
+        if (clamp != null) {
+            // The floor decided the norm: say so instead of showing a rounding step that did not happen.
+            HowRow(stringResource(R.string.plan_how_floor), plan.kcal)
+        } else {
+            // The raw result before rounding, e.g. "2 153, округляем до 10 ккал": the norm is never a surprise.
+            val raw = (plan.tdeeKcal + plan.deltaKcal).roundToInt()
+            HowRow(stringResource(R.string.plan_how_round, NumberFormat.integer(raw)), plan.kcal)
+        }
         Text(
             text = stringResource(R.string.plan_how_footer, NumberFormat.integer(plan.kcal)),
             style = MaterialTheme.typography.bodySmall,

@@ -46,13 +46,13 @@ val appUiModule =
 // there. Screens receive navigation arguments through Koin `parametersOf`, built from the typed routes.
 val authUiModule =
     module {
-        viewModel { (kind: EmailFlowKind) -> EmailFlowViewModel(kind, get(), get(), get()) }
+        viewModel { (kind: EmailFlowKind) -> EmailFlowViewModel(kind, get(), get(), get(), get()) }
         viewModelOf(::LoginViewModel)
     }
 
 val onboardingUiModule =
     module {
-        viewModel { (mode: OnboardingFlowMode) -> OnboardingViewModel(mode, get(), get(), get(), get(), get()) }
+        viewModel { (mode: OnboardingFlowMode) -> OnboardingViewModel(mode, get(), get(), get(), get(), get(), get()) }
     }
 
 val diaryUiModule = module { }

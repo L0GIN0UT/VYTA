@@ -92,6 +92,7 @@ internal fun FloorDialogView(dialog: FloorDialog, onEvent: (OnboardingEvent) -> 
 private fun FloorComparison(dialog: FloorDialog) {
     val colors = VytaTheme.colors
     val loss = dialog.floorKgPerWeek < -HOLD_THRESHOLD_KG
+    val grow = dialog.floorKgPerWeek > HOLD_THRESHOLD_KG
     Column(
         modifier =
             Modifier
@@ -108,10 +109,10 @@ private fun FloorComparison(dialog: FloorDialog) {
         )
         Text(
             text =
-                if (loss) {
-                    stringResource(R.string.floor_compare_loss, paceText(abs(dialog.floorKgPerWeek)))
-                } else {
-                    stringResource(R.string.floor_compare_hold)
+                when {
+                    loss -> stringResource(R.string.floor_compare_loss, paceText(abs(dialog.floorKgPerWeek)))
+                    grow -> stringResource(R.string.floor_compare_grow, paceText(dialog.floorKgPerWeek))
+                    else -> stringResource(R.string.floor_compare_hold)
                 },
             style = MaterialTheme.typography.titleMedium,
             color = colors.ink,

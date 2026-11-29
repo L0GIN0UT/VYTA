@@ -10,6 +10,8 @@ import app.vyta.shared.auth.AuthValidation
 import app.vyta.shared.auth.InviteCode
 import app.vyta.shared.auth.VerifiedToken
 import app.vyta.shared.common.AppClock
+import app.vyta.shared.presentation.NoopLogger
+import app.vyta.shared.sync.SyncLogger
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -21,13 +23,13 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /** The non-secret part of the flow that survives process death: never a code, token or password. */
 @Serializable
 internal data class EmailFlowDraft(
     val step: EmailFlowStep = EmailFlowStep.START,
-    val invite: String = "",
     val email: String = "",
     val sentTo: String = "",
 )
@@ -47,6 +49,7 @@ class EmailFlowViewModel(
     private val auth: AuthRepository,
     private val clock: AppClock,
     private val saved: SavedStateHandle = SavedStateHandle(),
+    private val logger: SyncLogger = NoopLogger,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(restoreState())
     val state: StateFlow<EmailFlowUiState> = mutableState.asStateFlow()
@@ -62,26 +65,38 @@ class EmailFlowViewModel(
     private var requestJob: Job? = null
 
     private fun restoreState(): EmailFlowUiState {
-        val draft =
-            saved
-                .get<String>(
-                    DRAFT_KEY,
-                )?.let { runCatching { Json.decodeFromString<EmailFlowDraft>(it) }.getOrNull() }
+        val draft = readDraft()
         val base = EmailFlowUiState(kind)
         draft ?: return base
-        val resumeAtCode = draft.step == EmailFlowStep.CODE && draft.sentTo.isNotEmpty()
+        // The invite is a secret and is not kept, and a new code for registration needs it: registration resumes at
+        // the first step with the address filled in; recovery needs no invite and resumes at the code.
+        val resumeAtCode =
+            kind == EmailFlowKind.RESET && draft.step == EmailFlowStep.CODE && draft.sentTo.isNotEmpty()
         return base.copy(
             step = if (resumeAtCode) EmailFlowStep.CODE else EmailFlowStep.START,
-            start = StartFormState(invite = draft.invite, email = draft.email),
+            start = StartFormState(email = draft.email),
             sentTo = if (resumeAtCode) draft.sentTo else "",
         )
+    }
+
+    private fun readDraft(): EmailFlowDraft? {
+        val text = saved.get<String>(DRAFT_KEY) ?: return null
+        return try {
+            Json.decodeFromString<EmailFlowDraft>(text)
+        } catch (e: SerializationException) {
+            logger.warn("email flow draft discarded: ${e::class.simpleName}")
+            null
+        } catch (e: IllegalArgumentException) {
+            logger.warn("email flow draft discarded: ${e::class.simpleName}")
+            null
+        }
     }
 
     private fun persist() {
         val current = mutableState.value
         // The password step is not resumable (its token is gone with the process): it saves as the code step.
         val step = if (current.step == EmailFlowStep.START) EmailFlowStep.START else EmailFlowStep.CODE
-        val draft = EmailFlowDraft(step, current.start.invite, current.start.email, current.sentTo)
+        val draft = EmailFlowDraft(step, current.start.email, current.sentTo)
         saved[DRAFT_KEY] = Json.encodeToString(EmailFlowDraft.serializer(), draft)
     }
 
@@ -294,28 +309,42 @@ class EmailFlowViewModel(
 
     private fun onCodeChanged(text: String) {
         val code = mutableState.value.code
-        if (mutableState.value.step != EmailFlowStep.CODE || code.checking) return
+        if (mutableState.value.step != EmailFlowStep.CODE || code.checking || code.resending) return
         if (code.problem == CodeProblem.DEAD || code.problem == CodeProblem.LOCKED) return
         // After a refused or outdated full code the first keystroke starts over: typing replaces it, deleting clears
         // it. Only characters the user just typed are used, so the old code is never sent again by accident.
         val restart = code.isFull && (code.problem == CodeProblem.WRONG || code.problem == CodeProblem.EXPIRED)
-        val typed =
-            when {
-                !restart -> onlyDigits(text)
-
-                text.length > code.digits.length &&
-                    text.startsWith(
-                        code.digits,
-                    )
-                -> onlyDigits(text.removePrefix(code.digits))
-
-                text.length <= code.digits.length -> ""
-
-                else -> onlyDigits(text)
-            }.take(AuthValidation.CODE_LENGTH)
+        val typed = (if (restart) newlyTyped(code.digits, text) else onlyDigits(text)).take(AuthValidation.CODE_LENGTH)
         val keepProblem = code.problem == CodeProblem.RESEND_NETWORK
         editCode { copy(digits = typed, problem = if (keepProblem) problem else CodeProblem.NONE, resent = false) }
         if (typed.length == AuthValidation.CODE_LENGTH) submitCode()
+    }
+
+    /**
+     * The digits that were really typed or pasted over an old code. Only an insertion around the old text counts
+     * as "typed"; a shorter text is a deletion (nothing is kept) and a rewritten text of the same or longer length
+     * is a paste over a selection. Old and new digits are never mixed.
+     */
+    private fun newlyTyped(old: String, text: String): String {
+        if (text.length < old.length) return ""
+        val prefix = old.zip(text).takeWhile { (a, b) -> a == b }.size
+        val suffix =
+            old
+                .reversed()
+                .zip(text.reversed())
+                .takeWhile { (a, b) -> a == b }
+                .size
+                .coerceAtMost(old.length - prefix)
+        val insertion = prefix + suffix == old.length && text.length > old.length
+        return if (insertion) {
+            onlyDigits(text.substring(prefix, text.length - suffix))
+        } else if (text ==
+            old
+        ) {
+            ""
+        } else {
+            onlyDigits(text)
+        }
     }
 
     private fun onlyDigits(text: String) = text.filter { it in '0'..'9' }
@@ -323,7 +352,7 @@ class EmailFlowViewModel(
     private fun submitCode() {
         val code = mutableState.value.code
         val blocked = code.problem == CodeProblem.DEAD || code.problem == CodeProblem.LOCKED
-        val canCheck = code.isFull && !code.checking && !blocked
+        val canCheck = code.isFull && !code.checking && !code.resending && !blocked
         if (mutableState.value.step != EmailFlowStep.CODE || !canCheck) return
         editCode { copy(checking = true, problem = CodeProblem.NONE) }
         val email = mutableState.value.sentTo
