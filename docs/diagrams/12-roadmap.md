@@ -19,7 +19,7 @@ flowchart TD
     S44 --> FND
     FND --> UIA["🔄 Экраны: вход и онбординг"]
     UIA --> UIB["⏳ Экраны: дневник и редактор приёма"]
-    UIB --> UIC["🔄 Экраны: поиск, продукт, свой продукт"]
+    UIB --> UIC["✅ Экраны: поиск, продукт, свой продукт"]
     UIC --> UID["⏳ Экраны: профиль и синк"]
     S45a --> S45b["🔄 4.5b<br/>сервер каталога и OFF — есть;<br/>камера и экраны сканера — впереди"]
     S44 --> S45b
@@ -36,8 +36,8 @@ flowchart TD
     classDef done fill:#d8f3dc,stroke:#2d6a4f,color:#1b4332
     classDef active fill:#fff3bf,stroke:#b08900,color:#5c4400
     classDef todo fill:#f1f3f5,stroke:#868e96,color:#343a40,stroke-dasharray: 5 5
-    class P0,P1,P2,P3,DS,FND,S41,AE,S42,S43,S44,S45a done
-    class UIA,UIC,S45b,S48 active
+    class P0,P1,P2,P3,DS,FND,S41,AE,S42,S43,S44,S45a,UIC done
+    class UIA,S45b,S48 active
     class UIB,UID,S46,S47,S49,S410,V11,V2 todo
 ```
 
