@@ -1,9 +1,10 @@
 """User management for the admin API: listing, details, disable/enable (docs/api/admin.md).
 
-Disable/enable follow the lock order of docs/architecture.md section 8: the user's refresh tokens,
-then the user row (`lock_user_for_credential_change`), then, only for the last-admin check, the
-other active admin rows in id order. Two admins disabling each other can still deadlock in the
-database (40P01): the transaction is retried and finally reported as a temporary failure.
+Disable/enable follow the lock order of docs/architecture.md section 8: the target's refresh
+tokens first, then the target row. For an admin target one id-ordered statement locks the
+target, the actor and every active admin, so two admins acting on each other queue instead of
+deadlocking (a plain-user target locks its own row, then the actor's). A residual deadlock
+(40P01) is retried; a lock timeout or exhausted retries become a temporary failure (503).
 """
 
 import uuid
@@ -38,7 +39,6 @@ log = structlog.get_logger()
 CURSOR_VERSION = "v1"
 MAX_DEADLOCK_RETRIES = 2
 RETRY_AFTER_S = 1
-DEFAULT_LOCK_TIMEOUT_MS = 5000
 MAX_QUERY_LENGTH = 64
 
 
@@ -82,7 +82,7 @@ class AdminUserService:
         self,
         sessionmaker: async_sessionmaker[AsyncSession],
         clock: Callable[[], datetime],
-        lock_timeout_ms: int = DEFAULT_LOCK_TIMEOUT_MS,
+        lock_timeout_ms: int,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._clock = clock

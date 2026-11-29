@@ -13,13 +13,16 @@ from typing import Literal
 
 import structlog
 from sqlalchemy import select, tuple_
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core import security
-from app.core.errors import FoodNotFound, InvalidCursor
+from app.core.errors import FoodNotFound, InvalidCursor, TemporarilyUnavailable
+from app.db.errors import DEADLOCK, sqlstate_of
 from app.models import Food, FoodSource, FoodStatus, FoodUnit, User
 from app.services.admin.actor import require_active_admin
 from app.services.catalog import moderation
+from app.services.catalog.moderation import AfterLock
 from app.services.catalog.wire import load_units
 from app.services.sync.nutrients import violation
 
@@ -29,6 +32,7 @@ Action = Literal["approve", "reject", "hide", "fix"]
 CURSOR_VERSION = "v1"
 MAX_CURSOR_MS = 2**63 - 1
 DEFAULT_STATUS = FoodStatus.PENDING
+RETRY_AFTER_S = 1
 
 
 @dataclass(frozen=True)
@@ -143,27 +147,44 @@ class AdminFoodService:
     async def approve(
         self, admin_id: uuid.UUID, food_id: uuid.UUID, reviewed: Reviewed
     ) -> AdminFoodView:
-        async with self._transaction(admin_id) as (session, now):
+        async with self._transaction() as (session, now):
             changed = await moderation.approve(
-                session, food_id, reviewed.updated_at, reviewed.status, now
+                session,
+                food_id,
+                reviewed.updated_at,
+                reviewed.status,
+                now,
+                after_lock=self._actor_check(admin_id),
             )
         return await self._finish(admin_id, "approve", food_id, changed=changed)
 
     async def reject(
         self, admin_id: uuid.UUID, food_id: uuid.UUID, reviewed: Reviewed
     ) -> AdminFoodView:
-        async with self._transaction(admin_id) as (session, now):
+        async with self._transaction() as (session, now):
             changed = await moderation.reject(
-                session, food_id, reviewed.updated_at, reviewed.status, now, self._negative_ttl
+                session,
+                food_id,
+                reviewed.updated_at,
+                reviewed.status,
+                now,
+                self._negative_ttl,
+                after_lock=self._actor_check(admin_id),
             )
         return await self._finish(admin_id, "reject", food_id, changed=changed)
 
     async def hide(
         self, admin_id: uuid.UUID, food_id: uuid.UUID, reviewed: Reviewed
     ) -> AdminFoodView:
-        async with self._transaction(admin_id) as (session, now):
+        async with self._transaction() as (session, now):
             changed = await moderation.hide(
-                session, food_id, reviewed.updated_at, reviewed.status, now, self._negative_ttl
+                session,
+                food_id,
+                reviewed.updated_at,
+                reviewed.status,
+                now,
+                self._negative_ttl,
+                after_lock=self._actor_check(admin_id),
             )
         return await self._finish(admin_id, "hide", food_id, changed=changed)
 
@@ -174,20 +195,39 @@ class AdminFoodService:
         reviewed: Reviewed,
         fixes: Mapping[str, str | float | None],
     ) -> AdminFoodView:
-        async with self._transaction(admin_id) as (session, now):
+        async with self._transaction() as (session, now):
             await moderation.lock_and_fix(
-                session, food_id, reviewed.updated_at, reviewed.status, fixes, now
+                session,
+                food_id,
+                reviewed.updated_at,
+                reviewed.status,
+                fixes,
+                now,
+                after_lock=self._actor_check(admin_id),
             )
         return await self._finish(admin_id, "fix", food_id, changed=True)
 
-    @asynccontextmanager
-    async def _transaction(
-        self, admin_id: uuid.UUID
-    ) -> AsyncIterator[tuple[AsyncSession, datetime]]:
-        """One short write transaction that first re-checks the acting admin."""
-        async with self._sessionmaker() as session, session.begin():
+    @staticmethod
+    def _actor_check(admin_id: uuid.UUID) -> AfterLock:
+        """Re-check the acting admin after the food is locked (lock order: author's sync state,
+        food, then the admin's user row; account deletion locks sync state before users too)."""
+
+        async def check(session: AsyncSession) -> None:
             await require_active_admin(session, admin_id)
-            yield session, self._clock()
+
+        return check
+
+    @asynccontextmanager
+    async def _transaction(self) -> AsyncIterator[tuple[AsyncSession, datetime]]:
+        """One short write transaction; a deadlock (40P01) is a temporary failure, not a 500."""
+        try:
+            async with self._sessionmaker() as session, session.begin():
+                yield session, self._clock()
+        except DBAPIError as exc:
+            if sqlstate_of(exc) != DEADLOCK:
+                raise
+            log.warning("admin_food_decision_deadlock")
+            raise TemporarilyUnavailable(RETRY_AFTER_S) from exc
 
     async def _finish(
         self, admin_id: uuid.UUID, action: Action, food_id: uuid.UUID, *, changed: bool

@@ -12,7 +12,7 @@ number so that the author's next `pull` receives the new status.
 
 import math
 import uuid
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
@@ -30,11 +30,22 @@ PER100_FIELDS = ("kcal", "protein", "fat", "carbs", "fiber", "sugar", "salt")
 REQUIRED_FIELDS = PER100_FIELDS[:4]
 
 
+# Called right after the author's counter row and the food are locked, before any conflict
+# check: lets the caller validate its own state (e.g. the acting admin) in the lock order
+# sync_state -> food -> users.
+AfterLock = Callable[[AsyncSession], Awaitable[None]]
+
+
 class ModerationError(DomainError):
     status, code, title = 422, "moderation_invalid", "Moderation change is not allowed"
 
 
-async def _load(session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int) -> Food:
+async def _load(
+    session: AsyncSession,
+    food_id: uuid.UUID,
+    expected_updated_at: int,
+    after_lock: AfterLock | None,
+) -> Food:
     """Lock the food in the same order as sync push: the author's counter row, then the food.
     Refuses (conflict) when the owner or `updated_at` differ from what the moderator reviewed.
 
@@ -51,6 +62,8 @@ async def _load(session: AsyncSession, food_id: uuid.UUID, expected_updated_at: 
     )
     if food is None:
         raise FoodNotFound
+    if after_lock is not None:
+        await after_lock(session)
     if food.created_by != owner or food.updated_at != expected_updated_at:
         raise ModerationConflict
     return food
@@ -97,9 +110,10 @@ async def approve(
     expected_updated_at: int,
     expected_status: FoodStatus,
     now: datetime,
+    after_lock: AfterLock | None = None,
 ) -> bool:
     """Approve; returns whether anything changed."""
-    food = await _load(session, food_id, expected_updated_at)
+    food = await _load(session, food_id, expected_updated_at, after_lock)
     if food.status is FoodStatus.APPROVED:
         return False
     _require_reviewed_status(food, expected_status)
@@ -116,9 +130,10 @@ async def reject(
     expected_status: FoodStatus,
     now: datetime,
     negative_ttl: timedelta,
+    after_lock: AfterLock | None = None,
 ) -> bool:
     """Reject; returns whether anything changed."""
-    food = await _load(session, food_id, expected_updated_at)
+    food = await _load(session, food_id, expected_updated_at, after_lock)
     if food.status is not FoodStatus.REJECTED:
         _require_reviewed_status(food, expected_status)
     if not await _set_status(session, food, FoodStatus.REJECTED, now):
@@ -134,9 +149,10 @@ async def hide(
     expected_status: FoodStatus,
     now: datetime,
     negative_ttl: timedelta,
+    after_lock: AfterLock | None = None,
 ) -> bool:
     """Hide; returns whether anything changed."""
-    food = await _load(session, food_id, expected_updated_at)
+    food = await _load(session, food_id, expected_updated_at, after_lock)
     if food.status is not FoodStatus.HIDDEN:
         _require_reviewed_status(food, expected_status)
     if not await _set_status(session, food, FoodStatus.HIDDEN, now):
@@ -152,13 +168,14 @@ async def lock_and_fix(
     expected_status: FoodStatus,
     fixes: Mapping[str, str | float | None],
     now: datetime,
+    after_lock: AfterLock | None = None,
 ) -> None:
     """Correct an imported or curated food by hand, approve it and protect it from refresh.
 
     `fixes` may hold `name`, `brand` and the per-100 fields. Users' own foods are not editable
     here: their author owns the content.
     """
-    food = await _load(session, food_id, expected_updated_at)
+    food = await _load(session, food_id, expected_updated_at, after_lock)
     _require_reviewed_status(food, expected_status)
     if food.source is FoodSource.USER:
         raise ModerationError("user foods are edited by their author")

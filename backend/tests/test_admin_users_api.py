@@ -100,7 +100,9 @@ async def test_details_show_activity_and_sessions(
     }  # fmt: skip
 
     # Refresh tokens expire after their TTL: they stop counting as active.
-    later = AdminUserService(api_app.state.sessionmaker, lambda: clock.now + timedelta(days=40))
+    later = AdminUserService(
+        api_app.state.sessionmaker, lambda: clock.now + timedelta(days=40), 5000
+    )
     assert (await later.get(user.id)).active_sessions == 0
 
 
@@ -183,7 +185,7 @@ async def test_an_actor_who_lost_admin_rights_in_flight_is_refused(
     the actor under lock, so the action is refused and nothing changes (this also keeps the last
     active admin from being disabled by a stale actor)."""
     target = await make_user(api_app, "only-admin@example.com", role=UserRole.ADMIN)
-    service = AdminUserService(api_app.state.sessionmaker, api_app.state.clock)
+    service = AdminUserService(api_app.state.sessionmaker, api_app.state.clock, 5000)
     for change in ("UPDATE users SET role = 'user'", "UPDATE users SET status = 'disabled'"):
         async with api_app.state.engine.begin() as conn:
             await conn.execute(text(f"{change} WHERE id = '{admin.id}'"))

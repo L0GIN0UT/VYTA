@@ -7,8 +7,9 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 
-from app.core.errors import Forbidden
+from app.core.errors import Forbidden, TemporarilyUnavailable
 from app.models import Food, FoodSource, FoodStatus, UserRole
 from app.services.admin.foods import AdminFoodService, Reviewed
 from tests.catalog_support import GTIN_A, T0, insert_food, off_product, user_id_of
@@ -376,3 +377,22 @@ async def test_rejecting_removes_the_food_from_the_pending_queue(
     assert queue["items"] == []
     rows = await fetch_all(catalog_app, f"SELECT status::text FROM foods WHERE id = '{food_id}'")  # noqa: S608
     assert rows[0][0] == "rejected"
+
+
+async def test_a_deadlock_in_a_decision_is_a_temporary_failure(
+    catalog_app: FastAPI, admin_c: H, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeDriverError(Exception):
+        sqlstate = "40P01"
+
+    async def deadlocked(*_: object, **__: object) -> bool:
+        raise DBAPIError("UPDATE foods", {}, FakeDriverError())
+
+    monkeypatch.setattr("app.services.catalog.moderation.approve", deadlocked)
+    admin = await user_id_of(catalog_app, ADMIN_C_EMAIL)
+    food_id = await insert_food(catalog_app, source=FoodSource.OFF, status=FoodStatus.PENDING)
+    service = AdminFoodService(
+        catalog_app.state.sessionmaker, catalog_app.state.clock, timedelta(hours=1)
+    )
+    with pytest.raises(TemporarilyUnavailable):
+        await service.approve(admin, food_id, Reviewed(T0, FoodStatus.PENDING))
