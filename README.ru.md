@@ -56,6 +56,8 @@ flowchart LR
 
 Подробно: [docs/architecture.md](docs/architecture.md) · Решения: [docs/adr/](docs/adr/)
 
+Схемы: [docs/diagrams/](docs/diagrams/README.md) — контекст, контейнеры, модель данных, авторизация, синхронизация, распознавание фото, домен, сценарии, процесс, роадмап.
+
 ## Стек
 
 - **Клиент:** Kotlin Multiplatform, Compose Multiplatform (Material 3), SQLDelight, Ktor Client, Koin, CameraX, ML Kit Barcode Scanning, WorkManager. Сначала Android, iOS — в роадмапе.
