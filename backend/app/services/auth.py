@@ -111,16 +111,24 @@ class AuthService:
             # Equalize timing with the real-account path.
             await security.verify_against_dummy(password)
             raise InvalidCredentials
-        seen = (user.password_hash, user.session_version)
-        if not await security.verify_password(user.password_hash, password):
+        seen_version = user.session_version
+        old_hash = user.password_hash
+        if not await security.verify_password(old_hash, password):
             log.info("login_failed", user_id=str(user.id))
             raise InvalidCredentials
         if user.status is not UserStatus.ACTIVE:
             log.info("login_disabled_account", user_id=str(user.id))
             raise AccountDisabled
-        # Argon2 ran without locks. Re-read the row FOR SHARE (blocks a concurrent reset/disable
-        # until we commit, so its revoke sees our new token) and refuse if the credentials or the
-        # session version moved meanwhile. Relies on READ COMMITTED (the default).
+        # All Argon2 work happens before any lock is taken.
+        new_hash = (
+            await security.hash_password(password)
+            if security.password_needs_rehash(old_hash)
+            else None
+        )
+        # Re-read the row FOR SHARE (blocks a concurrent reset/disable until we commit, so its
+        # revoke sees our new token) and refuse if the session version moved meanwhile. Every
+        # password change goes through revoke_all_sessions, which bumps the version. Relies on
+        # READ COMMITTED (the default).
         fresh = (
             await self._session.execute(
                 select(User)
@@ -129,17 +137,37 @@ class AuthService:
                 .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
-        if fresh is None or (fresh.password_hash, fresh.session_version) != seen:
+        if fresh is None or fresh.session_version != seen_version:
             log.info("login_raced_with_credential_change", user_id=str(user.id))
             raise InvalidCredentials
         if fresh.status is not UserStatus.ACTIVE:
             raise AccountDisabled
         user = fresh
-        if security.password_needs_rehash(user.password_hash):
-            user.password_hash = await security.hash_password(password)
         issued = await self._issue(user, family_id=uuid7(), now=self._clock())
         await self._session.commit()
+        if new_hash is not None:
+            await self._rehash(user.id, old_hash, new_hash, seen_version)
         return issued
+
+    async def _rehash(
+        self, user_id: uuid.UUID, old_hash: str, new_hash: str, session_version: int
+    ) -> None:
+        """Upgrade the stored hash in its own short transaction (no Argon2, no other locks).
+
+        Conditional: if the password was changed (version bump) or another login already
+        rehashed, nothing is written.
+        """
+        await self._session.execute(
+            update(User)
+            .where(
+                User.id == user_id,
+                User.password_hash == old_hash,
+                User.session_version == session_version,
+            )
+            .values(password_hash=new_hash)
+            .execution_options(synchronize_session=False)
+        )
+        await self._session.commit()
 
     # ---- refresh / logout -----------------------------------------------------------------
 
@@ -211,24 +239,29 @@ class AuthService:
             text("SELECT pg_advisory_xact_lock(hashtextextended(:family, 0))"),
             {"family": str(family_id)},
         )
+        # Lock the WHOLE family in id order (the order every bulk revoker uses) before touching
+        # the presented token: locking the presented row first would invert the order against
+        # a concurrent revoke_all_sessions when that row is not the family's smallest id.
+        await self._lock_family(family_id)
         return (
             await self._session.execute(
                 select(RefreshToken)
                 .where(RefreshToken.token_hash == token_hash)
-                .with_for_update()
                 .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
 
-    async def _revoke_family(self, family_id: uuid.UUID, now: datetime) -> None:
-        # Lock in id order first (same order as sessions.lock_user_tokens): an unordered UPDATE
-        # could deadlock with a bulk revoke of the same user.
+    async def _lock_family(self, family_id: uuid.UUID) -> None:
         await self._session.execute(
             select(RefreshToken.id)
             .where(RefreshToken.family_id == family_id)
             .order_by(RefreshToken.id)
             .with_for_update()
         )
+
+    async def _revoke_family(self, family_id: uuid.UUID, now: datetime) -> None:
+        # Idempotent when the caller already holds the family locks (see _lock_token).
+        await self._lock_family(family_id)
         await self._session.execute(
             update(RefreshToken)
             .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
@@ -259,6 +292,7 @@ class AuthService:
         access = security.create_access_token(
             user_id=user.id,
             role=user.role.value,
+            session_version=user.session_version,
             secret=self._settings.JWT_SECRET.get_secret_value(),
             now=now,
             ttl_s=self._settings.JWT_ACCESS_TTL_S,

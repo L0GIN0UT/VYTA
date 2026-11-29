@@ -141,15 +141,18 @@ class AccessTokenError(Exception):
 class AccessClaims:
     user_id: uuid.UUID
     role: str
+    session_version: int
     expires_at: datetime
 
 
 def create_access_token(
-    *, user_id: uuid.UUID, role: str, secret: str, now: datetime, ttl_s: int
+    *, user_id: uuid.UUID, role: str, session_version: int, secret: str, now: datetime, ttl_s: int
 ) -> str:
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "role": role,
+        # users.session_version at issue time: a later bump (reset, disable) kills the token.
+        "sv": session_version,
         "aud": ACCESS_TOKEN_AUDIENCE,
         "typ": ACCESS_TOKEN_TYPE,
         "iat": int(now.timestamp()),
@@ -168,7 +171,7 @@ def decode_access_token(token: str, *, secret: str, now: datetime) -> AccessClai
             algorithms=["HS256"],
             audience=ACCESS_TOKEN_AUDIENCE,
             options={
-                "require": ["sub", "exp", "iat", "jti", "aud", "typ"],
+                "require": ["sub", "exp", "iat", "jti", "aud", "typ", "sv"],
                 # exp/iat are checked below against the injectable clock, not wall time.
                 "verify_exp": False,
                 "verify_iat": False,
@@ -179,11 +182,12 @@ def decode_access_token(token: str, *, secret: str, now: datetime) -> AccessClai
         exp = datetime.fromtimestamp(int(payload["exp"]), UTC)
         user_id = uuid.UUID(payload["sub"])
         role = str(payload["role"])
+        session_version = int(payload["sv"])
     except (jwt.PyJWTError, ValueError, KeyError, TypeError) as exc:
         raise AccessTokenError("invalid token") from exc
     if exp <= now:
         raise AccessTokenError("expired token")
-    return AccessClaims(user_id=user_id, role=role, expires_at=exp)
+    return AccessClaims(user_id=user_id, role=role, session_version=session_version, expires_at=exp)
 
 
 def b64url_encode(raw: str) -> str:

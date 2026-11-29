@@ -59,6 +59,9 @@ def upgrade() -> None:
         sa.CheckConstraint("attempts >= 0", name=op.f("ck_email_codes_attempts_non_negative")),
         sa.CheckConstraint("max_attempts > 0", name=op.f("ck_email_codes_max_attempts_positive")),
         sa.CheckConstraint(
+            "attempts <= max_attempts", name=op.f("ck_email_codes_attempts_within_max")
+        ),
+        sa.CheckConstraint(
             "expires_at > created_at", name=op.f("ck_email_codes_expires_after_created")
         ),
         sa.CheckConstraint(

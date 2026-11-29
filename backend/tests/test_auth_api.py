@@ -410,6 +410,7 @@ async def test_access_token_with_wrong_audience_or_type_is_rejected(
     base = {
         "sub": session["user"]["id"],
         "role": "user",
+        "sv": 0,
         "iat": now,
         "exp": now + 600,
         "jti": "x",

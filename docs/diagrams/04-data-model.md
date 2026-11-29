@@ -192,7 +192,7 @@ erDiagram
         citext email "до создания пользователя тоже"
         uuid user_id FK "NULL только для register"
         varchar code_hash "HMAC-SHA256, 64 символа"
-        int attempts "не меньше 0"
+        int attempts "от 0 до max_attempts"
         smallint max_attempts "больше 0, по умолчанию 5"
         uuid created_by FK "nullable, админ"
         timestamptz created_at

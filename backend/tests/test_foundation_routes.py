@@ -21,7 +21,7 @@ from app.core.errors import (
     TemporarilyUnavailable,
     problem,
 )
-from tests.conftest import make_settings
+from tests.conftest import TEST_JWT_SECRET, make_settings
 
 ADMIN_ROUTERS = {
     "/v1/admin/foods": admin_foods,
@@ -95,9 +95,17 @@ def test_prod_requires_an_absolute_ledger_dir(tmp_path: Path) -> None:
     assert ok.ACCOUNT_DELETION_LEDGER_DIR.is_absolute()
 
 
-def test_prod_requires_a_long_email_code_pepper() -> None:
+def test_prod_mail_and_pepper_rules() -> None:
     url = "postgresql+asyncpg://u:p@localhost/db"
+    prod = {"ENV": "prod", "OFF_ENABLED": False}
     with pytest.raises(ValidationError, match="EMAIL_CODE_PEPPER"):
-        make_settings(url, ENV="prod", OFF_ENABLED=False, EMAIL_CODE_PEPPER="short")
+        make_settings(url, EMAIL_CODE_PEPPER="short", **prod)
+    with pytest.raises(ValidationError, match="differ from JWT_SECRET"):
+        make_settings(url, EMAIL_CODE_PEPPER=TEST_JWT_SECRET, **prod)
+    with pytest.raises(ValidationError, match="MAIL_ENABLED"):
+        make_settings(url, MAIL_ENABLED=False, **prod)
     with pytest.raises(ValidationError, match="SMTP_HOST"):
-        make_settings(url, ENV="prod", OFF_ENABLED=False, MAIL_ENABLED=True)
+        make_settings(url, SMTP_HOST="", **prod)
+    with pytest.raises(ValidationError):
+        make_settings(url, SMTP_TLS_MODE="plain", **prod)
+    make_settings(url, SMTP_TLS_MODE="implicit", **prod)

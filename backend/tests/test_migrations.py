@@ -398,6 +398,13 @@ async def test_lifecycle_schema_matches_models_and_roundtrips(clean_db: str) -> 
         await alembic_downgrade("0004")
         for table in ("email_codes", "server_state", "job_runs", "pending_file_deletions"):
             assert await _scalar(engine, "SELECT to_regclass(:t) IS NULL", t=table) is True
+        assert (
+            await _scalar(
+                engine,
+                "SELECT count(*) FROM information_schema.columns "
+                "WHERE table_name = 'users' AND column_name = 'session_version'",
+            )
+        ) == 0
         await alembic_upgrade()
     finally:
         await engine.dispose()
@@ -430,6 +437,7 @@ async def test_lifecycle_checks_reject_bad_rows(api_app: FastAPI, admin: User) -
         _code_sql(user="NULL"),  # non-register must carry a user
         _code_sql(cols=", attempts", vals=", -1"),
         _code_sql(cols=", max_attempts", vals=", 0"),
+        _code_sql(cols=", attempts, max_attempts", vals=", 6, 5"),
         _code_sql().replace(":h", "'short'"),
         _code_sql().replace("now() + interval '15 minutes'", "now()"),
         _code_sql(cols=", consumed_at, revoked_at", vals=", now(), now()"),

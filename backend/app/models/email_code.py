@@ -28,6 +28,14 @@ class EmailCode(Base):
     `code_hash` is HMAC-SHA256(server pepper, purpose|email|code): a short numeric code is
     brute-forceable against a bare hash, so the pepper (env, never in the DB) is required.
     Guessing is bounded by `attempts` / `max_attempts`.
+
+    Issuance rules (for the services that write this table):
+    - lock the existing active (purpose, email) row FOR UPDATE and revoke it in the same
+      transaction before inserting the new one; map the partial-unique violation of a racing
+      issuer to the uniform response, never a 500;
+    - for 'password_reset' / 'password_change' the e-mail is taken from `users.email` under
+      `lock_user`, never from the request;
+    - set `created_at` from the injected clock.
     """
 
     __tablename__ = "email_codes"
@@ -40,6 +48,7 @@ class EmailCode(Base):
         CheckConstraint("char_length(code_hash) = 64", name="code_hash_len"),
         CheckConstraint("attempts >= 0", name="attempts_non_negative"),
         CheckConstraint("max_attempts > 0", name="max_attempts_positive"),
+        CheckConstraint("attempts <= max_attempts", name="attempts_within_max"),
         CheckConstraint("expires_at > created_at", name="expires_after_created"),
         CheckConstraint(
             "NOT (consumed_at IS NOT NULL AND revoked_at IS NOT NULL)",

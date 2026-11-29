@@ -41,7 +41,9 @@ class Settings(DatabaseSettings):
     EMAIL_CODE_TTL_MIN: int = Field(default=15, gt=0)
     EMAIL_CODE_MAX_ATTEMPTS: int = Field(default=5, gt=0)
     EMAIL_CODE_RESEND_COOLDOWN_S: int = Field(default=60, ge=0)
-    # Server-side secret (env only) mixed into code hashes; required in prod.
+    # Server-side secret (env only) mixed into code hashes; required in prod, must differ from
+    # JWT_SECRET. Rotating it invalidates every outstanding code (users request a new one);
+    # an EMAIL_CODE_PEPPER_PREVIOUS fallback can be added later if that is not acceptable.
     EMAIL_CODE_PEPPER: SecretStr = SecretStr("")
 
     # Outgoing mail. With MAIL_ENABLED=false (dev default) messages go to a log-only sink.
@@ -51,7 +53,8 @@ class Settings(DatabaseSettings):
     SMTP_PORT: int = Field(default=587, gt=0, le=65535)
     SMTP_USERNAME: str = ""
     SMTP_PASSWORD: SecretStr = SecretStr("")
-    SMTP_STARTTLS: bool = True
+    # No plain-text mode exists; certificates are always verified by the sender.
+    SMTP_TLS_MODE: Literal["starttls", "implicit"] = "starttls"
 
     DB_POOL_SIZE: int = Field(default=5, gt=0)
     DB_MAX_OVERFLOW: int = Field(default=5, ge=0)
@@ -147,8 +150,14 @@ class Settings(DatabaseSettings):
         if self.ENV == "prod":
             if len(self.EMAIL_CODE_PEPPER.get_secret_value()) < MIN_PEPPER_LENGTH:
                 raise ValueError(f"EMAIL_CODE_PEPPER must be at least {MIN_PEPPER_LENGTH} chars")
-            if self.MAIL_ENABLED and not self.SMTP_HOST.strip():
-                raise ValueError("SMTP_HOST is required when MAIL_ENABLED")
+            if self.EMAIL_CODE_PEPPER.get_secret_value() == self.JWT_SECRET.get_secret_value():
+                raise ValueError("EMAIL_CODE_PEPPER must differ from JWT_SECRET")
+            # The log-only sink would drop codes silently; without mail the fallback is
+            # admin-issued codes, which needs no mail setting at all but an explicit decision.
+            if not self.MAIL_ENABLED:
+                raise ValueError("MAIL_ENABLED must be true in prod")
+            if not self.SMTP_HOST.strip():
+                raise ValueError("SMTP_HOST is required in prod")
         return self
 
     @model_validator(mode="after")

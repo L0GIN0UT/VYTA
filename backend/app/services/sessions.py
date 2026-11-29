@@ -1,14 +1,19 @@
-"""Bulk session (refresh token) operations.
+"""Bulk session (refresh token) operations and the user lock helpers.
 
-Canonical lock order for any transaction touching a user's sessions (docs/architecture.md
-section 8): refresh_tokens (ORDER BY id) -> users row -> user_sync_state.
+Canonical lock order for a transaction touching a user's sessions (docs/architecture.md
+section 8): refresh_tokens (ORDER BY id) -> user_sync_state -> users row.
 
 - Token rows are locked in id order; ids are UUIDv7 and only the *order* matters, as long as every
-  locker uses the same one (`ORDER BY id`). Never lock a token before this helper in a flow that
-  also locks several.
-- The users row is locked with FOR NO KEY UPDATE (`lock_user`), not FOR UPDATE: a concurrent
-  refresh/login INSERT of a refresh token takes FOR KEY SHARE on the user row and must not
-  conflict with a disable/enable/delete flow. Callers call `lock_user_tokens` BEFORE `lock_user`.
+  locker uses the same one (`ORDER BY id`). The refresh/logout path locks the whole family that
+  way before reading the presented token.
+- Disable/enable/password reset lock the users row with FOR NO KEY UPDATE (`lock_user`): a
+  concurrent refresh/login INSERT of a token (FOR KEY SHARE on the user) must not conflict.
+  They never need user_sync_state.
+- Account DELETE is different: DELETE takes FOR UPDATE on the user row, which DOES conflict with
+  the KEY SHARE taken by a token insert and by a sync push (rows referencing the user). A sync
+  push holds the user_sync_state lock and then takes that KEY SHARE, so deletion must first take
+  tokens, then the user_sync_state lock (`lock_user_for_deletion`) and only then delete the user.
+  A deadlock (40P01) is still possible in theory; the deletion transaction retries it.
 - Assumes READ COMMITTED (the default): the UPDATE that follows the locks sees tokens committed
   by a concurrent login while this transaction waited.
 """
@@ -20,6 +25,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import RefreshToken, User
+from app.services.sync.seq import lock_sync_state
 
 
 async def lock_user_tokens(session: AsyncSession, user_id: uuid.UUID) -> None:
@@ -62,3 +68,21 @@ async def revoke_all_sessions(session: AsyncSession, user_id: uuid.UUID, now: da
         .values(revoked_at=now)
     )
     return int(result.rowcount)  # type: ignore[attr-defined]
+
+
+async def lock_user_for_deletion(session: AsyncSession, user_id: uuid.UUID) -> User | None:
+    """Take the locks of an account DELETE in canonical order; returns the locked user row.
+
+    refresh_tokens (by id) -> user_sync_state (FOR UPDATE) -> users (FOR UPDATE). The caller
+    deletes the user in the same transaction and retries on 40P01.
+    """
+    await lock_user_tokens(session, user_id)
+    await lock_sync_state(session, user_id)
+    return (
+        await session.execute(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()

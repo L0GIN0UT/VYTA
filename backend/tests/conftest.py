@@ -121,6 +121,8 @@ def make_settings(database_url: str, **overrides: object) -> Settings:
         "ENV": "test",
         "JWT_SECRET": TEST_JWT_SECRET,
         "EMAIL_CODE_PEPPER": TEST_EMAIL_CODE_PEPPER,
+        "MAIL_ENABLED": True,
+        "SMTP_HOST": "smtp.test.invalid",
         "ACCOUNT_DELETION_LEDGER_DIR": Path(tempfile.gettempdir()) / "vyta-test-ledger",
         # High limits so ordinary tests are not throttled; rate-limit tests override these.
         "LOGIN_RATE_LIMIT": 1000,
