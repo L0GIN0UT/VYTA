@@ -1,0 +1,33 @@
+-- Wipes of user-owned data, used by LocalDataGuard when a different user logs in. app_meta is kept.
+wipeOutbox:
+DELETE FROM outbox;
+
+wipeWater:
+DELETE FROM water_entries;
+
+wipeDiaryEntries:
+DELETE FROM diary_entries;
+
+wipeDiaryDays:
+DELETE FROM diary_days;
+
+wipeRecipeItems:
+DELETE FROM recipe_items;
+
+wipeRecipes:
+DELETE FROM recipes;
+
+wipeFavorites:
+DELETE FROM favorites;
+
+wipeFoodUnits:
+DELETE FROM food_units;
+
+wipeFoods:
+DELETE FROM foods;
+
+wipeMealSlots:
+DELETE FROM meal_slots;
+
+wipeSyncState:
+DELETE FROM sync_state;

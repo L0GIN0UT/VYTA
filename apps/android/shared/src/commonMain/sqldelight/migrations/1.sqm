@@ -1,0 +1,136 @@
+-- Migration 1 -> 2: foods, recipes, diary, water, meal slots, outbox, sync state.
+
+CREATE TABLE foods (
+    id TEXT PRIMARY KEY NOT NULL,
+    gtin TEXT,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    brand TEXT,
+    search_key TEXT NOT NULL,
+    kcal REAL NOT NULL CHECK (kcal >= 0),
+    protein REAL NOT NULL CHECK (protein >= 0),
+    fat REAL NOT NULL CHECK (fat >= 0),
+    carbs REAL NOT NULL CHECK (carbs >= 0),
+    fiber REAL CHECK (fiber IS NULL OR fiber >= 0),
+    sugar REAL CHECK (sugar IS NULL OR sugar >= 0),
+    salt REAL CHECK (salt IS NULL OR salt >= 0),
+    source TEXT NOT NULL CHECK (source IN ('off', 'user', 'admin')),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'hidden')),
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at)
+);
+
+CREATE INDEX foods_gtin_idx ON foods (gtin);
+
+CREATE TABLE food_units (
+    id TEXT PRIMARY KEY NOT NULL,
+    food_id TEXT NOT NULL REFERENCES foods (id),
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    grams REAL NOT NULL CHECK (grams > 0 AND grams <= 2000),
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX food_units_food_idx ON food_units (food_id);
+
+CREATE TABLE favorites (
+    food_id TEXT PRIMARY KEY NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE TABLE recipes (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    cooked_weight_g REAL NOT NULL CHECK (cooked_weight_g > 0),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    CONSTRAINT recipes_updated_after_created CHECK (updated_at >= created_at)
+);
+
+CREATE TABLE recipe_items (
+    id TEXT PRIMARY KEY NOT NULL,
+    recipe_id TEXT NOT NULL REFERENCES recipes (id),
+    food_id TEXT NOT NULL,
+    grams REAL NOT NULL CHECK (grams > 0 AND grams <= 5000),
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX recipe_items_recipe_idx ON recipe_items (recipe_id);
+
+CREATE TABLE diary_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    date TEXT NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    meal_slot TEXT NOT NULL,
+    food_id TEXT,
+    recipe_id TEXT,
+    grams REAL NOT NULL CHECK (grams > 0 AND grams <= 5000),
+    unit_id TEXT,
+    nutrients_snapshot TEXT,
+    status TEXT NOT NULL CHECK (status IN ('draft', 'recognizing', 'confirmed')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    CONSTRAINT diary_entries_one_source CHECK (food_id IS NULL OR recipe_id IS NULL),
+    CONSTRAINT diary_entries_confirmed_complete CHECK (
+        status <> 'confirmed'
+        OR ((food_id IS NOT NULL OR recipe_id IS NOT NULL) AND nutrients_snapshot IS NOT NULL)
+    ),
+    CONSTRAINT diary_entries_updated_after_created CHECK (updated_at >= created_at)
+);
+
+CREATE INDEX diary_entries_date_idx ON diary_entries (date);
+
+CREATE INDEX diary_entries_food_recent_idx ON diary_entries (food_id, created_at) WHERE deleted_at IS NULL;
+
+CREATE TABLE diary_days (
+    date TEXT PRIMARY KEY NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE water_entries (
+    id TEXT PRIMARY KEY NOT NULL,
+    date TEXT NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    ml INTEGER NOT NULL CHECK (ml > 0),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    CONSTRAINT water_entries_updated_after_created CHECK (updated_at >= created_at)
+);
+
+CREATE INDEX water_entries_date_idx ON water_entries (date);
+
+CREATE TABLE meal_slots (
+    key TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    sort_order INTEGER NOT NULL,
+    default_minute INTEGER NOT NULL CHECK (default_minute BETWEEN 0 AND 1439),
+    hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE outbox (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    op_id TEXT NOT NULL UNIQUE,
+    entity TEXT NOT NULL CHECK (entity IN (
+        'food', 'food_unit', 'favorite', 'recipe', 'recipe_item',
+        'diary_entry', 'diary_day', 'water_entry', 'meal_slot'
+    )),
+    entity_id TEXT NOT NULL,
+    op_type TEXT NOT NULL CHECK (op_type IN ('upsert', 'delete')),
+    payload TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dead'))
+);
+
+CREATE TABLE sync_state (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);

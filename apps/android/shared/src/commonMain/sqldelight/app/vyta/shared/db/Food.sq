@@ -1,0 +1,82 @@
+CREATE TABLE foods (
+    id TEXT PRIMARY KEY NOT NULL,
+    gtin TEXT,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    brand TEXT,
+    search_key TEXT NOT NULL,
+    kcal REAL NOT NULL CHECK (kcal >= 0),
+    protein REAL NOT NULL CHECK (protein >= 0),
+    fat REAL NOT NULL CHECK (fat >= 0),
+    carbs REAL NOT NULL CHECK (carbs >= 0),
+    fiber REAL CHECK (fiber IS NULL OR fiber >= 0),
+    sugar REAL CHECK (sugar IS NULL OR sugar >= 0),
+    salt REAL CHECK (salt IS NULL OR salt >= 0),
+    source TEXT NOT NULL CHECK (source IN ('off', 'user', 'admin')),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'hidden')),
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at)
+);
+
+CREATE INDEX foods_gtin_idx ON foods (gtin);
+
+CREATE TABLE food_units (
+    id TEXT PRIMARY KEY NOT NULL,
+    food_id TEXT NOT NULL REFERENCES foods (id),
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    grams REAL NOT NULL CHECK (grams > 0 AND grams <= 2000),
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+CREATE INDEX food_units_food_idx ON food_units (food_id);
+
+CREATE TABLE favorites (
+    food_id TEXT PRIMARY KEY NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+);
+
+upsertFood:
+INSERT OR REPLACE INTO foods VALUES ?;
+
+adoptUserFoods:
+UPDATE foods SET created_by = :userId WHERE source = 'user' AND created_by IS NULL;
+
+selectFoodAnyById:
+SELECT * FROM foods WHERE id = ?;
+
+selectFoodById:
+SELECT * FROM foods WHERE id = ? AND deleted_at IS NULL;
+
+searchFoods:
+SELECT * FROM foods
+WHERE deleted_at IS NULL AND search_key LIKE '%' || :query || '%' ESCAPE '^'
+ORDER BY name
+LIMIT :limit;
+
+upsertUnit:
+INSERT OR REPLACE INTO food_units VALUES ?;
+
+selectUnitsByFood:
+SELECT * FROM food_units WHERE food_id = ? AND deleted_at IS NULL ORDER BY name, id;
+
+selectAllUnitsByFood:
+SELECT * FROM food_units WHERE food_id = ?;
+
+selectUnitAnyById:
+SELECT * FROM food_units WHERE id = ?;
+
+selectUnitById:
+SELECT * FROM food_units WHERE id = ? AND deleted_at IS NULL;
+
+upsertFavorite:
+INSERT OR REPLACE INTO favorites VALUES ?;
+
+selectFavorite:
+SELECT * FROM favorites WHERE food_id = ?;
+
+selectFavoriteIds:
+SELECT food_id FROM favorites WHERE deleted_at IS NULL;

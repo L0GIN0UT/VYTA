@@ -5,8 +5,16 @@ naming:
     ignoreAnnotated:
       - Composable
 style:
+  ReturnCount:
+    excludeGuardClauses: true
   MagicNumber:
     active: true
+    excludes:
+      - '**/test/**'
+      - '**/commonTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidTest/**'
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
     ignoreAnnotation: true
@@ -19,6 +27,13 @@ style:
     ignoreAnnotated:
       - Preview
 complexity:
+  TooManyFunctions:
+    excludes:
+      - '**/test/**'
+      - '**/commonTest/**'
+      - '**/androidHostTest/**'
+      - '**/androidUnitTest/**'
+      - '**/androidTest/**'
   LongMethod:
     ignoreAnnotated:
       - Composable

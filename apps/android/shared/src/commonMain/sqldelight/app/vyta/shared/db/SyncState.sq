@@ -1,0 +1,11 @@
+-- Local sync bookkeeping (e.g. the pull cursor). Cleared when a different user logs in.
+CREATE TABLE sync_state (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
+selectState:
+SELECT value FROM sync_state WHERE key = ?;
+
+upsertState:
+INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?);
