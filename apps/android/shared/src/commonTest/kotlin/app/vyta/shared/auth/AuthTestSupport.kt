@@ -1,6 +1,9 @@
 package app.vyta.shared.auth
 
 import app.vyta.shared.createHttpClient
+import app.vyta.shared.sync.RecordingLocalDataGuard
+import app.vyta.shared.sync.RecordingSyncScheduler
+import app.vyta.shared.sync.SyncLock
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -48,6 +51,10 @@ fun MockRequestHandleScope.problem(
 /** Wires client, API and manager the same way Koin does. */
 class AuthFixture(
     val store: InMemoryTokenStore,
+    /** Shared by [guard] and [scheduler] so tests can assert the order of their calls. */
+    val journal: MutableList<String> = mutableListOf(),
+    guardFailure: Exception? = null,
+    val lock: SyncLock = SyncLock(),
     handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
 ) {
     val requests = mutableListOf<HttpRequestData>()
@@ -65,7 +72,9 @@ class AuthFixture(
     val invitesApi: AdminInvitesApi = KtorAdminInvitesApi(client, config)
 
     val sessions: SessionManager = SessionManager(api, store)
-    val repository: AuthRepository = DefaultAuthRepository(api, sessions)
+    val guard = RecordingLocalDataGuard(journal, failure = guardFailure)
+    val scheduler = RecordingSyncScheduler(journal)
+    val repository: AuthRepository = DefaultAuthRepository(api, sessions, guard, scheduler, lock)
 
     fun count(path: String) = requests.count { it.url.encodedPath == path }
 }

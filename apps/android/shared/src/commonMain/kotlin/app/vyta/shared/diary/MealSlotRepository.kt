@@ -11,6 +11,7 @@ import app.vyta.shared.db.OutboxEntity
 import app.vyta.shared.db.OutboxOp
 import app.vyta.shared.db.OutboxWriter
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.food.Limits
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -107,7 +108,9 @@ class SqlDelightMealSlotRepository(
     override suspend fun add(name: String, defaultMinute: Int): MealSlot =
         withContext(dispatcher) {
             database.transactionWithResult {
-                val next = (queries.selectSlots().executeAsList().maxOfOrNull { it.sort_order } ?: -1L) + 1
+                val next =
+                    ((queries.selectSlots().executeAsList().maxOfOrNull { it.sort_order } ?: -1L) + 1)
+                        .coerceAtMost(Limits.MAX_SORT_ORDER.toLong())
                 val row = Meal_slots(ids.newId(), name, next, defaultMinute.toLong(), 0L, clock.nowMillis())
                 write(row)
                 row.toDomain()

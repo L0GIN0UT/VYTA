@@ -81,8 +81,7 @@ class SqlDelightLocalDataGuard(
         }
         database.mealSlotQueries.seedDefaults()
     }
-
-    private companion object {
-        const val OWNER_KEY = "owner_user_id"
-    }
 }
+
+/** `app_meta` key holding the user id that owns the local data. */
+internal const val OWNER_KEY = "owner_user_id"

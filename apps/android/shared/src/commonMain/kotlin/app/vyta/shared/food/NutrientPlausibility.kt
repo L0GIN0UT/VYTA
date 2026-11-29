@@ -6,6 +6,19 @@ import kotlin.math.abs
 object Limits {
     const val MAX_ENTRY_GRAMS = 5000.0
     const val MAX_UNIT_GRAMS = 2000.0
+    const val MAX_WATER_ML = 5000
+
+    /** 10 ingredients of at most [MAX_ENTRY_GRAMS] each. */
+    const val MAX_COOKED_WEIGHT_G = 50_000.0
+
+    /** Food, brand, unit and recipe names; mirrored by the server (see docs/architecture.md section 6). */
+    const val MAX_NAME_LENGTH = 200
+    const val MAX_MEAL_SLOT_NAME_LENGTH = 100
+    const val MAX_GTIN_LENGTH = 32
+    const val MAX_MEAL_SLOT_KEY_LENGTH = 64
+
+    /** Server cap of `meal_slot.sort_order`. */
+    const val MAX_SORT_ORDER = 1_000_000
 }
 
 /** Sanity rules for per-100 g values entered by a user (or read from a label). */

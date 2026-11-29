@@ -113,13 +113,14 @@ class RecipeTest : DbTest() {
     fun softWarningsForSuspiciousWeightsAndDensity() =
         runTest {
             val (rice, _) = ingredients()
-            val fat = food("Масло", Nutrients(900.0, 0.0, 100.0, 0.0))
+            val fat = food("Масло", Nutrients(901.0, 0.0, 100.0, 0.0))
+            val broth = food("Бульон", Nutrients(60.0, 3.0, 0.5, 10.0))
             val low =
                 saveRecipe(
                     RecipeInput(
                         name = "A",
                         cookedWeightG = 50.0,
-                        items = listOf(RecipeItemInput(foodId = rice.id, grams = 200.0)),
+                        items = listOf(RecipeItemInput(foodId = broth.id, grams = 200.0)),
                     ),
                 )
             assertTrue(RecipeWarning.CookedWeightTooLow in low.successOrFail().warnings)
@@ -129,7 +130,7 @@ class RecipeTest : DbTest() {
                     RecipeInput(
                         name = "B",
                         cookedWeightG = 100.0,
-                        items = listOf(RecipeItemInput(foodId = fat.id, grams = 110.0)),
+                        items = listOf(RecipeItemInput(foodId = fat.id, grams = 100.0)),
                     ),
                 )
             assertTrue(RecipeWarning.TooCalorieDense in dense.successOrFail().warnings)
@@ -207,7 +208,7 @@ class RecipeTest : DbTest() {
         }
 
     @Test
-    fun macrosOverWeightIsAWarningAndIngredientGramsAreCapped() =
+    fun impossibleDensityIsAnInputErrorAndIngredientGramsAreCapped() =
         runTest {
             val (rice, _) = ingredients()
             val tooDry =
@@ -218,7 +219,7 @@ class RecipeTest : DbTest() {
                         items = listOf(RecipeItemInput(foodId = rice.id, grams = 200.0)),
                     ),
                 )
-            assertTrue(RecipeWarning.MacrosExceedWeight in tooDry.successOrFail().warnings)
+            assertEquals(DomainError.Invalid("cookedWeightG"), failure(tooDry))
 
             val huge =
                 saveRecipe(
@@ -236,6 +237,61 @@ class RecipeTest : DbTest() {
                     items = listOf(RecipeItemInput(foodId = rice.id, grams = 5000.0)),
                 ),
             ).successOrFail()
+        }
+
+    @Test
+    fun cookedWeightAboveTheLimitAndKcalAboveNineHundredTwoAreRejected() =
+        runTest {
+            val (rice, _) = ingredients()
+            val fat = food("Масло", Nutrients(900.0, 0.0, 100.0, 0.0))
+            val item = RecipeItemInput(foodId = rice.id, grams = 100.0)
+            assertEquals(
+                DomainError.Invalid("cookedWeightG"),
+                failure(saveRecipe(RecipeInput(name = "x", cookedWeightG = 50_000.1, items = listOf(item)))),
+            )
+            saveRecipe(RecipeInput(name = "x", cookedWeightG = 50_000.0, items = listOf(item))).successOrFail()
+            assertEquals(
+                DomainError.Invalid("cookedWeightG"),
+                failure(
+                    saveRecipe(
+                        RecipeInput(
+                            name = "y",
+                            cookedWeightG = 100.0,
+                            items = listOf(RecipeItemInput(foodId = fat.id, grams = 110.0)),
+                        ),
+                    ),
+                ),
+            )
+        }
+
+    @Test
+    fun loggingARecipeSavedBeforeThePlausibilityRuleIsRefused() =
+        runTest {
+            val (rice, _) = ingredients()
+            val legacy = Recipe("legacy", "Старый", 100.0, emptyList(), 1, 1)
+            env.recipes.save(
+                legacy.copy(items = listOf(RecipeItem("li", "legacy", rice.id, 200.0))),
+            )
+
+            val result =
+                env.addEntry(
+                    AddEntryRequest(DAY, MealSlotKeys.LUNCH, EntryTarget.OfRecipe("legacy"), Portion.Grams(100.0)),
+                )
+
+            assertEquals(DomainError.Invalid("recipe"), failure(result))
+            assertEquals(0, env.diary.entries(DAY).size)
+        }
+
+    @Test
+    fun rescalingAnEntryKeepsTheSnapshotWithinTheServerBounds() =
+        runTest {
+            val densest = food("Жир", Nutrients(902.0, 0.0, 100.0, 0.0))
+            val entry = add(densest.id, 333.3)
+            val grams = 4999.9
+            val updated = env.updateEntry(entry.id, Portion.Grams(grams), null).successOrFail()
+            val snapshot = updated.snapshot ?: error("snapshot")
+            assertTrue(snapshot.kcal <= 9.02 * grams * (1 + 1e-9) + 0.5)
+            assertTrue(snapshot.fat <= grams * (1 + 1e-9) + 0.5)
         }
 
     @Test

@@ -51,10 +51,10 @@ class MealSlotTest : DbTest() {
     @Test
     fun renameHideReorderAddGoThroughUseCasesAndOutbox() =
         runTest {
-            RenameMealSlot(env.slots)(MealSlotKeys.SNACK, " Полдник ").successOrFail()
-            SetMealSlotHidden(env.slots)(MealSlotKeys.LUNCH, true).successOrFail()
-            val custom = AddMealSlot(env.slots)("Ночной", 23 * 60).successOrFail()
-            ReorderMealSlots(env.slots)(listOf(custom.key, MealSlotKeys.BREAKFAST)).successOrFail()
+            RenameMealSlot(env.slots, env.gate)(MealSlotKeys.SNACK, " Полдник ").successOrFail()
+            SetMealSlotHidden(env.slots, env.gate)(MealSlotKeys.LUNCH, true).successOrFail()
+            val custom = AddMealSlot(env.slots, env.gate)("Ночной", 23 * 60).successOrFail()
+            ReorderMealSlots(env.slots, env.gate)(listOf(custom.key, MealSlotKeys.BREAKFAST)).successOrFail()
 
             val slots = env.slots.observeSlots().first()
             assertEquals(custom.key, slots.first().key)
@@ -67,7 +67,7 @@ class MealSlotTest : DbTest() {
     @Test
     fun renameBumpsPastTheSeedTimestamp() =
         runTest {
-            RenameMealSlot(env.slots)(MealSlotKeys.SNACK, "Полдник").successOrFail()
+            RenameMealSlot(env.slots, env.gate)(MealSlotKeys.SNACK, "Полдник").successOrFail()
             val updated =
                 env.database.mealSlotQueries
                     .selectSlot(MealSlotKeys.SNACK)
@@ -79,15 +79,24 @@ class MealSlotTest : DbTest() {
     @Test
     fun useCasesValidateInput() =
         runTest {
-            assertEquals(DomainError.Invalid("name"), failure(RenameMealSlot(env.slots)(MealSlotKeys.LUNCH, "  ")))
-            assertEquals(DomainError.NotFound("meal_slot", "x"), failure(RenameMealSlot(env.slots)("x", "Имя")))
-            assertEquals(DomainError.NotFound("meal_slot", "x"), failure(SetMealSlotHidden(env.slots)("x", true)))
-            assertEquals(DomainError.Invalid("name"), failure(AddMealSlot(env.slots)("", 60)))
-            assertEquals(DomainError.Invalid("defaultMinute"), failure(AddMealSlot(env.slots)("x", 1440)))
-            assertEquals(DomainError.Invalid("defaultMinute"), failure(AddMealSlot(env.slots)("x", -1)))
-            AddMealSlot(env.slots)("x", 0).successOrFail()
-            AddMealSlot(env.slots)("y", 1439).successOrFail()
-            assertEquals(DomainError.Invalid("keys"), failure(ReorderMealSlots(env.slots)(listOf("a", "a"))))
+            assertEquals(
+                DomainError.Invalid("name"),
+                failure(RenameMealSlot(env.slots, env.gate)(MealSlotKeys.LUNCH, "  ")),
+            )
+            assertEquals(
+                DomainError.NotFound("meal_slot", "x"),
+                failure(RenameMealSlot(env.slots, env.gate)("x", "Имя")),
+            )
+            assertEquals(
+                DomainError.NotFound("meal_slot", "x"),
+                failure(SetMealSlotHidden(env.slots, env.gate)("x", true)),
+            )
+            assertEquals(DomainError.Invalid("name"), failure(AddMealSlot(env.slots, env.gate)("", 60)))
+            assertEquals(DomainError.Invalid("defaultMinute"), failure(AddMealSlot(env.slots, env.gate)("x", 1440)))
+            assertEquals(DomainError.Invalid("defaultMinute"), failure(AddMealSlot(env.slots, env.gate)("x", -1)))
+            AddMealSlot(env.slots, env.gate)("x", 0).successOrFail()
+            AddMealSlot(env.slots, env.gate)("y", 1439).successOrFail()
+            assertEquals(DomainError.Invalid("keys"), failure(ReorderMealSlots(env.slots, env.gate)(listOf("a", "a"))))
             assertFalse(env.slots.rename("missing", "x"))
         }
 }

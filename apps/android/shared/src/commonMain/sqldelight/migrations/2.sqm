@@ -1,0 +1,69 @@
+-- Migration 2 -> 3.
+--  * outbox: new status 'parked' (ops the server does not know) and a lookup index for the sync engine;
+--  * recipes / water_entries: CHECKs that mirror the server (cooked weight <= 50000 g, water 1..5000 ml).
+-- SQLite cannot alter a CHECK, so the three tables are rebuilt. Rows that violate a new CHECK are CLAMPED
+-- silently (MIN(...)) instead of failing the copy: losing the whole upgrade over one odd value would be worse.
+-- seq and rowid are copied explicitly so outbox order and water ordering (ORDER BY created_at, rowid) survive.
+
+CREATE TABLE outbox_new (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    op_id TEXT NOT NULL UNIQUE,
+    entity TEXT NOT NULL CHECK (entity IN (
+        'food', 'food_unit', 'favorite', 'recipe', 'recipe_item',
+        'diary_entry', 'diary_day', 'water_entry', 'meal_slot'
+    )),
+    entity_id TEXT NOT NULL,
+    op_type TEXT NOT NULL CHECK (op_type IN ('upsert', 'delete')),
+    payload TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dead', 'parked'))
+);
+
+INSERT INTO outbox_new (seq, op_id, entity, entity_id, op_type, payload, created_at, attempts, last_error, status)
+SELECT seq, op_id, entity, entity_id, op_type, payload, created_at, attempts, last_error, status FROM outbox;
+
+DROP TABLE outbox;
+
+ALTER TABLE outbox_new RENAME TO outbox;
+
+CREATE INDEX outbox_entity_idx ON outbox (entity, entity_id, status);
+
+CREATE TABLE recipes_new (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    cooked_weight_g REAL NOT NULL CHECK (cooked_weight_g > 0 AND cooked_weight_g <= 50000),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    CONSTRAINT recipes_updated_after_created CHECK (updated_at >= created_at)
+);
+
+INSERT INTO recipes_new (id, name, cooked_weight_g, created_at, updated_at, deleted_at)
+SELECT id, name, MIN(cooked_weight_g, 50000), created_at, updated_at, deleted_at FROM recipes;
+
+DROP TABLE recipes;
+
+ALTER TABLE recipes_new RENAME TO recipes;
+
+CREATE TABLE water_entries_new (
+    id TEXT PRIMARY KEY NOT NULL,
+    date TEXT NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    ml INTEGER NOT NULL CHECK (ml BETWEEN 1 AND 5000),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    CONSTRAINT water_entries_updated_after_created CHECK (updated_at >= created_at)
+);
+
+INSERT INTO water_entries_new (rowid, id, date, ml, created_at, updated_at, deleted_at)
+SELECT rowid, id, date, MIN(ml, 5000), created_at, updated_at, deleted_at FROM water_entries;
+
+DROP INDEX water_entries_date_idx;
+
+DROP TABLE water_entries;
+
+ALTER TABLE water_entries_new RENAME TO water_entries;
+
+CREATE INDEX water_entries_date_idx ON water_entries (date);

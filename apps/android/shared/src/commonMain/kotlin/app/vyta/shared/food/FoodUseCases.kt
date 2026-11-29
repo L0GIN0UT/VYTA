@@ -3,8 +3,11 @@ package app.vyta.shared.food
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.IdGenerator
+import app.vyta.shared.common.codePointLength
 import app.vyta.shared.common.flatMap
+import app.vyta.shared.common.hasForbiddenChars
 import app.vyta.shared.common.invalid
+import app.vyta.shared.common.isValidName
 import app.vyta.shared.common.map
 import app.vyta.shared.common.notFound
 import app.vyta.shared.db.LocalDataGuard
@@ -39,17 +42,47 @@ data class SavedFood(
 
 private fun validate(input: ManualFoodInput): DomainResult.Failure? =
     when {
-        input.name.isBlank() -> invalid("name")
-        input.id?.isBlank() == true -> invalid("id")
-        else -> NutrientPlausibility.violation(input.per100)?.let { invalid(it) } ?: validateUnits(input.units)
+        input.id?.isBlank() == true -> {
+            invalid("id")
+        }
+
+        else -> {
+            validateText(input) ?: NutrientPlausibility.violation(input.per100)?.let { invalid(it) }
+                ?: validateUnits(input.units)
+        }
+    }
+
+private fun invalidGtin(gtin: String): Boolean =
+    gtin.trim().codePointLength() > Limits.MAX_GTIN_LENGTH || gtin.hasForbiddenChars()
+
+private fun validateText(input: ManualFoodInput): DomainResult.Failure? =
+    when {
+        !isValidName(input.name, Limits.MAX_NAME_LENGTH) -> {
+            invalid("name")
+        }
+
+        input.brand?.let { it.isNotBlank() && !isValidName(it, Limits.MAX_NAME_LENGTH) } == true -> {
+            invalid("brand")
+        }
+
+        input.gtin?.let(::invalidGtin) == true -> {
+            invalid("gtin")
+        }
+
+        else -> {
+            null
+        }
     }
 
 private fun validateUnits(units: List<UnitInput>): DomainResult.Failure? =
-    if (units.any { it.name.isBlank() || it.id?.isBlank() == true || !it.grams.isFinite() }) {
-        invalid("units")
-    } else {
-        units.firstOrNull { it.grams <= 0.0 || it.grams > Limits.MAX_UNIT_GRAMS }?.let { invalid("units") }
-    }
+    if (units.any { !validUnit(it) }) invalid("units") else null
+
+private fun validUnit(unit: UnitInput): Boolean =
+    isValidName(unit.name, Limits.MAX_NAME_LENGTH) &&
+        unit.id?.isBlank() != true &&
+        unit.grams.isFinite() &&
+        unit.grams > 0.0 &&
+        unit.grams <= Limits.MAX_UNIT_GRAMS
 
 /**
  * Creates or edits a user-defined food (source `user`, status `pending` until moderated).
@@ -160,11 +193,8 @@ sealed interface RecipeWarning {
     /** Cooked weight is below 30% of the raw ingredient weight: probably a typo. */
     data object CookedWeightTooLow : RecipeWarning
 
-    /** More than 900 kcal per 100 g of the finished dish. */
+    /** More than 900 kcal per 100 g of the finished dish (above 902 is rejected as impossible). */
     data object TooCalorieDense : RecipeWarning
-
-    /** Protein + fat + carbs (+ fiber) per 100 g of the dish exceed 100.5 g: the cooked weight is too low. */
-    data object MacrosExceedWeight : RecipeWarning
 }
 
 data class SavedRecipe(
@@ -190,7 +220,7 @@ class ComputeRecipePer100(
 
 private fun validate(input: RecipeInput): DomainResult.Failure? =
     when {
-        input.name.isBlank() -> {
+        !isValidName(input.name, Limits.MAX_NAME_LENGTH) -> {
             invalid("name")
         }
 
@@ -198,7 +228,8 @@ private fun validate(input: RecipeInput): DomainResult.Failure? =
             invalid("id")
         }
 
-        !input.cookedWeightG.isFinite() || input.cookedWeightG <= 0.0 -> {
+        !input.cookedWeightG.isFinite() || input.cookedWeightG <= 0.0 ||
+            input.cookedWeightG > Limits.MAX_COOKED_WEIGHT_G -> {
             invalid("cookedWeightG")
         }
 
@@ -272,9 +303,14 @@ class SaveRecipe(
                 createdAt = existing?.createdAt ?: now,
                 updatedAt = now,
             )
-        return computePer100(recipe).map { per100 ->
-            recipes.save(recipe)
-            SavedRecipe(recipe, per100, warnings(recipe, per100))
+        return computePer100(recipe).flatMap { per100 ->
+            // Per-100 g values beyond physical limits mean the cooked weight is wrong: an input error, not a warning.
+            if (NutrientPlausibility.violation(per100) != null) {
+                invalid("cookedWeightG")
+            } else {
+                recipes.save(recipe)
+                DomainResult.Success(SavedRecipe(recipe, per100, warnings(recipe, per100)))
+            }
         }
     }
 
@@ -284,6 +320,5 @@ class SaveRecipe(
         listOfNotNull(
             RecipeWarning.CookedWeightTooLow.takeIf { recipe.cookedWeightG < MIN_COOKED_RATIO * rawWeight(recipe) },
             RecipeWarning.TooCalorieDense.takeIf { per100.kcal > MAX_RECIPE_KCAL_PER_100G },
-            RecipeWarning.MacrosExceedWeight.takeIf { NutrientPlausibility.macrosExceedWeight(per100) },
         )
 }

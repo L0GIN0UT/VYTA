@@ -11,6 +11,9 @@ sealed interface DomainError {
     data class Invalid(
         val field: String,
     ) : DomainError
+
+    /** The edit needs the first full sync of this account to finish first (e.g. meal slots on a fresh install). */
+    data object SyncPending : DomainError
 }
 
 sealed interface DomainResult<out T> {

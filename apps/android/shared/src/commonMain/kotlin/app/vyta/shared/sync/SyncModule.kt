@@ -1,0 +1,55 @@
+package app.vyta.shared.sync
+
+import app.vyta.shared.DbDispatcher
+import app.vyta.shared.DefaultDispatcher
+import app.vyta.shared.auth.ApiConfig
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import org.koin.core.qualifier.named
+import org.koin.dsl.module
+
+/** Qualifier of the process-lifetime scope that hosts the outbox trigger and the session lifecycle. */
+val AppScope = named("app")
+
+/** Qualifier of the `String` binding with the app version (changes requeue parked outbox ops). */
+val AppVersionName = named("appVersion")
+
+/**
+ * Sync bindings. The platform must provide [SyncScheduler], [SyncLogger], [DefaultDispatcher] and
+ * [AppVersionName] in addition to everything `sharedModule` and `authModule` need.
+ */
+val syncModule =
+    module {
+        single<SyncApi> { KtorSyncApi(get<HttpClient>(), get<ApiConfig>(), get()) }
+        single { OutboxPusher(get(), get(), get(DbDispatcher)) }
+        single { PullApplier(get(), get(DbDispatcher), get()) }
+        single { RequeueDeadOps(get(), get(DbDispatcher)) }
+        single {
+            SyncEngine(
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get<String>(AppVersionName),
+            )
+        }
+        single<CoroutineScope>(AppScope) {
+            val logger = get<SyncLogger>()
+            CoroutineScope(
+                SupervisorJob() + get<CoroutineDispatcher>(DefaultDispatcher) +
+                    CoroutineExceptionHandler { _, e -> logger.warn("background failure: ${e::class.simpleName}") },
+            )
+        }
+        single { OutboxSyncTrigger(get(), get(), get(AppScope), get(DbDispatcher)) }
+        single { SyncLifecycle(get(), get(), get(), get(AppScope)) }
+        factory { SyncNow(get()) }
+    }

@@ -1,0 +1,69 @@
+package app.vyta
+
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.vyta.shared.auth.StoredSession
+import app.vyta.shared.auth.TokenStore
+import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.sync.AppScope
+import app.vyta.shared.sync.SyncScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import org.koin.core.KoinApplication
+import org.koin.core.annotation.KoinInternalApi
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * Resolves EVERY definition of the production modules. Only the three bindings that need an Android Context
+ * (database driver, encrypted token store, WorkManager scheduler) are replaced by JVM fakes; everything else
+ * is the real wiring, so a missing or mismatched binding fails here instead of at app start.
+ *
+ * Koin has no public way to list definitions, so the internal `mappings` registry is used on purpose (the
+ * public `verify()` needs another dependency and cannot resolve qualified lambdas). Re-check on Koin upgrades.
+ */
+@OptIn(KoinInternalApi::class)
+class KoinGraphTest {
+    private val fakeScheduler =
+        object : SyncScheduler {
+            override fun requestSync() = Unit
+
+            override fun requestSyncAfter(delaySeconds: Long) = Unit
+
+            override fun schedulePeriodic() = Unit
+
+            override fun cancelAll() = Unit
+        }
+
+    private val contextFreeOverrides =
+        module {
+            single<SqlDriver> { JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { VytaDatabase.Schema.create(it) } }
+            single<TokenStore> {
+                object : TokenStore {
+                    override suspend fun save(session: StoredSession) = Unit
+
+                    override suspend fun load(): StoredSession? = null
+
+                    override suspend fun clear() = Unit
+                }
+            }
+            single<SyncScheduler> { fakeScheduler }
+        }
+
+    private fun app(): KoinApplication = koinApplication { modules(appModules() + contextFreeOverrides) }
+
+    @Test
+    fun everyDefinitionOfEveryProductionModuleResolves() {
+        val app = app()
+        try {
+            val definitions = appModules().flatMap { module -> module.mappings.values.map { it.beanDefinition } }
+            assertTrue(definitions.size > 40, "expected the whole graph, found ${definitions.size} definitions")
+            definitions.forEach { app.koin.get<Any>(it.primaryType, it.qualifier) }
+        } finally {
+            app.koin.get<CoroutineScope>(AppScope).cancel()
+            app.close()
+        }
+    }
+}
