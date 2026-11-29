@@ -25,6 +25,7 @@ async def _scalar(engine: AsyncEngine, sql: str, **params: Any) -> Any:
 CITEXT_COUNT = "SELECT count(*) FROM pg_extension WHERE extname='citext'"
 
 
+@pytest.mark.filterwarnings("ignore:Computed default on:UserWarning")  # alembic check
 async def test_auth_schema_matches_models_and_roundtrips(clean_db: str) -> None:
     engine = create_async_engine(clean_db, poolclass=NullPool)
     try:
@@ -229,6 +230,7 @@ SYNC_TABLES = {
 }
 
 
+@pytest.mark.filterwarnings("ignore:Computed default on:UserWarning")  # alembic check
 async def test_sync_schema_keys_and_downgrade_to_0002(clean_db: str) -> None:
     engine = create_async_engine(clean_db, poolclass=NullPool)
     try:

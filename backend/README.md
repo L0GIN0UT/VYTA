@@ -33,6 +33,24 @@ uv run uvicorn app.main:create_app --factory --reload
 
 API contract: `docs/api/auth.md`. Rate limiting is in-memory (per process).
 
+## Catalog and Open Food Facts configuration
+
+| Env var | Default | Notes |
+|---|---|---|
+| `OFF_ENABLED` | `true` | `false`: never call Open Food Facts (unknown codes are just not found) |
+| `OFF_BASE_URL` | `https://world.openfoodfacts.org` | must be https when `ENV=prod` |
+| `OFF_USER_AGENT` | empty | `VYTA/<version> (<contact>)`; required when `ENV=prod` and OFF is enabled; the contact comes from the environment, never from code |
+| `OFF_CONNECT_TIMEOUT_S` / `OFF_TOTAL_TIMEOUT_S` | `2` / `5` | |
+| `OFF_MAX_RESPONSE_BYTES` | `1048576` | larger responses count as a failure |
+| `OFF_GLOBAL_RATE_LIMIT` / `OFF_GLOBAL_RATE_WINDOW_S` | `60` / `60` | all users together; OFF's own limits were not re-verified |
+| `OFF_CIRCUIT_FAILURES` / `OFF_CIRCUIT_OPEN_S` | `5` / `60` | circuit breaker (one trial request after the pause) |
+| `OFF_USER_RATE_LIMIT` / `OFF_USER_RATE_WINDOW_S` / `OFF_USER_DAILY_LIMIT` | `10` / `60` / `200` | per user, counts only lookups that reach OFF |
+| `CATALOG_NOT_FOUND_TTL_H` / `CATALOG_REFRESH_DAYS` | `168` / `30` | negative cache and refresh age |
+| `CATALOG_IDS_MAX` | `100` | ids per `GET /v1/foods?ids=` |
+| `CATALOG_BARCODE_RATE_LIMIT` / `CATALOG_IDS_RATE_LIMIT` / `CATALOG_SEARCH_RATE_LIMIT` | `60` / `30` / `60` per `*_WINDOW_S` (60) | per user |
+
+API contract: `docs/api/catalog.md`. Tests never call the real service (`httpx.MockTransport`).
+
 ### First administrator
 
 ```sh

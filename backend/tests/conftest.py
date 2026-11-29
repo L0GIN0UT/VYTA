@@ -1,8 +1,9 @@
 import asyncio
 import os
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -179,3 +180,83 @@ async def alice_h(api: httpx.AsyncClient, api_app: FastAPI) -> dict[str, str]:
 @pytest.fixture
 async def bob_h(api: httpx.AsyncClient, api_app: FastAPI) -> dict[str, str]:
     return await _login_headers(api, api_app, "bob@example.com")
+
+
+class OffStub:
+    """Programmable stand-in for Open Food Facts behind httpx.MockTransport.
+
+    `responses` maps a product code (13 digits) to an httpx.Response (or a callable producing
+    one); unknown codes answer 404 like OFF. Every request is recorded in `requests`.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+        self.responses: dict[str, httpx.Response | Callable[[httpx.Request], httpx.Response]] = {}
+        self.delay_s = 0.0
+        self.on_request: Callable[[], None] | None = None
+
+    @property
+    def calls(self) -> int:
+        return len(self.requests)
+
+    def set_product(self, code: str, product: dict[str, Any]) -> None:
+        self.responses[code] = httpx.Response(
+            200, json={"code": code, "status": 1, "product": product}
+        )
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.on_request is not None:
+            self.on_request()
+        if self.delay_s:
+            await asyncio.sleep(self.delay_s)
+        code = request.url.path.rsplit("/", 1)[-1]
+        answer = self.responses.get(code)
+        if answer is None:
+            return httpx.Response(404, json={"code": code, "status": 0})
+        return answer(request) if callable(answer) else answer
+
+
+@pytest.fixture
+def off_stub() -> OffStub:
+    return OffStub()
+
+
+@pytest.fixture
+def catalog_settings() -> dict[str, object]:
+    """Per-test settings overrides for the catalog app fixtures."""
+    return {}
+
+
+@pytest.fixture
+async def catalog_app(
+    clean_db: str, clock: MutableClock, off_stub: OffStub, catalog_settings: dict[str, object]
+) -> AsyncIterator[FastAPI]:
+    """Migrated app whose Open Food Facts client talks to `off_stub`."""
+    await alembic_upgrade()
+    settings = make_settings(
+        clean_db,
+        OFF_USER_AGENT="VYTA/0.1 (tests)",
+        JWT_ACCESS_TTL_S=10**7,  # tests move the clock by days
+        **catalog_settings,
+    )
+    application = create_app(settings, clock=clock, off_transport=httpx.MockTransport(off_stub))
+    async with application.router.lifespan_context(application):
+        yield application
+
+
+@pytest.fixture
+async def capi(catalog_app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=catalog_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+@pytest.fixture
+async def alice_c(capi: httpx.AsyncClient, catalog_app: FastAPI) -> dict[str, str]:
+    return await _login_headers(capi, catalog_app, "alice@example.com")
+
+
+@pytest.fixture
+async def bob_c(capi: httpx.AsyncClient, catalog_app: FastAPI) -> dict[str, str]:
+    return await _login_headers(capi, catalog_app, "bob@example.com")

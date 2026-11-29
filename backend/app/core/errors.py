@@ -95,6 +95,24 @@ class SyncUnavailable(DomainError):
         super().__init__(headers={"Retry-After": str(retry_after_s)})
 
 
+class InvalidGtin(DomainError):
+    status, code, title = 422, "invalid_gtin", "Barcode is not a valid GTIN"
+
+
+class FoodNotFound(DomainError):
+    status, code, title = 404, "food_not_found", "Food not found"
+
+
+class UpstreamUnavailable(DomainError):
+    """The product source (Open Food Facts) cannot answer now; nothing was cached."""
+
+    status, code, title = 503, "upstream_unavailable", "Product source is temporarily unavailable"
+
+    def __init__(self, retry_after_s: int) -> None:
+        # Never cached: an outage must not stick in a client or proxy cache.
+        super().__init__(headers={"Retry-After": str(retry_after_s), "Cache-Control": "no-store"})
+
+
 class RateLimited(DomainError):
     status, code, title = 429, "rate_limited", "Too many requests"
 

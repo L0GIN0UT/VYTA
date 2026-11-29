@@ -14,3 +14,17 @@ _FORBIDDEN_RANGES = (
 
 def is_clean_text(value: str) -> bool:
     return not any(lo <= ord(c) <= hi for c in value for lo, hi in _FORBIDDEN_RANGES)
+
+
+def strip_unsafe(value: str) -> str:
+    """Drop forbidden code points and collapse whitespace (for imported, untrusted text).
+
+    Whitespace controls (tab, newline) become single spaces; other forbidden code points are
+    removed without splitting the word they sit in.
+    """
+    kept = (
+        c
+        for c in value
+        if c.isspace() or not any(lo <= ord(c) <= hi for lo, hi in _FORBIDDEN_RANGES)
+    )
+    return " ".join("".join(kept).split())

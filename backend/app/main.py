@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 
+import httpx
 from fastapi import FastAPI
 
 from app.api import health
@@ -15,6 +16,8 @@ from app.core.logging import RequestIdMiddleware, configure_logging
 from app.core.ratelimit import InMemoryRateLimiter, RateLimiter
 from app.core.security import configure_argon2_concurrency
 from app.db.session import create_engine, create_sessionmaker
+from app.services.catalog.lookup import CatalogLookup
+from app.services.catalog.off_client import OffClient
 
 
 def create_app(
@@ -22,8 +25,10 @@ def create_app(
     *,
     clock: Callable[[], datetime] = utc_now,
     rate_limiter: RateLimiter | None = None,
+    off_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
-    """`clock` and `rate_limiter` are injectable for tests (time travel, fake limiter)."""
+    """`clock`, `rate_limiter` and `off_transport` are injectable for tests (time travel, fake
+    limiter, a mocked Open Food Facts)."""
     settings = settings or get_settings()
     configure_logging(settings.LOG_LEVEL)
 
@@ -37,9 +42,15 @@ def create_app(
         )
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
+        off = OffClient(settings, app.state.rate_limiter, transport=off_transport)
+        app.state.catalog = CatalogLookup(
+            app.state.sessionmaker, settings, off, clock, app.state.rate_limiter
+        )
         try:
             yield
         finally:
+            await app.state.catalog.aclose()  # cancel background refreshes first
+            await off.aclose()
             await engine.dispose()
 
     app = FastAPI(title="VYTA API", lifespan=lifespan)

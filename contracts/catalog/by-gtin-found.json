@@ -1,0 +1,40 @@
+{
+  "result": "found",
+  "food": {
+    "id": "018f0000-0000-7000-8000-000000000001",
+    "gtin": "4601000000012",
+    "name": "Йогурт",
+    "brand": "Бренд",
+    "per100": {
+      "kcal": 120.0,
+      "protein": 5.0,
+      "fat": 7.0,
+      "carbs": 9.6,
+      "fiber": null,
+      "sugar": 9.0,
+      "salt": 0.1
+    },
+    "source": "off",
+    "status": "approved",
+    "owned": false,
+    "created_at": 1764000000000,
+    "updated_at": 1764000000000,
+    "units": [
+      {
+        "id": "018f0000-0000-7000-8000-000000000002",
+        "name": "порция",
+        "grams": 125.0
+      },
+      {
+        "id": "018f0000-0000-7000-8000-000000000003",
+        "name": "упаковка",
+        "grams": 500.0
+      }
+    ],
+    "attribution": {
+      "source": "off",
+      "license": "ODbL-1.0",
+      "url": "https://opendatacommons.org/licenses/odbl/1-0/"
+    }
+  }
+}
