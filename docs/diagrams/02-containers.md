@@ -1,6 +1,6 @@
 # 02. Контейнеры и развёртывание
 
-Всё серверное — один проект Docker Compose (`infra/docker-compose.yml`, имя `vyta`). Сейчас в нём два сервиса: `postgres` и `backend`. Остальные описаны в архитектуре (§9) и помечены в compose как TODO — на схемах они пунктирные.
+Всё серверное — один проект Docker Compose (`infra/docker-compose.yml`, имя `vyta`). Сейчас в нём `postgres`, `backend` и (только профиль `dev`) `mailpit`. Остальные описаны в архитектуре (§9) и помечены в compose как TODO — на схемах они пунктирные.
 
 ## Домашний сервер
 
@@ -17,7 +17,9 @@ flowchart TB
         VLM["vlm<br/>vLLM / llama.cpp / Ollama<br/>профиль GPU (планируется)"]
         BK["backup<br/>ночной pg_dump<br/>(планируется, 4.9)"]
         FS[("Хранилище фото<br/>volume или MinIO<br/>(планируется)")]
+        MP["mailpit<br/>ловушка писем, профиль dev<br/>127.0.0.1:8025"]
     end
+    SMTP["SMTP-провайдер<br/>коды из письма, TLS (prod)"]
 
     Client -- "HTTPS /v1" --> Edge
     Edge --> CFD
@@ -28,14 +30,19 @@ flowchart TB
     MW -.-> FS
     MW -. "OpenAI-совместимый API" .-> VLM
     BK -.-> PG
+    BE -- "SMTP + TLS (prod)" --> SMTP
+    BE -. "SMTP без TLS (только ENV=dev)" .-> MP
 
     classDef planned stroke-dasharray: 5 5
+    classDef devonly stroke-dasharray: 2 4
     class CFD,MW,VLM,BK,FS planned
+    class MP devonly
 ```
 
 - `backend` стартует только после `postgres` в состоянии healthy (`pg_isready`).
 - Порт backend привязан к `127.0.0.1`: с других машин сети он недоступен, публичный вход — только через `cloudflared`. Поэтому `TRUST_PROXY_HEADERS=true` (доверие `CF-Connecting-IP` для rate limit) допустим только в такой схеме.
-- Секреты (`POSTGRES_PASSWORD`, `JWT_SECRET`) приходят из `infra/.env`, который не коммитится; без них compose не стартует.
+- `mailpit` существует только в профиле `dev` и слушает loopback; в prod `backend` шлёт письма во внешний SMTP-провайдер по TLS, сертификат проверяется.
+- Секреты (`POSTGRES_PASSWORD`, `JWT_SECRET`, `EMAIL_CODE_PEPPER`, `SMTP_PASSWORD`) приходят из `infra/.env`, который не коммитится; без них compose не стартует.
 
 ## Ноутбук разработчика и сервер
 
@@ -47,8 +54,10 @@ flowchart LR
         DevPG[("postgres<br/>127.0.0.1:5432")]
         DevBE["backend<br/>127.0.0.1:8000"]
         DevVLM["локальная VLM<br/>для бенчмарка"]
+        DevMail["mailpit<br/>профиль dev, 127.0.0.1:8025"]
         DevCompose --> DevPG
         DevCompose --> DevBE
+        DevCompose -.-> DevMail
     end
 
     subgraph Server["Домашний сервер (железо уточняется)"]
@@ -56,6 +65,7 @@ flowchart LR
         ProdBE["backend<br/>127.0.0.1:8000"]
         ProdPG[("postgres<br/>только внутри сети")]
         Tunnel["cloudflared<br/>(планируется)"]
+        ProdSMTP["SMTP-провайдер<br/>(внешний)"]
         ProdCompose --> ProdBE
         ProdCompose --> ProdPG
         ProdCompose -.-> Tunnel
@@ -64,10 +74,14 @@ flowchart LR
     Gradle -- "debug: API_BASE_URL на ноутбук" --> DevBE
     Gradle -. "release: API_BASE_URL на туннель" .-> Tunnel
     DevBE --> DevPG
+    DevBE -. "SMTP, только dev" .-> DevMail
     ProdBE --> ProdPG
+    ProdBE -- "SMTP + TLS" --> ProdSMTP
 
     classDef planned stroke-dasharray: 5 5
+    classDef devonly stroke-dasharray: 2 4
     class Tunnel planned
+    class DevMail devonly
 ```
 
 | | Ноутбук | Сервер |

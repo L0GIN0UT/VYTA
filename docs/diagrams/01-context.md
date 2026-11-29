@@ -18,6 +18,7 @@ flowchart LR
 
     CF["Cloudflare Tunnel<br/>поддомен pillpal.xyz<br/>(планируется)"]
     OFF["Open Food Facts<br/>(запрашивает сервер, 4.5b)"]
+    SMTP["SMTP-провайдер<br/>(коды из письма; в dev — Mailpit)"]
     GH["GitHub Releases<br/>подписанный APK<br/>(планируется, 4.10)"]
 
     Owner -- "дневник, админка" --> App
@@ -26,6 +27,7 @@ flowchart LR
     CF --> API
     API -- "очередь задач в PostgreSQL" --> Worker
     API -. "поиск по GTIN + кэш" .-> OFF
+    API -. "письма с кодами" .-> SMTP
     Owner -. "скачивание APK" .-> GH
     Friend -. "скачивание APK" .-> GH
 
@@ -39,6 +41,7 @@ flowchart LR
 | Backend: auth, инвайты, `/health`, `/ready`, каталог | есть: auth (4.1), синхронизация push/pull (4.4), каталог: поиск по GTIN, ids, поиск, Open Food Facts с очисткой и карантином (4.5b) |
 | ML-воркер | каркас: клиент VLM, разбор ответа, бенчмарк; забор задач из очереди не реализован |
 | Open Food Facts | есть на сервере (4.5b): анонимные запросы по коду, кэш и негативный кэш |
+| Почта (SMTP) | есть на сервере (auth-email): коды регистрации, восстановления и смены пароля; в dev письма ловит Mailpit; провайдер для prod ещё выбирается |
 | Cloudflare Tunnel, GitHub Releases | планируется |
 
 ## Границы доверия

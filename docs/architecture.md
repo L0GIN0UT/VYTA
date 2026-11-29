@@ -41,6 +41,8 @@ flowchart TB
         BK["backup: nightly pg_dump"]
         CFD --> API
         API --> PG
+        MP["Mailpit (профиль dev)"]
+        API -.-> MP
         API --> FS
         W --> PG
         W --> FS
@@ -50,6 +52,7 @@ flowchart TB
 
     Net -- "HTTPS /v1" --> CF["Cloudflare Edge (api.vyta.pillpal.xyz)"] --> CFD
     API -. "lookup + cache" .-> OFF["Open Food Facts API"]
+    API -. "коды из письма (TLS)" .-> SMTP["SMTP-провайдер"]
 ```
 
 ## 2. Клиент (Kotlin Multiplatform)
@@ -174,7 +177,8 @@ sequenceDiagram
 | `dataset_samples` | id, user_id, photo_key, prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in |
 | `user_sync_state` | user_id (PK), last_seq | Счётчик `server_seq` пользователя; строка блокируется на время push |
 | `sync_ops` | (user_id, op_id) PK, entity, entity_id, request_hash, result (jsonb), received_at | Журнал операций для идемпотентности; хранение 90 дней |
-| `email_codes` | id, purpose (register/password_reset/password_change), email (citext), user_id (CASCADE, NULL только для register), code_hash (HMAC-SHA256 с серверным pepper), attempts, max_attempts, created_by (SET NULL, если код выдал админ), created_at, expires_at, consumed_at, revoked_at | Одноразовые коды из письма; один активный код на (purpose, email); число попыток ограничено; код в открытом виде не хранится |
+| `email_codes` | id, purpose (register/password_reset/password_change), email (citext), user_id (CASCADE, NULL только для register), code_hash (HMAC-SHA256 с серверным pepper), attempts, failed_attempts (только неверные), max_attempts, created_by (SET NULL, если код выдал админ), invite_id (CASCADE, только register), last_failed_at, created_at, expires_at, consumed_at, revoked_at | Одноразовые коды из письма; один активный код на (purpose, email); число попыток ограничено; код в открытом виде не хранится |
+| `email_tokens` | id, kind (registration/password_reset), token_hash (SHA-256, unique), email (citext), user_id (CASCADE, только сброс), invite_id (CASCADE, только регистрация), created_at, expires_at (10 минут), consumed_at | Одноразовые токены после верного кода: `registration_token` привязан к адресу и инвайту, `reset_token` к пользователю; погашаются атомарным `UPDATE ... WHERE consumed_at IS NULL` |
 | `server_state` | id (всегда 1), sync_epoch | Единственная строка; эпоха синхронизации растёт после восстановления из бэкапа, старые курсоры pull сбрасываются |
 | `job_runs` | name (PK), last_started_at, last_finished_at, last_success_at, last_status (ok/error/running), last_error, last_rows | Последний запуск фоновой задачи; без пользовательских данных |
 | `pending_file_deletions` | id, storage_key (unique), reason, created_at, attempts, next_attempt_at, last_error | Очередь удаления файлов, ставится в той же транзакции, что и удаление владельца |
@@ -247,7 +251,8 @@ sequenceDiagram
 
 | Метод и путь | Назначение |
 |---|---|
-| `POST /v1/auth/register` | инвайт-код + email + пароль |
+| `POST /v1/auth/register/start` → `/verify` → `/complete` | инвайт + email → код из письма → токен регистрации + пароль → сессия |
+| `POST /v1/auth/password/forgot` → `/verify` → `/reset` | забытый пароль по коду из письма; `POST /v1/me/password/start` / `complete` / `forgot-start` / `complete-forgot` — смена пароля; `POST /v1/admin/users/{id}/password-reset` — запасной код от админа; см. [api/auth.md](api/auth.md) |
 | `GET /v1/me` | текущий пользователь |
 | `POST /v1/auth/login` / `POST /v1/auth/refresh` / `POST /v1/auth/logout` | сессии |
 | `GET/PUT /v1/me/profile` | профиль и настройки |
@@ -270,13 +275,14 @@ sequenceDiagram
 - Пароли — Argon2id (`argon2-cffi`), параметры проверяются на целевом железе.
 - Access-токен JWT, TTL 15 мин; refresh-токен непрозрачный, хранится хэшем, ротация при каждом использовании, повторное использование старого токена отзывает всё семейство (кроме окна 30 с сразу после ротации — защита от двойного refresh на плохой сети); подробности — `docs/api/auth.md`.
 - Авторизация на каждом запросе: все запросы к пользовательским данным фильтруются по `user_id` из токена (защита от IDOR); админские маршруты — проверка роли.
-- Rate limiting: логин/регистрация, синхронизация (push 60/мин, pull 120/мин на пользователя; параллельный push — `429 sync_busy`), загрузка фото (в т.ч. квота фото в день на пользователя).
+- Коды из письма: 6 цифр, HMAC-SHA256 с серверным pepper (в БД только хэш), TTL 15 мин, 5 попыток (счётчик коммитится даже при неверном вводе), пауза 60 с, не более 10 кодов на адрес в сутки, блокировка после 20 неверных за сутки; ответы `start`/`forgot` одинаковы для любого адреса, письмо уходит фоновой задачей; токены регистрации и сброса одноразовы, 10 мин, хранятся хэшем и привязаны к адресу (и инвайту). Секреты и коды не логируются. Лимиты и блокировка считаются по назначению; публичный запрос не заменяет код, выданный админом. Остаточный риск по времени ответа описан в `docs/api/auth.md` (ветки «адрес есть / нет» делают одинаковые запросы, но не идентичную работу). Подробности: `docs/api/auth.md`.
+- Rate limiting: логин/регистрация/коды, синхронизация (push 60/мин, pull 120/мин на пользователя; параллельный push — `429 sync_busy`), загрузка фото (в т.ч. квота фото в день на пользователя).
 - Загрузка фото: проверка типа и размера, перекодирование на сервере, удаление EXIF (геолокация) — и на клиенте, и на сервере.
 - Фото без opt-in удаляются после обработки; удаление аккаунта каскадно удаляет данные и файлы.
 - Секреты — только через переменные окружения / docker secrets, не в репозитории.
 - Наружу открыт только `cloudflared`; PostgreSQL, воркер и VLM не публикуются.
 - Удаление аккаунта (`POST /v1/me/delete`, ещё не реализовано): `refresh_tokens` и `invites` связаны с `users` через `ON DELETE CASCADE`. Порядок блокировок: сначала `SELECT ... FROM refresh_tokens WHERE user_id = :id ORDER BY id FOR UPDATE`, затем `user_sync_state` (`FOR UPDATE`), затем `DELETE FROM users` (`lock_user_for_deletion` в `app/services/sessions.py`). `DELETE` берёт `FOR UPDATE` на строке пользователя, а она конфликтует с `FOR KEY SHARE` от вставки токена и от push синхронизации (push держит `user_sync_state` и затем берёт этот `KEY SHARE`), поэтому счётчик синхронизации нужно заблокировать до удаления. При ошибке `40P01` (deadlock) транзакция повторяется.
-- Канонический порядок блокировок: `refresh_tokens` (по `id`) → `user_sync_state` → строка `users`. Refresh/logout/обнаружение повторного использования после advisory-lock семейства блокируют ВСЕ токены семейства по `id` и только потом перечитывают предъявленный токен (иначе при самом большом `id` порядок инвертируется относительно массового отзыва). Блокировка/разблокировка/сброс и смена пароля берут строку `users` как `FOR NO KEY UPDATE` только через `lock_user_for_credential_change` (токены, затем строка пользователя; `lock_user` всегда идёт после `lock_user_tokens`), чтобы не конфликтовать с `KEY SHARE` вставки токена, и `user_sync_state` им не нужен. Если цель блокировки — администратор, строки цели, актора и всех активных администраторов берутся одним запросом в порядке `id` (проверка «последний администратор» и перепроверка актора под блокировкой); иначе два администратора, блокирующих друг друга, взаимоблокировались бы. Порядок по `id` (UUIDv7) важен только как единый для всех. Предполагается `READ COMMITTED`.
+- Канонический порядок блокировок: `refresh_tokens` (по `id`) → `user_sync_state` → строка `users`. Refresh/logout/обнаружение повторного использования после advisory-lock семейства блокируют ВСЕ токены семейства по `id` и только потом перечитывают предъявленный токен (иначе при самом большом `id` порядок инвертируется относительно массового отзыва). Блокировка/разблокировка/сброс и смена пароля (в том числе по коду из письма и админский запасной код) берут строку `users` как `FOR NO KEY UPDATE` только через `lock_user_for_credential_change` (токены, затем строка пользователя; `lock_user` всегда идёт после `lock_user_tokens`), чтобы не конфликтовать с `KEY SHARE` вставки токена, и `user_sync_state` им не нужен. Если цель блокировки — администратор, строки цели, актора и всех активных администраторов берутся одним запросом в порядке `id` (проверка «последний администратор» и перепроверка актора под блокировкой); иначе два администратора, блокирующих друг друга, взаимоблокировались бы. Порядок по `id` (UUIDv7) важен только как единый для всех. Для регистрации по коду из письма порядок такой: `invites` (`FOR NO KEY UPDATE`; `start` берёт `FOR KEY SHARE`) → `email_codes` / `email_tokens`; `FOR NO KEY UPDATE` на инвайте не конфликтует с `KEY SHARE`, который берёт вставка строки кода или токена, поэтому проверка кода и повторная отправка не блокируют друг друга. Предполагается `READ COMMITTED`.
 - Сессии после сброса пароля, смены пароля и блокировки: все refresh-токены отзываются и `users.session_version` увеличивается. Access-токен несёт claim `sv` (версия на момент выдачи); `current_user` сравнивает его с `users.session_version`, поэтому старые access-токены перестают действовать сразу, а не через `JWT_ACCESS_TTL_S`. Login после Argon2 перечитывает строку `FOR SHARE` и отклоняет вход, если версия изменилась; обновление хэша пароля (rehash) выполняется отдельной короткой транзакцией с условием `WHERE password_hash = :old AND session_version = :sv`, без Argon2 под блокировками.
 
 ## 9. Развёртывание
