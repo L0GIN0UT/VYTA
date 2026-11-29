@@ -1,0 +1,166 @@
+"""Moderation queue reads and decisions for the admin API (docs/api/admin.md).
+
+Reads are plain queries; each decision runs in its own short transaction (new session) so a
+conflict or a validation error leaves nothing behind. Admin identity is checked by the router.
+"""
+
+import uuid
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Literal
+
+import structlog
+from sqlalchemy import select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core import security
+from app.core.errors import FoodNotFound, InvalidCursor
+from app.models import Food, FoodSource, FoodStatus, FoodUnit, User
+from app.services.catalog import moderation
+from app.services.catalog.wire import load_units
+from app.services.sync.nutrients import violation
+
+log = structlog.get_logger()
+
+Action = Literal["approve", "reject", "hide", "fix"]
+CURSOR_VERSION = "v1"
+MAX_CURSOR_MS = 2**63 - 1
+DEFAULT_STATUS = FoodStatus.PENDING
+
+
+@dataclass(frozen=True)
+class AdminFoodView:
+    food: Food
+    author: User | None
+    units: list[FoodUnit]
+    plausibility: str | None
+
+
+@dataclass(frozen=True)
+class AdminFoodPageResult:
+    items: list[AdminFoodView]
+    next_cursor: str | None
+
+
+def encode_cursor(food: Food) -> str:
+    return security.b64url_encode(f"{CURSOR_VERSION}:{food.created_at}:{food.id}")
+
+
+def decode_cursor(cursor: str) -> tuple[int, uuid.UUID]:
+    try:
+        version, created, food_id = security.b64url_decode(cursor).split(":")
+        created_at = int(created)
+        if version != CURSOR_VERSION or not 0 <= created_at <= MAX_CURSOR_MS:
+            raise ValueError("bad cursor")
+        return created_at, uuid.UUID(food_id)
+    except ValueError as exc:  # includes UnicodeDecodeError, binascii.Error, unpack errors
+        raise InvalidCursor from exc
+
+
+def parse_food_id(raw: str) -> uuid.UUID:
+    """A malformed id is "no such food" (404), not a validation error."""
+    try:
+        return uuid.UUID(raw)
+    except ValueError as exc:
+        raise FoodNotFound from exc
+
+
+def _plausibility(food: Food) -> str | None:
+    return violation({n: getattr(food, n) for n in moderation.PER100_FIELDS})
+
+
+async def _views(
+    session: AsyncSession, rows: Sequence[tuple[Food, User | None]]
+) -> list[AdminFoodView]:
+    units = await load_units(session, (food.id for food, _ in rows))
+    return [
+        AdminFoodView(food, author, units[food.id], _plausibility(food)) for food, author in rows
+    ]
+
+
+class AdminFoodService:
+    def __init__(
+        self,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        clock: Callable[[], datetime],
+        negative_ttl: timedelta,
+    ) -> None:
+        self._sessionmaker = sessionmaker
+        self._clock = clock
+        self._negative_ttl = negative_ttl
+
+    async def list_queue(
+        self,
+        *,
+        status: FoodStatus = DEFAULT_STATUS,
+        source: FoodSource | None,
+        limit: int,
+        cursor: str | None,
+    ) -> AdminFoodPageResult:
+        """Oldest first by (created_at, id): a keyset that is stable while foods are decided."""
+        stmt = (
+            select(Food, User)
+            .outerjoin(User, User.id == Food.created_by)
+            .where(Food.status == status)
+            .order_by(Food.created_at, Food.id)
+            .limit(limit + 1)
+        )
+        if source is not None:
+            stmt = stmt.where(Food.source == source)
+        if cursor is not None:
+            stmt = stmt.where(tuple_(Food.created_at, Food.id) > tuple_(*decode_cursor(cursor)))
+        async with self._sessionmaker() as session:
+            rows = [(food, author) for food, author in (await session.execute(stmt)).all()]
+            page = rows[:limit]
+            items = await _views(session, page)
+        next_cursor = encode_cursor(page[-1][0]) if len(rows) > limit else None
+        return AdminFoodPageResult(items=items, next_cursor=next_cursor)
+
+    async def get(self, food_id: uuid.UUID) -> AdminFoodView:
+        async with self._sessionmaker() as session:
+            row = (
+                await session.execute(
+                    select(Food, User)
+                    .outerjoin(User, User.id == Food.created_by)
+                    .where(Food.id == food_id)
+                )
+            ).one_or_none()
+            if row is None:
+                raise FoodNotFound
+            return (await _views(session, [(row[0], row[1])]))[0]
+
+    async def decide(
+        self,
+        admin_id: uuid.UUID,
+        food_id: uuid.UUID,
+        action: Action,
+        expected_updated_at: int,
+        fixes: Mapping[str, str | float | None] | None = None,
+    ) -> AdminFoodView:
+        now = self._clock()
+        async with self._sessionmaker() as session, session.begin():
+            if action == "approve":
+                changed = await moderation.approve(session, food_id, expected_updated_at, now)
+            elif action == "reject":
+                changed = await moderation.reject(
+                    session, food_id, expected_updated_at, now, self._negative_ttl
+                )
+            elif action == "hide":
+                changed = await moderation.hide(
+                    session, food_id, expected_updated_at, now, self._negative_ttl
+                )
+            else:
+                await moderation.lock_and_fix(
+                    session, food_id, expected_updated_at, fixes or {}, now
+                )
+                changed = True
+        # Ids only: never the food's content or the author's data.
+        log.info(
+            "admin_action",
+            admin_id=str(admin_id),
+            action=action,
+            food_id=str(food_id),
+            changed=changed,
+        )
+        return await self.get(food_id)

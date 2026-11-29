@@ -1,8 +1,11 @@
-"""Moderation of catalog foods (admin-only callers; no HTTP surface yet, see ADR-0010).
+"""Moderation of catalog foods (admin-only callers: api/v1/admin_foods.py, see ADR-0010).
 
 Each function runs inside the caller's transaction and does not commit. Every decision names
-the `updated_at` the moderator reviewed; if the food changed since, it is refused. Decisions win
-over imports: hidden/rejected off rows are never resurrected by a refresh, and a hand-fixed row is
+the `updated_at` the moderator reviewed; if the food changed since (or changed hands), it is
+refused with `ModerationConflict` (409). Invalid values are `ModerationError` (422). A decision
+that does not change the status is a no-op: no new sequence number, no `updated_at` bump.
+Decisions win over imports: hidden/rejected off rows are never resurrected by a refresh, and a
+hand-fixed row is
 `locked` against refresh. A decision on a user's own food also takes a new per-user sequence
 number so that the author's next `pull` receives the new status.
 """
@@ -15,7 +18,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import DomainError, FoodNotFound
+from app.core.errors import DomainError, FoodNotFound, ModerationConflict
 from app.core.text import strip_unsafe
 from app.models import Food, FoodSource, FoodStatus, LookupOutcome
 from app.models.recipe import MAX_NAME_LENGTH
@@ -48,7 +51,7 @@ async def _load(session: AsyncSession, food_id: uuid.UUID, expected_updated_at: 
     if food is None:
         raise FoodNotFound
     if food.created_by != owner or food.updated_at != expected_updated_at:
-        raise ModerationError("food changed since review")
+        raise ModerationConflict
     return food
 
 
@@ -56,7 +59,10 @@ def _per100(food: Food) -> dict[str, float | None]:
     return {name: getattr(food, name) for name in PER100_FIELDS}
 
 
-async def _set_status(session: AsyncSession, food: Food, status: FoodStatus, now: datetime) -> None:
+async def _set_status(session: AsyncSession, food: Food, status: FoodStatus, now: datetime) -> bool:
+    """Apply the decision; False (and no write at all) when the food already has that status."""
+    if food.status is status:
+        return False
     food.status = status
     if food.source is FoodSource.USER and food.created_by is not None:
         # updated_at is the author's LWW clock and stays; the new server_seq delivers the status.
@@ -64,6 +70,7 @@ async def _set_status(session: AsyncSession, food: Food, status: FoodStatus, now
         food.server_updated_at = now
     else:
         food.updated_at = max(food.updated_at + 1, to_ms(now))
+    return True
 
 
 async def _forget_cached_draft(
@@ -77,12 +84,15 @@ async def _forget_cached_draft(
 
 async def approve(
     session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int, now: datetime
-) -> None:
+) -> bool:
+    """Approve; returns whether anything changed."""
     food = await _load(session, food_id, expected_updated_at)
+    if food.status is FoodStatus.APPROVED:
+        return False
     rule = violation(_per100(food))
     if rule is not None:
         raise ModerationError(f"values are implausible ({rule}); fix them first")
-    await _set_status(session, food, FoodStatus.APPROVED, now)
+    return await _set_status(session, food, FoodStatus.APPROVED, now)
 
 
 async def reject(
@@ -91,10 +101,13 @@ async def reject(
     expected_updated_at: int,
     now: datetime,
     negative_ttl: timedelta,
-) -> None:
+) -> bool:
+    """Reject; returns whether anything changed."""
     food = await _load(session, food_id, expected_updated_at)
-    await _set_status(session, food, FoodStatus.REJECTED, now)
+    if not await _set_status(session, food, FoodStatus.REJECTED, now):
+        return False
     await _forget_cached_draft(session, food, now, negative_ttl)
+    return True
 
 
 async def hide(
@@ -103,10 +116,13 @@ async def hide(
     expected_updated_at: int,
     now: datetime,
     negative_ttl: timedelta,
-) -> None:
+) -> bool:
+    """Hide; returns whether anything changed."""
     food = await _load(session, food_id, expected_updated_at)
-    await _set_status(session, food, FoodStatus.HIDDEN, now)
+    if not await _set_status(session, food, FoodStatus.HIDDEN, now):
+        return False
     await _forget_cached_draft(session, food, now, negative_ttl)
+    return True
 
 
 async def lock_and_fix(
