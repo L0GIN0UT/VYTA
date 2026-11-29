@@ -6,7 +6,10 @@ import kotlinx.coroutines.withContext
 
 /** Outcome of [LocalDataGuard.onLogin]. */
 enum class LoginDataOutcome {
-    /** No owner yet: local data created while logged out now belongs to this user (user foods get `created_by`). */
+    /**
+     * No owner yet: local data created while logged out now belongs to this user (user foods get `created_by`).
+     * The default meal slots are seeded in the same transaction (idempotent).
+     */
     ADOPTED,
 
     /** Same user as before: local data kept. */
@@ -52,6 +55,8 @@ class SqlDelightLocalDataGuard(
                     }
 
                     null -> {
+                        // A fresh install has no slots yet; without them the first diary entry would fail.
+                        database.mealSlotQueries.seedDefaults()
                         LoginDataOutcome.ADOPTED
                     }
 
