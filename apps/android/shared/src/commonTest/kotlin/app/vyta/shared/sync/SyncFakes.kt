@@ -51,4 +51,16 @@ class RecordingLocalDataGuard(
     }
 
     override suspend fun canSync(userId: String): Boolean = ownerUserId() == userId
+
+    override suspend fun markWipePending() {
+        journal += "markWipePending"
+    }
+
+    override suspend fun onLogout() {
+        journal += "onLogout"
+    }
+
+    override suspend fun finishPendingWipe() {
+        journal += "finishPendingWipe"
+    }
 }

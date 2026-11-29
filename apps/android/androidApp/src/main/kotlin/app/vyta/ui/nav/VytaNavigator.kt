@@ -2,6 +2,7 @@ package app.vyta.ui.nav
 
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
+import app.vyta.ui.profile.ChangePasswordRoute
 import kotlinx.datetime.LocalDate
 
 /**
@@ -31,6 +32,8 @@ class VytaNavigator(
     fun openLogin() = go(LoginRoute)
 
     fun openEditGoal() = go(OnboardingGraph(OnboardingMode.EDIT_GOAL))
+
+    fun openChangePassword() = go(ChangePasswordRoute)
 
     fun openMealEdit(date: LocalDate, slotKey: String) = go(MealEditRoute(date.toString(), slotKey))
 

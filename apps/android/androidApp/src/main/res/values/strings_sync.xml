@@ -5,4 +5,57 @@
   <string name="sync_banner_failed_title">Не все записи отправлены</string>
   <string name="sync_banner_failed_body">Сервер не принял часть записей. Можно отправить их ещё раз.</string>
   <string name="sync_retry">Повторить</string>
+
+  <!-- Sync card of the profile -->
+  <string name="sync_title_ok">Всё отправлено</string>
+  <string name="sync_sub_ok">Записи на этом телефоне и на сервере совпадают.</string>
+  <string name="sync_title_pending">Не отправлено:&#160;%1$d</string>
+  <string name="sync_title_loading">Проверяем состояние…</string>
+  <string name="sync_sub_never">Записи сохраняются на телефоне</string>
+  <string name="sync_sub_pending">Записи сохранены на телефоне.</string>
+  <string name="sync_title_offline">Нет сети</string>
+  <string name="sync_sub_offline_none">Записи сохраняются на телефоне и отправятся позже.</string>
+  <string name="sync_sub_offline_count">Не отправлено:&#160;%1$d · отправим, когда появится сеть</string>
+  <string name="sync_title_rejected">Ждут обновления приложения:&#160;%1$d</string>
+  <string name="sync_title_failed">Не удалось отправить:&#160;%1$d</string>
+  <plurals name="sync_sub_failed">
+    <item quantity="one">Сервер не принял %1$d&#160;изменение. Данные на телефоне целы.</item>
+    <item quantity="few">Сервер не принял %1$d&#160;изменения. Данные на телефоне целы.</item>
+    <item quantity="many">Сервер не принял %1$d&#160;изменений. Данные на телефоне целы.</item>
+    <item quantity="other">Сервер не принял %1$d&#160;изменения. Данные на телефоне целы.</item>
+  </plurals>
+  <plurals name="sync_sub_rejected">
+    <item quantity="one">Это %1$d&#160;изменение отправит новая версия приложения.</item>
+    <item quantity="few">Эти %1$d&#160;изменения отправит новая версия приложения.</item>
+    <item quantity="many">Эти %1$d&#160;изменений отправит новая версия приложения.</item>
+    <item quantity="other">Эти %1$d&#160;изменения отправит новая версия приложения.</item>
+  </plurals>
+
+  <string name="sync_last_never">пока не синхронизировалось</string>
+  <string name="sync_last_now">последняя синхронизация только что</string>
+  <plurals name="sync_last_minutes">
+    <item quantity="one">последняя синхронизация %1$d&#160;минуту назад</item>
+    <item quantity="few">последняя синхронизация %1$d&#160;минуты назад</item>
+    <item quantity="many">последняя синхронизация %1$d&#160;минут назад</item>
+    <item quantity="other">последняя синхронизация %1$d&#160;минуты назад</item>
+  </plurals>
+  <plurals name="sync_last_hours">
+    <item quantity="one">последняя синхронизация %1$d&#160;час назад</item>
+    <item quantity="few">последняя синхронизация %1$d&#160;часа назад</item>
+    <item quantity="many">последняя синхронизация %1$d&#160;часов назад</item>
+    <item quantity="other">последняя синхронизация %1$d&#160;часа назад</item>
+  </plurals>
+  <plurals name="sync_last_days">
+    <item quantity="one">последняя синхронизация %1$d&#160;день назад</item>
+    <item quantity="few">последняя синхронизация %1$d&#160;дня назад</item>
+    <item quantity="many">последняя синхронизация %1$d&#160;дней назад</item>
+    <item quantity="other">последняя синхронизация %1$d&#160;дня назад</item>
+  </plurals>
+
+  <string name="sync_action_now">Синхронизировать сейчас</string>
+  <string name="sync_action_send">Отправить сейчас</string>
+  <string name="sync_action_retry">Повторить отправку</string>
+  <string name="sync_syncing">Отправляем…</string>
+  <string name="sync_notice_retry_failed">Не получилось. Попробуйте ещё раз.</string>
+  <string name="sync_notice_failed">Не получилось связаться с сервером. Попробуем позже.</string>
 </resources>

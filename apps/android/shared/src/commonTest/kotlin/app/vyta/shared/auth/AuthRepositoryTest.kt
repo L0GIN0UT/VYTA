@@ -333,7 +333,7 @@ class AuthRepositoryTest {
         }
 
     @Test
-    fun failedLoginAndLogoutNeverTouchTheGuardOrTheScheduler() =
+    fun aFailedLoginTouchesNothingAndLogoutOnlyWipesAndNeverSyncs() =
         runTest {
             val rejected =
                 AuthFixture(InMemoryTokenStore()) { problem(HttpStatusCode.Unauthorized, "invalid_credentials") }
@@ -343,7 +343,11 @@ class AuthRepositoryTest {
             val loggedIn = AuthFixture(InMemoryTokenStore(storedSession())) { respond204() }
             loggedIn.repository.restore()
             loggedIn.repository.logout()
-            assertEquals(emptyList(), loggedIn.journal)
+            assertEquals(
+                listOf("markWipePending", "onLogout"),
+                loggedIn.journal,
+                "sign-out wipes the local data, never starts a sync",
+            )
         }
 }
 

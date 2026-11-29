@@ -23,6 +23,9 @@ sealed interface UserMessage {
 
     /** "Отменить" on a logged entry did not work (it was already gone or the write failed). */
     data object UndoFailed : UserMessage
+
+    /** The password was changed; the server signed the account out on every other device. */
+    data object PasswordChanged : UserMessage
 }
 
 /**

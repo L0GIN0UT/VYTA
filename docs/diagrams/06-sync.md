@@ -71,7 +71,8 @@ sequenceDiagram
     Auth->>Lock: exclusive
     Lock->>Eng: cancel, запуск завершается без записи результатов
     Lock->>Auth: блок выполняется после остановки синка
-    Auth->>Guard: onLogin(user_id): чужой владелец? стереть данные, outbox, sync_state
+    Auth->>Guard: onLogin(user_id): чужой владелец? стереть данные, outbox, sync_state, профиль и планы
+    Auth->>Guard: onLogout(): метка wipe_pending, стереть синхронизируемое, outbox, sync_state (профиль и план остаются)
     Auth->>SM: startSession только после решения о владельце
     Auth->>Sch: requestSync
     Note over Auth,Sch: При выходе планировщик отменяет vyta-sync-now и vyta-sync-periodic

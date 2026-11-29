@@ -4,6 +4,7 @@ import app.vyta.shared.AppBootstrap
 import app.vyta.shared.DbDispatcher
 import app.vyta.shared.DefaultDispatcher
 import app.vyta.shared.auth.ApiConfig
+import app.vyta.shared.db.LocalDataGuard
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -55,5 +56,11 @@ val syncModule =
         factory { SyncNow(get()) }
         factory { ObserveSyncStatus(get(), get(), get(DbDispatcher)) }
         factory { RetryUnsynced(get(), get()) }
-        single { AppBootstrap(get(), get()) { get<SyncLifecycle>().start() } }
+        single {
+            AppBootstrap(
+                get(),
+                get(),
+                { get<LocalDataGuard>().finishPendingWipe() },
+            ) { get<SyncLifecycle>().start() }
+        }
     }

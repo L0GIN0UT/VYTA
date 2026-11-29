@@ -1,5 +1,182 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="profile_stub_title">Экран профиля</string>
   <string name="progress_stub_title">Экран прогресса</string>
+
+  <!-- Profile screen -->
+  <string name="profile_title">Профиль</string>
+  <string name="profile_goal_label">Моя цель</string>
+  <string name="profile_goal_cut">Сушка, −%1$s&#160;кг в неделю</string>
+  <string name="profile_goal_gain">Набор, +%1$s&#160;кг в неделю</string>
+  <string name="profile_goal_maintain">Поддержание веса</string>
+  <string name="profile_goal_edit">Изменить цель</string>
+  <string name="profile_weight_goal_label">Вес сейчас → цель</string>
+  <string name="profile_weight_goal_value">%1$s → %2$s</string>
+  <string name="profile_weight_goal_unit">кг · примерно %1$s</string>
+  <string name="profile_weight_unit_kg">кг</string>
+  <string name="profile_goal_note">Дата — оценка по выбранному темпу, а не обещание: вес меняется неравномерно.</string>
+  <string name="profile_norm_label">Норма</string>
+  <string name="profile_norm_unit">ккал</string>
+  <string name="profile_macros_label">Белки / жиры / углеводы</string>
+  <string name="profile_macros_unit">г</string>
+  <string name="profile_macros_value">%1$d / %2$d / %3$d</string>
+  <string name="profile_no_plan_title">План ещё не рассчитан.</string>
+  <string name="profile_no_plan_action">Рассчитать цель</string>
+  <string-array name="profile_months_genitive">
+    <item>января</item>
+    <item>февраля</item>
+    <item>марта</item>
+    <item>апреля</item>
+    <item>мая</item>
+    <item>июня</item>
+    <item>июля</item>
+    <item>августа</item>
+    <item>сентября</item>
+    <item>октября</item>
+    <item>ноября</item>
+    <item>декабря</item>
+  </string-array>
+  <string name="profile_date_day_month">%1$d&#160;%2$s</string>
+  <string name="profile_date_day_month_year">%1$d&#160;%2$s&#160;%3$d</string>
+
+  <string name="profile_section_sync">Синхронизация</string>
+  <string name="profile_section_settings">Настройки</string>
+  <string name="profile_section_account">Аккаунт</string>
+
+  <string name="profile_theme_title">Тема</string>
+  <string name="profile_theme_system">Системная</string>
+  <string name="profile_theme_light">Светлая</string>
+  <string name="profile_theme_dark">Тёмная</string>
+  <string name="profile_details_title">Всегда показывать клетчатку, сахар, соль</string>
+  <string name="profile_details_hint">в дневнике и карточках продуктов</string>
+
+  <string name="profile_change_password">Сменить пароль</string>
+  <string name="profile_change_password_hint">код придёт на %1$s</string>
+  <string name="profile_sign_out">Выйти</string>
+  <string name="profile_admin">Админка</string>
+  <string name="profile_admin_hint">инвайты, модерация, состояние воркеров</string>
+
+  <!-- Sign-out dialog -->
+  <string name="signout_title">Выйти из аккаунта?</string>
+  <string name="signout_title_without_sending">Выйти без отправки?</string>
+  <plurals name="signout_body_can_send">
+    <item quantity="one">%1$d&#160;изменение ещё не отправлено на сервер. Если выйти сейчас, оно пропадёт с этого телефона. Лучше сначала отправить.</item>
+    <item quantity="few">%1$d&#160;изменения ещё не отправлены на сервер. Если выйти сейчас, они пропадут с этого телефона. Лучше сначала отправить.</item>
+    <item quantity="many">%1$d&#160;изменений ещё не отправлено на сервер. Если выйти сейчас, они пропадут с этого телефона. Лучше сначала отправить.</item>
+    <item quantity="other">%1$d&#160;изменения ещё не отправлены на сервер. Если выйти сейчас, они пропадут с этого телефона. Лучше сначала отправить.</item>
+  </plurals>
+  <string name="signout_body_send_failed">Не получилось отправить. Можно попробовать ещё раз или выйти без отправки.</string>
+  <plurals name="signout_body_sending">
+    <item quantity="one">Отправляем %1$d&#160;изменение. Выйдем, когда сервер его примет.</item>
+    <item quantity="few">Отправляем %1$d&#160;изменения. Выйдем, когда сервер их примет.</item>
+    <item quantity="many">Отправляем %1$d&#160;изменений. Выйдем, когда сервер их примет.</item>
+    <item quantity="other">Отправляем %1$d&#160;изменения. Выйдем, когда сервер их примет.</item>
+  </plurals>
+  <plurals name="signout_body_offline">
+    <item quantity="one">Нет сети. %1$d&#160;изменение пропадёт с этого телефона.</item>
+    <item quantity="few">Нет сети. %1$d&#160;изменения пропадут с этого телефона.</item>
+    <item quantity="many">Нет сети. %1$d&#160;изменений пропадут с этого телефона.</item>
+    <item quantity="other">Нет сети. %1$d&#160;изменения пропадут с этого телефона.</item>
+  </plurals>
+  <plurals name="signout_body_unsendable">
+    <item quantity="one">Сервер не принял %1$d&#160;изменение. Если выйти, оно пропадёт с этого телефона.</item>
+    <item quantity="few">Сервер не принял %1$d&#160;изменения. Если выйти, они пропадут с этого телефона.</item>
+    <item quantity="many">Сервер не принял %1$d&#160;изменений. Если выйти, они пропадут с этого телефона.</item>
+    <item quantity="other">Сервер не принял %1$d&#160;изменения. Если выйти, они пропадут с этого телефона.</item>
+  </plurals>
+  <string name="signout_send">Отправить и выйти</string>
+  <string name="signout_without_sending">Выйти без отправки</string>
+  <string name="signout_stay">Остаться</string>
+  <string name="signout_sending">Отправляем…</string>
+
+  <!-- Change password: shared -->
+  <string name="password_title">Сменить пароль</string>
+  <string name="password_form_subtitle">Для подтверждения отправим код на %1$s.</string>
+  <string name="password_current_label">Текущий пароль</string>
+  <string name="password_current_placeholder">Ваш пароль сейчас</string>
+  <string name="password_new_label">Новый пароль</string>
+  <string name="password_new_placeholder">Не короче 10 символов</string>
+  <string name="password_repeat_label">Повторите новый пароль</string>
+  <string name="password_repeat_label_short">Повторите пароль</string>
+  <string name="password_repeat_placeholder">Тот же пароль ещё раз</string>
+  <string name="password_show_current">Показать текущий пароль</string>
+  <string name="password_hide_current">Скрыть текущий пароль</string>
+  <string name="password_show_new">Показать новый пароль</string>
+  <string name="password_hide_new">Скрыть новый пароль</string>
+  <string name="password_show_repeat">Показать повтор пароля</string>
+  <string name="password_hide_repeat">Скрыть повтор пароля</string>
+  <string name="password_current_wrong">Текущий пароль не подошёл. Нажмите на значок глаза, чтобы увидеть пароль</string>
+  <string name="password_forgot_link">Не помню текущий пароль</string>
+  <string name="password_new_short">Пароль короче 10 символов: сейчас %1$d. Добавьте ещё %2$d.</string>
+  <string name="password_new_long">Пароль длиннее 128 символов. Сократите его.</string>
+  <string name="password_new_same">Новый пароль совпадает с текущим. Придумайте другой.</string>
+  <string name="password_new_rejected">Сервер не принял этот пароль. Придумайте другой.</string>
+  <string name="password_rule_hint">10–128 символов, любые</string>
+  <string name="password_rule_ok">10–128 символов: подходит</string>
+  <string name="password_repeat_mismatch">Пароли не совпадают. Нажмите на значок глаза, чтобы увидеть пароль</string>
+  <string name="password_other_devices">Другие устройства выйдут из аккаунта.</string>
+  <string name="password_send_code">Отправить код</string>
+  <string name="password_save">Сохранить пароль</string>
+
+  <string name="password_blocker_current_and_new">Введите текущий и новый пароль</string>
+  <string name="password_blocker_current">Введите текущий пароль</string>
+  <string name="password_blocker_new">Введите новый пароль</string>
+  <string name="password_blocker_short">Новый пароль пока короче 10 символов</string>
+  <string name="password_blocker_long">Новый пароль длиннее 128 символов</string>
+  <string name="password_blocker_same">Новый пароль должен отличаться от текущего</string>
+  <string name="password_blocker_repeat_new">Повторите новый пароль в нижнем поле</string>
+  <string name="password_blocker_mismatch">Повторите новый пароль так же, как выше</string>
+  <string name="password_blocker_fix_current">Исправьте текущий пароль</string>
+
+  <string name="password_banner_network_title">Не удалось связаться с сервером</string>
+  <string name="password_banner_network_body">Проверьте интернет и попробуйте ещё раз. Введённое осталось в полях.</string>
+  <string name="password_banner_limited_title">Слишком много попыток</string>
+  <string name="password_banner_limited_body">Подождите немного и попробуйте снова.</string>
+  <string name="password_banner_failed_title">Не получилось</string>
+  <string name="password_banner_failed_body">Что-то пошло не так. Попробуйте ещё раз.</string>
+
+  <!-- Change password: code step -->
+  <string name="password_code_title_change">Подтвердите смену пароля</string>
+  <string name="password_code_sub_change">Код отправлен на %1$s. Он нужен, чтобы пароль сменили именно вы.</string>
+  <string name="password_code_title_forgot">Введите код из письма</string>
+  <string name="password_code_sub_forgot">Код для нового пароля отправлен на %1$s.</string>
+  <string name="password_code_group">Код из письма, 6 цифр</string>
+  <string name="password_code_hint">Скопируйте код из письма — он вставится целиком.</string>
+  <plurals name="password_code_wrong">
+    <item quantity="one">Неверный код. Осталась %1$d&#160;попытка.</item>
+    <item quantity="few">Неверный код. Осталось %1$d&#160;попытки.</item>
+    <item quantity="many">Неверный код. Осталось %1$d&#160;попыток.</item>
+    <item quantity="other">Неверный код. Осталось %1$d&#160;попытки.</item>
+  </plurals>
+  <string name="password_code_dead_title">Код больше не действует</string>
+  <string name="password_code_dead_body">Неверный код введён 5&#160;раз. Запросите новый: прежний уже не подойдёт.</string>
+  <string name="password_code_locked_title">Слишком много попыток</string>
+  <string name="password_code_locked_body">Ввод кода временно закрыт, чтобы защитить аккаунт. Можно снова после %1$s.</string>
+  <string name="password_code_why_locked_until">Ввод закрыт до %1$s</string>
+  <string name="password_code_network_title">Не удалось связаться с сервером</string>
+  <string name="password_code_network_body">Проверьте интернет и нажмите «Повторить». Код остался в полях, попытка не потрачена.</string>
+  <string name="password_code_failed_title">Не получилось проверить код</string>
+  <string name="password_code_failed_body">Попробуйте ещё раз чуть позже.</string>
+  <string name="password_code_resend">Отправить код ещё раз</string>
+  <string name="password_code_resend_wait">Отправить код ещё раз через %1$s</string>
+  <string name="password_code_no_mail">Письмо не пришло? Проверьте «Спам» или запросите код ещё раз</string>
+  <string name="password_code_resent">Новый код отправлен на %1$s · старый больше не действует</string>
+  <string name="password_code_confirm">Подтвердить</string>
+  <string name="password_code_checking">Проверяем…</string>
+  <string name="password_code_retry">Повторить</string>
+  <string name="password_busy_sending">Отправляем…</string>
+  <string name="password_busy_saving">Сохраняем…</string>
+  <string name="password_blocker_rejected">Этот пароль не приняли. Придумайте другой</string>
+  <string name="password_code_new">Отправить новый код</string>
+  <string name="password_code_why_digits">Введите 6 цифр из письма</string>
+  <string name="password_code_why_again">Введите код заново</string>
+
+  <!-- Change password: new password after a code (forgot flow) -->
+  <string name="password_forgot_title">Новый пароль</string>
+  <string name="password_forgot_sub">Прежний пароль перестанет работать. Другие устройства выйдут из аккаунта.</string>
+  <string name="password_leave_title">Прервать смену пароля?</string>
+  <string name="password_leave_body">Новый пароль не сохранится, пароль останется прежним.</string>
+  <string name="password_leave_continue">Продолжить</string>
+  <string name="password_leave_abort">Прервать</string>
+
+  <string name="message_password_changed">Пароль изменён. Другие устройства вышли из аккаунта.</string>
 </resources>

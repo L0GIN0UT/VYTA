@@ -32,6 +32,10 @@ DELETE FROM meal_slots;
 wipeSyncState:
 DELETE FROM sync_state;
 
+-- Sign-out: the server's Retry-After pause ("not_before") outlives the session, everything else goes.
+wipeSyncStateKeepingNotBefore:
+DELETE FROM sync_state WHERE key <> 'not_before';
+
 wipeProfile:
 DELETE FROM user_profile;
 

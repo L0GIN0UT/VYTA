@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation.NavHostController
@@ -21,6 +22,7 @@ import app.vyta.shared.sync.SyncLogger
 import app.vyta.ui.food.FoodTags
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.VytaNavigator
+import app.vyta.ui.profile.ProfileTags
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
 import org.junit.Rule
@@ -128,7 +130,7 @@ class VytaAppNavigationTest {
         start(AppDestination.Main)
 
         compose.onNodeWithText(text(R.string.nav_profile)).performClick()
-        assertShown(R.string.profile_stub_title)
+        compose.onNodeWithTag(ProfileTags.SCREEN).assertExists()
 
         compose.onNodeWithText(text(R.string.nav_progress)).performClick()
         assertShown(R.string.progress_stub_title)

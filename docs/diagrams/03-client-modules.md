@@ -11,7 +11,7 @@ flowchart TB
         Nav["ui/nav: Routes (типобезопасные), VytaNavigator,<br/>VytaApp (корневой NavHost, нижняя панель,<br/>снэкбар), лист «Скоро», заглушки экранов"]
         Theme["ui/theme: дизайн-система<br/>VytaTheme, VytaThemeHost, цвета, типографика (Onest),<br/>формы и отступы, motion, контраст"]
         Comp["ui/components: кнопки, чипы, степпер (удержание, ввод),<br/>поле ввода, верхняя панель, баннер, док, лист, диалог,<br/>прогресс дня, карточки приёма и черновика, БЖУ"]
-        Screens["ui/auth, onboarding, diary, food, profile, progress:<br/>ui/food (поиск, карточка продукта, свой продукт) готов;<br/>остальные экраны — заглушки до своих срезов"]
+        Screens["ui/auth, onboarding, diary, food, profile, progress:<br/>ui/food (поиск, карточка продукта, свой продукт) и ui/profile (профиль, синк, смена пароля) готовы;<br/>остальные экраны — заглушки до своих срезов"]
         Res["res: строки RU по фичам (strings_*.xml), иконки,<br/>шрифт, сплэш, правила бэкапа без данных авторизации"]
         Tests["src/test: Robolectric UI-тесты, TestVytaApplication,<br/>Roborazzi + ComposablePreviewScanner"]
     end
@@ -51,7 +51,7 @@ flowchart TB
     classDef planned stroke-dasharray: 5 5
 ```
 
-Экраны «поиск», «карточка продукта» и «свой продукт» готовы (`ui/food`, ViewModel — в `shared/presentation/food`); остальные экраны пока заглушки, они приходят срезами «авторизация и онбординг», «дневник», «профиль и синк». Планируется также CameraX + ML Kit Barcode (bundled) в `androidApp` (4.5b).
+Экраны «поиск», «карточка продукта», «свой продукт» и «профиль» (цель, статус синка, тема, выход, смена пароля) готовы (`ui/food`, ViewModel — в `shared/presentation/food`); остальные экраны пока заглушки, они приходят срезами «авторизация и онбординг» и «дневник». Планируется также CameraX + ML Kit Barcode (bundled) в `androidApp` (4.5b).
 
 ### Навигация и маршрутизация
 
