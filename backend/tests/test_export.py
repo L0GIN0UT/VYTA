@@ -60,8 +60,8 @@ async def seed(api: httpx.AsyncClient, headers: Headers) -> JSON:
         op("water_entry", (w := water())["id"], w),
         op("meal_slot", "lunch", meal_slot("lunch", name="Обед")),
         profile_op(),
-        goal_plan_op(goal_plan("2026-01-01")),
         goal_plan_op(goal_plan("2026-03-01")),
+        goal_plan_op(goal_plan("2026-01-01")),
     )
     return {"food": f, "entry": e, "dead": dead, "water": w}
 
