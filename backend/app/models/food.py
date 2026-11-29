@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
+    Computed,
     DateTime,
     Enum,
     Float,
@@ -14,7 +15,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -22,12 +23,23 @@ from app.models.recipe import MAX_NAME_LENGTH
 
 # Plausibility limits for per-100 g values. Source of truth is the client's NutrientPlausibility
 # (apps/android/shared/.../food/NutrientPlausibility.kt); the DB enforces them for every
-# source except 'off', so a catalog import (Open Food Facts) is not blocked by noisy upstream data.
+# source except quarantined 'off' rows (status <> 'approved'): noisy upstream data is kept for
+# moderation but can never be approved (= visible to users) unless it is plausible.
 MAX_KCAL_PER_100G = 902.0  # pure fat is 9 kcal/g: 100 g * 9.02
 MAX_GRAMS_PER_100G = 100.0
 SUM_EPSILON_G = 0.5
 MAX_UNIT_GRAMS = 2000
 MAX_GTIN_LENGTH = 32
+GTIN14_LENGTH = 14
+
+# Generated columns (computed by Postgres, never written by the app).
+# gtin14: any 8..14-digit gtin zero-padded to 14, so EAN-13 / UPC-A / GTIN-14 forms of one code
+# match. search_text: lower-cased "name brand" with e-diaeresis folded to e (ё/е are interchangeable
+# in Russian text). search_vector: Russian full-text vector over search_text.
+GTIN14_EXPR = f"CASE WHEN gtin ~ '^[0-9]{{8,14}}$' THEN lpad(gtin, {GTIN14_LENGTH}, '0') END"
+SEARCH_TEXT_EXPR = "replace(lower(name || ' ' || coalesce(brand, '')), 'ё', 'е')"
+# A generated column cannot reference another generated column: repeat the text expression.
+SEARCH_VECTOR_EXPR = f"to_tsvector('russian'::regconfig, {SEARCH_TEXT_EXPR})"
 
 
 class FoodSource(enum.StrEnum):
@@ -53,7 +65,7 @@ _NONNEG = " AND ".join(
     + [f"({c} IS NULL OR {c} >= 0)" for c in _GRAM_FIELDS[3:]]
 )
 _PLAUSIBLE = (
-    "source = 'off' OR ("
+    "(source = 'off' AND status <> 'approved') OR ("
     f"kcal <= {MAX_KCAL_PER_100G} AND "
     + " AND ".join(
         [f"protein <= {MAX_GRAMS_PER_100G}", f"fat <= {MAX_GRAMS_PER_100G}"]
@@ -79,7 +91,24 @@ class Food(Base):
         CheckConstraint("(server_seq IS NULL) = (last_op_id IS NULL)", name="seq_iff_op"),
         CheckConstraint("server_seq IS NULL OR server_seq > 0", name="server_seq_positive"),
         CheckConstraint("source <> 'user' OR server_seq IS NOT NULL", name="user_food_synced"),
+        CheckConstraint(
+            "source <> 'off' OR (created_by IS NULL AND server_seq IS NULL)", name="off_unowned"
+        ),
         Index("ix_foods_gtin", "gtin"),
+        Index("ix_foods_gtin14", "gtin14"),
+        Index(
+            "uq_foods_off_gtin14",
+            "gtin14",
+            unique=True,
+            postgresql_where=text("source = 'off'"),
+        ),
+        Index(
+            "ix_foods_search_text_trgm",
+            "search_text",
+            postgresql_using="gin",
+            postgresql_ops={"search_text": "gin_trgm_ops"},
+        ),
+        Index("ix_foods_search_vector", "search_vector", postgresql_using="gin"),
         Index(
             "uq_foods_created_by_server_seq",
             "created_by",
@@ -118,6 +147,23 @@ class Food(Base):
     server_updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    gtin14: Mapped[str | None] = mapped_column(
+        String(GTIN14_LENGTH), Computed(GTIN14_EXPR, persisted=True)
+    )
+    search_text: Mapped[str] = mapped_column(Computed(SEARCH_TEXT_EXPR, persisted=True))
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(SEARCH_VECTOR_EXPR, persisted=True)
+    )
+    # Cleaning / quality flags of imported (off) rows, e.g. salt_from_sodium; empty otherwise.
+    quality_flags: Mapped[list[str]] = mapped_column(
+        ARRAY(String), server_default=text("'{}'"), default=list
+    )
+    # When an off row was last fetched from Open Food Facts (drives refresh) and OFF's own
+    # last_modified_t (seconds, informational).
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    off_last_modified: Mapped[int | None] = mapped_column(BigInteger)
+    # Epoch ms; set when a moderator fixed the row by hand: refresh must not overwrite it.
+    locked_at: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class FoodUnit(Base):

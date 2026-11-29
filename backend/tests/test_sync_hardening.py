@@ -307,16 +307,17 @@ async def test_food_moderation_status_rules(
 # --- 3. database invariants --------------------------------------------------------------------
 
 
-async def test_admin_foods_must_be_plausible_but_off_foods_may_not(api_app: FastAPI) -> None:
+async def test_only_quarantined_off_foods_may_be_implausible(api_app: FastAPI) -> None:
     sql = (
         "INSERT INTO foods (id, name, kcal, protein, fat, carbs, source, status, created_at, "
-        "updated_at) VALUES (gen_random_uuid(), 'x', 950, 0, 0, 0, '{src}', 'approved', 1, 1)"
+        "updated_at) VALUES (gen_random_uuid(), 'x', 950, 0, 0, 0, '{src}', '{status}', 1, 1)"
     )
     async with api_app.state.engine.begin() as conn:
-        await conn.execute(text(sql.format(src="off")))
-    async with api_app.state.engine.connect() as conn:
-        with pytest.raises(IntegrityError):
-            await conn.execute(text(sql.format(src="admin")))
+        await conn.execute(text(sql.format(src="off", status="pending")))  # quarantine
+    for src, status in (("off", "approved"), ("admin", "approved"), ("admin", "pending")):
+        async with api_app.state.engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(text(sql.format(src=src, status=status)))
 
 
 async def test_server_seq_must_be_positive_and_user_foods_must_be_synced(

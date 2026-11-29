@@ -1,3 +1,4 @@
+from app.models.barcode_lookup import BarcodeLookup, LookupOutcome
 from app.models.base import Base
 from app.models.diary import DiaryDay, DiaryEntry, MealSlot, WaterEntry
 from app.models.food import Food, FoodSource, FoodStatus, FoodUnit
@@ -8,6 +9,7 @@ from app.models.sync import SyncOp, UserSyncState
 from app.models.user import User, UserRole, UserStatus
 
 __all__ = [
+    "BarcodeLookup",
     "Base",
     "DiaryDay",
     "DiaryEntry",
@@ -17,6 +19,7 @@ __all__ = [
     "FoodStatus",
     "FoodUnit",
     "Invite",
+    "LookupOutcome",
     "MealSlot",
     "Recipe",
     "RecipeItem",
