@@ -1,0 +1,10 @@
+CREATE TABLE app_meta (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
+selectValue:
+SELECT value FROM app_meta WHERE key = ?;
+
+upsert:
+INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?);

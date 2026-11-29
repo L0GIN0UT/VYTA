@@ -1,0 +1,39 @@
+name: vyta
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vyta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-vyta}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vyta}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vyta}
+      ENV: ${ENV:-dev}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8000}
+    ports:
+      - "8000:8000"
+
+  # TODO(roadmap phase 4.7): ml-worker (photo jobs from the Postgres queue).
+  # TODO(roadmap phase 4.7): vlm (GPU profile).
+  # TODO(roadmap, deployment): cloudflared (Cloudflare Tunnel, ADR-0006).
+  # TODO(roadmap, backups): backup (nightly pg_dump, architecture.md section 11).
+
+volumes:
+  pgdata:
