@@ -2,6 +2,7 @@
 
 import asyncio
 import uuid
+from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -51,8 +52,11 @@ async def apply(
     args: list[Any] = [food_id, expected]
     if fixes is not None:
         args.append(fixes)
+    args.append(clock.now)
+    if action in {"reject", "hide"}:
+        args.append(timedelta(hours=168))  # CATALOG_NOT_FOUND_TTL_H default
     async with app.state.sessionmaker() as session, session.begin():
-        await getattr(moderation, action)(session, *args, clock.now)
+        await getattr(moderation, action)(session, *args)
 
 
 async def test_unknown_food_is_not_found(catalog_app: FastAPI, clock: MutableClock) -> None:
@@ -204,6 +208,8 @@ async def test_lock_and_fix_approves_a_quarantined_food_and_survives_refresh(
         {"name": "  "},
         {"unknown": 1},
         {"status": "approved"},
+        {"protein": "lots"},  # not a number
+        {"fat": [1]},
     ],
 )
 async def test_lock_and_fix_rejects_bad_fixes(

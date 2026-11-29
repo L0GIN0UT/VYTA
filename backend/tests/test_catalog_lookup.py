@@ -298,6 +298,21 @@ async def test_approved_user_food_of_another_author_is_found(
     assert off_stub.calls == 0
 
 
+async def test_approved_off_food_beats_another_users_approved_food(
+    capi: httpx.AsyncClient,
+    alice_c: dict[str, str],
+    bob_c: dict[str, str],
+    off_stub: OffStub,
+    catalog_app: FastAPI,
+) -> None:
+    bob = await user_id_of(catalog_app, "bob@example.com")
+    await insert_food(catalog_app, name="Бобов общий", owner=bob, gtin=GTIN_A)
+    await insert_food(catalog_app, name="Из OFF", source=FoodSource.OFF, gtin=GTIN_A)
+    assert (await lookup(capi, alice_c))["food"]["name"] == "Из OFF"
+    assert (await lookup(capi, bob_c))["food"]["name"] == "Бобов общий"  # own food first
+    assert off_stub.calls == 0
+
+
 async def test_authz_other_users_pending_food_is_not_found(
     capi: httpx.AsyncClient,
     alice_c: dict[str, str],

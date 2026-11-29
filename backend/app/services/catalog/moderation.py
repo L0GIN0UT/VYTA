@@ -25,9 +25,6 @@ from app.services.sync.seq import allocate_seq, lock_sync_state
 
 PER100_FIELDS = ("kcal", "protein", "fat", "carbs", "fiber", "sugar", "salt")
 REQUIRED_FIELDS = PER100_FIELDS[:4]
-# After a reject/hide the cached lookup of an off food becomes "not found" for this long (the
-# default CATALOG_NOT_FOUND_TTL_H); a stale needs_review draft must not keep being served.
-NEGATIVE_RECHECK = timedelta(hours=168)
 
 
 class ModerationError(DomainError):
@@ -69,9 +66,13 @@ async def _set_status(session: AsyncSession, food: Food, status: FoodStatus, now
         food.updated_at = max(food.updated_at + 1, to_ms(now))
 
 
-async def _forget_cached_draft(session: AsyncSession, food: Food, now: datetime) -> None:
+async def _forget_cached_draft(
+    session: AsyncSession, food: Food, now: datetime, negative_ttl: timedelta
+) -> None:
+    """A rejected/hidden off food turns its cached lookup (maybe a needs_review draft) into
+    "not found" for `negative_ttl` (CATALOG_NOT_FOUND_TTL_H)."""
     if food.source is FoodSource.OFF and food.gtin14 is not None:
-        await record_lookup(session, food.gtin14, LookupOutcome.NOT_FOUND, now, NEGATIVE_RECHECK)
+        await record_lookup(session, food.gtin14, LookupOutcome.NOT_FOUND, now, negative_ttl)
 
 
 async def approve(
@@ -85,19 +86,27 @@ async def approve(
 
 
 async def reject(
-    session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int, now: datetime
+    session: AsyncSession,
+    food_id: uuid.UUID,
+    expected_updated_at: int,
+    now: datetime,
+    negative_ttl: timedelta,
 ) -> None:
     food = await _load(session, food_id, expected_updated_at)
     await _set_status(session, food, FoodStatus.REJECTED, now)
-    await _forget_cached_draft(session, food, now)
+    await _forget_cached_draft(session, food, now, negative_ttl)
 
 
 async def hide(
-    session: AsyncSession, food_id: uuid.UUID, expected_updated_at: int, now: datetime
+    session: AsyncSession,
+    food_id: uuid.UUID,
+    expected_updated_at: int,
+    now: datetime,
+    negative_ttl: timedelta,
 ) -> None:
     food = await _load(session, food_id, expected_updated_at)
     await _set_status(session, food, FoodStatus.HIDDEN, now)
-    await _forget_cached_draft(session, food, now)
+    await _forget_cached_draft(session, food, now, negative_ttl)
 
 
 async def lock_and_fix(
@@ -139,7 +148,10 @@ def _checked(field: str, value: str | float | None) -> str | float | None:
         if field in REQUIRED_FIELDS:
             raise ModerationError(f"{field} is required")
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ModerationError(f"{field} must be a number") from exc
     if not math.isfinite(number) or number < 0:
         raise ModerationError(f"{field} must be a non-negative number")
     return number

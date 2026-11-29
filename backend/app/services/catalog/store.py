@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -179,17 +179,35 @@ async def _insert_off_row(
 async def _replace_units(
     session: AsyncSession, food: Food, cleaned: CleanedProduct, now: datetime
 ) -> None:
-    await session.execute(delete(FoodUnit).where(FoodUnit.food_id == food.id))
+    """Sync the OFF-owned units to `cleaned`, keeping the ids of units that still exist.
+
+    Clients cache units by id (diary entries reference them), so a refresh matches by name,
+    updates grams in place and only deletes/inserts units that disappeared/appeared.
+    """
+    existing = {
+        u.name: u
+        for u in await session.scalars(
+            select(FoodUnit).where(FoodUnit.food_id == food.id, FoodUnit.owner_id.is_(None))
+        )
+    }
+    wanted = {unit.name: unit for unit in cleaned.units}
+    for name, unit in existing.items():
+        if name not in wanted:
+            await session.delete(unit)
+        elif unit.grams != wanted[name].grams:
+            unit.grams = wanted[name].grams
+            unit.updated_at = to_ms(now)
     session.add_all(
         FoodUnit(
             id=uuid7(),
             food_id=food.id,
             owner_id=None,
-            name=unit.name,
+            name=name,
             grams=unit.grams,
             updated_at=to_ms(now),
         )
-        for unit in cleaned.units
+        for name, unit in wanted.items()
+        if name not in existing
     )
 
 

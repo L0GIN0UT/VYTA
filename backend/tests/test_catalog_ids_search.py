@@ -237,7 +237,7 @@ async def test_search_rejects_garbage_cursor(
     assert resp.json()["code"] == "invalid_cursor"
 
 
-@pytest.mark.parametrize("q", ["", " ", "a", " м ", "x" * 65, "ab\u0000", "ab‮"])
+@pytest.mark.parametrize("q", ["", " ", "a", " м ", "x" * 65, "ab\u0000", "ab\u202e"])
 async def test_search_validates_query(capi: httpx.AsyncClient, alice_c: H, q: str) -> None:
     resp = await capi.get("/v1/foods/search", params={"q": q}, headers=alice_c)
     assert resp.status_code == 422

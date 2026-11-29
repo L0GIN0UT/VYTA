@@ -127,6 +127,25 @@ async def test_refresh_does_not_replace_good_data_with_bad_data(
     assert after["food"]["per100"]["protein"] == 5.0
 
 
+async def test_refresh_keeps_unit_ids_stable(
+    capi: httpx.AsyncClient,
+    alice_c: dict[str, str],
+    off_stub: OffStub,
+    catalog_app: FastAPI,
+    clock: MutableClock,
+) -> None:
+    off_stub.set_product(GTIN_A, off_product())  # serving 125 g, package 500 g
+    first = (await lookup(capi, alice_c))["food"]["units"]
+    by_name = {u["name"]: u for u in first}
+    clock.advance(days=31)
+    off_stub.set_product(GTIN_A, off_product(serving_quantity=130, product_quantity=None))
+    await lookup(capi, alice_c)
+    await settle(catalog_app)
+    after = (await lookup(capi, alice_c))["food"]["units"]
+    assert [(u["name"], u["grams"]) for u in after] == [("порция", 130.0)]
+    assert after[0]["id"] == by_name["порция"]["id"]  # same id, new grams; package removed
+
+
 async def test_refresh_where_off_forgot_the_code_keeps_the_food(
     capi: httpx.AsyncClient,
     alice_c: dict[str, str],

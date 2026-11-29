@@ -17,7 +17,7 @@ flowchart LR
     end
 
     CF["Cloudflare Tunnel<br/>поддомен pillpal.xyz<br/>(планируется)"]
-    OFF["Open Food Facts<br/>(планируется, 4.5)"]
+    OFF["Open Food Facts<br/>(запрашивает сервер, 4.5b)"]
     GH["GitHub Releases<br/>подписанный APK<br/>(планируется, 4.10)"]
 
     Owner -- "дневник, админка" --> App
@@ -30,15 +30,16 @@ flowchart LR
     Friend -. "скачивание APK" .-> GH
 
     classDef planned stroke-dasharray: 5 5
-    class Worker,CF,OFF,GH planned
+    class Worker,CF,GH planned
 ```
 
 | Элемент | Статус в коде |
 |---|---|
 | Приложение: авторизация, цели (домен), дневник локально, разбор кодов | есть (4.1, 4.2a, 4.3, 4.4, 4.5a) и дизайн-система в коде (тема, компоненты); экраны по утверждённым макетам — впереди |
-| Backend: auth, инвайты, `/health`, `/ready` | есть: auth (4.1), синхронизация push/pull (4.4) |
+| Backend: auth, инвайты, `/health`, `/ready`, каталог | есть: auth (4.1), синхронизация push/pull (4.4), каталог: поиск по GTIN, ids, поиск, Open Food Facts с очисткой и карантином (4.5b) |
 | ML-воркер | каркас: клиент VLM, разбор ответа, бенчмарк; забор задач из очереди не реализован |
-| Cloudflare Tunnel, OFF, GitHub Releases | планируется |
+| Open Food Facts | есть на сервере (4.5b): анонимные запросы по коду, кэш и негативный кэш |
+| Cloudflare Tunnel, GitHub Releases | планируется |
 
 ## Границы доверия
 
