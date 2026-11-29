@@ -260,7 +260,7 @@ sequenceDiagram
 | `GET /v1/photos/{job_id}` | статус и результат |
 | `GET /v1/me/export?format=json|csv` | экспорт данных |
 | `POST /v1/me/delete` `{password}` → 204 | удаление аккаунта |
-| `/v1/admin/invites`, `/v1/admin/foods/pending`, `/v1/admin/users`, `/v1/admin/worker-status` | админка (role = admin) |
+| `/v1/admin/invites`, `/v1/admin/foods` (очередь, `approve`/`reject`/`hide`, `PATCH`), `/v1/admin/users` (список, `disable`/`enable`) | админка (role = admin); контракт — [api/admin.md](api/admin.md). Статус воркера (`/v1/admin/worker`) — со срезом 4.7 |
 | `GET /health`, `GET /ready` | liveness / readiness |
 
 Ошибки — единый формат (RFC 9457 Problem Details). Списки — только с пагинацией и лимитом.
