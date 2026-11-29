@@ -22,6 +22,7 @@ BACKUP_STATUS_INTERVAL = timedelta(minutes=10)
 # After a failure a job is tried again sooner than its normal interval.
 ERROR_RETRY = timedelta(minutes=15)
 EMAIL_CODE_RETENTION = timedelta(days=7)
+EMAIL_TOKEN_RETENTION = timedelta(days=1)
 # Ledger lines are needed for as long as a backup older than the line can be restored.
 LEDGER_SLACK_DAYS = 2
 
@@ -100,6 +101,11 @@ async def email_codes_cleanup(ctx: JobContext) -> int:
     return await delete_in_batches(ctx, "email_codes", "created_at < :cutoff", {"cutoff": cutoff})
 
 
+async def email_tokens_cleanup(ctx: JobContext) -> int:
+    cutoff = ctx.now - EMAIL_TOKEN_RETENTION
+    return await delete_in_batches(ctx, "email_tokens", "expires_at < :cutoff", {"cutoff": cutoff})
+
+
 async def file_deletions_drain(ctx: JobContext) -> int:
     if ctx.file_store is None:
         return 0
@@ -134,6 +140,7 @@ JOBS: tuple[Job, ...] = (
     Job("barcode_lookups_cleanup", DAILY, barcode_lookups_cleanup),
     Job("refresh_tokens_cleanup", DAILY, refresh_tokens_cleanup),
     Job("email_codes_cleanup", DAILY, email_codes_cleanup),
+    Job("email_tokens_cleanup", DAILY, email_tokens_cleanup),
     Job("file_deletions_drain", DRAIN_INTERVAL, file_deletions_drain),
     Job("deletion_ledger_prune", DAILY, deletion_ledger_prune),
     Job("backup_status_sync", BACKUP_STATUS_INTERVAL, backup_status_sync),

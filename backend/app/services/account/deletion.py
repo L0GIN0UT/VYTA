@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import LastAdmin, TemporarilyUnavailable, UserGone
 from app.db.errors import DEADLOCK_DETECTED, TRANSIENT_SQLSTATES, sqlstate_of
-from app.models import EmailCode, Food, FoodStatus, FoodUnit, User, UserRole, UserStatus
+from app.models import EmailCode, EmailToken, Food, FoodStatus, FoodUnit, User, UserRole, UserStatus
 from app.services.account.ledger import DeletionLedger
 from app.services.account.participants import PARTICIPANTS
 from app.services.file_deletions import enqueue_file_deletion
@@ -141,6 +141,8 @@ class AccountDeleter:
             await enqueue_file_deletion(session, key, FILE_DELETION_REASON)
         # Registration codes are addressed by e-mail only (no user_id), so the cascade misses them.
         await session.execute(delete(EmailCode).where(EmailCode.email == email))
+        # Registration tokens carry the e-mail only (user_id is NULL until the account exists).
+        await session.execute(delete(EmailToken).where(EmailToken.email == email))
         await session.execute(delete(User).where(User.id == user_id))
         return tuple(dict.fromkeys(keys))
 
@@ -165,6 +167,8 @@ class AccountDeleter:
     async def _cancel_if_still_present(self, user_id: uuid.UUID) -> None:
         if self._ledger is None:
             return
+        # A cancelled task (shutdown) skips this check and leaves "requested" on purpose: the
+        # outcome is unknown, and a replay of the ledger is the safe default (see ADR-0011 D4).
         try:
             async with self._sessionmaker() as check:
                 present = await check.scalar(select(User.id).where(User.id == user_id)) is not None

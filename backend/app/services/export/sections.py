@@ -19,6 +19,7 @@ from app.services.sync.registry import REGISTRY, EntitySpec
 NOT_EXPORTED_TABLES: dict[str, str] = {
     "refresh_tokens": "credentials of the session mechanism, not user data",
     "email_codes": "short-lived verification secrets (hashes)",
+    "email_tokens": "single-use proof-of-mailbox tokens (hashes)",
     "sync_ops": "idempotency journal of the sync protocol; the data itself is exported",
     "user_sync_state": "per-user sequence counter, an implementation detail",
 }

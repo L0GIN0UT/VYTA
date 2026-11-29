@@ -2,15 +2,18 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
+from app.api.admin_limits import admin_rate_limit
 from app.api.deps import SessionDep, require_admin
 from app.models import JobRun, PendingFileDeletion
 from app.services.file_deletions import MAX_ATTEMPTS
 
 # The router-level dependency guarantees no route added here can skip the admin check.
 router = APIRouter(
-    prefix="/admin/maintenance", tags=["admin"], dependencies=[Depends(require_admin)]
+    prefix="/admin/maintenance",
+    tags=["admin"],
+    dependencies=[Depends(require_admin), Depends(admin_rate_limit)],
 )
 
 
@@ -30,6 +33,9 @@ class MaintenanceOut(BaseModel):
     pending_file_deletions: int
     # Gave up after MAX_ATTEMPTS failures: needs an operator.
     dead_file_deletions: int
+    # Databases left by backup/restore.sh; they hold deleted users' data and must be dropped
+    # within 24 hours (docs/ops/backup-restore.md).
+    pre_restore_databases: list[str]
 
 
 @router.get("")
@@ -45,6 +51,15 @@ async def maintenance_status(session: SessionDep) -> MaintenanceOut:
         .select_from(PendingFileDeletion)
         .where(PendingFileDeletion.attempts >= MAX_ATTEMPTS)
     )
+    leftovers = (
+        await session.scalars(
+            text(
+                "SELECT datname FROM pg_database "
+                "WHERE position(current_database() || '_pre_restore_' IN datname) = 1 "
+                "ORDER BY datname"
+            )
+        )
+    ).all()
     return MaintenanceOut(
         jobs=[
             JobRunOut(
@@ -60,4 +75,5 @@ async def maintenance_status(session: SessionDep) -> MaintenanceOut:
         ],
         pending_file_deletions=pending or 0,
         dead_file_deletions=dead or 0,
+        pre_restore_databases=list(leftovers),
     )

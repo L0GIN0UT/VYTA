@@ -8,6 +8,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.jobs import definitions
@@ -142,6 +144,26 @@ async def test_email_codes_cleanup(api_app: FastAPI) -> None:
         )
     await make_runner(api_app, Clock(), (JOB["email_codes_cleanup"],)).run_due()
     assert await count_rows(api_app, "email_codes") == 1
+
+
+async def test_email_tokens_cleanup_removes_tokens_expired_over_a_day_ago(
+    api_app: FastAPI,
+) -> None:
+    user = await make_user(api_app, "tok@example.com")
+    for expires in (NOW - timedelta(days=2), NOW - timedelta(hours=12), NOW + timedelta(hours=1)):
+        await sql(
+            api_app,
+            "INSERT INTO email_tokens"
+            " (id, kind, token_hash, email, user_id, created_at, expires_at)"
+            " VALUES (:i, 'password_reset', :h, 'tok@example.com', :u, :c, :x)",
+            i=uuid.uuid4(),
+            h=uuid.uuid4().hex * 2,
+            u=user.id,
+            c=expires - timedelta(minutes=10),
+            x=expires,
+        )
+    await make_runner(api_app, Clock(), (JOB["email_tokens_cleanup"],)).run_due()
+    assert await count_rows(api_app, "email_tokens") == 2
 
 
 async def test_bookkeeping_schedule_and_error_recording(api_app: FastAPI) -> None:
@@ -307,6 +329,27 @@ async def test_maintenance_endpoint_is_admin_only(
     assert [j["name"] for j in body["jobs"]] == ["email_codes_cleanup"]
     assert body["jobs"][0]["status"] == "ok"
     assert body["pending_file_deletions"] == 0
+    assert body["pre_restore_databases"] == []
+
+
+async def test_maintenance_lists_databases_left_by_a_restore(
+    api: httpx.AsyncClient, api_app: FastAPI, admin_h: dict[str, str]
+) -> None:
+    name = await fetch_scalar(
+        api_app, "SELECT current_database() || '_pre_restore_20260101T000000Z'"
+    )
+    engine = create_async_engine(
+        api_app.state.settings.DATABASE_URL, poolclass=NullPool, isolation_level="AUTOCOMMIT"
+    )
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text(f'CREATE DATABASE "{name}"'))
+        body = (await api.get("/v1/admin/maintenance", headers=admin_h)).json()
+        assert body["pre_restore_databases"] == [name]
+    finally:
+        async with engine.connect() as conn:
+            await conn.execute(text(f'DROP DATABASE IF EXISTS "{name}"'))
+        await engine.dispose()
 
 
 async def test_backup_status_file_is_mirrored_into_job_runs(

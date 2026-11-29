@@ -384,6 +384,24 @@ async def test_registration_codes_of_the_email_are_erased_too(
     assert await count_rows(api_app, "email_codes") == 0
 
 
+async def test_email_tokens_of_the_account_and_its_email_are_erased(
+    api: httpx.AsyncClient, api_app: FastAPI, alice_h: Headers
+) -> None:
+    alice = await user_id_of(api_app, "alice@example.com")
+    async with api_app.state.engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO email_tokens "
+                "(id, kind, token_hash, email, user_id, created_at, expires_at) "
+                "VALUES (:i, 'password_reset', :h, 'alice@example.com', :u, now(), "
+                "now() + interval '1 hour')"
+            ),
+            {"i": uuid.uuid4(), "h": "c" * 64, "u": alice},
+        )
+    assert (await delete(api, alice_h)).status_code == 204
+    assert await count_rows(api_app, "email_tokens") == 0
+
+
 async def test_delete_rate_limit_is_also_per_ip(
     api: httpx.AsyncClient,
     api_app: FastAPI,
