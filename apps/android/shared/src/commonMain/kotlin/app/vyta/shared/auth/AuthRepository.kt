@@ -1,12 +1,25 @@
 package app.vyta.shared.auth
 
+import app.vyta.shared.db.LocalDataGuard
+import app.vyta.shared.sync.SyncLock
+import app.vyta.shared.sync.SyncScheduler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 interface AuthRepository {
     val currentUser: StateFlow<SessionState>
 
     /** Loads the persisted session into [currentUser]; call once on app start. */
     suspend fun restore()
+
+    /** Suspends until [restore] has finished (successfully or not); background work waits for it. */
+    suspend fun awaitRestored()
 
     suspend fun register(
         inviteCode: String,
@@ -20,13 +33,34 @@ interface AuthRepository {
     suspend fun logout()
 }
 
+/**
+ * After every successful login/registration the local data guard decides whether the local database belongs
+ * to this user (adopt, keep or wipe) BEFORE the session starts, and only then is a sync requested, so no
+ * push can mix two accounts. Both steps wait for a running sync of the previous session ([SyncLock]).
+ */
 class DefaultAuthRepository(
     private val api: AuthApi,
     private val sessions: SessionManager,
+    private val guard: LocalDataGuard,
+    private val syncScheduler: SyncScheduler,
+    private val syncLock: SyncLock,
+    // The revoke timeout must run on a real clock: under a test scheduler a virtual-time timeout would
+    // fire before an HTTP engine running on real threads could answer.
+    private val revokeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : AuthRepository {
     override val currentUser: StateFlow<SessionState> get() = sessions.state
 
-    override suspend fun restore() = sessions.restore()
+    private val restored = CompletableDeferred<Unit>()
+
+    override suspend fun restore() {
+        try {
+            sessions.restore()
+        } finally {
+            restored.complete(Unit)
+        }
+    }
+
+    override suspend fun awaitRestored() = restored.await()
 
     override suspend fun register(
         inviteCode: String,
@@ -61,18 +95,52 @@ class DefaultAuthRepository(
     override suspend fun logout() {
         val refresh = sessions.refreshToken()
         sessions.clear()
-        if (refresh != null) api.logout(refresh)
+        syncLock.exclusive { Unit }
+        if (refresh != null) revoke(refresh)
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private suspend fun establish(result: AuthResult<SessionDto>): AuthResult<User> =
         when (result) {
             is AuthResult.Success -> {
-                sessions.startSession(result.value)
-                AuthResult.Success(result.value.user)
+                val session = result.value
+                val prepared =
+                    syncLock.exclusive {
+                        try {
+                            guard.onLogin(session.user.id)
+                            sessions.startSession(session)
+                            true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (ignored: Exception) {
+                            // Without a clean ownership decision no session may exist: it could sync foreign data.
+                            sessions.clear()
+                            revoke(session.refreshToken)
+                            false
+                        }
+                    }
+                if (prepared) {
+                    syncScheduler.requestSync()
+                    AuthResult.Success(session.user)
+                } else {
+                    AuthResult.Failure(AuthError.Unknown(null, LOCAL_DATA_FAILURE))
+                }
             }
 
             is AuthResult.Failure -> {
                 result
             }
         }
+
+    /** Best effort and short: the local session is already gone, the server-side revoke must not hang the UI. */
+    private suspend fun revoke(refreshToken: String) {
+        withContext(NonCancellable + revokeDispatcher) {
+            withTimeoutOrNull(REVOKE_TIMEOUT_MILLIS) { api.logout(refreshToken) }
+        }
+    }
+
+    private companion object {
+        const val REVOKE_TIMEOUT_MILLIS = 5_000L
+        const val LOCAL_DATA_FAILURE = "local_data"
+    }
 }

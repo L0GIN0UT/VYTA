@@ -31,7 +31,7 @@ CREATE TABLE diary_days (
 CREATE TABLE water_entries (
     id TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
-    ml INTEGER NOT NULL CHECK (ml > 0),
+    ml INTEGER NOT NULL CHECK (ml BETWEEN 1 AND 5000),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
@@ -75,6 +75,9 @@ INSERT OR REPLACE INTO diary_days VALUES ?;
 selectDay:
 SELECT * FROM diary_days WHERE date = ?;
 
+upsertWater:
+INSERT OR REPLACE INTO water_entries VALUES ?;
+
 insertWater:
 INSERT INTO water_entries VALUES ?;
 
@@ -86,3 +89,6 @@ SELECT * FROM water_entries WHERE date = ? AND deleted_at IS NULL ORDER BY creat
 
 tombstoneWater:
 UPDATE water_entries SET deleted_at = :at, updated_at = :at WHERE id = :id;
+
+selectWaterAnyById:
+SELECT * FROM water_entries WHERE id = ?;

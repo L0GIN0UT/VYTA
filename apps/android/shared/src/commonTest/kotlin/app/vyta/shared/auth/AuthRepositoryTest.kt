@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -271,6 +272,78 @@ class AuthRepositoryTest {
             (1..5).map { async { fixture.api.me() } }.awaitAll()
             assertEquals(1, fixture.count("/v1/auth/refresh"))
             assertEquals("refresh-old", fixture.store.session?.refreshToken)
+        }
+
+    @Test
+    fun loginAndRegisterHandOverToTheLocalDataGuardBeforeRequestingSync() =
+        runTest {
+            val fixture = AuthFixture(InMemoryTokenStore()) { json(sessionJson("acc", "ref")) }
+
+            assertIs<AuthResult.Success<User>>(fixture.repository.login("a@b.ru", "x"))
+            assertEquals(listOf("onLogin(u-1)", "requestSync"), fixture.journal)
+            assertEquals("acc", fixture.store.session?.accessToken)
+
+            fixture.journal.clear()
+            assertIs<AuthResult.Success<User>>(fixture.repository.register(goodCode, "a@b.ru", goodPassword))
+            assertEquals(listOf("onLogin(u-1)", "requestSync"), fixture.journal)
+        }
+
+    @Test
+    fun theGuardDecidesBeforeTheSessionStartsAndAFailureLeavesNoSession() =
+        runTest {
+            val fixture =
+                AuthFixture(
+                    InMemoryTokenStore(),
+                    guardFailure = IllegalStateException("disk full"),
+                ) { json(sessionJson("acc", "ref")) }
+
+            val result = fixture.repository.login("a@b.ru", "x")
+
+            assertIs<AuthResult.Failure>(result)
+            assertNull(fixture.store.session, "no token may be kept without an ownership decision")
+            assertEquals(SessionState.SignedOut, fixture.repository.currentUser.value)
+            assertEquals(listOf("onLogin(u-1)"), fixture.journal, "no sync was requested")
+        }
+
+    @Test
+    fun awaitRestoredSuspendsUntilRestoreHasFinishedEvenWhenItFails() =
+        runTest {
+            val fixture = AuthFixture(InMemoryTokenStore(storedSession())) { error("unused") }
+            val waiter = async { fixture.repository.awaitRestored() }
+            runCurrent()
+            assertEquals(false, waiter.isCompleted)
+
+            fixture.repository.restore()
+
+            waiter.await()
+            assertEquals(true, waiter.isCompleted)
+        }
+
+    @Test
+    fun aLoginThatCannotPrepareLocalDataRevokesTheNewRefreshTokenBestEffort() =
+        runTest {
+            val fixture =
+                AuthFixture(InMemoryTokenStore(), guardFailure = IllegalStateException("disk full")) { request ->
+                    if (request.url.encodedPath == "/v1/auth/logout") respond204() else json(sessionJson("acc", "ref"))
+                }
+
+            fixture.repository.login("a@b.ru", "x")
+
+            assertEquals(1, fixture.count("/v1/auth/logout"))
+        }
+
+    @Test
+    fun failedLoginAndLogoutNeverTouchTheGuardOrTheScheduler() =
+        runTest {
+            val rejected =
+                AuthFixture(InMemoryTokenStore()) { problem(HttpStatusCode.Unauthorized, "invalid_credentials") }
+            rejected.repository.login("a@b.ru", "x")
+            assertEquals(emptyList(), rejected.journal)
+
+            val loggedIn = AuthFixture(InMemoryTokenStore(storedSession())) { respond204() }
+            loggedIn.repository.restore()
+            loggedIn.repository.logout()
+            assertEquals(emptyList(), loggedIn.journal)
         }
 }
 

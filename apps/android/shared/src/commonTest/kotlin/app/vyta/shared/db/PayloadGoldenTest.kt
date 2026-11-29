@@ -88,13 +88,13 @@ class PayloadGoldenTest {
                 nutrientsSnapshot = Nutrients(555.0, 19.5, 10.5, 90.0, fiber = 15.0),
                 status = "confirmed",
                 createdAt = 1,
-                updatedAt = 2,
+                updatedAt = 3,
                 deletedAt = 3,
             )
         assertEquals(
             """{"id":"e1","date":"2026-03-10","meal_slot":"lunch","food_id":"f1","grams":150.0,""" +
                 """"nutrients_snapshot":{"kcal":555.0,"protein":19.5,"fat":10.5,"carbs":90.0,"fiber":15.0},""" +
-                """"status":"confirmed","created_at":1,"updated_at":2,"deleted_at":3}""",
+                """"status":"confirmed","created_at":1,"updated_at":3,"deleted_at":3}""",
             VytaJson.encodeToString(DiaryEntryPayload.serializer(), payload),
         )
     }

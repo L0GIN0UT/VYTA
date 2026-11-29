@@ -1,7 +1,7 @@
 CREATE TABLE recipes (
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
-    cooked_weight_g REAL NOT NULL CHECK (cooked_weight_g > 0),
+    cooked_weight_g REAL NOT NULL CHECK (cooked_weight_g > 0 AND cooked_weight_g <= 50000),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
@@ -42,3 +42,6 @@ SELECT * FROM recipe_items WHERE recipe_id = ?;
 
 selectItems:
 SELECT * FROM recipe_items WHERE deleted_at IS NULL ORDER BY recipe_id, id;
+
+selectRecipeItemAnyById:
+SELECT * FROM recipe_items WHERE id = ?;

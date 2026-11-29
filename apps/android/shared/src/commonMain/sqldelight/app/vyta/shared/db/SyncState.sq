@@ -9,3 +9,6 @@ SELECT value FROM sync_state WHERE key = ?;
 
 upsertState:
 INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?);
+
+deleteState:
+DELETE FROM sync_state WHERE key = ?;

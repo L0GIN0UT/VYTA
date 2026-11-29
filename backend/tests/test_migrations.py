@@ -68,6 +68,8 @@ async def test_auth_schema_matches_models_and_roundtrips(clean_db: str) -> None:
                     )
                 )
             ).scalar_one()
+        auth_tables = {"users", "invites", "refresh_tokens"}
+        fks = {fk for fk in fks if fk[0] in auth_tables}
         assert fks == {
             ("invites", "created_by", "c"),
             ("invites", "used_by", "c"),
@@ -89,7 +91,8 @@ async def test_auth_schema_matches_models_and_roundtrips(clean_db: str) -> None:
 
         await alembic_downgrade("0001")
         assert await _scalar(engine, "SELECT to_regclass('public.users') IS NULL") is True
-        for enum in ("user_role", "user_status"):
+        assert await _scalar(engine, "SELECT to_regclass('public.diary_entries') IS NULL") is True
+        for enum in ("user_role", "user_status", "food_source", "food_status"):
             type_sql = "SELECT count(*) FROM pg_type WHERE typname = :n"
             assert await _scalar(engine, type_sql, n=enum) == 0
         assert await _scalar(engine, CITEXT_COUNT) == 0
@@ -209,3 +212,159 @@ async def test_refresh_token_checks_and_rotation_uniqueness(
         await s.commit()
     await assert_rejected(_token(admin, now, revoked_at=now, replaced_by=parent_id))
     assert other_id != parent_id
+
+
+SYNC_TABLES = {
+    "diary_entries": ("user_id", "id"),
+    "diary_days": ("user_id", "date"),
+    "water_entries": ("user_id", "id"),
+    "meal_slots": ("user_id", "key"),
+    "recipes": ("user_id", "id"),
+    "recipe_items": ("user_id", "id"),
+    "favorites": ("user_id", "food_id"),
+    "sync_ops": ("user_id", "op_id"),
+    "user_sync_state": ("user_id",),
+    "foods": ("id",),
+    "food_units": ("id",),
+}
+
+
+async def test_sync_schema_keys_and_downgrade_to_0002(clean_db: str) -> None:
+    engine = create_async_engine(clean_db, poolclass=NullPool)
+    try:
+        await alembic_upgrade()
+        async with engine.connect() as conn:
+            pks = {
+                r[0]: tuple(r[1])
+                for r in await conn.execute(
+                    text(
+                        "SELECT c.conrelid::regclass::text, array_agg(a.attname ORDER BY k.ord) "
+                        "FROM pg_constraint c "
+                        "CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord) "
+                        "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum "
+                        "WHERE c.contype = 'p' GROUP BY c.conrelid"
+                    )
+                )
+            }
+            cascades = {
+                (r[0], r[1]): r[2]
+                for r in await conn.execute(
+                    text(
+                        "SELECT conrelid::regclass::text, confrelid::regclass::text, "
+                        "confdeltype::text FROM pg_constraint WHERE contype = 'f' "
+                        "AND confrelid IN ('users'::regclass, 'foods'::regclass)"
+                    )
+                )
+            }
+        for table, key in SYNC_TABLES.items():
+            assert pks[table] == key, table
+        assert cascades[("foods", "users")] == "n"  # catalog row outlives its author
+        assert cascades[("food_units", "foods")] == "c"
+        for table in SYNC_TABLES:
+            if table not in {"foods", "food_units"}:
+                assert cascades[(table, "users")] == "c", table
+
+        await alembic_downgrade("0002")
+        assert await _scalar(engine, "SELECT to_regclass('public.foods') IS NULL") is True
+        assert await _scalar(engine, "SELECT to_regclass('public.users') IS NOT NULL") is True
+        await alembic_upgrade()
+        await asyncio.to_thread(command.check, _alembic_config())
+    finally:
+        await engine.dispose()
+
+
+async def test_sync_checks_reject_bad_rows(api_app: FastAPI, admin: User) -> None:
+    uid = str(admin.id)
+    op_id = "00000000-0000-7000-8000-000000000001"
+    base = (
+        "INSERT INTO {table} (user_id, {cols}, server_seq, last_op_id, updated_at) "
+        "VALUES (CAST(:u AS uuid), {vals}, 1, CAST(:o AS uuid), {upd})"
+    )
+    entry_cols = "id, date, meal_slot, grams, status, created_at"
+    entry_vals = "gen_random_uuid(), '2026-03-10', 'lunch', {grams}, '{status}', 1"
+    bad_inserts = [
+        base.format(
+            table="diary_entries",
+            cols=entry_cols,
+            vals=entry_vals.format(grams=0, status="draft"),
+            upd=1,
+        ),
+        base.format(
+            table="diary_entries",
+            cols=entry_cols,
+            vals=entry_vals.format(grams=5001, status="draft"),
+            upd=1,
+        ),
+        base.format(  # confirmed without source/snapshot
+            table="diary_entries",
+            cols=entry_cols,
+            vals=entry_vals.format(grams=10, status="confirmed"),
+            upd=1,
+        ),
+        base.format(  # updated_at < created_at
+            table="diary_entries",
+            cols=entry_cols,
+            vals=entry_vals.format(grams=10, status="draft"),
+            upd=0,
+        ),
+        base.format(
+            table="water_entries",
+            cols="id, date, ml, created_at",
+            vals="gen_random_uuid(), '2026-03-10', 0, 1",
+            upd=1,
+        ),
+        base.format(
+            table="meal_slots",
+            cols="key, name, sort_order, default_minute, hidden",
+            vals="'k', '  ', 0, 0, false",
+            upd=1,
+        ),
+        base.format(
+            table="meal_slots",
+            cols="key, name, sort_order, default_minute, hidden",
+            vals="'k', 'n', 0, 1440, false",
+            upd=1,
+        ),
+        base.format(
+            table="recipes",
+            cols="id, name, cooked_weight_g, created_at",
+            vals="gen_random_uuid(), 'n', 0, 1",
+            upd=1,
+        ),
+        base.format(  # deleted_at must equal updated_at
+            table="favorites",
+            cols="food_id, deleted_at",
+            vals="gen_random_uuid(), 5",
+            upd=6,
+        ),
+    ]
+    for sql in bad_inserts:
+        async with api_app.state.engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(text(sql), {"u": uid, "o": op_id})
+
+    food_sql = (
+        "INSERT INTO foods (id, name, kcal, protein, fat, carbs, fiber, sugar, source, status, "
+        "created_at, updated_at, server_seq, last_op_id) VALUES (gen_random_uuid(), 'f', {k}, "
+        "{p}, {f}, {c}, {fi}, {s}, '{src}', 'pending', 1, 1, {sq}, {lo})"
+    )
+
+    def render(**v: Any) -> str:
+        user = v["src"] == "user"  # user foods must be synced (seq + op), others never are
+        return food_sql.format(
+            sq=1 if user else "NULL", lo="gen_random_uuid()" if user else "NULL", **v
+        )
+
+    implausible = [
+        {"k": 903, "p": 0, "f": 0, "c": 0, "fi": "NULL", "s": "NULL", "src": "user"},
+        {"k": 100, "p": 50, "f": 40, "c": 20, "fi": "NULL", "s": "NULL", "src": "user"},
+        {"k": 100, "p": 1, "f": 1, "c": 5, "fi": "NULL", "s": 6, "src": "user"},
+        {"k": -1, "p": 0, "f": 0, "c": 0, "fi": "NULL", "s": "NULL", "src": "off"},
+    ]
+    for values in implausible:
+        async with api_app.state.engine.connect() as conn:
+            with pytest.raises(IntegrityError):
+                await conn.execute(text(render(**values)))
+    # Catalog (non-user) rows may be implausible: upstream data is noisy.
+    async with api_app.state.engine.begin() as conn:
+        await conn.execute(text(render(k=950, p=0, f=0, c=0, fi="NULL", s="NULL", src="off")))

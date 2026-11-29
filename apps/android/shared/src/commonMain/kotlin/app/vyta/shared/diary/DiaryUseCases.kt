@@ -10,7 +10,9 @@ import app.vyta.shared.common.notFound
 import app.vyta.shared.food.ComputeRecipePer100
 import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.Limits
+import app.vyta.shared.food.NutrientPlausibility
 import app.vyta.shared.food.Nutrients
+import app.vyta.shared.food.Recipe
 import app.vyta.shared.food.RecipeRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.DateTimeUnit
@@ -117,8 +119,14 @@ class AddDiaryEntry(
             }
 
             is EntryTarget.OfRecipe -> {
-                recipes.get(target.recipeId)?.let { computeRecipePer100(it) } ?: notFound("recipe", target.recipeId)
+                recipes.get(target.recipeId)?.let { recipePer100(it) } ?: notFound("recipe", target.recipeId)
             }
+        }
+
+    /** Refuses recipes saved before plausibility became a hard rule: their per-100 g values are impossible. */
+    private suspend fun recipePer100(recipe: Recipe): DomainResult<Nutrients> =
+        computeRecipePer100(recipe).flatMap { per100 ->
+            if (NutrientPlausibility.violation(per100) != null) invalid("recipe") else DomainResult.Success(per100)
         }
 
     private fun build(
@@ -247,14 +255,12 @@ class CopyDiaryEntries(
     }
 }
 
-private const val MAX_WATER_STEP_ML = 5000
-
 class AddWater(
     private val diary: DiaryRepository,
 ) {
     /** Returns the new water entry. */
     suspend operator fun invoke(date: LocalDate, ml: Int): DomainResult<WaterEntry> =
-        if (ml in 1..MAX_WATER_STEP_ML) DomainResult.Success(diary.addWater(date, ml)) else invalid("ml")
+        if (ml in 1..Limits.MAX_WATER_ML) DomainResult.Success(diary.addWater(date, ml)) else invalid("ml")
 }
 
 /** Undoes the most recent water entry of the day (tombstone). */

@@ -42,6 +42,7 @@ class TestEnv {
     val slots = SqlDelightMealSlotRepository(database, outboxWriter, ids, clock, dispatcher)
     val guard = SqlDelightLocalDataGuard(database, dispatcher)
     val syncState = SqlDelightSyncStateStore(database, dispatcher)
+    val gate = MealSlotEditGate(guard, syncState)
 
     val computeRecipePer100 = ComputeRecipePer100(foods)
     val saveFood = SaveManualFood(foods, guard, ids, clock)

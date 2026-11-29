@@ -120,6 +120,8 @@ def make_settings(database_url: str, **overrides: object) -> Settings:
         # High limits so ordinary tests are not throttled; rate-limit tests override these.
         "LOGIN_RATE_LIMIT": 1000,
         "REGISTER_RATE_LIMIT": 1000,
+        "SYNC_PUSH_RATE_LIMIT": 100_000,
+        "SYNC_PULL_RATE_LIMIT": 100_000,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
@@ -158,3 +160,22 @@ async def admin_h(api: httpx.AsyncClient, admin: User) -> dict[str, str]:
     resp = await api.post("/v1/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD})
     assert resp.status_code == 200
     return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+async def _login_headers(api: httpx.AsyncClient, app: FastAPI, email: str) -> dict[str, str]:
+    from tests.helpers import PASSWORD, make_user
+
+    await make_user(app, email)
+    resp = await api.post("/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert resp.status_code == 200, resp.text
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+@pytest.fixture
+async def alice_h(api: httpx.AsyncClient, api_app: FastAPI) -> dict[str, str]:
+    return await _login_headers(api, api_app, "alice@example.com")
+
+
+@pytest.fixture
+async def bob_h(api: httpx.AsyncClient, api_app: FastAPI) -> dict[str, str]:
+    return await _login_headers(api, api_app, "bob@example.com")
