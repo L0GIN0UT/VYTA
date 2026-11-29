@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
@@ -94,10 +95,10 @@ private val FieldBorderWidth = 1.5.dp
 private val ButtonBorderWidth = 1.dp
 private val FormRowHeight = 80.dp
 private val FormValueWidth = 104.dp
-private val FormValueMinSize = 20.sp
+private val FormValueMinSize = 16.sp
 private const val STACK_LABEL_FONT_SCALE = 1.3f
 private val FormValueSize = 32.sp
-private val FormUnitSize = 14.sp
+private val FormUnitSize = 0.44.em
 
 /**
  * Tap-to-type for a stepper: tapping the value opens a numeric field; the typed number is clamped into
@@ -173,7 +174,7 @@ fun VytaStepper(
             onClick = onDecrement,
         )
         val valueModifier =
-            valueSemantics.then(if (formRow) Modifier.width(FormValueWidth) else Modifier.weight(1f))
+            valueSemantics.then(if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f))
         when {
             editing && typing != null -> {
                 StepperValueEditor(
@@ -182,7 +183,7 @@ fun VytaStepper(
                     hero = hero,
                     typing = typing,
                     onDone = { editing = false },
-                    modifier = if (formRow) Modifier.width(FormValueWidth) else Modifier.weight(1f),
+                    modifier = if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f),
                 )
             }
 
@@ -561,6 +562,40 @@ private fun StepperPreview() {
                 rangeInfo = ProgressBarRangeInfo(10250f, 0f..10_250f),
                 size = VytaStepperSize.Compact,
                 canIncrement = false,
+            )
+        }
+    }
+}
+
+/** Labelled form rows with the widest realistic values; the 200 % variant checks the stacked layout. */
+@VytaPreviews
+@Composable
+private fun LabelledStepperPreview() {
+    VytaPreviewSurface {
+        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
+            VytaStepper(
+                label = "Вес сейчас",
+                valueText = "115,0",
+                unit = "кг",
+                decrementDescription = "Меньше на 100 граммов",
+                incrementDescription = "Больше на 100 граммов",
+                onDecrement = {},
+                onIncrement = {},
+                rangeInfo = ProgressBarRangeInfo(115f, 30f..300f),
+                size = VytaStepperSize.Compact,
+                showLabel = true,
+            )
+            VytaStepper(
+                label = "Рост",
+                valueText = "180",
+                unit = "см",
+                decrementDescription = "Меньше на сантиметр",
+                incrementDescription = "Больше на сантиметр",
+                onDecrement = {},
+                onIncrement = {},
+                rangeInfo = ProgressBarRangeInfo(180f, 120f..230f),
+                size = VytaStepperSize.Compact,
+                showLabel = true,
             )
         }
     }

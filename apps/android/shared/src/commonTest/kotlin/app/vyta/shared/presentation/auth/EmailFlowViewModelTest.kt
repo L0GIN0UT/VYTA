@@ -257,7 +257,7 @@ class EmailFlowViewModelTest {
         }
 
     @Test
-    fun resendingGivesAFreshCodeAndRestartsTheTimer() =
+    fun resendingClearsTheFieldRestartsTheTimerAndKeepsTheSpentAttempts() =
         runVmTest {
             val vm = register()
             vm.toCodeStep()
@@ -269,7 +269,7 @@ class EmailFlowViewModelTest {
             val code = vm.current.code
             assertEquals("", code.digits)
             assertEquals(CodeProblem.NONE, code.problem)
-            assertEquals(5, code.attemptsLeft)
+            assertEquals(4, code.attemptsLeft)
             assertEquals(60, code.resendSecondsLeft)
             assertTrue(code.resent)
 

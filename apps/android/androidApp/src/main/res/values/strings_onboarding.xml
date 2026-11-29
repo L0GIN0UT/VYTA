@@ -175,7 +175,7 @@
   <string name="floor_limit_hard">Меньше %1$s ккал мы не предлагаем.</string>
   <string name="floor_compare_label">С нормой %1$s ккал</string>
   <string name="floor_compare_loss">темп около −%1$s кг в неделю</string>
-  <string name="floor_compare_grow">вес будет расти примерно на +%1$s кг в неделю</string>
+  <string name="floor_compare_grow">вес будет расти примерно на %1$s кг в неделю</string>
   <string name="floor_compare_hold">вес будет держаться или медленно расти</string>
   <string name="floor_choose">Выбрать %1$s ккал</string>
   <string name="floor_keep">Оставить %1$s ккал</string>

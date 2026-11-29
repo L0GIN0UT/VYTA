@@ -104,7 +104,7 @@
   <string name="code_resend">Отправить код ещё раз</string>
   <string name="code_resend_new">Отправить новый код</string>
   <string name="code_resend_in">Отправить код ещё раз через %1$s</string>
-  <string name="code_resent">Новый код отправлен на %1$s · старый больше не действует</string>
+  <string name="code_resent">Если адрес верный, новый код уже в пути</string>
   <string name="code_spam_hint">Письмо не пришло? Проверьте «Спам» или запросите код ещё раз</string>
   <string name="code_change_email">Изменить почту</string>
 

@@ -282,10 +282,17 @@ class EmailFlowViewModel(
 
     // --- code step ----------------------------------------------------------------------------------------------
 
-    private fun onCodeSent() {
+    /**
+     * A code was requested. The server answers 202 whether or not it sent one, so a re-request keeps the attempts
+     * already spent; only a code that was dead or expired starts the count over (the user has to be able to try).
+     */
+    private fun onCodeSent(keepAttempts: Boolean = false) {
         codeSentAtMillis = clock.nowMillis()
         lockTimer?.cancel()
-        mutableState.update { it.copy(code = CodeState(resendSecondsLeft = RESEND_COOLDOWN_SECONDS)) }
+        val attempts = if (keepAttempts) mutableState.value.code.attemptsLeft else MAX_CODE_ATTEMPTS
+        mutableState.update {
+            it.copy(code = CodeState(attemptsLeft = attempts, resendSecondsLeft = RESEND_COOLDOWN_SECONDS))
+        }
         startResendTimer(RESEND_COOLDOWN_SECONDS)
     }
 
@@ -336,14 +343,14 @@ class EmailFlowViewModel(
                 .size
                 .coerceAtMost(old.length - prefix)
         val insertion = prefix + suffix == old.length && text.length > old.length
-        return if (insertion) {
-            onlyDigits(text.substring(prefix, text.length - suffix))
-        } else if (text ==
-            old
-        ) {
-            ""
-        } else {
-            onlyDigits(text)
+        // A full replacement shares at most a digit or two with the old code by chance at its edges. Anything with
+        // more in common (a selection typed over from the keyboard) would mix old and new digits, so it counts as
+        // nothing typed.
+        val replacement = prefix + suffix <= MAX_CHANCE_OVERLAP && text != old
+        return when {
+            insertion -> onlyDigits(text.substring(prefix, text.length - suffix))
+            replacement -> onlyDigits(text)
+            else -> ""
         }
     }
 
@@ -453,7 +460,8 @@ class EmailFlowViewModel(
                 if (mutableState.value.step != EmailFlowStep.CODE) return@launch
                 when (result) {
                     is AuthResult.Success -> {
-                        onCodeSent()
+                        val spent = mutableState.value.code.problem
+                        onCodeSent(keepAttempts = spent != CodeProblem.DEAD && spent != CodeProblem.EXPIRED)
                         editCode { copy(resent = true) }
                     }
 
@@ -550,6 +558,7 @@ class EmailFlowViewModel(
         const val RESEND_COOLDOWN_SECONDS = 60
         private const val CODE_TTL_MILLIS = 15 * 60_000L
         private const val LOCK_DEFAULT_SECONDS = 3_600L
+        private const val MAX_CHANCE_OVERLAP = 2
         private const val ONE_SECOND_MILLIS = 1_000L
         private const val MILLIS_PER_SECOND = ONE_SECOND_MILLIS
         private const val DRAFT_KEY = "email_flow_draft"

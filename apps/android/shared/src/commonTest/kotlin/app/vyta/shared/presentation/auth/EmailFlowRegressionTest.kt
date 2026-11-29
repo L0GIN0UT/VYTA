@@ -300,4 +300,29 @@ class EmailFlowRegressionTest {
             vm.onEvent(EmailFlowEvent.SubmitStart)
             assertEquals(StartBanner.Cooldown(30), vm.current.start.banner)
         }
+
+    @Test
+    fun aSelectionTypedOverPartOfAnOutdatedCodeMixesNothing() =
+        runVmTest {
+            val vm = register()
+            vm.toCodeStep()
+            auth.registerVerifyResult = AuthResult.Failure(AuthError.CodeInvalid)
+            vm.onEvent(EmailFlowEvent.CodeChanged("111111"))
+            val verifies = auth.calls.count { it.startsWith("registerVerify") }
+            vm.onEvent(EmailFlowEvent.CodeChanged("111222"))
+            assertEquals("", vm.current.code.digits)
+            assertEquals(verifies, auth.calls.count { it.startsWith("registerVerify") })
+        }
+
+    @Test
+    fun aPlainResendKeepsTheSpentAttempts() =
+        runVmTest {
+            val vm = register()
+            vm.toCodeStep()
+            auth.registerVerifyResult = AuthResult.Failure(AuthError.CodeInvalid)
+            vm.onEvent(EmailFlowEvent.CodeChanged("111111"))
+            advanceTimeBy(60_001)
+            vm.onEvent(EmailFlowEvent.Resend)
+            assertEquals(4, vm.current.code.attemptsLeft)
+        }
 }
