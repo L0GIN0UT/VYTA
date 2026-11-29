@@ -50,8 +50,8 @@ interface AuthRepository {
  * to this user (adopt, keep or wipe) BEFORE the session starts, and only then is a sync requested, so no
  * push can mix two accounts. Both steps wait for a running sync of the previous session ([SyncLock]).
  */
-@Suppress("LongParameterList") // injected collaborators
-@Suppress("TooManyFunctions")
+// LongParameterList: injected collaborators; TooManyFunctions: one method per auth endpoint of the contract.
+@Suppress("LongParameterList", "TooManyFunctions")
 class DefaultAuthRepository(
     private val api: AuthApi,
     private val sessions: SessionManager,
