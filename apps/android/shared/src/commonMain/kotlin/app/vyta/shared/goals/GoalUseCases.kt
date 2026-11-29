@@ -29,19 +29,18 @@ class SavePlan(
     private val ids: IdGenerator,
     private val config: GoalsConfig = GoalsConfig(),
 ) {
-    suspend operator fun invoke(input: PlanInput): DomainResult<SavePlanResult> {
-        val body = BodyProfile(input.sex, input.ageYears, input.heightCm, input.weightKg)
-        val calculated =
-            when (val result = calculate(input, body)) {
-                is PlanResult.Success -> result.plan
-                is PlanResult.Invalid -> return invalid(result.error.name.lowercase())
-                is PlanResult.Unsupported -> return invalid(PlanField.AGE_MINOR)
-            }
+    suspend operator fun invoke(input: PlanInput): DomainResult<SavePlanResult> =
+        when (val result = calculate(input)) {
+            is PlanResult.Success -> store(input, result.plan)
+            is PlanResult.Invalid -> invalid(result.error.name.lowercase())
+            is PlanResult.Unsupported -> invalid(PlanField.AGE_MINOR)
+        }
+
+    private suspend fun store(input: PlanInput, calculated: Plan): DomainResult<SavePlanResult> {
         val target = if (calculated.goalType == GoalType.MAINTAIN) null else input.targetWeightKg
         if (target != null && !isValidTarget(calculated.goalType, input.weightKg, target)) {
             return invalid(PlanField.TARGET_WEIGHT)
         }
-
         val now = clock.nowMillis()
         val today = clock.today()
         val plan = calculated.toSaved(ids.newId(), today, input, target, now)
@@ -50,9 +49,9 @@ class SavePlan(
         return DomainResult.Success(SavePlanResult(plan, calculated.warnings))
     }
 
-    private fun calculate(input: PlanInput, body: BodyProfile): PlanResult =
+    private fun calculate(input: PlanInput): PlanResult =
         PlanCalculator.initialPlan(
-            body,
+            BodyProfile(input.sex, input.ageYears, input.heightCm, input.weightKg),
             input.activity,
             input.rateKgPerWeek,
             input.macros,
@@ -60,30 +59,39 @@ class SavePlan(
             config,
         )
 
-    private fun isValidTarget(type: GoalType, currentKg: Double, targetKg: Double): Boolean {
+    private fun isValidTarget(
+        type: GoalType,
+        currentKg: Double,
+        targetKg: Double,
+    ): Boolean {
         val inBounds = targetKg.isInRange(BodyProfile.MIN_WEIGHT_KG, BodyProfile.MAX_WEIGHT_KG)
         val rightSide = if (type == GoalType.CUT) targetKg < currentKg else targetKg > currentKg
         return inBounds && rightSide
     }
 
-    private fun Plan.toSaved(id: String, validFrom: LocalDate, input: PlanInput, target: Double?, now: Long) =
-        SavedPlan(
-            id = id,
-            validFrom = validFrom,
-            goalType = goalType,
-            rateKgPerWeek = input.rateKgPerWeek,
-            macros = input.macros,
-            bmr = bmr,
-            tdee = tdee,
-            kcalTarget = kcalTarget,
-            proteinG = proteinG,
-            fatG = fatG,
-            carbG = carbG,
-            belowFloorConfirmed = input.allowBelowFloor,
-            targetWeightKg = target,
-            createdAt = now,
-            updatedAt = now,
-        )
+    private fun Plan.toSaved(
+        id: String,
+        validFrom: LocalDate,
+        input: PlanInput,
+        target: Double?,
+        now: Long,
+    ) = SavedPlan(
+        id = id,
+        validFrom = validFrom,
+        goalType = goalType,
+        rateKgPerWeek = input.rateKgPerWeek,
+        macros = input.macros,
+        bmr = bmr,
+        tdee = tdee,
+        kcalTarget = kcalTarget,
+        proteinG = proteinG,
+        fatG = fatG,
+        carbG = carbG,
+        belowFloorConfirmed = input.allowBelowFloor,
+        targetWeightKg = target,
+        createdAt = now,
+        updatedAt = now,
+    )
 }
 
 /** The plan in force today; re-evaluated each time the flow is collected. */

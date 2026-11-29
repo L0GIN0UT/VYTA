@@ -1,8 +1,8 @@
 package app.vyta.shared.goals
 
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
-import kotlinx.datetime.DatePeriod
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

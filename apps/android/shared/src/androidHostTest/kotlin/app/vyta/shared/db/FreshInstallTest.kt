@@ -30,7 +30,13 @@ class FreshInstallTest {
         runTest {
             assertEquals(LoginDataOutcome.ADOPTED, env.guard.onLogin("user-a"))
 
-            assertEquals(4, env.slots.observeSlots().first().size)
+            assertEquals(
+                4,
+                env.slots
+                    .observeSlots()
+                    .first()
+                    .size,
+            )
         }
 
     @Test
@@ -40,7 +46,8 @@ class FreshInstallTest {
             val manual = ManualFoodInput(name = "Овсянка", per100 = Nutrients(370.0, 13.0, 7.0, 60.0))
             val food = env.saveFood(manual).successOrFail().food
 
-            val request = AddEntryRequest(DbTest.DAY, MealSlotKeys.LUNCH, EntryTarget.OfFood(food.id), Portion.Grams(100.0))
+            val request =
+                AddEntryRequest(DbTest.DAY, MealSlotKeys.LUNCH, EntryTarget.OfFood(food.id), Portion.Grams(100.0))
             val entry = env.addEntry(request).successOrFail()
 
             assertEquals(MealSlotKeys.LUNCH, entry.mealSlot)
@@ -53,6 +60,12 @@ class FreshInstallTest {
 
             env.guard.onLogin("user-a")
 
-            assertEquals(4, env.slots.observeSlots().first().size)
+            assertEquals(
+                4,
+                env.slots
+                    .observeSlots()
+                    .first()
+                    .size,
+            )
         }
 }

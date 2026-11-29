@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <style name="Theme.Vyta" parent="android:Theme.Material.Light.NoActionBar" />
+  <style name="Theme.Vyta" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/vyta_window_bg</item>
+    <item name="android:enforceNavigationBarContrast">false</item>
+  </style>
+
+  <!-- Applied to MainActivity: the system splash, then Theme.Vyta once the first frame is ready. -->
+  <style name="Theme.Vyta.Starting" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">@color/vyta_window_bg</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+    <item name="postSplashScreenTheme">@style/Theme.Vyta</item>
+  </style>
 </resources>

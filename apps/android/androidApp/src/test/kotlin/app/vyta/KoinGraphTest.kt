@@ -82,7 +82,10 @@ class KoinGraphTest {
             definitions.forEach { app.koin.get<Any>(it.primaryType, it.qualifier, viewModelParams[it.primaryType]) }
             val known = definitions.map { it.primaryType }.toSet()
             assertTrue(viewModelParams.keys.all { it in known }, "viewModelParams has entries for unknown types")
-            assertTrue(definitions.any { ViewModel::class.java.isAssignableFrom(it.primaryType.java) }, "no ViewModel in the graph")
+            assertTrue(
+                definitions.any { ViewModel::class.java.isAssignableFrom(it.primaryType.java) },
+                "no ViewModel in the graph",
+            )
         } finally {
             app.koin.get<CoroutineScope>(AppScope).cancel()
             app.close()

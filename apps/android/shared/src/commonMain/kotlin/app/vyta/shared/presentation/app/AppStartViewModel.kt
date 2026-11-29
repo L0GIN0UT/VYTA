@@ -40,7 +40,11 @@ class AppStartViewModel(
     private val currentPlan: ObserveCurrentPlan,
 ) : ViewModel() {
     val state: StateFlow<AppDestination> =
-        destinations().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), AppDestination.Loading)
+        destinations().stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            AppDestination.Loading,
+        )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun destinations(): Flow<AppDestination> =
@@ -50,9 +54,13 @@ class AppStartViewModel(
             emitAll(
                 auth.currentUser.flatMapLatest { session ->
                     when (session) {
-                        SessionState.SignedOut -> flowOf(AppDestination.Auth)
-                        is SessionState.SignedIn ->
+                        SessionState.SignedOut -> {
+                            flowOf(AppDestination.Auth)
+                        }
+
+                        is SessionState.SignedIn -> {
                             currentPlan().map { if (it == null) AppDestination.Onboarding else AppDestination.Main }
+                        }
                     }
                 },
             )

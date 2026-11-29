@@ -23,7 +23,8 @@ class AppStartViewModelTest {
     @AfterTest
     fun tearDown() = removeTestMain()
 
-    private fun viewModel(auth: FakeAuthRepository) = AppStartViewModel(auth, ObserveCurrentPlan(profiles, MutableClock()))
+    private fun viewModel(auth: FakeAuthRepository) =
+        AppStartViewModel(auth, ObserveCurrentPlan(profiles, MutableClock()))
 
     @Test
     fun staysLoadingUntilTheStoredSessionIsRestoredNeverFlashingTheAuthScreen() =

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app_name">VYTA</string>
-  <string name="home_title">VYTA — дневник питания</string>
-
+  <!-- Design-system components: day progress, macros. Feature copy lives in strings_<feature>.xml. -->
   <!-- Day progress (diary hero). Numbers are pre-formatted with NBSP grouping. -->
   <string name="day_progress_remaining_label">Осталось на сегодня</string>
   <string name="day_progress_remaining_label_past">Осталось</string>
@@ -36,4 +34,9 @@
     <item quantity="other">%1$s грамма</item>
   </plurals>
   <string name="macro_description">%1$s: %2$s из %3$s</string>
+
+  <!-- Dock (scan, photo, search) -->
+  <string name="dock_scan">Сканировать</string>
+  <string name="dock_photo">Фото</string>
+  <string name="dock_search">Поиск</string>
 </resources>

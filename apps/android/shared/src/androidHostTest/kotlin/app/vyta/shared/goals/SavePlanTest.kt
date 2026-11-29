@@ -23,6 +23,7 @@ class SavePlanTest {
     @AfterTest
     fun close() = env.close()
 
+    @Suppress("LongParameterList")
     private fun input(
         rate: Double = -0.5,
         weight: Double = 80.0,
@@ -83,7 +84,13 @@ class SavePlanTest {
             val second = env.savePlan(input(rate = -0.25, weight = 79.0)).successOrFail()
 
             assertEquals(listOf(second.plan), env.profiles.plans())
-            assertEquals(79.0, env.profiles.observeProfile().first()?.weightKg)
+            assertEquals(
+                79.0,
+                env.profiles
+                    .observeProfile()
+                    .first()
+                    ?.weightKg,
+            )
         }
 
     @Test
@@ -134,21 +141,35 @@ class SavePlanTest {
         runTest {
             assertEquals("target_weight", env.savePlan(input(rate = 0.25, weight = 70.0, target = 70.0)).invalidField())
             assertEquals("target_weight", env.savePlan(input(rate = 0.25, weight = 70.0, target = 65.0)).invalidField())
-            assertEquals(72.0, env.savePlan(input(rate = 0.25, weight = 70.0, target = 72.0)).successOrFail().plan.targetWeightKg)
+            assertEquals(
+                72.0,
+                env
+                    .savePlan(input(rate = 0.25, weight = 70.0, target = 72.0))
+                    .successOrFail()
+                    .plan.targetWeightKg,
+            )
         }
 
     @Test
     fun aTargetOutsideTheWeightBoundsOrNonFiniteIsRejected() =
         runTest {
             assertEquals("target_weight", env.savePlan(input(rate = -0.5, weight = 80.0, target = 20.0)).invalidField())
-            assertEquals("target_weight", env.savePlan(input(rate = 0.25, weight = 80.0, target = 400.0)).invalidField())
+            assertEquals(
+                "target_weight",
+                env.savePlan(input(rate = 0.25, weight = 80.0, target = 400.0)).invalidField(),
+            )
             assertEquals("target_weight", env.savePlan(input(rate = -0.5, target = Double.NaN)).invalidField())
         }
 
     @Test
     fun aTargetIsOptionalForCutAndGain() =
         runTest {
-            assertNull(env.savePlan(input(rate = -0.5, target = null)).successOrFail().plan.targetWeightKg)
+            assertNull(
+                env
+                    .savePlan(input(rate = -0.5, target = null))
+                    .successOrFail()
+                    .plan.targetWeightKg,
+            )
         }
 
     @Test

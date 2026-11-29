@@ -31,7 +31,13 @@ class AppBootstrapTest {
             AppBootstrap(auth, recording) { auth.journal += "sync-start" }.run()
 
             assertEquals(listOf("seed", "restore", "sync-start"), auth.journal)
-            assertEquals(4, env.slots.observeSlots().first().size)
+            assertEquals(
+                4,
+                env.slots
+                    .observeSlots()
+                    .first()
+                    .size,
+            )
         }
 
     @Test

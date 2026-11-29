@@ -49,7 +49,13 @@ class LocalDataGuardTest : DbTest() {
             env.guard.onLogin("user-a")
 
             assertEquals(1, env.profiles.plans().size)
-            assertEquals(62.0, env.profiles.observeProfile().first()?.weightKg)
+            assertEquals(
+                62.0,
+                env.profiles
+                    .observeProfile()
+                    .first()
+                    ?.weightKg,
+            )
         }
 
     @Test

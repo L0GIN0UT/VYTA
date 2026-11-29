@@ -2,33 +2,13 @@ package app.vyta.shared.presentation
 
 import app.vyta.shared.goals.GoalType
 import app.vyta.shared.goals.MacroSettings
-import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavedPlan
-import app.vyta.shared.goals.UserProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
-
-/** Plan storage reduced to what the presentation tests need: one plan valid from the epoch, or none. */
-class FakeProfileRepository : ProfileRepository {
-    val plan = MutableStateFlow<SavedPlan?>(null)
-
-    override fun observeProfile(): Flow<UserProfile?> = MutableStateFlow(null)
-
-    override fun observePlanFor(date: LocalDate): Flow<SavedPlan?> = plan.map { it }
-
-    override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
-
-    override suspend fun save(profile: UserProfile, plan: SavedPlan) {
-        this.plan.value = plan
-    }
-}
 
 fun aPlan() =
     SavedPlan(

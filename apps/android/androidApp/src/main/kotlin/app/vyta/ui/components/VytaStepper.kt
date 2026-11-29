@@ -4,6 +4,9 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,22 +15,43 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,6 +63,8 @@ import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.heroAutoSize
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val HeroIconSize = 24.dp
 private val CompactIconSize = 20.dp
@@ -46,16 +72,30 @@ private val HeroUnitGap = 6.dp
 private val FieldBorderWidth = 1.5.dp
 
 /**
- * Numeric stepper: [-] value [+]. Stateless; the caller owns the value and its formatting
- * (decimal comma, NBSP grouping via NumberFormat).
+ * Tap-to-type for a stepper: tapping the value opens a numeric field; the typed number is clamped into
+ * [min]..[max] and reported through [onValue]. Text that is not a number keeps the old value.
+ */
+data class VytaStepperTyping(
+    val min: Double,
+    val max: Double,
+    val onValue: (Double) -> Unit,
+    /** Spoken action of the value ("Ввести значение"). */
+    val actionDescription: String,
+)
+
+/**
+ * Numeric stepper: [-] value [+]. Stateless apart from the transient "typing" mode; the caller owns the value
+ * and its formatting (decimal comma, NBSP grouping via NumberFormat).
  *
  * Accessibility: the value is a single node with range semantics, so TalkBack announces it as an
  * adjustable control and swipe up/down calls [onIncrement]/[onDecrement]. The buttons keep 48 dp targets.
+ * Pressing and holding a button repeats the step, faster the longer it is held (see [StepperRepeat]).
  *
  * @param label what is being adjusted, spoken by screen readers ("Вес, килограммов").
  * @param valueText already formatted value ("78,4").
  * @param unit short unit shown next to the value ("кг"); empty to hide.
  * @param rangeInfo current/range for the adjustable semantics.
+ * @param typing enables tap-to-type on the value; null keeps the value read-only.
  */
 @Composable
 fun VytaStepper(
@@ -71,8 +111,10 @@ fun VytaStepper(
     size: VytaStepperSize = VytaStepperSize.Hero,
     canDecrement: Boolean = true,
     canIncrement: Boolean = true,
+    typing: VytaStepperTyping? = null,
 ) {
     val hero = size == VytaStepperSize.Hero
+    var editing by rememberSaveable { mutableStateOf(false) }
     val valueSemantics =
         Modifier.semantics(mergeDescendants = true) {
             contentDescription = label
@@ -99,10 +141,25 @@ fun VytaStepper(
             enabled = canDecrement,
             onClick = onDecrement,
         )
-        if (hero) {
-            HeroValue(valueText, unit, valueSemantics.then(Modifier.weight(1f)))
-        } else {
-            CompactValue(valueText, unit, valueSemantics.then(Modifier.weight(1f)))
+        val valueModifier = valueSemantics.then(Modifier.weight(1f))
+        when {
+            editing && typing != null -> {
+                StepperValueEditor(
+                    initialText = StepperInput.editableText(valueText),
+                    hero = hero,
+                    typing = typing,
+                    onDone = { editing = false },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            hero -> {
+                HeroValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
+            }
+
+            else -> {
+                CompactValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
+            }
         }
         StepperButton(
             icon = R.drawable.ic_ph_plus,
@@ -113,6 +170,13 @@ fun VytaStepper(
         )
     }
 }
+
+private fun VytaStepperTyping?.tapToType(onTap: () -> Unit): Modifier =
+    if (this == null) {
+        Modifier
+    } else {
+        Modifier.clickable(onClickLabel = actionDescription, role = Role.Button, onClick = onTap)
+    }
 
 @Composable
 private fun HeroValue(
@@ -172,6 +236,57 @@ private fun CompactValue(
     }
 }
 
+/** Numeric field that replaces the value while typing; commits on "Done" or when focus is lost. */
+@Composable
+private fun StepperValueEditor(
+    initialText: String,
+    hero: Boolean,
+    typing: VytaStepperTyping,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VytaTheme.colors
+    var text by rememberSaveable { mutableStateOf(initialText) }
+    val focusRequester = remember { FocusRequester() }
+    var hadFocus by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    val commit = {
+        if (!finished) {
+            finished = true
+            StepperInput.parse(text, typing.min, typing.max)?.let(typing.onValue)
+            onDone()
+        }
+    }
+    val style =
+        if (hero) {
+            MaterialTheme.typography.displayLarge
+        } else {
+            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+        }
+    BasicTextField(
+        value = text,
+        onValueChange = { text = it },
+        singleLine = true,
+        textStyle = style.copy(color = colors.ink, textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(colors.accent),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { commit() }),
+        modifier =
+            modifier
+                .heightIn(min = VytaSpacing.ButtonMedium)
+                .border(FieldBorderWidth, colors.accent, VytaShapes.Control)
+                .focusRequester(focusRequester)
+                .onFocusChanged {
+                    if (it.isFocused) {
+                        hadFocus = true
+                    } else if (hadFocus) {
+                        commit()
+                    }
+                },
+    )
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+}
+
 @Composable
 private fun StepperButton(
     @DrawableRes icon: Int,
@@ -189,9 +304,15 @@ private fun StepperButton(
                 .size(side)
                 .clip(RoundedCornerShape(radius))
                 .background(colors.surf2)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .repeatingClickable(enabled = enabled, onClick = onClick)
                 .semantics {
                     contentDescription = description
+                    role = Role.Button
+                    // Screen readers activate the button without pointer events.
+                    onClick(label = description) {
+                        if (enabled) onClick()
+                        enabled
+                    }
                 },
         contentAlignment = Alignment.Center,
     ) {
@@ -203,6 +324,36 @@ private fun StepperButton(
         )
     }
 }
+
+/**
+ * Click that repeats while the pointer stays down: one step at once, then after [StepperRepeat.HOLD_DELAY_MILLIS]
+ * more steps at a shortening interval. Restarts its gesture handling when [enabled] changes, which also stops a
+ * repeat that has reached its bound.
+ */
+private fun Modifier.repeatingClickable(enabled: Boolean, onClick: () -> Unit): Modifier =
+    composed {
+        val scope = rememberCoroutineScope()
+        val currentClick by rememberUpdatedState(onClick)
+        pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                awaitFirstDown().consume()
+                val repeat =
+                    scope.launch {
+                        currentClick()
+                        delay(StepperRepeat.HOLD_DELAY_MILLIS)
+                        var interval = StepperRepeat.START_INTERVAL_MILLIS
+                        while (true) {
+                            currentClick()
+                            delay(interval)
+                            interval = StepperRepeat.nextInterval(interval)
+                        }
+                    }
+                waitForUpOrCancellation()
+                repeat.cancel()
+            }
+        }
+    }
 
 @VytaPreviews
 @Composable
@@ -218,6 +369,7 @@ private fun StepperPreview() {
                 onDecrement = {},
                 onIncrement = {},
                 rangeInfo = ProgressBarRangeInfo(78.4f, 20f..300f),
+                typing = VytaStepperTyping(30.0, 300.0, {}, "Ввести вес"),
             )
             VytaStepper(
                 label = "Овсянка, граммов",
@@ -229,6 +381,7 @@ private fun StepperPreview() {
                 onIncrement = {},
                 rangeInfo = ProgressBarRangeInfo(250f, 0f..10_250f),
                 size = VytaStepperSize.Compact,
+                typing = VytaStepperTyping(0.0, 10_250.0, {}, "Ввести граммы"),
             )
             VytaStepper(
                 label = "Порция, граммов",

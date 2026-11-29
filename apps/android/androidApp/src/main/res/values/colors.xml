@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Window and splash background; values mirror VytaColors.bg and accent (checked by a unit test). -->
+  <color name="vyta_window_bg">#F0F2EF</color>
+  <color name="vyta_splash_icon">#0E7C74</color>
+</resources>

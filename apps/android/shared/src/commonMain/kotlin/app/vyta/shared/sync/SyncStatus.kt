@@ -34,8 +34,16 @@ class ObserveSyncStatus(
     private val dispatcher: CoroutineDispatcher,
 ) {
     operator fun invoke(): Flow<SyncStatus> {
-        val pending = database.outboxQueries.countPending().asFlow().mapToOne(dispatcher)
-        val failed = database.outboxQueries.countDeadOrParked().asFlow().mapToOne(dispatcher)
+        val pending =
+            database.outboxQueries
+                .countPending()
+                .asFlow()
+                .mapToOne(dispatcher)
+        val failed =
+            database.outboxQueries
+                .countDeadOrParked()
+                .asFlow()
+                .mapToOne(dispatcher)
         val lastSuccess =
             database.syncStateQueries
                 .selectState(SyncStateStore.LAST_SUCCESS_AT)

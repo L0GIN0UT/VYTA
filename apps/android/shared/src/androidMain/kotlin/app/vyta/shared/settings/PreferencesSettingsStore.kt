@@ -36,8 +36,9 @@ class PreferencesSettingsStore(
             .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
             .map { prefs ->
                 AppSettings(
-                    themeMode = prefs[themeKey]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
-                        ?: ThemeMode.SYSTEM,
+                    themeMode =
+                        prefs[themeKey]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
+                            ?: ThemeMode.SYSTEM,
                     alwaysShowDetailedNutrients = prefs[detailedKey] ?: false,
                 )
             }

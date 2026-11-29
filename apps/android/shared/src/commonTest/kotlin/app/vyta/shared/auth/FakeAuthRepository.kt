@@ -27,10 +27,14 @@ class FakeAuthRepository(
 
     override suspend fun awaitRestored() = restored.await()
 
-    override suspend fun register(inviteCode: String, email: String, password: String): AuthResult<User> =
-        AuthResult.Failure(AuthError.Network)
+    override suspend fun register(
+        inviteCode: String,
+        email: String,
+        password: String,
+    ): AuthResult<User> = AuthResult.Failure(AuthError.Network)
 
-    override suspend fun login(email: String, password: String): AuthResult<User> = AuthResult.Failure(AuthError.Network)
+    override suspend fun login(email: String, password: String): AuthResult<User> =
+        AuthResult.Failure(AuthError.Network)
 
     override suspend fun logout() {
         state.value = SessionState.SignedOut

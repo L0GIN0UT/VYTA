@@ -29,7 +29,6 @@
   <string name="showcase_macro_of">из %1$s г</string>
   <string name="showcase_breakfast_time">8:40</string>
   <string name="showcase_lunch_time">13:15</string>
-  <string name="showcase_breakfast_description">Завтрак, 420 ккал, изменить</string>
   <string name="showcase_processing">Распознаём фото…</string>
   <string name="showcase_processing_hint">обычно до минуты · можно закрыть приложение, мы напишем, когда будет готово</string>
   <string name="showcase_cancel">Отменить</string>
@@ -48,6 +47,29 @@
   <string name="showcase_review">Проверить</string>
   <string name="showcase_empty">пока пусто</string>
   <string name="showcase_add">Добавить</string>
+  <string name="showcase_section_forms">Формы и навигация</string>
+  <string name="showcase_section_overlays">Листы и диалоги</string>
+  <string name="showcase_email_label">Почта</string>
+  <string name="showcase_email_value">demo@example.com</string>
+  <string name="showcase_password_label">Пароль</string>
+  <string name="showcase_password_hint">Ваш пароль</string>
+  <string name="showcase_password_error">Пароль слишком короткий: нужно минимум 8 символов</string>
+  <string name="showcase_password_show">Показать пароль</string>
+  <string name="showcase_password_hide">Скрыть пароль</string>
+  <string name="showcase_topbar_title">Овсянка на молоке с ягодами</string>
+  <string name="showcase_step_spoken">Шаг 2 из 4</string>
+  <string name="showcase_type_weight">Ввести вес</string>
+  <string name="showcase_repeat">Повторить</string>
+  <string name="showcase_repeat_description">Повторить вчерашний ужин</string>
+  <string name="showcase_dinner_title">Ужин · обычно в 19:30</string>
+  <string name="showcase_dinner_hint">Вчера: гречка с курицей 250 г, салат</string>
+  <string name="showcase_add_dinner">Добавить ужин</string>
+  <string name="showcase_sheet_title">Скоро</string>
+  <string name="showcase_sheet_message">Сканер штрихкодов появится в одном из ближайших обновлений.</string>
+  <string name="showcase_confirm_title">Удалить запись?</string>
+  <string name="showcase_confirm_message">Овсянка на молоке, 250 г исчезнет из завтрака.</string>
+  <string name="showcase_confirm_delete">Удалить</string>
+  <string name="showcase_ok">Понятно</string>
   <string name="showcase_footer">Только для отладки</string>
   <string name="showcase_edit">Изменить</string>
   <string name="showcase_cancel_description">Отменить распознавание обеда</string>
@@ -55,6 +77,5 @@
   <string name="showcase_pending_footer">обед считается…</string>
   <string name="showcase_pending_spoken">обед ещё считается</string>
   <string name="showcase_day_started">день только начался</string>
-  <string name="showcase_theme_label">Тема</string>
   <string name="showcase_scale_label">Масштаб шрифта</string>
 </resources>

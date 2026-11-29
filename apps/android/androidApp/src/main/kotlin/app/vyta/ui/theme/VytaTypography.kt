@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.vyta.R
 
@@ -55,7 +56,8 @@ private fun style(
 internal val VytaTypography: Typography =
     Typography(
         // Hero number (remaining kcal, weight on the weight sheet).
-        displayLarge = style(64.sp, WEIGHT_EXTRABOLD, (-1.9).sp, 64.sp),
+        // Relative line height: a fixed sp height would clip or float the digits at other font scales.
+        displayLarge = style(64.sp, WEIGHT_EXTRABOLD, (-1.9).sp, 1.0.em),
         displayMedium = style(40.sp, WEIGHT_EXTRABOLD, (-1.2).sp, 44.sp),
         displaySmall = style(26.sp, WEIGHT_EXTRABOLD, (-0.6).sp, 30.sp),
         // Screen title.
