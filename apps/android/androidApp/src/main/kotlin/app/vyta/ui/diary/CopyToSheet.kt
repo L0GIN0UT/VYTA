@@ -330,6 +330,7 @@ private fun MealChoice(state: CopyToUiState, onPick: (String) -> Unit) {
         VytaRadioGrid(
             count = state.slots.size,
             label = stringResource(R.string.copy_into_meal),
+            labels = state.slots.map { it.name },
         ) { index, chipModifier ->
             val slot = state.slots[index]
             VytaRadioChip(

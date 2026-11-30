@@ -195,7 +195,7 @@ internal fun MealPicker(
             color = VytaTheme.colors.sec,
             modifier = Modifier.padding(start = VytaSpacing.Xs),
         )
-        VytaRadioGrid(count = state.slots.size, label = label) { index, chipModifier ->
+        VytaRadioGrid(count = state.slots.size, label = label, labels = state.slots.map { it.name }) { index, chipModifier ->
             val slot = state.slots[index]
             VytaRadioChip(
                 text = slot.name,

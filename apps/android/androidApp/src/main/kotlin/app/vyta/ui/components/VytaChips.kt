@@ -140,6 +140,9 @@ fun VytaRadioChip(
             style = MaterialTheme.typography.labelMedium,
             color = content,
             textAlign = TextAlign.Center,
+            // The grid gives a chip as much room as its label needs: it is never wrapped or cut.
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

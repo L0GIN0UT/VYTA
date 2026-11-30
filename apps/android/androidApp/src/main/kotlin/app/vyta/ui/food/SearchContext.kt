@@ -159,6 +159,7 @@ internal fun SearchContextSheet(
                 VytaRadioGrid(
                     count = state.slots.size,
                     label = stringResource(R.string.search_context_meal),
+                    labels = state.slots.map { it.name },
                 ) { index, m ->
                     val slot = state.slots[index]
                     VytaRadioChip(slot.name, slot.key == state.slotKey, { onChange(slot.key, null) }, m)
