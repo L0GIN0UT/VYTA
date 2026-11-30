@@ -11,12 +11,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -36,9 +36,13 @@ enum class AccountDataProblem {
 internal fun AccountDataError.toProblem(): AccountDataProblem =
     when (this) {
         AccountDataError.WrongPassword -> AccountDataProblem.WRONG_PASSWORD
+
         AccountDataError.LastAdmin -> AccountDataProblem.LAST_ADMIN
+
         is AccountDataError.RateLimited -> AccountDataProblem.RATE_LIMITED
+
         AccountDataError.SessionExpired -> AccountDataProblem.SESSION_EXPIRED
+
         AccountDataError.Network, AccountDataError.Incomplete, AccountDataError.Unavailable,
         is AccountDataError.Unknown,
         -> AccountDataProblem.TRY_AGAIN
@@ -81,10 +85,17 @@ class ExportViewModel(
 
     fun onEvent(event: ExportEvent) {
         when (event) {
-            is ExportEvent.SelectFormat ->
+            is ExportEvent.SelectFormat -> {
                 if (!state.value.busy) mutableState.update { it.copy(format = event.format, problem = null) }
-            ExportEvent.Start -> start()
-            ExportEvent.Cancel -> cancel()
+            }
+
+            ExportEvent.Start -> {
+                start()
+            }
+
+            ExportEvent.Cancel -> {
+                cancel()
+            }
         }
     }
 
@@ -100,8 +111,9 @@ class ExportViewModel(
                         effectChannel.trySend(ExportEffect.Share(result.value))
                     }
 
-                    is AccountDataResult.Failure ->
+                    is AccountDataResult.Failure -> {
                         mutableState.update { it.copy(busy = false, problem = result.error.toProblem()) }
+                    }
                 }
             }
     }
@@ -156,15 +168,19 @@ class DeleteAccountViewModel(
 
     fun onEvent(event: DeleteAccountEvent) {
         when (event) {
-            DeleteAccountEvent.ToggleConfirmed ->
+            DeleteAccountEvent.ToggleConfirmed -> {
                 if (!local.value.deleting) {
                     local.update { it.copy(confirmed = !it.confirmed, problem = null) }
                 }
+            }
 
-            is DeleteAccountEvent.PasswordChanged ->
+            is DeleteAccountEvent.PasswordChanged -> {
                 if (!local.value.deleting) local.update { it.copy(password = event.text, problem = null) }
+            }
 
-            DeleteAccountEvent.Delete -> delete()
+            DeleteAccountEvent.Delete -> {
+                delete()
+            }
         }
     }
 

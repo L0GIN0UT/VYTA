@@ -122,15 +122,32 @@ class DecideReminder(
             else -> ReminderDecision.Remind(ReminderId.WeighIn, null)
         }
 
-    private suspend fun meal(config: ReminderConfig, id: ReminderId.Meal, today: LocalDate): ReminderDecision {
+    private suspend fun meal(
+        config: ReminderConfig,
+        id: ReminderId.Meal,
+        today: LocalDate,
+    ): ReminderDecision {
         val slot = slots.get(id.slotKey)
         return when {
-            !config.enabled -> ReminderDecision.Skip(SkipReason.DISABLED)
-            slot == null -> ReminderDecision.Skip(SkipReason.MEAL_MISSING)
-            slot.hidden -> ReminderDecision.Skip(SkipReason.MEAL_HIDDEN)
-            diary.entries(today, id.slotKey).any { it.status == EntryStatus.CONFIRMED } ->
+            !config.enabled -> {
+                ReminderDecision.Skip(SkipReason.DISABLED)
+            }
+
+            slot == null -> {
+                ReminderDecision.Skip(SkipReason.MEAL_MISSING)
+            }
+
+            slot.hidden -> {
+                ReminderDecision.Skip(SkipReason.MEAL_HIDDEN)
+            }
+
+            diary.entries(today, id.slotKey).any { it.status == EntryStatus.CONFIRMED } -> {
                 ReminderDecision.Skip(SkipReason.ALREADY_LOGGED)
-            else -> ReminderDecision.Remind(id, slot.name)
+            }
+
+            else -> {
+                ReminderDecision.Remind(id, slot.name)
+            }
         }
     }
 }

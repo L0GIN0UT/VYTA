@@ -84,7 +84,11 @@ private const val CODE_INVALID_PASSWORD = "invalid_password"
 private const val CODE_LAST_ADMIN = "last_admin"
 
 /** Maps a problem response to a typed error; the status is the fallback when the `code` is missing. */
-internal fun mapAccountDataProblem(status: Int, code: String?, retryAfterSeconds: Long?): AccountDataError =
+internal fun mapAccountDataProblem(
+    status: Int,
+    code: String?,
+    retryAfterSeconds: Long?,
+): AccountDataError =
     when {
         status == STATUS_UNAUTHORIZED -> AccountDataError.SessionExpired
         status == STATUS_FORBIDDEN && code == CODE_INVALID_PASSWORD -> AccountDataError.WrongPassword
@@ -120,10 +124,20 @@ class KtorAccountDataApi(
 
     private fun <T> result(call: ProblemCall<T>): AccountDataResult<T> =
         when (call) {
-            is ProblemCall.Success -> AccountDataResult.Success(call.value)
-            is ProblemCall.Problem ->
+            is ProblemCall.Success -> {
+                AccountDataResult.Success(call.value)
+            }
+
+            is ProblemCall.Problem -> {
                 AccountDataResult.Failure(mapAccountDataProblem(call.status, call.code, call.retryAfterSeconds))
-            is ProblemCall.Malformed -> AccountDataResult.Failure(AccountDataError.Unknown(null, call.reason))
-            ProblemCall.Network -> AccountDataResult.Failure(AccountDataError.Network)
+            }
+
+            is ProblemCall.Malformed -> {
+                AccountDataResult.Failure(AccountDataError.Unknown(null, call.reason))
+            }
+
+            ProblemCall.Network -> {
+                AccountDataResult.Failure(AccountDataError.Network)
+            }
         }
 }

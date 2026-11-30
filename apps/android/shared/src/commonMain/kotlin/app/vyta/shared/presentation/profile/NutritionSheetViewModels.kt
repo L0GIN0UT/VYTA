@@ -104,13 +104,14 @@ class ProteinSheetViewModel(
         plan = storedPlan
         val current = (storedPlan.macros.proteinGPerKg * TENTH).roundToInt()
         mutableState.update {
-            it.copy(
-                loading = false,
-                tenths = current,
-                currentTenths = current,
-                weightKg = storedProfile.weightKg,
-                weightRecordedOn = storedProfile.ageRecordedOn,
-            ).withEffect()
+            it
+                .copy(
+                    loading = false,
+                    tenths = current,
+                    currentTenths = current,
+                    weightKg = storedProfile.weightKg,
+                    weightRecordedOn = storedProfile.ageRecordedOn,
+                ).withEffect()
         }
     }
 
@@ -131,7 +132,11 @@ class ProteinSheetViewModel(
         return copy(effect = effectOf(storedProfile, storedPlan, tenths))
     }
 
-    private fun effectOf(storedProfile: UserProfile, storedPlan: SavedPlan, tenths: Int): ProteinEffect? {
+    private fun effectOf(
+        storedProfile: UserProfile,
+        storedPlan: SavedPlan,
+        tenths: Int,
+    ): ProteinEffect? {
         val result =
             PlanCalculator.initialPlan(
                 BodyProfile(
@@ -182,7 +187,9 @@ class ProteinSheetViewModel(
                     effectChannel.trySend(SheetEffect.Close)
                 }
 
-                is DomainResult.Failure -> mutableState.update { it.copy(saving = false, failed = true) }
+                is DomainResult.Failure -> {
+                    mutableState.update { it.copy(saving = false, failed = true) }
+                }
             }
         }
     }
@@ -230,9 +237,25 @@ class WaterSheetViewModel(
 
     fun onEvent(event: WaterSheetEvent) {
         when (event) {
-            WaterSheetEvent.Less -> mutableState.update { it.copy(goalMl = WaterGoal.clamp(it.goalMl - WaterGoal.STEP_ML)) }
-            WaterSheetEvent.More -> mutableState.update { it.copy(goalMl = WaterGoal.clamp(it.goalMl + WaterGoal.STEP_ML)) }
-            WaterSheetEvent.Save -> save()
+            WaterSheetEvent.Less -> {
+                mutableState.update {
+                    it.copy(
+                        goalMl = WaterGoal.clamp(it.goalMl - WaterGoal.STEP_ML),
+                    )
+                }
+            }
+
+            WaterSheetEvent.More -> {
+                mutableState.update {
+                    it.copy(
+                        goalMl = WaterGoal.clamp(it.goalMl + WaterGoal.STEP_ML),
+                    )
+                }
+            }
+
+            WaterSheetEvent.Save -> {
+                save()
+            }
         }
     }
 

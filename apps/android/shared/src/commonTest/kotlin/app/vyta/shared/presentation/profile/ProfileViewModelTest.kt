@@ -334,7 +334,10 @@ class ProfileViewModelTest {
 
             viewModel.onEvent(ProfileEvent.SignOutClicked)
 
-            assertNull(viewModel.state.value.signOut)
+            // Nothing unsent: a plain confirmation, and only its button signs out.
+            assertEquals(SignOutDialog.Clean, viewModel.state.value.signOut)
+            assertEquals(SessionState.SignedIn(testUser), fakeAuth.state.value)
+            viewModel.onEvent(ProfileEvent.SignOutWithoutSending)
             assertEquals(SessionState.SignedOut, fakeAuth.state.value)
         }
 
@@ -507,7 +510,8 @@ class ProfileViewModelTest {
             val viewModel = viewModel()
 
             viewModel.onEvent(ProfileEvent.SignOutClicked)
-            viewModel.onEvent(ProfileEvent.SignOutClicked)
+            viewModel.onEvent(ProfileEvent.SignOutWithoutSending)
+            viewModel.onEvent(ProfileEvent.SignOutWithoutSending)
 
             assertEquals(1, auth.logouts)
         }

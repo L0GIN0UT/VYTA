@@ -36,8 +36,12 @@ class ReminderSettingsTest {
         assertEquals(ReminderConfig(), ReminderSettings().meal("breakfast"))
     }
 
-    private fun millis(date: LocalDate, hour: Int, minute: Int, zone: TimeZone) =
-        LocalDateTime(date.year, date.month, date.day, hour, minute).toInstant(zone).toEpochMilliseconds()
+    private fun millis(
+        date: LocalDate,
+        hour: Int,
+        minute: Int,
+        zone: TimeZone,
+    ) = LocalDateTime(date.year, date.month, date.day, hour, minute).toInstant(zone).toEpochMilliseconds()
 
     @Test
     fun nextFireIsTodayWhenTheTimeIsAhead() {

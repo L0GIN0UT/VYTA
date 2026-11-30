@@ -173,8 +173,14 @@ class EditGoalViewModel(
                 selection = Selection(event.goal, GoalMath.defaultPace(event.goal), defaultTarget(event.goal, weight))
             }
 
-            is EditGoalEvent.PaceSelected -> selection = current.copy(pace = event.kgPerWeek)
-            is EditGoalEvent.TargetChanged -> selection = current.copy(target = clampTarget(event.kg))
+            is EditGoalEvent.PaceSelected -> {
+                selection = current.copy(pace = event.kgPerWeek)
+            }
+
+            is EditGoalEvent.TargetChanged -> {
+                selection = current.copy(target = clampTarget(event.kg))
+            }
+
             EditGoalEvent.Save -> {
                 save()
                 return
@@ -189,19 +195,22 @@ class EditGoalViewModel(
     private fun clampTarget(kg: Double) =
         ((kg * 2).roundToInt() / 2.0).coerceIn(GoalMath.MIN_TARGET_KG, GoalMath.MAX_TARGET_KG)
 
-    private fun inputOf(profile: UserProfile, plan: SavedPlan, selection: Selection) =
-        PaceRowInput(
-            sex = profile.sex,
-            ageYears = profile.ageOn(clock.today()),
-            heightCm = profile.heightCm,
-            weightKg = profile.weightKg,
-            activity = profile.activity,
-            macros = plan.macros,
-            goal = selection.goal,
-            targetKg = selection.target,
-            currentPaceKgPerWeek = if (plan.goalType == GoalType.MAINTAIN) null else abs(plan.rateKgPerWeek),
-            today = clock.today(),
-        )
+    private fun inputOf(
+        profile: UserProfile,
+        plan: SavedPlan,
+        selection: Selection,
+    ) = PaceRowInput(
+        sex = profile.sex,
+        ageYears = profile.ageOn(clock.today()),
+        heightCm = profile.heightCm,
+        weightKg = profile.weightKg,
+        activity = profile.activity,
+        macros = plan.macros,
+        goal = selection.goal,
+        targetKg = selection.target,
+        currentPaceKgPerWeek = if (plan.goalType == GoalType.MAINTAIN) null else abs(plan.rateKgPerWeek),
+        today = clock.today(),
+    )
 
     private fun publish() {
         val profile = profile ?: return
@@ -248,7 +257,11 @@ class EditGoalViewModel(
         }
     }
 
-    private fun noteOf(chosen: Selection, row: PaceRowPreview?, kcal: Int?): GoalNote? =
+    private fun noteOf(
+        chosen: Selection,
+        row: PaceRowPreview?,
+        kcal: Int?,
+    ): GoalNote? =
         when {
             chosen.goal == GoalChoice.MAINTAIN -> kcal?.let { GoalNote.Hold(it) }
             row == null -> null
@@ -295,7 +308,9 @@ class EditGoalViewModel(
                     effectChannel.trySend(EditGoalEffect.Close)
                 }
 
-                is DomainResult.Failure -> mutableState.update { it.copy(saving = false, error = errorOf(result)) }
+                is DomainResult.Failure -> {
+                    mutableState.update { it.copy(saving = false, error = errorOf(result)) }
+                }
             }
         }
     }

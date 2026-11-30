@@ -1,9 +1,9 @@
 package app.vyta
 
+import app.vyta.reminders.WorkManagerReminderScheduler
 import app.vyta.shared.androidSharedModule
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.authModule
-import app.vyta.reminders.WorkManagerReminderScheduler
 import app.vyta.shared.catalog.catalogModule
 import app.vyta.shared.presentation.presentationModules
 import app.vyta.shared.reminders.ReminderScheduler

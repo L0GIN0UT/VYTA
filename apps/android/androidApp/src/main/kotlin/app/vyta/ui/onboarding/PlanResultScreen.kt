@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -59,6 +62,7 @@ import kotlin.math.roundToInt
 
 private val DateCardBorder = 1.5.dp
 private val MacroValueSize = 20.sp
+private const val OPEN_ROTATION = 90f
 
 @Composable
 fun PlanResultScreen(
@@ -270,16 +274,45 @@ private fun PlanWarnings(plan: PlanPreview) {
     }
 }
 
-/** Always open: the calculation is the reason to trust the number, so it is not hidden behind a tap. */
+/**
+ * Collapsed by default ("Как посчитали ▸"): the number is the hero, the calculation is one tap away for whoever
+ * wants to check it.
+ */
 @Composable
-private fun HowCalculated(plan: PlanPreview) {
+private fun HowCalculated(plan: PlanPreview, startOpen: Boolean = false) {
     val colors = VytaTheme.colors
+    var open by rememberSaveable { mutableStateOf(startOpen) }
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-        Text(
-            text = stringResource(R.string.plan_how_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = colors.ink,
-        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = VytaSpacing.MinTouchTarget)
+                    .toggleable(value = open, role = Role.Button, onValueChange = { open = it })
+                    .testTag(OnboardingTags.PLAN_HOW),
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.plan_how_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.ink,
+                )
+                Text(
+                    text = stringResource(R.string.plan_how_formula),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.sec,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_caret_right),
+                contentDescription = null,
+                tint = colors.sec,
+                modifier = Modifier.rotate(if (open) OPEN_ROTATION else 0f),
+            )
+        }
+        if (!open) return@Column
         HowRow(stringResource(R.string.plan_how_bmr), plan.bmrKcal.roundToInt())
         HowRow(
             stringResource(R.string.plan_how_activity, activityName(plan.activity)),

@@ -180,7 +180,7 @@ class VytaAppNavigationTest {
     fun editingTheGoalOverMainDoesNotKickTheUserOutOfMain() {
         start(AppDestination.Main)
 
-        compose.runOnIdle { navigator.openEditGoal() }
+        compose.runOnIdle { navigator.open(app.vyta.ui.settings.EditGoalRoute) }
         assertShown(R.string.about_title)
 
         // The plan is saved while editing: the derived destination is Main again, which must keep the editor open.

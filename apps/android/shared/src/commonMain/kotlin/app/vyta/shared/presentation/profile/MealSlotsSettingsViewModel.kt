@@ -12,10 +12,10 @@ import app.vyta.shared.diary.RenameMealSlot
 import app.vyta.shared.diary.ReorderMealSlots
 import app.vyta.shared.diary.SetMealSlotHidden
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 

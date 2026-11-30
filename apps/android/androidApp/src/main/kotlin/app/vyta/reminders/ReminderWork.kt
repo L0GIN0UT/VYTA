@@ -53,14 +53,24 @@ class WorkManagerReminderScheduler(
     }
 }
 
-private fun enqueue(work: WorkManager, clock: AppClock, id: ReminderId, minuteOfDay: Int) {
+private fun enqueue(
+    work: WorkManager,
+    clock: AppClock,
+    id: ReminderId,
+    minuteOfDay: Int,
+) {
     val now = clock.nowMillis()
     val delay = ReminderClock.nextFireMillis(now, minuteOfDay, clock.timeZone()) - now
     val request =
         OneTimeWorkRequestBuilder<ReminderWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .setInputData(Data.Builder().putString(KEY_ID, id.key).putInt(KEY_MINUTE, minuteOfDay).build())
-            .addTag(WORK_TAG)
+            .setInputData(
+                Data
+                    .Builder()
+                    .putString(KEY_ID, id.key)
+                    .putInt(KEY_MINUTE, minuteOfDay)
+                    .build(),
+            ).addTag(WORK_TAG)
             .build()
     work.enqueueUniqueWork(id.key, ExistingWorkPolicy.REPLACE, request)
 }

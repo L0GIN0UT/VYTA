@@ -17,6 +17,7 @@ object OnboardingTags {
     const val PACE_ACK = "pace_ack"
     const val PLAN_KCAL = "plan_kcal"
     const val PLAN_START = "plan_start"
+    const val PLAN_HOW = "plan_how"
     const val FLOOR_CHOOSE = "floor_choose"
     const val FLOOR_KEEP = "floor_keep"
     const val FLOOR_CHANGE_PACE = "floor_change_pace"

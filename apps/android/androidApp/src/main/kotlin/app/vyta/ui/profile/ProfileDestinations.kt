@@ -10,12 +10,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.dialog
 import app.vyta.shared.presentation.profile.ChangePasswordEffect
 import app.vyta.shared.presentation.profile.ChangePasswordViewModel
 import app.vyta.shared.presentation.profile.ProfileEffect
@@ -23,6 +25,24 @@ import app.vyta.shared.presentation.profile.ProfileViewModel
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.ProfileRoute
 import app.vyta.ui.nav.VytaNavigator
+import app.vyta.ui.settings.AboutAppRoot
+import app.vyta.ui.settings.AboutAppRoute
+import app.vyta.ui.settings.DeleteAccountSheetRoot
+import app.vyta.ui.settings.DeleteAccountSheetRoute
+import app.vyta.ui.settings.EditAboutRoot
+import app.vyta.ui.settings.EditAboutRoute
+import app.vyta.ui.settings.EditGoalRoot
+import app.vyta.ui.settings.EditGoalRoute
+import app.vyta.ui.settings.ExportSheetRoot
+import app.vyta.ui.settings.ExportSheetRoute
+import app.vyta.ui.settings.MealsSettingsRoot
+import app.vyta.ui.settings.MealsSettingsRoute
+import app.vyta.ui.settings.ProteinSheetRoot
+import app.vyta.ui.settings.ProteinSheetRoute
+import app.vyta.ui.settings.RemindersRoot
+import app.vyta.ui.settings.RemindersRoute
+import app.vyta.ui.settings.WaterSheetRoot
+import app.vyta.ui.settings.WaterSheetRoute
 import kotlinx.coroutines.flow.Flow
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -30,7 +50,21 @@ import org.koin.compose.viewmodel.koinViewModel
 fun NavGraphBuilder.profileDestinations(navigator: VytaNavigator) {
     composable<ProfileRoute> { ProfileRoot(navigator) }
     composable<ChangePasswordRoute> { ChangePasswordRoot(navigator) }
+    composable<EditGoalRoute> { EditGoalRoot(onBack = navigator::back, onAbout = { navigator.open(EditAboutRoute) }) }
+    composable<EditAboutRoute> { EditAboutRoot(onBack = navigator::back) }
+    composable<MealsSettingsRoute> { MealsSettingsRoot(onBack = navigator::back) }
+    composable<RemindersRoute> { RemindersRoot(onBack = navigator::back) }
+    composable<AboutAppRoute> { AboutAppRoot(onBack = navigator::back) }
+    dialog<ProteinSheetRoute>(dialogProperties = SheetDialog) { ProteinSheetRoot(onDismiss = navigator::back) }
+    dialog<WaterSheetRoute>(dialogProperties = SheetDialog) { WaterSheetRoot(onDismiss = navigator::back) }
+    dialog<ExportSheetRoute>(dialogProperties = SheetDialog) { ExportSheetRoot(onDismiss = navigator::back) }
+    dialog<DeleteAccountSheetRoute>(dialogProperties = SheetDialog) {
+        DeleteAccountSheetRoot(onDismiss = navigator::back, onExport = { navigator.open(ExportSheetRoute) })
+    }
 }
+
+/** The dialog window is empty; the sheet draws its own scrim and surface above the previous screen. */
+private val SheetDialog = DialogProperties(usePlatformDefaultWidth = false)
 
 @Composable
 private fun ProfileRoot(navigator: VytaNavigator) {
@@ -39,7 +73,15 @@ private fun ProfileRoot(navigator: VytaNavigator) {
     val currentNavigator by rememberUpdatedState(navigator)
     ResumedEffects(viewModel.effects) { effect ->
         when (effect) {
-            ProfileEffect.EditGoal -> currentNavigator.openEditGoal()
+            ProfileEffect.EditGoal -> currentNavigator.open(EditGoalRoute)
+            ProfileEffect.EditProtein -> currentNavigator.open(ProteinSheetRoute)
+            ProfileEffect.EditWater -> currentNavigator.open(WaterSheetRoute)
+            ProfileEffect.Meals -> currentNavigator.open(MealsSettingsRoute)
+            ProfileEffect.Reminders -> currentNavigator.open(RemindersRoute)
+            ProfileEffect.Export -> currentNavigator.open(ExportSheetRoute)
+            ProfileEffect.About -> currentNavigator.open(AboutAppRoute)
+            ProfileEffect.DeleteAccount -> currentNavigator.open(DeleteAccountSheetRoute)
+            ProfileEffect.Progress -> currentNavigator.openProgress()
             ProfileEffect.ChangePassword -> currentNavigator.openChangePassword()
             ProfileEffect.Admin -> currentNavigator.openComingSoon(ComingSoonFeature.ADMIN)
         }

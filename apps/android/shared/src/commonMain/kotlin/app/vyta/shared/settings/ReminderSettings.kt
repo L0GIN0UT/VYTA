@@ -55,10 +55,17 @@ data class ReminderSettings(
                 val name = part.substringBefore('=', "")
                 val config = decodeConfig(part.substringAfter('=', ""))
                 when {
-                    config == null -> Unit
-                    name == WEIGH_KEY -> weigh = config
-                    name.startsWith(MEAL_PREFIX) && name.length > MEAL_PREFIX.length ->
+                    config == null -> {
+                        Unit
+                    }
+
+                    name == WEIGH_KEY -> {
+                        weigh = config
+                    }
+
+                    name.startsWith(MEAL_PREFIX) && name.length > MEAL_PREFIX.length -> {
                         meals = meals + (name.removePrefix(MEAL_PREFIX) to config)
+                    }
                 }
             }
             return ReminderSettings(meals, weigh)
@@ -86,13 +93,21 @@ object ReminderClock {
      * The next time of day [minuteOfDay] strictly after [nowMillis] in [zone]. A time that already passed today
      * means tomorrow. Computed in local calendar days, so a daylight-saving change does not shift the clock time.
      */
-    fun nextFireMillis(nowMillis: Long, minuteOfDay: Int, zone: TimeZone): Long {
+    fun nextFireMillis(
+        nowMillis: Long,
+        minuteOfDay: Int,
+        zone: TimeZone,
+    ): Long {
         val today: LocalDate = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(zone).date
         val todayFire = fireOn(today, minuteOfDay, zone)
         return if (todayFire > nowMillis) todayFire else fireOn(today.plus(1, DateTimeUnit.DAY), minuteOfDay, zone)
     }
 
-    private fun fireOn(date: LocalDate, minuteOfDay: Int, zone: TimeZone): Long =
+    private fun fireOn(
+        date: LocalDate,
+        minuteOfDay: Int,
+        zone: TimeZone,
+    ): Long =
         LocalDateTime(date, LocalTime(minuteOfDay / MINUTES_PER_HOUR, minuteOfDay % MINUTES_PER_HOUR))
             .toInstant(zone)
             .toEpochMilliseconds()

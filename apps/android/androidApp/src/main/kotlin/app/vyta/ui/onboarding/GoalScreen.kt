@@ -35,6 +35,7 @@ import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
 import app.vyta.ui.components.VytaStepperTyping
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.settings.PaceRows
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
@@ -56,7 +57,7 @@ fun GoalScreen(
         topBar = { StepTopBar(STEP_GOAL) { onEvent(OnboardingEvent.Back) } },
         bottomBar = {
             VytaPrimaryButton(
-                text = stringResource(R.string.goal_calculate),
+                text = goalCtaText(state),
                 onClick = { onEvent(OnboardingEvent.Calculate) },
                 enabled = block == null,
                 disabledReason = block?.let { blockReason(it) },
@@ -223,20 +224,53 @@ private fun estimateText(
 }
 
 @Composable
-private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> Unit) {
-    val sign = if (state.goal == GoalChoice.CUT) "−" else "+"
-    FormSection(stringResource(R.string.pace_label)) {
-        ChoiceGroup { cell ->
-            state.paceOptions.forEach { option ->
-                ChoiceCard(
-                    title = sign + paceText(option.kgPerWeek),
-                    description = paceTagText(option.tag),
-                    selected = option.kgPerWeek == state.effectivePace,
-                    onClick = { onEvent(OnboardingEvent.PaceSelected(option.kgPerWeek)) },
-                    modifier = cell.testTag(OnboardingTags.pace(option.kgPerWeek)),
-                )
-            }
+private fun goalCtaText(state: OnboardingUiState): String {
+    val kcal =
+        if (state.goal == GoalChoice.MAINTAIN) {
+            state.maintainKcal
+        } else {
+            state.paceRows.firstOrNull { it.kgPerWeek == state.effectivePace }?.kcal
         }
+    return if (kcal != null) {
+        stringResource(R.string.goal_cta, NumberFormat.integer(kcal))
+    } else {
+        stringResource(R.string.goal_calculate)
+    }
+}
+
+@Composable
+private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> Unit) {
+    FormSection(stringResource(R.string.pace_label)) {
+        PaceRows(
+            goal = state.goal,
+            rows = state.paceRows,
+            selectedKgPerWeek = state.effectivePace,
+            onSelect = { onEvent(OnboardingEvent.PaceSelected(it)) },
+            tag = { OnboardingTags.pace(it) },
+        )
+    }
+    Text(
+        text = stringResource(R.string.goal_dates_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = VytaTheme.colors.sec,
+    )
+    state.paceRows.firstOrNull { it.kgPerWeek == state.effectivePace && it.clamped }?.let { row ->
+        val date = row.date
+        Text(
+            text =
+                if (date != null) {
+                    stringResource(
+                        R.string.edit_goal_note_floor,
+                        NumberFormat.integer(row.kcal),
+                        "−" + paceText(row.kgPerWeek),
+                        goalDateText(date, row.dateShowYear),
+                    )
+                } else {
+                    stringResource(R.string.edit_goal_note_floor_undated, NumberFormat.integer(row.kcal))
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = VytaTheme.colors.ink,
+        )
     }
     val note = state.paceNote ?: return
     PaceNoteView(note, state, onEvent)
@@ -248,33 +282,11 @@ private fun PaceNoteView(
     state: OnboardingUiState,
     onEvent: (OnboardingEvent) -> Unit,
 ) {
-    val cut = state.goal == GoalChoice.CUT
-    val kcal = NumberFormat.integer(note.kcalPerDay)
-    val head =
-        if (cut) {
-            stringResource(
-                R.string.pace_cut_head,
-                paceText(note.kgPerWeek),
-                kcal,
-            )
-        } else {
-            stringResource(R.string.pace_gain_head, paceText(note.kgPerWeek), kcal)
-        }
-    val advice =
-        when {
-            cut && note.atTopOfRange -> R.string.pace_cut_top
-            cut -> R.string.pace_cut_calm
-            note.aggressive -> R.string.pace_gain_fast
-            else -> R.string.pace_gain_calm
-        }
-    Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
-        Text(text = head, style = MaterialTheme.typography.titleSmall, color = VytaTheme.colors.ink)
+    if (note.aggressive) {
         Text(
-            text =
-                stringResource(R.string.pace_percent, kgText(state.weightKg), paceText(note.percentOfWeightPerWeek)) +
-                    " " + stringResource(advice),
+            text = stringResource(R.string.edit_goal_note_fast_gain),
             style = MaterialTheme.typography.bodySmall,
-            color = VytaTheme.colors.sec,
+            color = VytaTheme.colors.ink,
         )
     }
     if (note.aggressive) {

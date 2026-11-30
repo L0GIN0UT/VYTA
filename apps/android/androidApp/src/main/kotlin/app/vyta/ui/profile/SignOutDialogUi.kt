@@ -21,7 +21,7 @@ private data class SignOutSpec(
     val title: String,
     val message: String,
     val primary: VytaDialogAction?,
-    val destructive: VytaDialogAction,
+    val destructive: VytaDialogAction?,
     val cancel: VytaDialogAction?,
     val sending: VytaDialogSending?,
 )
@@ -34,6 +34,20 @@ private fun SignOutDialog.spec(onEvent: (ProfileEvent) -> Unit): SignOutSpec {
         ) { onEvent(ProfileEvent.SignOutWithoutSending) }
     val dismiss = { onEvent(ProfileEvent.DismissSignOut) }
     return when (this) {
+        SignOutDialog.Clean -> {
+            SignOutSpec(
+                title = stringResource(R.string.signout_title),
+                message = stringResource(R.string.signout_body_clean),
+                primary =
+                    VytaDialogAction(
+                        stringResource(R.string.signout_confirm),
+                    ) { onEvent(ProfileEvent.SignOutWithoutSending) },
+                destructive = null,
+                cancel = VytaDialogAction(stringResource(R.string.signout_stay), dismiss),
+                sending = null,
+            )
+        }
+
         is SignOutDialog.CanSend -> {
             SignOutSpec(
                 title = stringResource(R.string.signout_title),
@@ -48,7 +62,7 @@ private fun SignOutDialog.spec(onEvent: (ProfileEvent) -> Unit): SignOutSpec {
                         stringResource(R.string.signout_send),
                     ) { onEvent(ProfileEvent.SendAndSignOut) },
                 destructive = leave,
-                cancel = VytaDialogAction(stringResource(R.string.action_cancel), dismiss),
+                cancel = VytaDialogAction(stringResource(R.string.signout_stay), dismiss),
                 sending = null,
             )
         }
@@ -59,7 +73,7 @@ private fun SignOutDialog.spec(onEvent: (ProfileEvent) -> Unit): SignOutSpec {
                 message = pluralStringResource(R.plurals.signout_body_sending, unsynced, unsynced),
                 primary = null,
                 destructive = leave,
-                cancel = VytaDialogAction(stringResource(R.string.action_cancel), dismiss),
+                cancel = VytaDialogAction(stringResource(R.string.signout_stay), dismiss),
                 sending = VytaDialogSending(stringResource(R.string.signout_sending)),
             )
         }
@@ -122,6 +136,7 @@ private fun SignOutPreviewItem(dialog: SignOutDialog) {
 private fun SignOutDialogsPreview() {
     VytaPreviewSurface {
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.L)) {
+            SignOutPreviewItem(SignOutDialog.Clean)
             SignOutPreviewItem(SignOutDialog.CanSend(3, sendFailed = false))
             SignOutPreviewItem(SignOutDialog.Sending(3))
             SignOutPreviewItem(SignOutDialog.Offline(3))

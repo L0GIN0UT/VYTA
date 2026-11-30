@@ -81,7 +81,12 @@ fun WelcomeScreen(
         }
         HorizontalDivider(color = colors.dockLine)
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = VytaSpacing.Screen).padding(bottom = VytaSpacing.L),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = VytaSpacing.Screen,
+                    ).padding(top = VytaSpacing.L, bottom = VytaSpacing.L),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

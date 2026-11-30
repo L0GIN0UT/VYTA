@@ -3,6 +3,8 @@ package app.vyta.ui.auth
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,7 +88,22 @@ fun LoginScreen(
             onValueChange = { onEvent(LoginEvent.PasswordChanged(it)) },
             label = stringResource(R.string.login_password_label),
             placeholder = stringResource(R.string.login_password_placeholder),
-            errorText = if (state.passwordEmpty) stringResource(R.string.login_password_error_empty) else null,
+            errorText =
+                when {
+                    state.passwordEmpty -> {
+                        stringResource(R.string.login_password_error_empty)
+                    }
+
+                    state.failure == LoginFailure.INVALID_CREDENTIALS -> {
+                        stringResource(
+                            R.string.login_error_credentials_inline,
+                        )
+                    }
+
+                    else -> {
+                        null
+                    }
+                },
             readOnly = state.busy,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -97,8 +114,17 @@ fun LoginScreen(
                     hideDescription = stringResource(R.string.auth_password_hide),
                     onToggle = { passwordShown = !passwordShown },
                 ),
+            passwordToggleHighlighted = state.showPasswordHint,
             modifier = Modifier.testTag(AuthTags.LOGIN_PASSWORD),
         )
+        if (state.showPasswordHint) {
+            Text(
+                text = stringResource(R.string.login_eye_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.sec,
+                modifier = Modifier.testTag(AuthTags.LOGIN_EYE_HINT),
+            )
+        }
         VytaTextButton(
             text = stringResource(R.string.login_forgot),
             onClick = onForgot,
@@ -128,15 +154,6 @@ private fun LoginBanner(state: LoginUiState, onRetry: () -> Unit) {
                 title = stringResource(R.string.auth_network_title),
                 text = stringResource(R.string.login_network_body),
                 action = retry,
-                tone = VytaBannerTone.Error,
-                modifier = modifier,
-            )
-        }
-
-        state.failure == LoginFailure.INVALID_CREDENTIALS -> {
-            VytaBanner(
-                title = stringResource(R.string.login_error_credentials_title),
-                text = stringResource(R.string.login_error_credentials_body),
                 tone = VytaBannerTone.Error,
                 modifier = modifier,
             )

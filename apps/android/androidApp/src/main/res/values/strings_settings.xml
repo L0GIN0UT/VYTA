@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Profile v8: sections -->
+  <string name="profile_signed_in_as">Вы вошли как</string>
+  <string name="profile_section_goal">Цель</string>
+  <string name="profile_section_nutrition">Питание</string>
+  <string name="profile_section_notifications">Уведомления</string>
+  <string name="profile_section_data">Данные и аккаунт</string>
+
+  <!-- Goal card -->
+  <string name="profile_goal_name_cut">Сбросить вес</string>
+  <string name="profile_goal_name_gain">Набрать вес</string>
+  <string name="profile_goal_name_maintain">Держать вес</string>
+  <string name="profile_goal_sub_cut">−%1$s&#160;кг в неделю · %2$s</string>
+  <string name="profile_goal_sub_gain">+%1$s&#160;кг в неделю · %2$s</string>
+  <string name="profile_goal_sub_maintain">норма равна вашему расходу</string>
+  <string name="pace_tag_soft">мягко</string>
+  <string name="pace_tag_usual">обычно</string>
+  <string name="pace_tag_fast">быстро</string>
+  <string name="profile_goal_target_label">Цель по весу</string>
+  <string name="profile_goal_target_value">%1$s</string>
+  <string name="profile_goal_target_unit">кг к&#160;~%1$s</string>
+  <string name="profile_goal_target_unit_no_date">кг</string>
+  <string name="profile_goal_date_note">Дата примерная: вес меняется неравномерно.</string>
+  <string name="profile_weight_now">Сейчас %1$s&#160;кг · %2$s</string>
+  <string name="profile_weight_now_undated">Сейчас %1$s&#160;кг</string>
+  <string name="profile_to_progress">Прогресс</string>
+  <string name="profile_no_goal_title">Цель не задана</string>
+  <string name="profile_no_goal_body">Без неё мы не посчитаем норму на день.</string>
+  <string name="profile_no_goal_action">Рассчитать норму</string>
+  <string name="profile_goal_edit_short">Изменить</string>
+  <string name="profile_goal_edit_description">Изменить цель</string>
+
+  <!-- Nutrition card -->
+  <string name="profile_norm_title">Норма на день</string>
+  <string name="profile_norm_kcal">ккал</string>
+  <string name="profile_norm_macros">Б&#160;%1$d · Ж&#160;%2$d · У&#160;%3$d&#160;г</string>
+  <string name="profile_protein_title">Белок</string>
+  <string name="profile_protein_hint">%1$d&#160;г в&#160;день</string>
+  <string name="profile_protein_value">%1$s&#160;г на кг</string>
+  <string name="profile_water_title">Вода</string>
+  <string name="profile_water_hint">цель на день</string>
+  <string name="profile_water_value">%1$s&#160;л</string>
+  <string name="profile_meals_title">Приёмы пищи</string>
+  <string name="profile_meals_hint_empty">настройка списка в дневнике</string>
+  <string name="profile_details_title_v8">Показывать клетчатку, сахар и соль</string>
+  <string name="profile_details_hint_v8">в дневнике и карточках продуктов</string>
+
+  <!-- Notifications and theme -->
+  <string name="profile_reminders_title">Напоминания</string>
+  <string name="profile_reminders_hint">приём пищи, взвешивание</string>
+  <string name="profile_reminders_value">%1$d&#160;из&#160;%2$d</string>
+
+  <!-- Data and account -->
+  <string name="profile_photo_consent_title">Помочь улучшить распознавание</string>
+  <string name="profile_photo_consent_hint">Появится вместе с распознаванием по фото</string>
+  <string name="soon_tag">скоро</string>
+  <string name="soon_description">%1$s — скоро</string>
+  <string name="profile_export_title">Экспорт данных</string>
+  <string name="profile_export_hint">JSON и CSV</string>
+  <string name="profile_password_title">Сменить пароль</string>
+  <string name="profile_password_hint">код придёт на почту</string>
+  <string name="profile_about_title_v8">О приложении</string>
+  <string name="profile_about_hint">версия и источники данных</string>
+  <string name="profile_admin_title">Администрирование</string>
+  <string name="profile_admin_hint_v8">приглашения</string>
+  <string name="profile_sign_out_v8">Выйти</string>
+  <string name="profile_delete_title">Удалить аккаунт</string>
+  <string name="profile_delete_hint">вместе со всеми данными</string>
+
+  <!-- Sync row and card (v8 copy) -->
+  <string name="sync_row_ok">Отправлено · %1$s</string>
+  <string name="sync_row_never">Данные пока только на телефоне</string>
+  <plurals name="sync_row_pending">
+    <item quantity="one">Не отправлено: %1$d&#160;запись</item>
+    <item quantity="few">Не отправлено: %1$d&#160;записи</item>
+    <item quantity="many">Не отправлено: %1$d&#160;записей</item>
+    <item quantity="other">Не отправлено: %1$d&#160;записи</item>
+  </plurals>
+  <plurals name="sync_row_offline">
+    <item quantity="one">Нет сети · не отправлено: %1$d&#160;запись</item>
+    <item quantity="few">Нет сети · не отправлено: %1$d&#160;записи</item>
+    <item quantity="many">Нет сети · не отправлено: %1$d&#160;записей</item>
+    <item quantity="other">Нет сети · не отправлено: %1$d&#160;записи</item>
+  </plurals>
+  <string name="sync_row_offline_none">Нет сети · записи сохранены на телефоне</string>
+  <string name="sync_row_loading">Проверяем…</string>
+  <string name="sync_row_send">Отправить</string>
+  <string name="sync_row_refresh">Проверить отправку</string>
+  <string name="sync_ago_now">только что</string>
+  <plurals name="sync_ago_minutes">
+    <item quantity="one">%1$d&#160;минуту назад</item>
+    <item quantity="few">%1$d&#160;минуты назад</item>
+    <item quantity="many">%1$d&#160;минут назад</item>
+    <item quantity="other">%1$d&#160;минуты назад</item>
+  </plurals>
+  <plurals name="sync_ago_hours">
+    <item quantity="one">%1$d&#160;час назад</item>
+    <item quantity="few">%1$d&#160;часа назад</item>
+    <item quantity="many">%1$d&#160;часов назад</item>
+    <item quantity="other">%1$d&#160;часа назад</item>
+  </plurals>
+  <plurals name="sync_ago_days">
+    <item quantity="one">%1$d&#160;день назад</item>
+    <item quantity="few">%1$d&#160;дня назад</item>
+    <item quantity="many">%1$d&#160;дней назад</item>
+    <item quantity="other">%1$d&#160;дня назад</item>
+  </plurals>
+  <string name="sync_last_send">Последняя отправка&#160;— %1$s</string>
+  <string name="sync_last_send_never">Последняя отправка&#160;— ещё не было</string>
+  <plurals name="sync_card_failed_title">
+    <item quantity="one">Не отправлено: %1$d&#160;запись</item>
+    <item quantity="few">Не отправлено: %1$d&#160;записи</item>
+    <item quantity="many">Не отправлено: %1$d&#160;записей</item>
+    <item quantity="other">Не отправлено: %1$d&#160;записи</item>
+  </plurals>
+  <string name="sync_card_failed_sub">Не получилось отправить. Записи сохранены на телефоне.</string>
+  <plurals name="sync_card_rejected_title">
+    <item quantity="one">Отправятся после обновления: %1$d&#160;запись</item>
+    <item quantity="few">Отправятся после обновления: %1$d&#160;записи</item>
+    <item quantity="many">Отправятся после обновления: %1$d&#160;записей</item>
+    <item quantity="other">Отправятся после обновления: %1$d&#160;записи</item>
+  </plurals>
+  <string name="sync_card_rejected_sub">Записи сохранены на телефоне.</string>
+  <plurals name="sync_card_parked_extra">
+    <item quantity="one">Ещё %1$d&#160;запись отправится после обновления приложения</item>
+    <item quantity="few">Ещё %1$d&#160;записи отправятся после обновления приложения</item>
+    <item quantity="many">Ещё %1$d&#160;записей отправятся после обновления приложения</item>
+    <item quantity="other">Ещё %1$d&#160;записи отправятся после обновления приложения</item>
+  </plurals>
+  <string name="sync_card_retry">Повторить отправку</string>
+  <string name="sync_card_update_app">Обновить приложение</string>
+
+  <!-- Shared bits of the sub-screens -->
+  <string name="settings_cancel">Отмена</string>
+  <string name="settings_no_change">Без изменений</string>
+  <string name="settings_save">Сохранить</string>
+  <string name="settings_saving">Сохраняем…</string>
+  <string name="settings_save_failed">Не получилось сохранить. Попробуйте ещё раз.</string>
+  <string name="settings_nothing_to_edit">Сначала задайте цель.</string>
+
+  <!-- Edit goal -->
+  <string name="edit_goal_title">Изменить цель</string>
+  <string name="edit_goal_goal_label">Цель</string>
+  <string name="edit_goal_target_label">Целевой вес</string>
+  <string name="edit_goal_target_unit">кг</string>
+  <string name="edit_goal_target_less">Меньше на 500 граммов</string>
+  <string name="edit_goal_target_more">Больше на 500 граммов</string>
+  <string name="edit_goal_hint_estimate">Сейчас %1$s&#160;кг · %2$s. До цели %3$s&#160;кг.</string>
+  <string name="edit_goal_hint_estimate_undated">Сейчас %1$s&#160;кг. До цели %2$s&#160;кг.</string>
+  <string name="edit_goal_hint_wrong_cut">Цель должна быть меньше %1$s&#160;кг</string>
+  <string name="edit_goal_hint_wrong_gain">Цель должна быть больше %1$s&#160;кг</string>
+  <string name="edit_goal_pace_label">Темп в неделю</string>
+  <string name="edit_goal_pace_cut">−%1$s · %2$s</string>
+  <string name="edit_goal_pace_gain">+%1$s · %2$s</string>
+  <string name="edit_goal_pace_current">сейчас</string>
+  <string name="edit_goal_pace_kcal">%1$s&#160;ккал</string>
+  <string name="edit_goal_pace_kcal_date">%1$s&#160;ккал · к&#160;%2$s</string>
+  <string name="edit_goal_pace_minimum">это минимум для вашего тела</string>
+  <string name="edit_goal_dates_note">Дата примерная: вес меняется неравномерно. Через 2&#160;недели уточним норму по вашему весу и дневнику.</string>
+  <string name="edit_goal_note_floor">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела. Поэтому при %2$s цель займёт чуть дольше: к&#160;%3$s.</string>
+  <string name="edit_goal_note_floor_undated">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела.</string>
+  <string name="edit_goal_note_fast_gain">Это быстрее, чем обычно растёт мышечная масса: заметная часть прироста будет жиром.</string>
+  <string name="edit_goal_note_hold">Ешьте столько, сколько тратите: норма&#160;— %1$s&#160;ккал. Через 2&#160;недели уточним её по вашему весу и дневнику.</string>
+  <string name="edit_goal_about_title">Обновить данные о себе</string>
+  <string name="edit_goal_about_hint">возраст %1$d · рост %2$d&#160;см · активность %3$s</string>
+  <string name="edit_goal_cta">Сохранить — %1$s&#160;ккал в день</string>
+  <string name="edit_goal_error_target">Проверьте целевой вес: он должен быть по нужную сторону от текущего.</string>
+  <string name="activity_name_sedentary">сидячая</string>
+  <string name="activity_name_light">лёгкая</string>
+  <string name="activity_name_moderate">умеренная</string>
+  <string name="activity_name_high">высокая</string>
+  <string name="activity_name_very_high">очень высокая</string>
+
+  <!-- Edit about me -->
+  <string name="edit_about_title">Данные о себе</string>
+  <string name="edit_about_subtitle">Нужны только для расчёта вашей нормы.</string>
+  <string name="edit_about_sex">Пол</string>
+  <string name="edit_about_age">Возраст</string>
+  <string name="edit_about_age_unit">лет</string>
+  <string name="edit_about_height">Рост</string>
+  <string name="edit_about_height_unit">см</string>
+  <string name="edit_about_weight">Вес · из записи %1$s</string>
+  <string name="edit_about_weight_hint">Изменить вес&#160;— в&#160;Прогрессе</string>
+  <string name="edit_about_activity">Активность</string>
+  <string name="edit_about_age_less">Меньше на год</string>
+  <string name="edit_about_age_more">Больше на год</string>
+  <string name="edit_about_height_less">Меньше на сантиметр</string>
+  <string name="edit_about_height_more">Больше на сантиметр</string>
+  <string name="edit_about_effect">Норма изменится: %1$s → %2$s&#160;ккал. Прошлые дни не меняются.</string>
+  <string name="edit_about_cta">Сохранить — норма %1$s&#160;ккал</string>
+
+  <!-- Protein and water sheets -->
+  <string name="protein_title">Белок</string>
+  <string name="protein_caption">Граммов белка на 1&#160;кг веса. Ваш вес&#160;— %1$s&#160;кг (%2$s).</string>
+  <string name="protein_unit">г на кг</string>
+  <string name="protein_range">от 1,2 до 2,4 · обычно 1,8</string>
+  <string name="protein_less">Меньше на 0,1 грамма на килограмм</string>
+  <string name="protein_more">Больше на 0,1 грамма на килограмм</string>
+  <string name="protein_effect_head">Б&#160;%1$d · Ж&#160;%2$d · У&#160;%3$d&#160;г</string>
+  <string name="protein_effect_same">Это текущая настройка.</string>
+  <string name="protein_effect_change">Белок %1$s&#160;г, углеводы %2$s&#160;г. Норма не меняется: %3$s&#160;ккал.</string>
+  <string name="protein_cta">Сохранить — белок %1$s&#160;г на кг</string>
+  <string name="water_title">Вода</string>
+  <string name="water_caption">Сколько воды в день вы хотите выпивать.</string>
+  <string name="water_unit">л</string>
+  <string name="water_range">от 1 до 5 л, шаг 250 мл</string>
+  <string name="water_less">Меньше на 250 миллилитров</string>
+  <string name="water_more">Больше на 250 миллилитров</string>
+  <plurals name="water_effect_head">
+    <item quantity="one">≈ %1$d стакан по 250&#160;мл</item>
+    <item quantity="few">≈ %1$d стакана по 250&#160;мл</item>
+    <item quantity="many">≈ %1$d стаканов по 250&#160;мл</item>
+    <item quantity="other">≈ %1$d стакана по 250&#160;мл</item>
+  </plurals>
+  <string name="water_effect_body">В дневнике — кнопка «+250&#160;мл», это один стакан.</string>
+  <string name="water_cta">Сохранить — %1$s&#160;л в день</string>
+
+  <!-- Meals settings -->
+  <string name="meals_title">Приёмы пищи</string>
+  <string name="meals_hint_default">Нажмите на название, чтобы переименовать. Изменения сохраняются сразу.</string>
+  <string name="meals_hint_rename">Название — до 30 символов.</string>
+  <string name="meals_hidden_tag">скрыт</string>
+  <string name="meals_add">Добавить приём пищи</string>
+  <string name="meals_add_label">Название нового приёма</string>
+  <string name="meals_hide">Скрыть: %1$s</string>
+  <string name="meals_show">Показать: %1$s</string>
+  <string name="meals_up">Выше</string>
+  <string name="meals_down">Ниже</string>
+  <string name="meals_subtitle">Порядок как в дневнике. Скрытый приём не виден, записи в нём остаются.</string>
+  <string name="meals_handle_description">Порядок: %1$s</string>
+  <string name="meals_problem_name">Название — от 1 до 30 символов.</string>
+  <string name="meals_problem_sync">Подождите: сначала загрузим ваши данные с сервера.</string>
+  <string name="meals_problem_failed">Не получилось сохранить. Попробуйте ещё раз.</string>
+
+  <!-- Reminders -->
+  <string name="reminders_title">Напоминания</string>
+  <string name="reminders_denied_title">Уведомления выключены в настройках телефона</string>
+  <string name="reminders_denied_body">Без них напоминания не придут.</string>
+  <string name="reminders_open_settings">Открыть настройки</string>
+  <string name="reminders_section_meals">Приём пищи</string>
+  <string name="reminders_meals_note">Если приём уже записан, напоминания не будет.</string>
+  <string name="reminders_section_weigh">Взвешивание</string>
+  <string name="reminders_weigh_title">Взвеситься</string>
+  <string name="reminders_weigh_note">Если вес за день уже записан, напоминания не будет.</string>
+  <string name="reminders_every_day">каждый день</string>
+  <string name="reminders_section_other">Другие</string>
+  <string name="reminders_photo_title">Фото готово к проверке</string>
+  <string name="reminders_photo_hint">сообщим, когда блюдо распознано</string>
+  <string name="reminders_time_description">%1$s, время напоминания %2$s</string>
+  <string name="reminders_channel">Напоминания</string>
+  <string name="reminder_meal_text">Запишите, что съели.</string>
+  <string name="reminder_weigh_title">Взвешивание</string>
+  <string name="reminder_weigh_text">Запишите вес, чтобы график был точнее.</string>
+
+  <!-- Export -->
+  <string name="export_title">Экспорт данных</string>
+  <string name="export_json_title">JSON — все данные</string>
+  <string name="export_json_hint">дневник, цели, рецепты и ваши продукты</string>
+  <string name="export_csv_title">CSV — таблицы</string>
+  <string name="export_csv_hint">дневник и вода, откроются в Excel и Google Таблицах</string>
+  <string name="export_share_note">Файл откроется в меню «Поделиться» — выберите, куда его сохранить.</string>
+  <string name="export_json_name">JSON</string>
+  <string name="export_csv_name">CSV</string>
+  <string name="export_download">Скачать %1$s</string>
+  <string name="export_busy">Готовим файл…</string>
+  <string name="export_retry">Повторить</string>
+  <string name="export_error">Не получилось подготовить файл. Данные не тронуты — попробуйте ещё раз.</string>
+  <string name="export_rate_limited">Экспорт можно делать несколько раз в час. Попробуйте чуть позже.</string>
+  <string name="export_share_title">Экспорт данных VYTA</string>
+
+  <!-- Delete account -->
+  <string name="delete_title">Удалить аккаунт?</string>
+  <string name="delete_lead">Удалим без возможности восстановить:</string>
+  <string name="delete_item_data">дневник, вес, цели и рецепты&#160;— на сервере и на этом телефоне;</string>
+  <string name="delete_item_foods">ваши продукты. Те, что уже есть в общем каталоге, останутся в нём без указания автора;</string>
+  <string name="delete_item_photos">фото блюд, если вы разрешили их хранить.</string>
+  <string name="delete_offline">Нужна сеть: удаление идёт на сервере.</string>
+  <string name="delete_failed">Не получилось удалить. Ничего не потеряно — попробуйте ещё раз.</string>
+  <string name="delete_export_title">Сначала скачать мои данные</string>
+  <string name="delete_export_hint">JSON и CSV — останутся у вас</string>
+  <string name="delete_confirm">Понимаю, что данные удалятся навсегда</string>
+  <string name="delete_password_label">Пароль от аккаунта</string>
+  <string name="delete_password_wrong">Неверный пароль. Ничего не удалено.</string>
+  <string name="delete_last_admin">Вы последний администратор: сначала передайте эту роль другому человеку.</string>
+  <string name="delete_session_expired">Сессия истекла. Войдите снова и повторите.</string>
+  <string name="delete_stay">Остаться</string>
+  <string name="delete_forever">Удалить навсегда</string>
+  <string name="delete_why_disabled">Сначала отметьте пункт выше</string>
+  <string name="delete_deleting">Удаляем…</string>
+
+  <!-- About -->
+  <string name="about_app_title">О приложении</string>
+  <string name="about_version">Версия %1$s</string>
+  <string name="about_sources_title">Источники данных</string>
+  <string name="about_sources_body">Данные о продуктах: Open Food Facts, лицензия ODbL, и ваши собственные продукты.</string>
+</resources>

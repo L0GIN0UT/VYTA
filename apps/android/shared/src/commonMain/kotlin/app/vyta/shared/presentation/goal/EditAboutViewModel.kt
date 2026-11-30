@@ -110,7 +110,11 @@ class EditAboutViewModel(
             EditAboutUiState(
                 loading = false,
                 sex = storedProfile.sex,
-                ageYears = storedProfile.ageOn(clock.today()).coerceIn(EditAboutUiState.MIN_AGE, EditAboutUiState.MAX_AGE),
+                ageYears =
+                    storedProfile
+                        .ageOn(
+                            clock.today(),
+                        ).coerceIn(EditAboutUiState.MIN_AGE, EditAboutUiState.MAX_AGE),
                 heightCm = storedProfile.heightCm.roundToInt(),
                 activity = storedProfile.activity,
                 weightKg = storedProfile.weightKg,
@@ -185,7 +189,9 @@ class EditAboutViewModel(
                     effectChannel.trySend(EditAboutEffect.Close)
                 }
 
-                is DomainResult.Failure -> mutableState.update { it.copy(saving = false, failed = true) }
+                is DomainResult.Failure -> {
+                    mutableState.update { it.copy(saving = false, failed = true) }
+                }
             }
         }
     }

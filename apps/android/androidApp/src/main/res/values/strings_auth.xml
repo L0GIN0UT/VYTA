@@ -28,8 +28,8 @@
   <string name="login_submit">Войти</string>
   <string name="login_busy">Входим…</string>
   <string name="login_no_account">Нет аккаунта? Нужно приглашение</string>
-  <string name="login_error_credentials_title">Почта или пароль не подошли</string>
-  <string name="login_error_credentials_body">Проверьте пароль значком глаза и попробуйте ещё раз.</string>
+  <string name="login_error_credentials_inline">Неверная почта или пароль. Проверьте и попробуйте ещё раз.</string>
+  <string name="login_eye_hint">Нажмите на глаз, чтобы увидеть пароль</string>
   <string name="login_error_disabled_title">Аккаунт отключён</string>
   <string name="login_error_disabled_body">Обратитесь к администратору, который выдал приглашение.</string>
   <string name="login_error_unknown_title">Не получилось войти</string>

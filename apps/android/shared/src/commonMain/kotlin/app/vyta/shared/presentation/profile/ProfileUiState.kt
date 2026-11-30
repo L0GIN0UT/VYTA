@@ -2,6 +2,7 @@ package app.vyta.shared.presentation.profile
 
 import app.vyta.shared.goals.GoalType
 import app.vyta.shared.goals.MacroSettings
+import app.vyta.shared.presentation.onboarding.PaceTag
 import app.vyta.shared.settings.ThemeMode
 import app.vyta.shared.settings.WaterGoal
 import kotlinx.datetime.LocalDate
@@ -30,6 +31,8 @@ data class PlanSummary(
     val today: LocalDate,
     val weightRecordedOn: LocalDate? = null,
     val proteinGPerKg: Double = MacroSettings.DEFAULT_PROTEIN,
+    /** "мягко / обычно / быстро" for the pace, null for maintain or a pace that is not one of the offered ones. */
+    val paceTag: PaceTag? = null,
 ) {
     /** A date this far away is shown with its year ("21 марта 2027"). */
     val goalDateNeedsYear: Boolean
@@ -42,6 +45,11 @@ enum class SyncNotice { SYNC_FAILED, RETRY_FAILED }
 /** The sign-out question. It exists only when something has not reached the server yet. */
 sealed interface SignOutDialog {
     val unsynced: Int
+
+    /** Everything is on the server: a plain "Выйти из аккаунта?" that says the records come back after sign-in. */
+    data object Clean : SignOutDialog {
+        override val unsynced: Int = 0
+    }
 
     /** Online with sendable changes: "Отправить и выйти". */
     data class CanSend(

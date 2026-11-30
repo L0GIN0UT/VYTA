@@ -33,22 +33,30 @@ class DefaultAccountDataRepository(
 
     private suspend fun exportJson(stamp: String): AccountDataResult<List<ExportFile>> =
         when (val result = api.download(ExportFormat.JSON, null)) {
-            is AccountDataResult.Failure -> result
-            is AccountDataResult.Success ->
+            is AccountDataResult.Failure -> {
+                result
+            }
+
+            is AccountDataResult.Success -> {
                 if (isComplete(result.value)) {
                     AccountDataResult.Success(listOf(ExportFile("vyta-export-$stamp.json", MIME_JSON, result.value)))
                 } else {
                     AccountDataResult.Failure(AccountDataError.Incomplete)
                 }
+            }
         }
 
     private suspend fun exportCsv(stamp: String): AccountDataResult<List<ExportFile>> {
         val files = mutableListOf<ExportFile>()
         for (dataset in CSV_DATASETS) {
             when (val result = api.download(ExportFormat.CSV, dataset)) {
-                is AccountDataResult.Failure -> return result
-                is AccountDataResult.Success ->
+                is AccountDataResult.Failure -> {
+                    return result
+                }
+
+                is AccountDataResult.Success -> {
                     files += ExportFile("vyta-export-$stamp-$dataset.csv", MIME_CSV, result.value)
+                }
             }
         }
         return AccountDataResult.Success(files)

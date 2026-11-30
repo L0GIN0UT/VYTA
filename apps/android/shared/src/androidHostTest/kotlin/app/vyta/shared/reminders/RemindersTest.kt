@@ -30,7 +30,16 @@ class ScheduledRemindersTest : DbTest() {
     @Test
     fun onlyEnabledVisibleMealsAndTheWeighInAreScheduled() =
         runTest {
-            val slots = env.slots.observeSlots().first().map { if (it.key == MealSlotKeys.SNACK) it.copy(hidden = true) else it }
+            val slots =
+                env.slots.observeSlots().first().map {
+                    if (it.key ==
+                        MealSlotKeys.SNACK
+                    ) {
+                        it.copy(hidden = true)
+                    } else {
+                        it
+                    }
+                }
             val reminders =
                 ReminderSettings()
                     .withMeal(MealSlotKeys.BREAKFAST, ReminderConfig(true, 9 * 60))
@@ -148,7 +157,9 @@ class RemindersViewModelTest : DbTest() {
             vm.onEvent(RemindersEvent.SetEnabled(ReminderId.Meal(MealSlotKeys.BREAKFAST), true))
             vm.onEvent(RemindersEvent.SetTime(ReminderId.Meal(MealSlotKeys.BREAKFAST), 9 * 60))
             vm.onEvent(RemindersEvent.SetEnabled(ReminderId.WeighIn, true))
-            val row = vm.state.value.meals.first { it.id == ReminderId.Meal(MealSlotKeys.BREAKFAST) }
+            val row =
+                vm.state.value.meals
+                    .first { it.id == ReminderId.Meal(MealSlotKeys.BREAKFAST) }
             assertTrue(row.enabled)
             assertEquals(9 * 60, row.minuteOfDay)
             assertEquals(

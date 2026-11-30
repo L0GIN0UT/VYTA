@@ -49,7 +49,11 @@ internal class InMemoryProfiles : ProfileRepository {
 private val IDS = IdGenerator { "019ab697-e80a-7aa0-8aa0-5f0000000009" }
 
 /** The brief's example user: male 34, 180 cm, 78.4 kg, moderate, cut 0.5 kg per week to 72 kg. */
-internal suspend fun InMemoryProfiles.seedExample(clock: ManualClock, rate: Double = -0.5, target: Double? = 72.0) {
+internal suspend fun InMemoryProfiles.seedExample(
+    clock: ManualClock,
+    rate: Double = -0.5,
+    target: Double? = 72.0,
+) {
     SavePlan(this, clock, IDS)(
         PlanInput(Sex.MALE, 34, 180.0, 78.4, ActivityLevel.MODERATE, rate, targetWeightKg = target),
     )

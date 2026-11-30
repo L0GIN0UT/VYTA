@@ -36,8 +36,16 @@ class MealSlotsSettingsViewModelTest : DbTest() {
                 listOf(MealSlotKeys.BREAKFAST, MealSlotKeys.LUNCH, MealSlotKeys.DINNER, MealSlotKeys.SNACK),
                 vm.keys(),
             )
-            assertFalse(vm.state.value.rows.first().canMoveUp)
-            assertFalse(vm.state.value.rows.last().canMoveDown)
+            assertFalse(
+                vm.state.value.rows
+                    .first()
+                    .canMoveUp,
+            )
+            assertFalse(
+                vm.state.value.rows
+                    .last()
+                    .canMoveDown,
+            )
         }
 
     @Test
@@ -66,12 +74,22 @@ class MealSlotsSettingsViewModelTest : DbTest() {
         runVmTest {
             val vm = vm()
             vm.onEvent(MealSlotsEvent.Rename(MealSlotKeys.LUNCH, "  Обед дома "))
-            assertEquals("Обед дома", vm.state.value.rows.first { it.key == MealSlotKeys.LUNCH }.name)
+            assertEquals(
+                "Обед дома",
+                vm.state.value.rows
+                    .first { it.key == MealSlotKeys.LUNCH }
+                    .name,
+            )
             assertNull(vm.state.value.problem)
 
             vm.onEvent(MealSlotsEvent.Rename(MealSlotKeys.LUNCH, "а".repeat(31)))
             assertEquals(MealSlotProblem.NAME_INVALID, vm.state.value.problem)
-            assertEquals("Обед дома", vm.state.value.rows.first { it.key == MealSlotKeys.LUNCH }.name)
+            assertEquals(
+                "Обед дома",
+                vm.state.value.rows
+                    .first { it.key == MealSlotKeys.LUNCH }
+                    .name,
+            )
 
             vm.onEvent(MealSlotsEvent.Rename(MealSlotKeys.LUNCH, "а".repeat(30)))
             assertNull(vm.state.value.problem)
@@ -84,17 +102,33 @@ class MealSlotsSettingsViewModelTest : DbTest() {
         runVmTest {
             val vm = vm()
             vm.onEvent(MealSlotsEvent.SetHidden(MealSlotKeys.SNACK, true))
-            assertTrue(vm.state.value.rows.first { it.key == MealSlotKeys.SNACK }.hidden)
+            assertTrue(
+                vm.state.value.rows
+                    .first { it.key == MealSlotKeys.SNACK }
+                    .hidden,
+            )
             assertEquals(4, vm.state.value.rows.size)
 
             listOf(MealSlotKeys.BREAKFAST, MealSlotKeys.LUNCH, MealSlotKeys.DINNER).forEach {
                 vm.onEvent(MealSlotsEvent.SetHidden(it, true))
             }
-            assertEquals(1, vm.state.value.rows.count { !it.hidden })
-            assertFalse(vm.state.value.rows.first { !it.hidden }.canHide)
+            assertEquals(
+                1,
+                vm.state.value.rows
+                    .count { !it.hidden },
+            )
+            assertFalse(
+                vm.state.value.rows
+                    .first { !it.hidden }
+                    .canHide,
+            )
 
             vm.onEvent(MealSlotsEvent.SetHidden(MealSlotKeys.SNACK, false))
-            assertEquals(2, vm.state.value.rows.count { !it.hidden })
+            assertEquals(
+                2,
+                vm.state.value.rows
+                    .count { !it.hidden },
+            )
         }
 
     @Test
@@ -102,7 +136,12 @@ class MealSlotsSettingsViewModelTest : DbTest() {
         runVmTest {
             val vm = vm()
             vm.onEvent(MealSlotsEvent.Add("Поздний ужин"))
-            assertEquals("Поздний ужин", vm.state.value.rows.last().name)
+            assertEquals(
+                "Поздний ужин",
+                vm.state.value.rows
+                    .last()
+                    .name,
+            )
             assertEquals(5, vm.state.value.rows.size)
         }
 

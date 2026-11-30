@@ -3,6 +3,7 @@ package app.vyta.shared.account
 import app.cash.turbine.test
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.FakeAuthRepository
+import app.vyta.shared.createHttpClient
 import app.vyta.shared.presentation.ManualClock
 import app.vyta.shared.presentation.profile.AccountDataProblem
 import app.vyta.shared.presentation.profile.DeleteAccountEvent
@@ -11,7 +12,6 @@ import app.vyta.shared.presentation.profile.ExportEffect
 import app.vyta.shared.presentation.profile.ExportEvent
 import app.vyta.shared.presentation.profile.ExportViewModel
 import app.vyta.shared.presentation.runVmTest
-import app.vyta.shared.createHttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -65,7 +65,11 @@ class MapAccountDataProblemTest {
 }
 
 class KtorAccountDataApiTest {
-    private fun api(status: HttpStatusCode, body: String, seen: MutableList<String> = mutableListOf()): KtorAccountDataApi {
+    private fun api(
+        status: HttpStatusCode,
+        body: String,
+        seen: MutableList<String> = mutableListOf(),
+    ): KtorAccountDataApi {
         val config = ApiConfig("https://api.test")
         val client =
             createHttpClient(
@@ -143,7 +147,8 @@ class AccountDataRepositoryTest {
     @Test
     fun anInterruptedJsonIsNeverOffered() =
         runTest {
-            api.downloads[null] = AccountDataResult.Success("""{"format":"vyta-export","foods":[{"id":""".encodeToByteArray())
+            api.downloads[null] =
+                AccountDataResult.Success("""{"format":"vyta-export","foods":[{"id":""".encodeToByteArray())
             assertEquals(
                 AccountDataResult.Failure(AccountDataError.Incomplete),
                 repository.export(ExportFormat.JSON),
@@ -156,7 +161,10 @@ class AccountDataRepositoryTest {
             api.downloads["diary"] = AccountDataResult.Success("d".encodeToByteArray())
             api.downloads["water"] = AccountDataResult.Success("w".encodeToByteArray())
             val files = (repository.export(ExportFormat.CSV) as AccountDataResult.Success).value
-            assertEquals(listOf("vyta-export-20261129-diary.csv", "vyta-export-20261129-water.csv"), files.map { it.name })
+            assertEquals(
+                listOf("vyta-export-20261129-diary.csv", "vyta-export-20261129-water.csv"),
+                files.map { it.name },
+            )
             assertEquals(listOf("csv:diary", "csv:water"), api.calls)
         }
 
@@ -165,7 +173,10 @@ class AccountDataRepositoryTest {
         runTest {
             api.downloads["diary"] = AccountDataResult.Success("d".encodeToByteArray())
             api.downloads["water"] = AccountDataResult.Failure(AccountDataError.RateLimited(10))
-            assertEquals(AccountDataResult.Failure(AccountDataError.RateLimited(10)), repository.export(ExportFormat.CSV))
+            assertEquals(
+                AccountDataResult.Failure(AccountDataError.RateLimited(10)),
+                repository.export(ExportFormat.CSV),
+            )
         }
 
     @Test
