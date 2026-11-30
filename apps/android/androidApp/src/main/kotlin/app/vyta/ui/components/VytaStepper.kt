@@ -17,17 +17,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,11 +47,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -66,20 +67,18 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.vyta.R
+import app.vyta.ui.preview.PhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaRadius
@@ -98,11 +97,14 @@ private val FieldBorderWidth = 1.5.dp
 private val ButtonBorderWidth = 1.dp
 private val ErrorBorderWidth = 2.dp
 private val FormRowHeight = 80.dp
-private val FormValueWidth = 104.dp
-private val FormValueMinSize = 16.sp
-private const val STACK_LABEL_FONT_SCALE = 1.3f
+/** Screen margins (2 x 16) plus the form row padding (2 x 16): the width a form row cannot use. */
+private val FormRowChrome = 64.dp
+
+/** Two 48 dp buttons and the gaps around the value. */
+private val StepperControlsWidth = 96.dp + 24.dp
+private val FormValueWidth = 128.dp
+private const val UnitScale = 0.78f
 private val FormValueSize = 32.sp
-private val FormUnitSize = 0.44.em
 
 /**
  * Tap-to-type for a stepper: tapping the value opens a numeric field; the typed number is clamped into
@@ -134,6 +136,7 @@ data class VytaStepperTyping(
  * field.
  * @param error Compact only: the value is outside what is accepted and its border turns to the error colour; the
  * caller also says why in text, so the state is never colour alone.
+ * @param startEditing opens the field already in typing mode (previews and tests of the editing state).
  */
 @Composable
 @Suppress("CyclomaticComplexMethod")
@@ -153,9 +156,10 @@ fun VytaStepper(
     typing: VytaStepperTyping? = null,
     showLabel: Boolean = false,
     error: Boolean = false,
+    startEditing: Boolean = false,
 ) {
     val hero = size == VytaStepperSize.Hero
-    var editing by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(startEditing) }
     val valueSemantics =
         Modifier.semantics(mergeDescendants = true) {
             contentDescription = label
@@ -171,7 +175,10 @@ fun VytaStepper(
             }
         }
     val formRow = showLabel && !hero
-    val stacked = formRow && LocalDensity.current.fontScale >= STACK_LABEL_FONT_SCALE
+    // Inline when the label fits next to the controls on one line, otherwise it gets its own line.
+    val labelWidth = rememberLabelWidth(label, formRow)
+    val availableWidth = LocalConfiguration.current.screenWidthDp.dp - FormRowChrome
+    val stacked = formRow && labelWidth > availableWidth - FormValueWidth - StepperControlsWidth
     val controls: @Composable RowScope.() -> Unit = {
         StepperButton(
             icon = R.drawable.ic_ph_minus,
@@ -187,6 +194,7 @@ fun VytaStepper(
                 StepperValueEditor(
                     label = label,
                     initialText = StepperInput.editableText(valueText),
+                    unit = unit,
                     hero = hero,
                     formRow = formRow,
                     typing = typing,
@@ -253,6 +261,17 @@ fun VytaStepper(
     }
 }
 
+@Composable
+private fun rememberLabelWidth(label: String, enabled: Boolean): Dp {
+    if (!enabled) return 0.dp
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+    val density = LocalDensity.current
+    return remember(label, style, density) {
+        with(density) { measurer.measure(label, style, softWrap = false, maxLines = 1).size.width.toDp() }
+    }
+}
+
 /** The label of a form row is printed for sighted users; the value node carries the one spoken name. */
 @Composable
 private fun FormLabel(label: String, modifier: Modifier) {
@@ -313,37 +332,22 @@ private fun HeroValue(
     }
 }
 
-/** The value of a labelled form row: 32 sp / 800 digits and a 14 sp secondary unit. */
+/**
+ * The value of a labelled form row: 32 sp / 800 digits and a 14 sp secondary unit. Same [ValueField] as the field that
+ * replaces it while typing, so tapping it moves nothing.
+ */
 @Composable
 private fun FormValue(
     valueText: String,
     unit: String,
     modifier: Modifier,
 ) {
-    val colors = VytaTheme.colors
-    Text(
-        text =
-            buildAnnotatedString {
-                append(valueText)
-                if (unit.isNotEmpty()) {
-                    append(' ')
-                    withStyle(
-                        SpanStyle(color = colors.sec, fontSize = FormUnitSize, fontWeight = FontWeight.Normal),
-                    ) { append(unit) }
-                }
-            },
-        style =
-            MaterialTheme.typography.displaySmall
-                .copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold)
-                .stableValue(),
-        color = colors.ink,
-        textAlign = TextAlign.Center,
-        modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium).wrapContentHeight(Alignment.CenterVertically),
-        // Never broken or clipped: it shrinks inside the fixed width instead.
-        maxLines = 1,
-        softWrap = false,
-        autoSize = TextAutoSize.StepBased(FormValueMinSize, FormValueSize),
-    )
+    ValueField(
+        unit = unit,
+        style = valueStyle(formRow = true),
+        modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
+        borderColor = null,
+    ) { style -> Text(valueText, style = style, color = VytaTheme.colors.ink, maxLines = 1, softWrap = false) }
 }
 
 /** Bordered value field of list rows ("250 г"), 18 sp / 800 as in the meal editor mockup. */
@@ -355,26 +359,54 @@ private fun CompactValue(
     error: Boolean = false,
 ) {
     val colors = VytaTheme.colors
-    Box(
-        modifier =
-            modifier
-                .heightIn(min = VytaSpacing.ButtonMedium)
-                .border(
-                    if (error) ErrorBorderWidth else FieldBorderWidth,
-                    if (error) colors.error else colors.line,
-                    VytaShapes.Control,
-                ),
-        contentAlignment = Alignment.Center,
+    ValueField(
+        unit = unit,
+        style = valueStyle(formRow = false),
+        modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
+        borderColor = if (error) colors.error else colors.line,
+        borderWidth = if (error) ErrorBorderWidth else FieldBorderWidth,
+    ) { style -> Text(valueText, style = style, color = colors.ink, maxLines = 1, softWrap = false) }
+}
+
+@Composable
+private fun valueStyle(formRow: Boolean): TextStyle =
+    if (formRow) {
+        MaterialTheme.typography.displaySmall.copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold)
+    } else {
+        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+    }.stableValue()
+
+/**
+ * The one layout of a numeric value, used both idle and while typing: the number is end-aligned and the unit is a
+ * fixed suffix right after it, so the last digit and the unit stay on the same pixels when the field takes focus and
+ * while digits are typed (the number grows to the left). There is no auto-size: the size is the same constant in both
+ * states, and the field is wide enough for the widest accepted value.
+ */
+@Composable
+private fun ValueField(
+    unit: String,
+    style: TextStyle,
+    modifier: Modifier,
+    borderColor: Color?,
+    borderWidth: Dp = FieldBorderWidth,
+    number: @Composable (TextStyle) -> Unit,
+) {
+    val border = if (borderColor == null) Modifier else Modifier.border(borderWidth, borderColor, VytaShapes.Control)
+    Row(
+        modifier = modifier.then(border).padding(horizontal = VytaSpacing.M),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = if (unit.isEmpty()) valueText else "$valueText $unit",
-            style =
-                MaterialTheme.typography.titleLarge
-                    .copy(fontWeight = FontWeight.ExtraBold)
-                    .stableValue(),
-            color = colors.ink,
-            textAlign = TextAlign.Center,
-        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { number(style) }
+        if (unit.isNotEmpty()) {
+            Spacer(Modifier.width(HeroUnitGap))
+            Text(
+                text = unit,
+                style = style.copy(fontSize = style.fontSize * UnitScale, fontWeight = FontWeight.Normal),
+                color = VytaTheme.colors.sec,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -393,6 +425,7 @@ private fun TextStyle.stableValue(): TextStyle =
 private fun StepperValueEditor(
     label: String,
     initialText: String,
+    unit: String,
     hero: Boolean,
     formRow: Boolean,
     typing: VytaStepperTyping,
@@ -412,42 +445,33 @@ private fun StepperValueEditor(
         }
     }
     // The same style as the idle value of the same variant, so focusing does not change a single metric.
-    val style =
-        when {
-            hero -> {
-                MaterialTheme.typography.displayLarge
-            }
-
-            formRow -> {
-                MaterialTheme.typography.displaySmall.copy(
-                    fontSize = FormValueSize,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-
-            else -> {
-                MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
-            }
-        }.stableValue()
+    val style = if (hero) MaterialTheme.typography.displayLarge.stableValue() else valueStyle(formRow)
     BasicTextField(
         value = text,
         onValueChange = { text = it },
         singleLine = true,
-        textStyle = style.copy(color = colors.ink, textAlign = TextAlign.Center),
+        textStyle = style.copy(color = colors.ink, textAlign = if (hero) TextAlign.Center else TextAlign.End),
         cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { commit() }),
         decorationBox = { inner ->
-            // Centred like the idle value (hero is top-aligned like its idle row), never by the field's own padding.
-            Box(
-                modifier = Modifier.heightIn(min = if (hero) 0.dp else VytaSpacing.ButtonMedium),
-                contentAlignment = if (hero) Alignment.TopCenter else Alignment.Center,
-            ) { inner() }
+            if (hero) {
+                // Hero is top-aligned like its idle row, never centred by the field's own padding.
+                Box(
+                    modifier = Modifier.border(FieldBorderWidth, colors.accent, VytaShapes.Control),
+                    contentAlignment = Alignment.TopCenter,
+                ) { inner() }
+            } else {
+                ValueField(
+                    unit = unit,
+                    style = style,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = VytaSpacing.ButtonMedium),
+                    borderColor = colors.accent,
+                ) { inner() }
+            }
         },
         modifier =
             modifier
-                .then(if (formRow && !hero) Modifier.heightIn(min = VytaSpacing.ButtonMedium) else Modifier)
-                .border(FieldBorderWidth, colors.accent, VytaShapes.Control)
                 .focusRequester(focusRequester)
                 .semantics { contentDescription = label }
                 .onFocusChanged {
@@ -646,6 +670,34 @@ private fun LabelledStepperPreview() {
                 size = VytaStepperSize.Compact,
                 showLabel = true,
             )
+        }
+    }
+}
+
+/** Idle and editing side by side: the number and the unit must be on the same pixels in both rows. */
+@PhonePreviews
+@Composable
+private fun NumberFieldIdleAndEditingPreview() {
+    VytaPreviewSurface {
+        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
+            listOf(false, true).forEach { editing ->
+                listOf(false, true).forEach { labelled ->
+                    VytaStepper(
+                        label = "Овсянка, граммов",
+                        valueText = "10 250",
+                        unit = "г",
+                        decrementDescription = "Меньше",
+                        incrementDescription = "Больше",
+                        onDecrement = {},
+                        onIncrement = {},
+                        rangeInfo = ProgressBarRangeInfo(10_250f, 0f..10_250f),
+                        size = VytaStepperSize.Compact,
+                        showLabel = labelled,
+                        typing = VytaStepperTyping(0.0, 10_250.0, {}, "Ввести граммы"),
+                        startEditing = editing,
+                    )
+                }
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
@@ -118,6 +119,53 @@ class VytaStepperTest {
         assertEquals(idle.bottom - idle.top, focused.bottom - focused.top, "the box keeps its height when focused")
         assertEquals(focused.top, typing.top, "typing does not move the box")
         assertEquals(focused.bottom - focused.top, typing.bottom - typing.top, "typing does not change the height")
+    }
+
+    @Test
+    fun theUnitSuffixStaysPutWhenAListFieldIsFocusedAndTyped() = suffixStaysPut(labelled = false)
+
+    @Test
+    fun theUnitSuffixStaysPutWhenAFormFieldIsFocusedAndTyped() = suffixStaysPut(labelled = true)
+
+    private fun suffixStaysPut(labelled: Boolean) {
+        run {
+            compose.setContent {
+                VytaTheme {
+                    VytaStepper(
+                        label = LABEL,
+                        valueText = "250",
+                        unit = "г",
+                        decrementDescription = LESS,
+                        incrementDescription = MORE,
+                        onDecrement = {},
+                        onIncrement = {},
+                        rangeInfo = ProgressBarRangeInfo(250f, 0f..10_250f),
+                        size = VytaStepperSize.Compact,
+                        showLabel = labelled,
+                        typing = VytaStepperTyping(0.0, 10_250.0, {}, TYPE_ACTION),
+                    )
+                }
+            }
+            val idleUnit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
+            val idleNumber = compose.onNodeWithText("250", useUnmergedTree = true).getBoundsInRoot()
+            val idleBox = compose.onNodeWithContentDescription(LABEL).getBoundsInRoot()
+
+            compose.onNodeWithContentDescription(LABEL).performClick()
+            compose.waitForIdle()
+            val focusedUnit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
+            val focusedBox = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+            compose.onNode(hasSetTextAction()).performTextReplacement("2500")
+            val typedUnit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
+            val typedBox = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+
+            // Precise assertion: the number is end-aligned right before the fixed suffix, so while the suffix and the
+            // field box stay put, the last digit stays put too (the number grows to the left only).
+            assertEquals(idleUnit, focusedUnit, "the suffix does not move on focus")
+            assertEquals(idleUnit, typedUnit, "the suffix does not move while typing")
+            assertEquals(idleNumber.right, idleUnit.left - 6.dp, "idle digits end right before the suffix")
+            assertEquals(idleBox, focusedBox, "the field box does not move on focus")
+            assertEquals(idleBox, typedBox, "the field box does not move while typing")
+        }
     }
 
     @Test
