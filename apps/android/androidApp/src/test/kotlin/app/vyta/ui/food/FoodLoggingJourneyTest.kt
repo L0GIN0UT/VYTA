@@ -213,7 +213,7 @@ class FoodLoggingJourneyTest {
         waitForTag(FoodTags.SEARCH_FIELD)
         compose.onNode(hasSetTextAction()).performTextInput("пудинг чиа")
         waitForTag(FoodTags.SEARCH_MANUAL)
-        compose.onAllNodesWithText(text(R.string.search_nothing_title)).assertCountEquals(1)
+        compose.onAllNodesWithText(text(R.string.search_nothing_title, "пудинг чиа")).assertCountEquals(1)
 
         // The empty state now also explains and offers the scan: on a small screen the button is below the fold.
         tapInScroll(FoodTags.SEARCH_MANUAL)

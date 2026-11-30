@@ -28,6 +28,7 @@ import kotlinx.serialization.Serializable
  * Every mutating method writes the data and its outbox operation in one transaction. For an existing row
  * `updated_at` is strictly increasing ([nextUpdatedAt]); a tombstoned id is never revived.
  */
+@Suppress("TooManyFunctions") // one entry per way the diary is read or written
 interface DiaryRepository {
     /** Inserts new entries; ids that already exist as tombstones are skipped. */
     suspend fun insert(entries: List<DiaryEntry>)
@@ -64,6 +65,9 @@ interface DiaryRepository {
 
     /** Emits again whenever entries, water entries or the completed flag of [date] change. */
     fun observeDay(date: LocalDate): Flow<DiaryDay>
+
+    /** The days between [from] and [to] (inclusive) that have at least one confirmed entry: the dots of a calendar. */
+    fun observeDatesWithEntries(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>>
 
     /** The latest confirmed entry of each of the [limit] most recently eaten foods, newest first. */
     fun observeLastPortions(limit: Int): Flow<List<DiaryEntry>>
@@ -263,6 +267,13 @@ class SqlDelightDiaryRepository(
             }
         }
     }
+
+    override fun observeDatesWithEntries(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>> =
+        queries
+            .selectDatesWithEntries(from.toString(), to.toString())
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows -> rows.mapTo(mutableSetOf()) { LocalDate.parse(it) } }
 
     override fun observeLastPortions(limit: Int): Flow<List<DiaryEntry>> =
         queries

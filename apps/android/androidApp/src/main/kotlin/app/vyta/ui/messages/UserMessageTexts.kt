@@ -13,12 +13,18 @@ import app.vyta.shared.presentation.UserMessage
  */
 fun UserMessage.toText(resources: Resources): String =
     when (this) {
-        is UserMessage.EntryLogged -> if (dayClosed) {
-            resources.getString(R.string.message_entry_logged_closed_day)
-        } else {
-            val kcalText = resources.getString(R.string.message_kcal, NumberFormat.integer(kcal))
-            val headline = slotKey.loggedHeadline(resources)
-            resources.getString(R.string.message_entry_logged, headline, kcalText)
+        is UserMessage.EntryLogged -> {
+            if (dayClosed) {
+                resources.getString(R.string.message_entry_logged_closed_day)
+            } else {
+                val kcalText = resources.getString(R.string.message_kcal, NumberFormat.integer(kcal))
+                val headline = slotKey.loggedHeadline(resources)
+                resources.getString(R.string.message_entry_logged, headline, kcalText)
+            }
+        }
+
+        is UserMessage.Copied -> {
+            resources.getString(R.string.message_copied, copiedDateText(resources, date))
         }
 
         UserMessage.EntryDeleted -> {
@@ -51,6 +57,7 @@ fun UserMessage.actionLabel(resources: Resources): String? =
     when (this) {
         is UserMessage.EntryLogged -> resources.getString(R.string.action_undo)
 
+        is UserMessage.Copied,
         UserMessage.EntryDeleted,
         UserMessage.SyncRetried,
         UserMessage.SendStarted,
@@ -68,3 +75,9 @@ private fun String.loggedHeadline(resources: Resources): String =
         MealSlotKeys.SNACK -> resources.getString(R.string.message_logged_snack)
         else -> resources.getString(R.string.message_logged_generic)
     }
+
+/** "30 ноября": the day a copy went to, with the year only when it is not the current one. */
+private fun copiedDateText(resources: Resources, date: kotlinx.datetime.LocalDate): String {
+    val month = resources.getStringArray(R.array.diary_months_genitive)[date.month.ordinal]
+    return resources.getString(R.string.diary_date_day_month, date.day, month)
+}

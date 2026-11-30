@@ -92,7 +92,11 @@ class SearchLoggingTest : DbTest() {
 
             assertEquals(MealSlotKeys.DINNER, vm.state.value.slotKey)
             assertEquals(YESTERDAY, vm.state.value.date)
-            assertTrue(vm.state.value.slots.any { it.key == MealSlotKeys.LUNCH }, "the sheet lists the meals")
+            assertTrue(
+                vm.state.value.slots
+                    .any { it.key == MealSlotKeys.LUNCH },
+                "the sheet lists the meals",
+            )
         }
 
     @Test
@@ -104,8 +108,10 @@ class SearchLoggingTest : DbTest() {
                 app.vyta.shared.diary.AddEntryRequest(
                     YESTERDAY,
                     MealSlotKeys.SNACK,
-                    app.vyta.shared.diary.EntryTarget.OfFood(banana.id),
-                    app.vyta.shared.diary.Portion.OfUnit(unit.id, 1.0),
+                    app.vyta.shared.diary.EntryTarget
+                        .OfFood(banana.id),
+                    app.vyta.shared.diary.Portion
+                        .OfUnit(unit.id, 1.0),
                 ),
             )
             val oats = food("Овсянка", Nutrients(100.0, 3.0, 2.0, 15.0))

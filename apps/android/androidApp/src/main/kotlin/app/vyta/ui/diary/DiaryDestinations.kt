@@ -12,6 +12,7 @@ import kotlinx.datetime.LocalDate
 /** The diary tab and the meal editor. */
 fun NavGraphBuilder.diaryDestinations(navigator: VytaNavigator) {
     composable<DiaryRoute> { DiaryScreen(navigator) }
+    copyToDestination(navigator)
     composable<MealEditRoute> { entry ->
         val route = entry.toRoute<MealEditRoute>()
         MealEditScreen(date = LocalDate.parse(route.date), slotKey = route.slotKey, navigator = navigator)

@@ -159,7 +159,7 @@ private fun search(
     content: SearchContent,
     catalog: CatalogSearchState,
     query: String = "греч",
-) = SearchUiState(query, SearchTab.ALL, MealSlotKeys.DINNER, content, catalog)
+) = SearchUiState(query, SearchTab.ALL, MealSlotKeys.DINNER, content, catalog, PREVIEW_DAY, PREVIEW_DAY)
 
 @Composable
 private fun SearchPreviewOf(state: SearchUiState) {

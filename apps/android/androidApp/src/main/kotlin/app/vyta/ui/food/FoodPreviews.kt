@@ -56,7 +56,7 @@ private fun searchState(
     content: SearchContent,
     query: String = "греч",
     tab: SearchTab = SearchTab.ALL,
-) = SearchUiState(query, tab, MealSlotKeys.DINNER, content)
+) = SearchUiState(query, tab, MealSlotKeys.DINNER, content, date = PREVIEW_DAY, today = PREVIEW_DAY)
 
 @VytaPreviews
 @Composable
@@ -290,3 +290,6 @@ private fun ManualFoodFilledPreview() {
         )
     }
 }
+
+/** The fixed day previews show ("29 ноября 2026"). */
+internal val PREVIEW_DAY = kotlinx.datetime.LocalDate(2026, 11, 29)

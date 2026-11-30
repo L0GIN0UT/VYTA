@@ -289,47 +289,6 @@ class DiaryViewModelTest : DbTest() {
         }
 
     @Test
-    fun copyingTheDayPutsEveryMealIntoItsOwnSlotOfTheTargetAndCanBeUndone() =
-        runTest {
-            val oats = food()
-            add(oats.id, 100.0, DAY, MealSlotKeys.BREAKFAST)
-            add(oats.id, 150.0, DAY, MealSlotKeys.DINNER)
-            val target = LocalDate(2026, 3, 11)
-            val vm = viewModel()
-            vm.loaded()
-
-            vm.effects.test {
-                vm.onEvent(DiaryEvent.CopyDay(target))
-
-                val effect = assertIs<DiaryEffect.Undoable>(awaitItem())
-                val copied = assertIs<DiaryUndo.DayCopied>(effect.undo)
-                assertEquals(target, copied.date)
-                assertEquals(2, copied.entryIds.size)
-                assertEquals(1, env.diary.entries(target, MealSlotKeys.BREAKFAST).size)
-                assertEquals(1, env.diary.entries(target, MealSlotKeys.DINNER).size)
-
-                vm.onEvent(DiaryEvent.Undo(copied))
-                assertEquals(0, env.diary.entries(target).size)
-                assertEquals(2, env.diary.entries(DAY).size, "the source day is untouched")
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
-    fun copyingADayWithNothingLoggedSaysThereIsNothingToCopy() =
-        runTest {
-            val vm = viewModel()
-            vm.loaded()
-
-            vm.effects.test {
-                vm.onEvent(DiaryEvent.CopyDay(LocalDate(2026, 3, 11)))
-
-                assertEquals(DiaryEffect.NothingToRepeat, awaitItem())
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
     fun repeatingAnEmptyMealSaysThereIsNothingToRepeat() =
         runTest {
             val vm = viewModel()

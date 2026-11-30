@@ -165,6 +165,7 @@ sealed interface SearchEffect {
     ) : SearchEffect
 }
 
+@Suppress("LongParameterList") // constructor-injected collaborators of one screen
 class SearchViewModel(
     args: SearchArgs,
     private val clock: AppClock,

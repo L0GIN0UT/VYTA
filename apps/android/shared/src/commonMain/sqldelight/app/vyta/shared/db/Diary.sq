@@ -83,6 +83,10 @@ WHERE e.deleted_at IS NULL AND e.status = 'confirmed'
 GROUP BY e.food_id
 ORDER BY e.created_at DESC;
 
+selectDatesWithEntries:
+SELECT DISTINCT date FROM diary_entries
+WHERE date >= :from AND date <= :to AND deleted_at IS NULL AND status = 'confirmed';
+
 upsertDay:
 INSERT OR REPLACE INTO diary_days VALUES ?;
 

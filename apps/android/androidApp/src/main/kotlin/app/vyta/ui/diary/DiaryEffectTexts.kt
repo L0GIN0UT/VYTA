@@ -61,6 +61,7 @@ private fun DiaryFailure.messageRes(): Int =
         DiaryFailure.WATER -> R.string.diary_snack_failed_water
         DiaryFailure.REPEAT -> R.string.diary_snack_failed_repeat
         DiaryFailure.UNDO -> R.string.diary_snack_failed_undo
+        DiaryFailure.COMPLETE -> R.string.diary_snack_failed_complete
     }
 
 private const val APPEAR_MILLIS = 150

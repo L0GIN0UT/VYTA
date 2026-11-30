@@ -446,7 +446,7 @@ private fun CodeLine(code: String) {
 }
 
 /**
- * A found product: where it came from and its code, the name, the amount, the meal and the one button that logs it.
+ * A found product: where it came from, the name, the amount, the meal and the one button that logs it.
  * The amount and meal parts are the product card's own, so the two screens behave the same.
  */
 @Composable
@@ -469,15 +469,8 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
             modifier = Modifier.weight(1f, fill = false).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         ) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                card.source?.let { SourceBadge(it) }
-                CodeLine(sheet.code)
-            }
+            // The barcode is a detail: it lives under "Подробнее" (the product card), not in the header.
+            card.source?.let { SourceBadge(it) }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     card.name,

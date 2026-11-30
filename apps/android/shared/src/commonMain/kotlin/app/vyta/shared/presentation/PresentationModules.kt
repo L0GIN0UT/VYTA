@@ -9,11 +9,11 @@ import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.catalog.LookupBarcode
 import app.vyta.shared.catalog.RemoteFoodSearch
 import app.vyta.shared.db.LocalDataGuard
+import app.vyta.shared.diary.ObserveLastPortions
 import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.LoadCardItem
 import app.vyta.shared.food.ObserveDayBudget
 import app.vyta.shared.food.ObserveFavoriteIds
-import app.vyta.shared.diary.ObserveLastPortions
 import app.vyta.shared.food.ObserveFoodSearch
 import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.food.SetCatalogSharing

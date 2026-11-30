@@ -65,20 +65,13 @@ sealed interface DiaryUndo {
         val entryIds: List<String>,
     ) : DiaryUndo
 
-    /** The whole day was copied to [date]: undo removes exactly the copied entries. */
-    data class DayCopied(
-        val date: LocalDate,
-        val kcal: Int,
-        val entryIds: List<String>,
-    ) : DiaryUndo
-
     /** An undo handed over by the meal editor that was closed before the snackbar ran out. */
     data class FromEditor(
         val undo: MealUndo,
     ) : DiaryUndo
 }
 
-enum class DiaryFailure { WATER, REPEAT, UNDO, COMPLETE, COPY_DAY }
+enum class DiaryFailure { WATER, REPEAT, UNDO, COMPLETE }
 
 sealed interface DiaryEffect {
     /** Show "done" with an "Отменить" action that sends [DiaryEvent.Undo]. */
@@ -115,11 +108,6 @@ sealed interface DiaryEvent {
 
     /** "Открыть снова". */
     data object ReopenDay : DiaryEvent
-
-    /** "Копировать день…": every confirmed meal of the shown day goes to [target], each into its own slot. */
-    data class CopyDay(
-        val target: LocalDate,
-    ) : DiaryEvent
 
     data object SendNow : DiaryEvent
 

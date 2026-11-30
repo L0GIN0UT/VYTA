@@ -35,6 +35,7 @@ import app.vyta.shared.presentation.food.ShareAction
 import app.vyta.shared.presentation.food.SharingDialog
 import app.vyta.shared.presentation.food.SharingState
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -202,7 +203,7 @@ class CatalogScreensTest {
         events: MutableList<SearchEvent> = mutableListOf(),
     ) = compose.setContent {
         VytaTheme {
-            val state = SearchUiState("греч", SearchTab.ALL, MealSlotKeys.DINNER, content, catalog)
+            val state = SearchUiState("греч", SearchTab.ALL, MealSlotKeys.DINNER, content, catalog, DAY, DAY)
             SearchScreen(
                 state,
                 events::add,
@@ -220,7 +221,7 @@ class CatalogScreensTest {
         val events = mutableListOf<SearchEvent>()
         search(SearchContent.Results(local, false), CatalogSearchState.Results(remote), events)
 
-        compose.onNodeWithText(text(R.string.search_catalog_heading)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.search_catalog_heading, remote.size)).assertIsDisplayed()
         compose.onNodeWithTag(FoodTags.SEARCH_CATALOG_ROW).assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(listOf<SearchEvent>(SearchEvent.OpenCatalogItem("c1")), events)
     }
@@ -248,7 +249,7 @@ class CatalogScreensTest {
     @Test
     fun nothingFoundOffersToScanOrAddManually() {
         search(SearchContent.Empty.NoMatches("пудинг"), CatalogSearchState.Results(emptyList()))
-        compose.onNodeWithText(text(R.string.search_nothing_title)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.search_nothing_title, "пудинг")).assertIsDisplayed()
         compose.onNodeWithTag(FoodTags.SEARCH_MANUAL).assertExists()
     }
 
@@ -348,3 +349,5 @@ class CatalogScreensTest {
         compose.onNodeWithTag(FoodTags.SHARE_ACTION).performScrollTo().assertHeightIsAtLeast(48.dp)
     }
 }
+
+private val DAY = LocalDate(2026, 11, 29)

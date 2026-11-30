@@ -7,7 +7,7 @@ private const val MINUTES_PER_HOUR = 60
  * the adaptive norm; it is never forced and never offered for a day with nothing logged.
  */
 object DayCompletion {
-    /** From this local time (the start of the dinner window, see [DefaultMealSlot.forMinuteOfDay]) today may be closed. */
+    /** From this local time (start of the dinner window, [DefaultMealSlot.forMinuteOfDay]) today may be closed. */
     const val EVENING_FROM_MINUTE = 18 * MINUTES_PER_HOUR
 
     /**

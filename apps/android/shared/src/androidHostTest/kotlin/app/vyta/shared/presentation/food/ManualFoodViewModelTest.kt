@@ -362,7 +362,7 @@ class ManualFoodViewModelTest : DbTest() {
                 val saved = assertNotNull(awaitItem() as? ManualFoodEffect.Saved)
                 val food = assertNotNull(env.foods.get(saved.foodId))
                 assertEquals(FoodSource.USER, food.source)
-                assertEquals(FoodStatus.PRIVATE, food.status)
+                assertEquals(FoodStatus.PENDING, food.status, "the share switch is on for a new food")
                 assertEquals("Лавка ржи", food.brand)
                 assertEquals(Nutrients(335.0, 11.5, 2.8, 66.0, fiber = 7.0), food.per100)
                 assertEquals(listOf("ломтик" to 30.0), env.foods.units(food.id).map { it.name to it.grams })
@@ -449,51 +449,34 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
-    fun theShareSwitchIsOffByDefaultSoTheFoodStaysPrivate() =
+    fun theShareSwitchIsOnForANewFoodAndTheRequestGoesOutExplicitly() =
         runTest {
             val vm = viewModel()
-            assertEquals(false, vm.state.value.shareRequested)
+            assertEquals(true, vm.state.value.shareRequested)
             vm.fillValid()
+            vm.effects.test {
+                vm.onEvent(ManualFoodEvent.Save)
+                val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
+                assertEquals(FoodStatus.PENDING, food.status)
+                assertEquals(true, food.shareRequested)
+            }
+            val payload = env.outbox().last { it.entity == "food" }.payload
+            assertTrue(payload.contains("\"share_requested\":true"), "the flag is sent, not left to the server default")
+        }
+
+    @Test
+    fun switchingTheShareOffKeepsANewFoodPrivateWithoutAnyDialog() =
+        runTest {
+            val vm = viewModel()
+            vm.fillValid()
+            vm.onEvent(ManualFoodEvent.ShareChanged(false))
             vm.effects.test {
                 vm.onEvent(ManualFoodEvent.Save)
                 val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
                 assertEquals(FoodStatus.PRIVATE, food.status)
                 assertEquals(false, food.shareRequested)
-            }
-        }
-
-    @Test
-    fun offeringAsksForConsentAndOnlyThenSavesTheFoodForReview() =
-        runTest {
-            val vm = viewModel()
-            vm.fillValid()
-            vm.onEvent(ManualFoodEvent.ShareChanged(true))
-
-            vm.effects.test {
-                vm.onEvent(ManualFoodEvent.Save)
-                assertEquals(true, vm.state.value.consentOpen)
-                assertTrue(env.outbox().none { it.entity == "food" })
-
-                vm.onEvent(ManualFoodEvent.ConfirmShareConsent)
-                val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
-                assertEquals(FoodStatus.PENDING, food.status)
-                assertEquals(true, food.shareRequested)
                 assertEquals(false, vm.state.value.consentOpen)
             }
-        }
-
-    @Test
-    fun decliningTheConsentSavesNothingAndKeepsTheForm() =
-        runTest {
-            val vm = viewModel()
-            vm.fillValid()
-            vm.onEvent(ManualFoodEvent.ShareChanged(true))
-            vm.onEvent(ManualFoodEvent.Save)
-            vm.onEvent(ManualFoodEvent.DismissShareConsent)
-
-            assertEquals(false, vm.state.value.consentOpen)
-            assertEquals("Хлебцы", vm.form.value.name)
-            assertTrue(env.outbox().none { it.entity == "food" })
         }
 
     @Test

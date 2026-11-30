@@ -12,7 +12,8 @@ private const val EVENING = 19 * 60
 private const val PLAN = 2150
 
 class DayCompletionTest {
-    private fun item(kcal: Double) = DiaryItem("i$kcal", "Еда", ItemQuantity.Mass(100.0), Nutrients(kcal, 0.0, 0.0, 0.0))
+    private fun item(kcal: Double) =
+        DiaryItem("i$kcal", "Еда", ItemQuantity.Mass(100.0), Nutrients(kcal, 0.0, 0.0, 0.0))
 
     private fun meal(key: String, vararg kcal: Double) =
         MealView(key, key, null, null, kcal.map(::item), draft = null, yesterday = emptyList())

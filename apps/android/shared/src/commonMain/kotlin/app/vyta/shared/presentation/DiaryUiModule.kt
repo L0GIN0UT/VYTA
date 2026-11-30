@@ -5,6 +5,8 @@ import app.vyta.shared.diary.ObserveDiaryDay
 import app.vyta.shared.diary.RemoveDiaryEntry
 import app.vyta.shared.diary.RemoveWater
 import app.vyta.shared.diary.RestoreDiaryEntry
+import app.vyta.shared.presentation.diary.CopyToArgs
+import app.vyta.shared.presentation.diary.CopyToViewModel
 import app.vyta.shared.presentation.diary.DiaryActions
 import app.vyta.shared.presentation.diary.DiaryHandoff
 import app.vyta.shared.presentation.diary.DiarySync
@@ -37,6 +39,7 @@ val diaryUiModule =
         }
         factory { MealEditActions(get(), get(), get(), get()) }
         viewModelOf(::DiaryViewModel)
+        viewModel { (args: CopyToArgs) -> CopyToViewModel(args, get(), get(), get(), get(), get()) }
         // Arguments come from the typed route: the day and the meal slot being edited.
         viewModel { (date: LocalDate, slotKey: String) ->
             MealEditViewModel(date, slotKey, get(), get(), get(), get(AppScope), get(), get())

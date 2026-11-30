@@ -19,6 +19,11 @@ sealed interface UserMessage {
         val dayClosed: Boolean = false,
     ) : UserMessage
 
+    /** A meal or a whole day was copied onto [date]. */
+    data class Copied(
+        val date: kotlinx.datetime.LocalDate,
+    ) : UserMessage
+
     data object EntryDeleted : UserMessage
 
     data object SyncRetried : UserMessage

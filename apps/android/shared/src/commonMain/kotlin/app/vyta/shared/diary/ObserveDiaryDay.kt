@@ -70,7 +70,14 @@ class ObserveDiaryDay(
                 progress = progress,
                 waterMl = day.waterMl,
                 waterGoalMl = DiaryDayView.DEFAULT_WATER_GOAL_ML,
-                weekAverage = if (progress.isOverGoal) weekAverage(day.date) else null,
+                weekAverage =
+                    if (progress.isOverGoal ||
+                        (day.date < today && day.completed)
+                    ) {
+                        weekAverage(day.date)
+                    } else {
+                        null
+                    },
                 proteinLeftG = proteinLeft(plan, eaten, progress),
                 details = DetailSums(day.totals.fiber, day.totals.sugar, day.totals.salt),
                 isPast = day.date < today,

@@ -4,6 +4,10 @@ import app.vyta.shared.presentation.food.ManualFoodField
 
 /** Test tags of the food screens; tests look nodes up by these or by resource text, never by literal Russian. */
 object FoodTags {
+    const val CONTEXT_CHIP = "search_context_chip"
+    const val QUICK_ADD = "search_quick_add"
+    const val CONTEXT_DONE = "search_context_done"
+
     const val SEARCH_FIELD = "search_field"
     const val SEARCH_LIST = "search_list"
     const val SEARCH_ROW = "search_row"

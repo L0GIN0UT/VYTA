@@ -148,7 +148,6 @@ class DiaryViewModel(
             is DiaryEvent.RepeatYesterday -> repeatYesterday(event.slotKey)
             DiaryEvent.CloseDay -> setCompleted(true)
             DiaryEvent.ReopenDay -> setCompleted(false)
-            is DiaryEvent.CopyDay -> copyDay(event.target)
             DiaryEvent.SendNow -> sendNow()
             DiaryEvent.RetryFailed -> retryFailed()
             is DiaryEvent.Undo -> undo(event.undo)
@@ -182,29 +181,6 @@ class DiaryViewModel(
             if (actions.setCompleted(date, completed) is DomainResult.Failure) {
                 effectChannel.send(DiaryEffect.Failed(DiaryFailure.COMPLETE))
             }
-        }
-    }
-
-    private fun copyDay(target: LocalDate) {
-        val source = shownDate()
-        viewModelScope.launch {
-            val effect =
-                when (val result = actions.copy.copyDay(source, target)) {
-                    is DomainResult.Failure -> {
-                        DiaryEffect.Failed(DiaryFailure.COPY_DAY)
-                    }
-
-                    is DomainResult.Success -> {
-                        val copies = result.value
-                        val kcal = copies.sumOf { it.snapshot?.kcal ?: 0.0 }.roundToInt()
-                        if (copies.isEmpty()) {
-                            DiaryEffect.NothingToRepeat
-                        } else {
-                            DiaryEffect.Undoable(DiaryUndo.DayCopied(target, kcal, copies.map { it.id }))
-                        }
-                    }
-                }
-            effectChannel.send(effect)
         }
     }
 
@@ -245,7 +221,6 @@ class DiaryViewModel(
                 when (undo) {
                     is DiaryUndo.Water -> actions.removeWater(undo.entryId) is DomainResult.Failure
                     is DiaryUndo.Repeated -> undo.entryIds.map { actions.delete(it) }.any { it is DomainResult.Failure }
-                    is DiaryUndo.DayCopied -> undo.entryIds.map { actions.delete(it) }.any { it is DomainResult.Failure }
                     is DiaryUndo.FromEditor -> !actions.undoMeal(undo.undo)
                 }
             if (failed) effectChannel.send(DiaryEffect.Failed(DiaryFailure.UNDO))

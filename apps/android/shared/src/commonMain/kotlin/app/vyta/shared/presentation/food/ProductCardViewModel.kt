@@ -304,7 +304,8 @@ class ProductCardViewModel(
             }
 
             ProductCardEvent.OfferToCatalog -> {
-                input.update { it.copy(sharingDialog = SharingDialog.CONSENT_OFFER) }
+                // The action itself says "Поделиться с другими": no extra dialog, only taking back asks.
+                applySharing(offer = true)
             }
 
             ProductCardEvent.WithdrawFromCatalog -> {
@@ -405,7 +406,12 @@ class ProductCardViewModel(
         when (val result = addEntry(AddEntryRequest(args.date, slotKey, target, portion))) {
             is DomainResult.Success -> {
                 messages.post(
-                    UserMessage.EntryLogged(result.value.id, slotKey, preview.kcalRounded, addEntry.isDayClosed(args.date)),
+                    UserMessage.EntryLogged(
+                        result.value.id,
+                        slotKey,
+                        preview.kcalRounded,
+                        addEntry.isDayClosed(args.date),
+                    ),
                 )
                 effectChannel.send(ProductCardEffect.Logged)
             }

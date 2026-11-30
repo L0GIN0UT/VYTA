@@ -54,4 +54,37 @@ class NextMealSlotTest {
     @Test
     fun noSlotsAtAllFallsBackToTheTimeOfDay() =
         assertEquals(MealSlotKeys.LUNCH, NextMealSlot.suggest(emptyList(), emptySet(), at(12, 0)))
+
+    @Test
+    fun theDiaryDecidesFromItsOwnMeals() {
+        val meals =
+            slots.map {
+                val items =
+                    if (it.key ==
+                        MealSlotKeys.BREAKFAST
+                    ) {
+                        listOf(DiaryItem("x", "Еда", ItemQuantity.Mass(1.0), null))
+                    } else {
+                        emptyList()
+                    }
+                MealView(it.key, it.name, it.defaultMinute, null, items, draft = null, yesterday = emptyList())
+            }
+        val day =
+            DiaryDayView(
+                date = kotlinx.datetime.LocalDate(2026, 3, 10),
+                isToday = true,
+                meals = meals,
+                eaten = MacroSums(0.0, 0.0, 0.0, 0.0),
+                plan = null,
+                progress =
+                    app.vyta.shared.format.DayProgress
+                        .of(0, 0, 0),
+                waterMl = 0,
+                waterGoalMl = 2000,
+                weekAverage = null,
+                proteinLeftG = null,
+            )
+
+        assertEquals(MealSlotKeys.LUNCH, NextMealSlot.forDay(day, at(13, 15)))
+    }
 }

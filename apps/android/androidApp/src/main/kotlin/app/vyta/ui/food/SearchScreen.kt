@@ -45,12 +45,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.catalog.CatalogSearchState
+import app.vyta.shared.diary.LastPortion
 import app.vyta.shared.food.FoodListItem
 import app.vyta.shared.food.ListedKind
 import app.vyta.shared.food.SearchTab
@@ -85,7 +90,7 @@ import app.vyta.shared.presentation.food.SearchContent
 import app.vyta.shared.presentation.food.SearchEvent
 import app.vyta.shared.presentation.food.SearchUiState
 import app.vyta.ui.components.VytaOutlineButton
-import app.vyta.ui.components.vytaDashedBorder
+import app.vyta.ui.messages.VytaSnackbarHost
 import app.vyta.ui.theme.VytaRadius
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -98,6 +103,7 @@ private val RowMinHeight = 64.dp
 private val StarSize = 16.dp
 private val IconSize = 20.dp
 private val StatusBadge = 64.dp
+private val QuickAddCircle = 36.dp
 private val StatusIcon = 30.dp
 private val SkeletonHeight = 64.dp
 private const val SKELETON_DELAY_MILLIS = 150L
@@ -119,10 +125,50 @@ fun SearchScreen(
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
     requestFocus: Boolean = true,
+    snackbar: SnackbarHostState? = null,
+) {
+    var contextOpen by rememberSaveable { mutableStateOf(false) }
+    Box(modifier = modifier.fillMaxSize()) {
+        SearchBody(
+            state,
+            onEvent,
+            onBack,
+            onOpenItem,
+            onManual,
+            onScan,
+            requestFocus,
+            onContext = { contextOpen = true },
+        )
+        if (snackbar != null) {
+            VytaSnackbarHost(
+                state = snackbar,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding(),
+            )
+        }
+    }
+    if (contextOpen) {
+        SearchContextSheet(
+            state = state,
+            onChange = { slot, date -> onEvent(SearchEvent.ContextChanged(slot, date)) },
+            onDismiss = { contextOpen = false },
+        )
+    }
+}
+
+@Composable
+private fun SearchBody(
+    state: SearchUiState,
+    onEvent: (SearchEvent) -> Unit,
+    onBack: () -> Unit,
+    onOpenItem: (String) -> Unit,
+    onManual: (String?) -> Unit,
+    onScan: () -> Unit,
+    requestFocus: Boolean,
+    onContext: () -> Unit,
 ) {
     Column(
         modifier =
-            modifier
+            Modifier
                 .fillMaxSize()
                 .background(VytaTheme.colors.bg)
                 .windowInsetsPadding(
@@ -130,6 +176,7 @@ fun SearchScreen(
                 ).imePadding(),
     ) {
         SearchBar(state.query, onEvent, onBack, requestFocus)
+        ContextChip(state, onContext)
         SearchTabs(state.tab) { onEvent(SearchEvent.TabSelected(it)) }
         when (val content = state.content) {
             SearchContent.Loading -> {
@@ -144,6 +191,31 @@ fun SearchScreen(
                 EmptyContent(content, state.catalog, state.tab, onScan, onManual)
             }
         }
+    }
+}
+
+/** "Обед · сегодня": where the next tap logs to, always visible, one tap to change. */
+@Composable
+private fun ContextChip(state: SearchUiState, onClick: () -> Unit) {
+    val colors = VytaTheme.colors
+    val label = contextLabel(state)
+    val description = stringResource(R.string.search_context_chip_description, label)
+    Row(
+        modifier =
+            Modifier
+                .padding(start = VytaSpacing.L, end = VytaSpacing.L, top = VytaSpacing.Xs)
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .clip(CircleShape)
+                .background(colors.surf2)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(start = VytaSpacing.L, end = VytaSpacing.M)
+                .semantics { contentDescription = description }
+                .testTag(FoodTags.CONTEXT_CHIP),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.ink)
+        Icon(painterResource(R.drawable.ic_ph_caret_down), null, Modifier.size(IconSize - 4.dp), colors.sec)
     }
 }
 
@@ -349,8 +421,31 @@ private fun ResultsList(
                 )
             }
         }
+        if (!content.suggestsRecent && items.isNotEmpty()) {
+            item(key = "found-heading") {
+                Text(
+                    stringResource(R.string.search_found_heading, items.size),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = VytaTheme.colors.sec,
+                    modifier =
+                        Modifier
+                            .padding(
+                                vertical = VytaSpacing.S,
+                                horizontal = VytaSpacing.Xs,
+                            ).semantics { heading() },
+                )
+            }
+        }
         itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-            ResultRow(item, rowShape(index, items.size), isLast = index == items.lastIndex, onOpenItem, onEvent)
+            ResultRow(
+                item = item,
+                shape = rowShape(index, items.size),
+                isLast = index == items.lastIndex,
+                last = state.lastPortions[item.id].takeIf { content.suggestsRecent || state.tab == SearchTab.RECENT },
+                state = state,
+                onOpenItem = onOpenItem,
+                onEvent = onEvent,
+            )
         }
         catalogSection(state.catalog, onEvent)
         item(key = "not-found") {
@@ -381,6 +476,8 @@ private fun ResultRow(
     item: FoodListItem,
     shape: Shape,
     isLast: Boolean,
+    last: LastPortion?,
+    state: SearchUiState,
     onOpenItem: (String) -> Unit,
     onEvent: (SearchEvent) -> Unit,
 ) {
@@ -457,7 +554,13 @@ private fun ResultRow(
                     )
                 }
                 val kcalText = formatKcal(item.kcalPer100)
-                if (separate) {
+                if (last != null) {
+                    Text(
+                        lastPortionMeta(last, state.today),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.sec,
+                    )
+                } else if (separate) {
                     brandText(Modifier)
                     Text(
                         stringResource(R.string.search_row_kcal_line, kcalText),
@@ -475,14 +578,44 @@ private fun ResultRow(
                     }
                 }
             }
-            Box(
-                Modifier.size(VytaSpacing.MinTouchTarget).padding(end = VytaSpacing.S),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_ph_caret_right), null, Modifier.size(IconSize), colors.sec)
+            if (last != null) {
+                QuickAddButton(
+                    description = quickAddDescription(item, last, state),
+                    onClick = { onEvent(SearchEvent.QuickAdd(item.id)) },
+                )
+            } else {
+                Box(
+                    Modifier.size(VytaSpacing.MinTouchTarget).padding(end = VytaSpacing.S),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_ph_caret_right), null, Modifier.size(IconSize), colors.sec)
+                }
             }
         }
         if (!isLast) HorizontalDivider(color = colors.dockLine)
+    }
+}
+
+/** The one-tap "+" of a recent row: the soft-accent circle inside a 48 dp target. */
+@Composable
+private fun QuickAddButton(description: String, onClick: () -> Unit) {
+    val colors = VytaTheme.colors
+    Box(
+        modifier =
+            Modifier
+                .size(VytaSpacing.MinTouchTarget)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description }
+                .testTag(FoodTags.QUICK_ADD),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(QuickAddCircle).clip(CircleShape).background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_ph_plus), null, Modifier.size(IconSize), colors.accent)
+        }
     }
 }
 
@@ -491,19 +624,21 @@ private fun NotFoundCard(
     onScan: () -> Unit,
     onManual: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.search_not_found_title),
 ) {
     val colors = VytaTheme.colors
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .vytaDashedBorder(colors.emptyLine, VytaShapes.Card, TabBorder)
+                .clip(VytaShapes.Card)
+                .background(colors.surf2)
                 .padding(VytaSpacing.L),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                stringResource(R.string.search_not_found_title),
+                title,
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.ink,
             )
@@ -543,7 +678,7 @@ private fun EmptyContent(
             is SearchContent.Empty.NoMatches -> {
                 val quoted =
                     content.query.take(QUOTED_QUERY_LIMIT) + if (content.query.length > QUOTED_QUERY_LIMIT) "…" else ""
-                stringResource(R.string.search_nothing_title) to noMatchesBody(catalog, tab, quoted)
+                stringResource(R.string.search_nothing_title, quoted) to noMatchesBody(catalog, tab, quoted)
             }
 
             is SearchContent.Empty.NothingYet -> {
@@ -567,7 +702,11 @@ private fun EmptyContent(
         }
         StatusBlock(title, body)
         if (content is SearchContent.Empty.NoMatches) {
-            NotFoundCard(onScan = onScan, onManual = { onManual(content.query.trim()) })
+            NotFoundCard(
+                onScan = onScan,
+                onManual = { onManual(content.query.trim()) },
+                title = stringResource(R.string.search_add_own_title),
+            )
         }
     }
 }

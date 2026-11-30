@@ -210,7 +210,8 @@ private data class Model(
     val mismatch: KcalMismatchPrompt? = null,
     val saving: Boolean = false,
     val failedSaves: Int = 0,
-    val shareRequested: Boolean = false,
+    /** On for a new food (ADR-0013): the visible, explained switch is the consent. Editing shows the stored value. */
+    val shareRequested: Boolean = true,
     val consentOpen: Boolean = false,
     val consentGiven: Boolean = false,
 )
@@ -529,11 +530,6 @@ class ManualFoodViewModel(
     }
 
     private fun store(per100: Nutrients, form: ManualFoodForm) {
-        // Offering a food shows it to everyone after review: ask once before saving it that way.
-        if (model.value.shareRequested && !model.value.consentGiven) {
-            model.update { it.copy(consentOpen = true) }
-            return
-        }
         model.update { it.copy(saving = true, errors = emptyMap(), formError = null, mismatch = null) }
         val input =
             ManualFoodInput(
