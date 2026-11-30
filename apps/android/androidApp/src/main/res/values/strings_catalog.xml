@@ -38,6 +38,7 @@
 
   <!-- Sources shown on a product card -->
   <string name="source_vyta_catalog">Каталог VYTA</string>
+  <string name="source_vyta_reference">Базовые продукты VYTA</string>
   <string name="source_open_food_facts">Open Food Facts</string>
   <string name="source_off_attribution">Данные: Open Food Facts (ODbL)</string>
 

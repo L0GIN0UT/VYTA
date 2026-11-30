@@ -6,6 +6,9 @@ enum class FoodSource(
     OFF("off"),
     USER("user"),
     ADMIN("admin"),
+
+    /** "Базовые продукты": curated generic foods of the shared catalog (ADR-0014). Read-only, never owned. */
+    REFERENCE("reference"),
     ;
 
     companion object {

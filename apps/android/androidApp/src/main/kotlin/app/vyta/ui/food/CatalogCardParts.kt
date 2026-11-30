@@ -65,6 +65,7 @@ internal fun SourceChip(source: CardSource, modifier: Modifier = Modifier) {
         when (source) {
             CardSource.OPEN_FOOD_FACTS -> stringResource(R.string.source_open_food_facts)
             CardSource.VYTA_CATALOG -> stringResource(R.string.source_vyta_catalog)
+            CardSource.REFERENCE -> stringResource(R.string.source_vyta_reference)
             CardSource.OWN -> return
         }
     val colors = VytaTheme.colors

@@ -61,7 +61,7 @@ data class SlotOption(
 enum class ProductCardError { INVALID_PORTION, ITEM_GONE, FAILED }
 
 /** Where the data of a food comes from, shown on its card (the Open Food Facts licence requires the credit). */
-enum class CardSource { OWN, VYTA_CATALOG, OPEN_FOOD_FACTS }
+enum class CardSource { OWN, VYTA_CATALOG, REFERENCE, OPEN_FOOD_FACTS }
 
 /**
  * What the author can do with the sharing of an own food; null when nothing (hidden by a moderator). A rejected
@@ -467,5 +467,6 @@ internal fun Food.cardSource(owner: String?): CardSource =
     when {
         isOwnedBy(owner) -> CardSource.OWN
         source == FoodSource.OFF -> CardSource.OPEN_FOOD_FACTS
+        source == FoodSource.REFERENCE -> CardSource.REFERENCE
         else -> CardSource.VYTA_CATALOG
     }

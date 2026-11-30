@@ -459,6 +459,32 @@ class MigrationTest {
     }
 
     @Test
+    fun migratingV6ToV7KeepsFoodsAndAcceptsTheReferenceSource() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, 6)
+        val insert =
+            "INSERT INTO foods (id, name, search_key, kcal, protein, fat, carbs, source, status, created_at, " +
+                "updated_at, origin, cached_at, gtin14) VALUES ('%s', 'f', 'f', 1, 0, 0, 0, '%s', 'approved', 1, 1, " +
+                "'catalog', 5, '04607001234565')"
+        val refusedBefore = runCatching { driver.execute(null, insert.format("r", "reference"), 0) }.isFailure
+        assertTrue(refusedBefore, "schema 6 does not know the reference source")
+        driver.execute(null, insert.format("o", "off"), 0)
+        driver.execute(null, "INSERT INTO food_units VALUES ('unit-1', 'o', 'шт', 55.0, 1, NULL)", 0)
+
+        VytaDatabase.Schema.migrate(driver, 6, 7)
+
+        driver.execute(null, insert.format("r", "reference"), 0)
+        val foods = VytaDatabase(driver).foodQueries
+        assertEquals("off", foods.selectFoodAnyById("o").executeAsOne().source)
+        assertEquals("04607001234565", foods.selectFoodAnyById("o").executeAsOne().gtin14)
+        assertEquals("reference", foods.selectFoodAnyById("r").executeAsOne().source)
+        assertEquals(1, foods.selectUnitsByFood("o").executeAsList().size)
+        assertTrue("foods_gtin14_idx" in driver.indexes() && "foods_gtin_idx" in driver.indexes())
+        driver.close()
+    }
+
+    @Test
     fun theCatalogCacheCheckTiesOriginToCachedAt() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
@@ -478,7 +504,7 @@ class MigrationTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
         assertEquals(expectedTables, driver.tables())
-        assertEquals(6L, VytaDatabase.Schema.version)
+        assertEquals(7L, VytaDatabase.Schema.version)
         assertTrue("outbox_entity_idx" in driver.indexes())
         driver.close()
     }

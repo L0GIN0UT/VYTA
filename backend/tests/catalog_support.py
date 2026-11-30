@@ -118,6 +118,7 @@ async def insert_food(
                 # ADR-0013: a user food is private/hidden or was offered to the catalog.
                 share_requested=synced and status not in (FoodStatus.PRIVATE, FoodStatus.HIDDEN),
                 created_by=owner,
+                external_id=f"usda:{fid.int % 10**9}" if resolved is FoodSource.REFERENCE else None,
                 created_at=created_at,
                 updated_at=created_at,
                 server_seq=await allocate_seq(session, owner) if synced and owner else None,
