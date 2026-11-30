@@ -18,7 +18,23 @@ data class AppSettings(
      * trusts it once more before sending the user to the app settings.
      */
     val cameraDeniedWithoutRationale: Boolean = false,
+    /**
+     * Daily water goal. Device-local for now: neither the profile nor the plan payload carries it, and adding a
+     * synced field is a schema decision for the sync contract (docs/api/sync.md).
+     */
+    val waterGoalMl: Int = WaterGoal.DEFAULT_ML,
+    val reminders: ReminderSettings = ReminderSettings(),
 )
+
+/** Bounds of the water goal: 1 to 5 litres in glasses of 250 ml (the diary's "+250 мл" button). */
+object WaterGoal {
+    const val MIN_ML = 1000
+    const val MAX_ML = 5000
+    const val STEP_ML = 250
+    const val DEFAULT_ML = 2000
+
+    fun clamp(ml: Int): Int = ml.coerceIn(MIN_ML, MAX_ML)
+}
 
 interface SettingsStore {
     val settings: Flow<AppSettings>
@@ -28,6 +44,11 @@ interface SettingsStore {
     suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean)
 
     suspend fun setCameraDeniedWithoutRationale(deniedWithoutRationale: Boolean)
+
+    /** Stored clamped to [WaterGoal] bounds. */
+    suspend fun setWaterGoalMl(ml: Int)
+
+    suspend fun setReminders(reminders: ReminderSettings)
 }
 
 /** Non-persistent store for tests and previews. */
@@ -44,4 +65,8 @@ class InMemorySettingsStore(
 
     override suspend fun setCameraDeniedWithoutRationale(deniedWithoutRationale: Boolean) =
         state.update { it.copy(cameraDeniedWithoutRationale = deniedWithoutRationale) }
+
+    override suspend fun setWaterGoalMl(ml: Int) = state.update { it.copy(waterGoalMl = WaterGoal.clamp(ml)) }
+
+    override suspend fun setReminders(reminders: ReminderSettings) = state.update { it.copy(reminders = reminders) }
 }

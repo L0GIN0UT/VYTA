@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
@@ -30,6 +31,8 @@ class PreferencesSettingsStore(
     private val themeKey = stringPreferencesKey("theme_mode")
     private val detailedKey = booleanPreferencesKey("always_show_detailed_nutrients")
     private val cameraDeniedKey = booleanPreferencesKey("camera_denied_without_rationale")
+    private val waterGoalKey = intPreferencesKey("water_goal_ml")
+    private val remindersKey = stringPreferencesKey("reminders")
 
     override val settings: Flow<AppSettings> =
         dataStore.data
@@ -42,6 +45,8 @@ class PreferencesSettingsStore(
                             ?: ThemeMode.SYSTEM,
                     alwaysShowDetailedNutrients = prefs[detailedKey] ?: false,
                     cameraDeniedWithoutRationale = prefs[cameraDeniedKey] ?: false,
+                    waterGoalMl = prefs[waterGoalKey]?.let(WaterGoal::clamp) ?: WaterGoal.DEFAULT_ML,
+                    reminders = ReminderSettings.decode(prefs[remindersKey]),
                 )
             }
 
@@ -55,6 +60,14 @@ class PreferencesSettingsStore(
 
     override suspend fun setCameraDeniedWithoutRationale(deniedWithoutRationale: Boolean) {
         dataStore.edit { it[cameraDeniedKey] = deniedWithoutRationale }
+    }
+
+    override suspend fun setWaterGoalMl(ml: Int) {
+        dataStore.edit { it[waterGoalKey] = WaterGoal.clamp(ml) }
+    }
+
+    override suspend fun setReminders(reminders: ReminderSettings) {
+        dataStore.edit { it[remindersKey] = reminders.encode() }
     }
 }
 
