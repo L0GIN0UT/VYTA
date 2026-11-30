@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.DropdownMenu
@@ -86,7 +87,6 @@ object DiaryTags {
     const val COMPACT = "diary_compact_header"
     const val PREVIOUS = "diary_previous_day"
     const val NEXT = "diary_next_day"
-    const val CALENDAR = "diary_calendar"
     const val TITLE = "diary_title"
     const val WATER_ADD = "diary_water_add"
     const val WATER_VALUE = "diary_water_value"
@@ -207,7 +207,13 @@ internal fun DiaryHeader(
     // the icons share one line; the weekday and "К сегодня" hang below. Tapping the title opens the calendar.
     val titles: @Composable () -> Unit = {
         Column {
-            Box(
+            Text(
+                text = dayTitle(state),
+                // A long date ("30 ноября 2026") shrinks to 20 sp before it wraps, and wraps to two lines at most.
+                style = MaterialTheme.typography.headlineLarge.copy(lineHeight = TitleLineHeight),
+                color = VytaTheme.colors.ink,
+                maxLines = 2,
+                autoSize = TextAutoSize.StepBased(minFontSize = TitleMinSize, maxFontSize = TitleMaxSize),
                 modifier =
                     Modifier
                         .heightIn(min = VytaSpacing.MinTouchTarget)
@@ -216,19 +222,10 @@ internal fun DiaryHeader(
                             onClickLabel = stringResource(R.string.diary_open_calendar),
                             role = Role.Button,
                             onClick = onCalendar,
-                        ).testTag(DiaryTags.CALENDAR),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = dayTitle(state),
-                    // A long date ("30 ноября 2026") shrinks to 20 sp before it wraps, and wraps to two lines at most.
-                    style = MaterialTheme.typography.headlineLarge.copy(lineHeight = TitleLineHeight),
-                    color = VytaTheme.colors.ink,
-                    maxLines = 2,
-                    autoSize = TextAutoSize.StepBased(minFontSize = TitleMinSize, maxFontSize = TitleMaxSize),
-                    modifier = Modifier.semantics { heading() }.testTag(DiaryTags.TITLE),
-                )
-            }
+                        ).wrapContentHeight(Alignment.CenterVertically)
+                        .semantics { heading() }
+                        .testTag(DiaryTags.TITLE),
+            )
             Text(
                 text = daySubtitle(state),
                 style = MaterialTheme.typography.bodyMedium,

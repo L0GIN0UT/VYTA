@@ -164,7 +164,7 @@ class FormComponentsTest {
                                 .testTag("offline"),
                     )
                     VytaBanner(
-                        text = "Не отправлено: 3 записи",
+                        text = "Не отправлено: 3",
                         action = VytaBannerAction("Повторить") {},
                         tone = VytaBannerTone.Error,
                         modifier =
@@ -294,23 +294,37 @@ class FormComponentsTest {
         assertEquals(listOf("scan", "search"), taps)
     }
 
-    @Test
-    fun withoutRepeatANarrowCardPutsTheAddActionBelowTheTitle() {
+    private fun emptyCard(actionLabel: String) {
         compose.setContent {
             VytaTheme {
                 VytaEmptyMealCard(
                     title = "Перекус",
                     hint = null,
-                    actionLabel = "Добавить",
+                    actionLabel = actionLabel,
                     actionDescription = "Добавить перекус",
                     onAdd = {},
                 )
             }
         }
+    }
+
+    @Test
+    fun anEmptyCardPutsTheAddActionBesideAShortTitle() {
+        emptyCard("Добавить")
 
         val title = compose.onNodeWithText("Перекус").getBoundsInRoot()
         val action = compose.onNodeWithText("Добавить").getBoundsInRoot()
-        assertTrue(action.top >= title.bottom, "the action must sit below the title on a narrow screen")
+        assertTrue(action.left >= title.right, "the action must sit beside the title when both fit")
+        assertTrue(action.top < title.bottom, "beside means on the same line")
+    }
+
+    @Test
+    fun anEmptyCardPutsTheAddActionBelowTheTitleWhenTheTitleWouldBeSqueezed() {
+        emptyCard("Добавить в этот приём пищи сейчас")
+
+        val title = compose.onNodeWithText("Перекус").getBoundsInRoot()
+        val action = compose.onNodeWithText("Добавить в этот приём пищи сейчас").getBoundsInRoot()
+        assertTrue(action.top >= title.bottom, "the action must sit below the title when beside it would squeeze it")
     }
 
     @Test

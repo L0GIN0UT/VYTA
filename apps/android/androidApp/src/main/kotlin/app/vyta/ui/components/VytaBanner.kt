@@ -94,8 +94,9 @@ fun VytaBanner(
                 ).padding(
                     start = BannerPaddingStart,
                     end = if (action != null) VytaSpacing.Xs else BannerPaddingStart,
-                    top = BannerPaddingVertical,
-                    bottom = BannerPaddingVertical,
+                    // With an action the 48 dp action sets the height; the text pads itself.
+                    top = if (action != null) 0.dp else BannerPaddingVertical,
+                    bottom = if (action != null) 0.dp else BannerPaddingVertical,
                 ).semantics {
                     liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
@@ -115,7 +116,7 @@ fun VytaBanner(
             verticalGap = 0.dp,
             minLeadingWidth = MinTextColumnWidth,
         ) {
-            Column {
+            Column(modifier = Modifier.padding(vertical = if (action != null) VytaSpacing.S else 0.dp)) {
                 if (title != null) {
                     Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
                 }

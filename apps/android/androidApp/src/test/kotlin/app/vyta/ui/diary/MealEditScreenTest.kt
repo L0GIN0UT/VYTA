@@ -151,7 +151,7 @@ class MealEditScreenTest : DiaryUiTestBase() {
         startDiary { log(food("Овсянка"), 250.0) }
         openBreakfast()
 
-        compose.onNodeWithTag(MealEditTags.DATE).assertTextContains("10 марта", substring = true)
+        compose.onNodeWithTag(MealEditTags.DATE).assertTextContains("10 марта", substring = true)
         compose.onNodeWithTag(MealEditTags.FOOTER).assertTextContains("ккал", substring = true)
     }
 
