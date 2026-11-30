@@ -3,6 +3,7 @@ package app.vyta.shared.db
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.vyta.shared.diary.seedDefaults
+import app.vyta.shared.weight.SqlDelightNormReviewStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -152,8 +153,10 @@ class SqlDelightLocalDataGuard(
             wipeMealSlots()
             wipeGoalPlans()
             wipeProfile()
+            wipeWeight()
             if (keepNotBefore) wipeSyncStateKeepingNotBefore() else wipeSyncState()
         }
+        database.appMetaQueries.deleteKey(SqlDelightNormReviewStore.DISMISSED_KEY)
         database.mealSlotQueries.seedDefaults()
     }
 }

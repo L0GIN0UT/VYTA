@@ -50,6 +50,18 @@ import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavePlan
 import app.vyta.shared.goals.SqlDelightProfileRepository
 import app.vyta.shared.sync.SyncLock
+import app.vyta.shared.weight.AcceptNormSuggestion
+import app.vyta.shared.weight.DeleteWeight
+import app.vyta.shared.weight.DismissNormSuggestion
+import app.vyta.shared.weight.IntakeHistory
+import app.vyta.shared.weight.LogWeight
+import app.vyta.shared.weight.NormReviewStore
+import app.vyta.shared.weight.ObserveWeights
+import app.vyta.shared.weight.SqlDelightIntakeHistory
+import app.vyta.shared.weight.SqlDelightNormReviewStore
+import app.vyta.shared.weight.SqlDelightWeightRepository
+import app.vyta.shared.weight.SuggestNorm
+import app.vyta.shared.weight.WeightRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
@@ -109,6 +121,15 @@ val sharedModule =
         single { MealSlotEditGate(get(), get()) }
         single<ProfileRepository> { SqlDelightProfileRepository(get(), get(), get(DbDispatcher)) }
         factory { SavePlan(get(), get(), get()) }
+        single<WeightRepository> { SqlDelightWeightRepository(get(), get(), get(), get(DbDispatcher)) }
+        single<IntakeHistory> { SqlDelightIntakeHistory(get(), get(DbDispatcher)) }
+        single<NormReviewStore> { SqlDelightNormReviewStore(get(), get(DbDispatcher)) }
+        factory { LogWeight(get(), get()) }
+        factory { DeleteWeight(get()) }
+        factory { ObserveWeights(get()) }
+        factory { SuggestNorm(get(), get(), get(), get(), get()) }
+        factory { AcceptNormSuggestion(get(), get(), get()) }
+        factory { DismissNormSuggestion(get(), get()) }
         factory { ObserveCurrentPlan(get(), get()) }
         factory { ObservePlanFor(get()) }
         factory { ObserveProfile(get()) }

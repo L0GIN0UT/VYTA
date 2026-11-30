@@ -104,7 +104,8 @@ sealed interface TdeeResult {
 }
 
 object AdaptiveTdee {
-    private const val MAX_INTAKE_KCAL = 15000.0
+    /** A single day above this is treated as a data error (also the bound [IntakeHistory] filters with). */
+    const val MAX_INTAKE_KCAL = 15000.0
     private const val EPS = 1e-9
 
     /**
