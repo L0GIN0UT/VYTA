@@ -291,17 +291,10 @@ erDiagram
 
 ```mermaid
 erDiagram
-    users ||--o{ weight_entries : "4.6"
     users ||--o{ photo_jobs : "4.7"
     photo_jobs |o--o| diary_entries : "entry_id"
     users ||--o{ dataset_samples : "только opt-in, 4.7"
 
-    weight_entries {
-        uuid id PK
-        uuid user_id FK
-        timestamptz measured_at
-        float8 kg "20..400"
-    }
     photo_jobs {
         uuid id PK
         uuid user_id FK

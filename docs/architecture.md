@@ -173,7 +173,6 @@ sequenceDiagram
 | `diary_days` | (user_id, date) PK, completed, updated_at | Только флаг «день завершён» (свой `updated_at`) |
 | `water_entries` | (user_id, id) PK, date, ml, created_at, updated_at, deleted_at | Append-only; «отмена» = tombstone последней записи; вода за день = сумма живых записей |
 | `meal_slots` | (user_id, key) PK, name, sort_order, default_minute, hidden, updated_at | Синхронизируемая сущность (PK `(user_id, key)`). Дефолтные 4 слота создаются клиентом локально с `updated_at = 0`, поэтому любая версия с сервера выигрывает LWW у «семени» |
-| `weight_entries` | id, user_id, measured_at, kg | |
 | `photo_jobs` | id, user_id, entry_id, kind (dish/label), status (queued/processing/done/failed), attempts, run_after, locked_by, locked_at, result (jsonb), model, error, consent_dataset | |
 | `dataset_samples` | id, user_id, photo_key, prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in |
 | `user_sync_state` | user_id (PK), last_seq | Счётчик `server_seq` пользователя; строка блокируется на время push |
@@ -184,11 +183,11 @@ sequenceDiagram
 | `job_runs` | name (PK), last_started_at, last_finished_at, last_success_at, last_status (ok/error/running), last_error, last_rows | Последний запуск фоновой задачи; без пользовательских данных |
 | `pending_file_deletions` | id, storage_key (unique), reason, created_at, attempts, next_attempt_at, last_error | Очередь удаления файлов, ставится в той же транзакции, что и удаление владельца |
 
-Ограничения — в схеме, а не только в коде: `CHECK (grams > 0)`, `grams <= 5000` для записи дневника и `<= 2000` для бытовой меры (мл и г считаются 1:1), `date GLOB 'YYYY-MM-DD'`, `updated_at >= created_at`, непустые имена, `CHECK (kg BETWEEN 20 AND 400)`, внешние ключи с индексами, первичный ключ `(user_id, date)` для `diary_days`, `cooked_weight_g <= 50000`, `ml BETWEEN 1 AND 5000`.
+Ограничения — в схеме, а не только в коде: `CHECK (grams > 0)`, `grams <= 5000` для записи дневника и `<= 2000` для бытовой меры (мл и г считаются 1:1), `date GLOB 'YYYY-MM-DD'`, `updated_at >= created_at`, непустые имена, `CHECK (weight_kg BETWEEN 30 AND 300)`, внешние ключи с индексами, первичный ключ `(user_id, date)` для `diary_days`, `cooked_weight_g <= 50000`, `ml BETWEEN 1 AND 5000`.
 
 ### Вес и рекомендация нормы на клиенте (синхронизируются: вес)
 
-Схема версии 7 (`6.sqm`). Таблица `weight_entries`: `date` (PK, `YYYY-MM-DD`), `weight_kg` (CHECK 30…300), `created_at`, `updated_at`, `deleted_at` (`NULL` или `= updated_at`). Строки уходят в outbox как `weight_entry` (`entity_id = date`); конфликты — чистый LWW (`shouldApply`), `LocalDataGuard` стирает таблицу при выходе. Пакет `shared/weight`: `WeightRepository`, `LogWeight` (вес с шагом 0,1 кг в границах 30…300, дата не в будущем), `WeightTrendSeries` (единственная реализация тренда для графиков и TDEE), `SuggestNorm` → `NormSuggestionState` (`NoPlan` / `NotDue` / `Insufficient` / `Unchanged` / `Proposal`), `AcceptNormSuggestion`, `DismissNormSuggestion`. Рекомендация — предложение: сама норма не меняется, пока пользователь не примет; принятие сохраняет новый `goal_plan` и профиль через `ProfileRepository.save` ([ADR-0014](adr/0014-adaptive-tdee.md)).
+Схема версии 7 (`6.sqm`). Таблица `weight_entries`: `date` (PK, `YYYY-MM-DD`), `weight_kg` (CHECK 30…300), `created_at`, `updated_at`, `deleted_at` (`NULL` или `= updated_at`). Строки уходят в outbox как `weight_entry` (`entity_id = date`); конфликты — чистый LWW (`shouldApply`), `LocalDataGuard` стирает таблицу при выходе. Пакет `shared/weight`: `WeightRepository`, `LogWeight` (вес с шагом 0,1 кг в границах 30…300, дата не в будущем), `WeightTrendSeries` (единственная реализация тренда для графиков и TDEE), `SuggestNorm` → `NormSuggestionState` (`NoPlan` / `NotDue` / `Insufficient` / `Unchanged` / `Invalid` / `Proposal`), `AcceptNormSuggestion`, `DismissNormSuggestion`. Рекомендация — предложение: сама норма не меняется, пока пользователь не примет; принятие сохраняет новый `goal_plan` и профиль через `ProfileRepository.save` ([ADR-0014](adr/0014-adaptive-tdee.md)).
 
 ### Профиль и планы на клиенте (синхронизируются)
 

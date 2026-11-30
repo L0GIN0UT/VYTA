@@ -72,6 +72,7 @@ flowchart TD
     Due -- "да" --> Calc["AdaptiveTdee.recompute<br/>окно: 14 дней до вчера, BMR по тренду веса"]
     Calc --> Res{"результат"}
     Res -- "мало данных" --> Insuff["Insufficient(причина)"]
+    Res -- "входные данные вне границ" --> Inv["Invalid"]
     Res -- "норма не изменилась" --> Same["Unchanged"]
     Res -- "иная норма" --> Prop["Proposal(NormSuggestion)"]
     Prop --> Choice{"решение пользователя"}
