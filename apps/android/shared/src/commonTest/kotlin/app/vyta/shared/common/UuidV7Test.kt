@@ -41,6 +41,23 @@ class UuidV7Test {
     }
 
     @Test
+    fun idsOfTheSameMillisecondStillSortInCreationOrder() {
+        val generator = UuidV7Generator(MutableClock())
+        val ids = (1..5_000).map { generator.newId() } // more than one 12-bit counter's worth: the counter overflows
+        assertEquals(ids.sorted(), ids)
+        assertEquals(5_000, ids.toSet().size)
+    }
+
+    @Test
+    fun aClockThatGoesBackwardsNeverMakesIdsGoBackwards() {
+        val clock = MutableClock()
+        val generator = UuidV7Generator(clock)
+        val first = generator.newId()
+        clock.millis -= 5_000
+        assertTrue(generator.newId() > first)
+    }
+
+    @Test
     fun idsAreUnique() {
         val generator = UuidV7Generator(MutableClock())
         assertEquals(1000, (1..1000).map { generator.newId() }.toSet().size)

@@ -100,9 +100,17 @@ class SyncEngine(
     private val maxPullPages: Int = MAX_PULL_PAGES_PER_RUN,
     /** Re-runs the idempotent profile/plan backfill after the 4 -> 5 upgrade (PROFILE_BACKFILL_PENDING). */
     private val profileBackfill: suspend () -> Unit = {},
+    /** Called (without the sync lock) after a run that applied server changes; must not block. */
+    private val afterPull: () -> Unit = {},
 ) {
+    suspend fun sync(): SyncOutcome {
+        val outcome = syncLocked()
+        if (outcome is SyncOutcome.Success && outcome.pulled > 0) afterPull()
+        return outcome
+    }
+
     @Suppress("TooGenericExceptionCaught")
-    suspend fun sync(): SyncOutcome =
+    private suspend fun syncLocked(): SyncOutcome =
         lock.runCancellable {
             try {
                 run()

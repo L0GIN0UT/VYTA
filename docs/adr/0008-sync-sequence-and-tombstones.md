@@ -78,6 +78,7 @@ ADR-0004 задал общую схему: outbox на клиенте, `push` с
 
 - **D6.** Если владелец локальных данных есть, а `INITIAL_PULL_COMPLETE` не выставлен, правка слотов приёмов пищи блокируется (`DomainError.SyncPending`). До первого входа правка разрешена.
 - **D8.** Сервер ставит присланному продукту `source = user`, `created_by` = пользователь; новый — `pending`. При изменении содержимого `approved`/`rejected`/`pending` → `pending`, `hidden` остаётся `hidden`.
+  - **Дополнено ([ADR-0013](0013-private-user-foods.md)):** новый продукт — `private`, если `share_requested` не `true`, иначе `pending`; статус выводит чистая функция по таблице `contracts/catalog/share-transitions.json`, `hidden` по-прежнему не снимается. Поле `share_requested: bool | null` приходит в payload `food` (`null` — оставить сохранённое).
 - **Tombstone в payload.** Время удаления = `max(updated_at, deleted_at)`; сервер сохраняет `updated_at = deleted_at` = это значение (затем подрезка часов). `upsert` с непустым `deleted_at` и `delete` без `deleted_at` — `rejected/validation_error`.
 - **UUID** только в канонической форме нижнего регистра; иное — отказ, без нормализации.
 - **Текст.** Имена, ключи и строки конверта не принимают управляющие символы C0, DEL и C1, bidi-управляющие (U+202A–202E, U+2066–2069) и одиночные суррогаты (NUL ломает текст в Postgres, bidi — подмена отображения, суррогаты не кодируются в UTF-8): `rejected/validation_error`. `detail` — только имя поля, никогда значение.

@@ -1,6 +1,9 @@
+@file:Suppress("TooManyFunctions") // small private composables, one per part of the screen
+
 package app.vyta.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -82,6 +85,34 @@ fun ProfileScreen(
         SettingsCard(state, onEvent)
         SectionTitle(stringResource(R.string.profile_section_account))
         AccountCard(state.account, enabled = state.loaded, onEvent = onEvent)
+        AboutCard()
+    }
+}
+
+/** Credit that the licence of Open Food Facts data (ODbL) requires. */
+@Composable
+private fun AboutCard() {
+    ProfileCard {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = RowMinHeight)
+                    .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M)
+                    .testTag(ProfileTags.ABOUT_ODBL),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.profile_about_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = VytaTheme.colors.ink,
+            )
+            Text(
+                text = stringResource(R.string.profile_about_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.sec,
+            )
+        }
     }
 }
 
@@ -113,6 +144,7 @@ internal fun ProfileCard(modifier: Modifier = Modifier, content: @Composable () 
 /** Test handles of the profile screen; node lookup by tag keeps tests independent of the Russian copy. */
 object ProfileTags {
     const val SCREEN = "profile_screen"
+    const val ABOUT_ODBL = "profile_about_odbl"
     const val PLAN_CARD = "profile_plan_card"
     const val NO_PLAN_CARD = "profile_no_plan_card"
     const val EDIT_GOAL = "profile_edit_goal"

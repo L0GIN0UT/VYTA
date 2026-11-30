@@ -2,6 +2,8 @@ package app.vyta.shared.food
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOne
+import app.vyta.shared.barcode.Gtin
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.nextUpdatedAt
 import app.vyta.shared.db.Favorites
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
+@Suppress("TooManyFunctions") // one small operation each
 interface FoodRepository {
     /**
      * Inserts or updates [food] and replaces its household units with [units], in one transaction with the
@@ -25,6 +28,12 @@ interface FoodRepository {
      * a tombstoned unit id is never revived.
      */
     suspend fun save(food: Food, units: List<FoodUnit>)
+
+    /**
+     * Offers a rejected [food] again: the request flag is withdrawn and raised in one transaction, so both changes
+     * reach the server in order (it only reviews a food on a new request). [food] already holds the final state.
+     */
+    suspend fun resubmit(food: Food)
 
     suspend fun get(id: String): Food?
 
@@ -43,6 +52,9 @@ interface FoodRepository {
     fun observeRecent(limit: Int = DEFAULT_RECENT_LIMIT): Flow<List<Food>>
 
     fun observeFavoriteIds(): Flow<Set<String>>
+
+    /** True while changes of the food wait in the outbox (they are sent when the network allows). */
+    fun observeHasUnsentChanges(foodId: String): Flow<Boolean>
 
     /** Favorite foods ordered by name; a favorite whose food is gone is skipped. */
     fun observeFavorites(): Flow<List<Food>>
@@ -76,6 +88,12 @@ internal data class FoodPayload(
     val status: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /**
+     * Sent only by a save that changed it (true or false); absent otherwise, which the server reads as "keep the stored
+     * flag". An edit made from an older state therefore cannot silently undo a withdrawal done on another phone.
+     * A pulled row always carries the stored value.
+     */
+    val shareRequested: Boolean? = null,
 )
 
 @Serializable
@@ -113,7 +131,17 @@ class SqlDelightFoodRepository(
         }
     }
 
+    override suspend fun resubmit(food: Food) {
+        withContext(dispatcher) {
+            database.transaction {
+                writeFood(food.copy(status = FoodStatus.PRIVATE, shareRequested = false))
+                writeFood(food)
+            }
+        }
+    }
+
     private fun writeFood(food: Food) {
+        require(food.origin == FoodOrigin.LOCAL) { "cached catalog foods are never saved through the outbox path" }
         val existing = queries.selectFoodAnyById(food.id).executeAsOneOrNull()
         val row = food.toRow()
         val unchanged = existing != null && existing.copy(updated_at = row.updated_at) == row
@@ -124,7 +152,22 @@ class SqlDelightFoodRepository(
                     updated_at = nextUpdatedAt(maxOf(clock.nowMillis(), row.updated_at), existing?.updated_at),
                 )
             queries.upsertFood(written)
-            outbox.enqueue(OutboxEntity.FOOD, food.id, OutboxOp.UPSERT, FoodPayload.serializer(), written.toPayload())
+            // The flag goes out only when this save changed it.
+            val sendShare =
+                if (existing ==
+                    null
+                ) {
+                    written.share_requested != 0L
+                } else {
+                    existing.share_requested != written.share_requested
+                }
+            outbox.enqueue(
+                OutboxEntity.FOOD,
+                food.id,
+                OutboxOp.UPSERT,
+                FoodPayload.serializer(),
+                written.toPayload(sendShare = sendShare),
+            )
         }
     }
 
@@ -182,6 +225,13 @@ class SqlDelightFoodRepository(
             .mapToList(dispatcher)
             .map { rows -> rows.map { it.toDomain() } }
 
+    override fun observeHasUnsentChanges(foodId: String): Flow<Boolean> =
+        database.outboxQueries
+            .countUnsentFor(OutboxEntity.FOOD.dbValue, foodId)
+            .asFlow()
+            .mapToOne(dispatcher)
+            .map { it > 0L }
+
     override fun observeFavoriteIds(): Flow<Set<String>> =
         queries
             .selectFavoriteIds()
@@ -237,9 +287,15 @@ private fun Food.toRow() =
         created_at = createdAt,
         updated_at = updatedAt,
         deleted_at = null,
+        share_requested = if (shareRequested) 1L else 0L,
+        origin = origin.dbValue,
+        cached_at = cachedAt,
+        catalog_etag = catalogEtag,
+        gtin14 = Gtin.gtin14OrNull(gtin),
     )
 
-private fun Foods.toPayload() =
+/** A pulled row always has the flag; an outgoing one only when [sendShare]. */
+internal fun Foods.toPayload(sendShare: Boolean = true) =
     FoodPayload(
         id,
         gtin,
@@ -250,9 +306,10 @@ private fun Foods.toPayload() =
         status,
         created_at,
         updated_at,
+        (share_requested != 0L).takeIf { sendShare },
     )
 
-private fun Foods.toDomain() =
+internal fun Foods.toDomain() =
     Food(
         id = id,
         gtin = gtin,
@@ -264,6 +321,10 @@ private fun Foods.toDomain() =
         createdAt = created_at,
         updatedAt = updated_at,
         createdBy = created_by,
+        shareRequested = share_requested != 0L,
+        origin = FoodOrigin.fromDb(origin),
+        cachedAt = cached_at,
+        catalogEtag = catalog_etag,
     )
 
 private fun Food_units.toDomain() = FoodUnit(id, food_id, name, grams)

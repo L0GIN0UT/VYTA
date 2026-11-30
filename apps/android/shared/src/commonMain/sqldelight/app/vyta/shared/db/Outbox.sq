@@ -69,3 +69,8 @@ UPDATE outbox SET status = 'pending', attempts = 0, last_error = NULL WHERE stat
 
 countPending:
 SELECT COUNT(*) FROM outbox WHERE status = 'pending';
+
+-- Changes of one row that have not been accepted by the server: waiting, refused (dead) or parked for a newer app.
+-- A food offered while offline is "queued" for as long as any of them is left.
+countUnsentFor:
+SELECT COUNT(*) FROM outbox WHERE entity = :entity AND entity_id = :entityId;

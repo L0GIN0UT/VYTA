@@ -29,6 +29,9 @@ sealed interface UserMessage {
 
     /** The password was changed; the server signed the account out on every other device. */
     data object PasswordChanged : UserMessage
+
+    /** An own food was offered to the shared catalog; the request is stored and goes out when the network allows. */
+    data object ShareRequestSaved : UserMessage
 }
 
 /**

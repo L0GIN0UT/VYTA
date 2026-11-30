@@ -21,7 +21,7 @@ import kotlinx.datetime.LocalDate
 
 private const val MAX_MINUTE_OF_DAY = 1439
 private val FOOD_SOURCES = setOf("off", "user", "admin")
-private val FOOD_STATUSES = setOf("pending", "approved", "rejected", "hidden")
+private val FOOD_STATUSES = setOf("private", "pending", "approved", "rejected", "hidden")
 private val ENTRY_STATUSES = setOf("draft", "recognizing", "confirmed")
 private val DATE_SHAPE = Regex("""\d{4}-\d{2}-\d{2}""")
 

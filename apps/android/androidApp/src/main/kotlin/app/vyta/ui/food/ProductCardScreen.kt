@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.format.NumberFormat
+import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.ui.components.VytaBanner
@@ -99,6 +100,8 @@ fun ProductCardScreen(
     onEvent: (ProductCardEvent) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** "Изменить продукт" of an own food that was reviewed. */
+    onEdit: () -> Unit = {},
 ) {
     Column(
         modifier =
@@ -133,7 +136,8 @@ fun ProductCardScreen(
             }
 
             is ProductCardUiState.Ready -> {
-                ReadyContent(state, onEvent, onBack)
+                ReadyContent(state, onEvent, onBack, onEdit)
+                SharingDialogs(state.sharingDialog, onEvent)
             }
         }
     }
@@ -174,6 +178,7 @@ private fun ColumnScope.ReadyContent(
     state: ProductCardUiState.Ready,
     onEvent: (ProductCardEvent) -> Unit,
     onBack: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     VytaTopBar(
         onBack = onBack,
@@ -190,11 +195,16 @@ private fun ColumnScope.ReadyContent(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = VytaSpacing.L),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
     ) {
-        Header(state)
+        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+            Header(state)
+            state.source?.let { SourceChip(it) }
+        }
         PerHundredTiles(state.per100)
         PortionCard(state, onEvent)
         SlotPicker(state, onEvent)
         Details(state, onEvent)
+        state.sharing?.let { OwnSharingCard(it, onEvent, onEdit) }
+        if (state.source == CardSource.OPEN_FOOD_FACTS) OffAttribution(Modifier.padding(horizontal = VytaSpacing.S))
     }
     BottomBar(state, onEvent)
 }

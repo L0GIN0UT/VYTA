@@ -43,6 +43,18 @@ class PayloadGoldenTest {
     }
 
     @Test
+    fun foodShareFlagIsSentOnlyWhenItWasSet() {
+        fun encoded(flag: Boolean?) =
+            VytaJson.encodeToString(
+                FoodPayload.serializer(),
+                FoodPayload("f1", null, "Каша", null, Nutrients(100.0, 5.0, 3.0, 15.0), "user", "pending", 1, 2, flag),
+            )
+        assertEquals(true, encoded(true).endsWith(""","updated_at":2,"share_requested":true}"""))
+        assertEquals(true, encoded(false).endsWith(""","updated_at":2,"share_requested":false}"""))
+        assertEquals(false, encoded(null).contains("share_requested"))
+    }
+
+    @Test
     fun foodUnit() {
         assertEquals(
             """{"id":"u1","food_id":"f1","name":"шт","grams":55.0,"updated_at":5}""",

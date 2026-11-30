@@ -6,9 +6,13 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -21,8 +25,10 @@ import app.vyta.shared.presentation.food.ManualFoodEffect
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardArgs
 import app.vyta.shared.presentation.food.ProductCardEffect
+import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchArgs
+import app.vyta.shared.presentation.food.SearchEffect
 import app.vyta.shared.presentation.food.SearchViewModel
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.ManualFoodRoute
@@ -49,6 +55,12 @@ private fun SearchDestination(entry: NavBackStackEntry, navigator: VytaNavigator
     val state by viewModel.state.collectAsStateWithLifecycle()
     // The text of the box comes straight from its own flow, not from the combined state.
     val query by viewModel.query.collectAsStateWithLifecycle()
+    // A tapped catalog row is cached first; only then does its card open.
+    CollectEffects(viewModel.effects) { effect ->
+        when (effect) {
+            is SearchEffect.OpenFood -> navigator.openProduct(effect.foodId, date, state.slotKey)
+        }
+    }
     SearchScreen(
         state = state.copy(query = query),
         onEvent = viewModel::onEvent,
@@ -77,20 +89,38 @@ private fun ProductCardDestination(entry: NavBackStackEntry, navigator: VytaNavi
             }
         }
     }
-    ProductCardScreen(state = state, onEvent = viewModel::onEvent, onBack = navigator::back)
+    // Back from "Изменить продукт": the card shows the edited values.
+    var firstResume by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(viewModel) {
+        if (firstResume) firstResume = false else viewModel.onEvent(ProductCardEvent.Refresh)
+        onPauseOrDispose {}
+    }
+    ProductCardScreen(
+        state = state,
+        onEvent = viewModel::onEvent,
+        onBack = navigator::back,
+        onEdit = { navigator.openManualFood(LocalDate.parse(route.date), route.slotKey, foodId = route.foodId) },
+    )
 }
 
 @Composable
 private fun ManualFoodDestination(entry: NavBackStackEntry, navigator: VytaNavigator) {
     val route = entry.toRoute<ManualFoodRoute>()
     val date = LocalDate.parse(route.date)
-    val viewModel = koinViewModel<ManualFoodViewModel> { parametersOf(ManualFoodArgs(route.prefillName)) }
+    val viewModel = koinViewModel<ManualFoodViewModel> { parametersOf(ManualFoodArgs(route.prefillName, route.foodId)) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val unitEditor by viewModel.unitEditor.collectAsStateWithLifecycle()
     CollectEffects(viewModel.effects) { effect ->
         when (effect) {
-            is ManualFoodEffect.Saved -> navigator.openProductReplacingManualFood(effect.foodId, date, route.slotKey)
+            is ManualFoodEffect.Saved -> {
+                // An edit in place returns to the card it came from; a copy (or a new food) opens its own card.
+                if (route.foodId != null && route.foodId == effect.foodId) {
+                    navigator.back()
+                } else {
+                    navigator.openProductReplacingManualFood(effect.foodId, date, route.slotKey)
+                }
+            }
         }
     }
     ManualFoodScreen(

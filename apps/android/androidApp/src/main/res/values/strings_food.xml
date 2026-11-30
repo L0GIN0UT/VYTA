@@ -21,9 +21,7 @@
   <string name="search_scan">Сканировать</string>
   <string name="search_manual_short">Вручную</string>
   <string name="search_nothing_title">Ничего не нашли</string>
-  <string name="search_nothing_body">По запросу «%1$s» продуктов нет. Попробуйте короче, например «чиа», или добавьте свой.</string>
-  <string name="search_manual_title">Ввести вручную</string>
-  <string name="search_manual_body">название и КБЖУ на 100&#160;г</string>
+  <string name="search_nothing_body">По запросу «%1$s» ничего нет ни среди сохранённых, ни в каталоге. Попробуйте короче или добавьте свой продукт.</string>
   <string name="search_empty_all_title">Начните вводить название</string>
   <string name="search_empty_all_body">Здесь появятся продукты, которые вы уже записывали.</string>
   <string name="search_empty_recent_title">Пока ничего не записано</string>
@@ -101,7 +99,6 @@
   <string name="manual_unit_grams">Сколько граммов в одной</string>
   <string name="manual_unit_confirm">Добавить</string>
   <string name="manual_unit_cancel">Отмена</string>
-  <string name="manual_footnote">Продукт сразу появится у вас, у остальных — после проверки.</string>
   <string name="manual_save">Сохранить продукт</string>
   <string name="manual_saving">Сохраняем…</string>
   <string name="manual_mismatch_title">Ккал не сходятся с БЖУ</string>
@@ -116,7 +113,7 @@
   <string name="manual_error_not_a_number">Введите число, например 12,5</string>
   <string name="manual_error_too_long">Слишком длинно: не больше 200 символов</string>
   <string name="manual_error_invalid_text">В названии есть недопустимые символы</string>
-  <string name="manual_error_gtin_length">Нужно 8 или 13 цифр</string>
+  <string name="manual_error_gtin_length">Нужно 8, 12, 13 или 14 цифр</string>
   <string name="manual_error_gtin_checksum">Проверьте цифры штрихкода</string>
   <string name="manual_error_kcal_high">Не больше 902 ккал на 100&#160;г</string>
   <string name="manual_error_over_100">Не больше 100&#160;г на 100&#160;г</string>

@@ -58,6 +58,7 @@ class ProductCardRaceTest : DbTest() {
                 env.clock,
                 LoadCardItem(env.foods, env.recipes, env.computeRecipePer100),
                 ObserveFavoriteIds(env.foods),
+                env.foods::observeHasUnsentChanges,
                 ObserveLoggableSlots(env.slots),
                 ObserveDayBudget(ObservePlanFor(env.profiles), ObserveDay(env.diary)),
                 InMemorySettingsStore(),

@@ -89,7 +89,15 @@ def _per100(row: Food) -> dict[str, Any]:
 
 
 def _food_values(x: p.FoodPayload) -> dict[str, Any]:
-    return {"id": x.id, "gtin": x.gtin, "name": x.name, "brand": x.brand, **x.per100.model_dump()}
+    # share_requested None = keep the stored flag (resolved by catalog.food_extras).
+    return {
+        "id": x.id,
+        "gtin": x.gtin,
+        "name": x.name,
+        "brand": x.brand,
+        "share_requested": x.share_requested,
+        **x.per100.model_dump(),
+    }
 
 
 def _food_wire(r: Food) -> dict[str, Any]:
@@ -102,6 +110,7 @@ def _food_wire(r: Food) -> dict[str, Any]:
             "per100": _per100(r),
             "source": r.source.value,
             "status": r.status.value,
+            "share_requested": r.share_requested,
             "created_at": r.created_at,
             "updated_at": r.updated_at,
         }

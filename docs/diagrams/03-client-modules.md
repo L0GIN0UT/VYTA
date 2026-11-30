@@ -51,7 +51,7 @@ flowchart TB
     classDef planned stroke-dasharray: 5 5
 ```
 
-Экраны «поиск», «карточка продукта», «свой продукт» (`ui/food`), «профиль» (цель, статус синка, тема, выход, смена пароля), «дневник» и «редактор приёма» (`ui/diary`, `ui/mealedit`), а также вход, регистрация и онбординг готовы; ViewModel — в `shared/presentation/<фича>`. Остаётся заглушкой «Прогресс». Планируется также CameraX + ML Kit Barcode (bundled) в `androidApp` (4.5b).
+Экраны «поиск», «карточка продукта», «свой продукт» (`ui/food`), «профиль» (цель, статус синка, тема, выход, смена пароля), «дневник» и «редактор приёма» (`ui/diary`, `ui/mealedit`), а также вход, регистрация и онбординг готовы; ViewModel — в `shared/presentation/<фича>`. Остаётся заглушкой «Прогресс». Слой данных каталога (`shared/catalog`: клиент API, кэш только для чтения, цепочка поиска кода, отложенные коды, догрузка продуктов, фоновые задачи) готов; камера и сканер (CameraX, декодер zxing-cpp без Google) — PR C среза 4.5b.
 
 ### Навигация и маршрутизация
 
@@ -116,7 +116,7 @@ flowchart LR
 
 ## Граф Koin
 
-`appModules()` в `androidApp/AppModule.kt` — единый список модулей для приложения и для теста графа: `sharedModule`, `androidSharedModule`, `authModule`, `syncModule`, `appModule` и `presentationModules()` (по модулю на фичу: `appUiModule`, `authUiModule`, `onboardingUiModule`, `diaryUiModule`, `foodUiModule`, `profileUiModule`). `KoinGraphTest` разрешает все определения, включая ViewModel; UI-тесты берут те же модули плюс `testPlatformModule()` (SQLite в памяти, `MockEngine`, фейки, фиксированные часы).
+`appModules()` в `androidApp/AppModule.kt` — единый список модулей для приложения и для теста графа: `sharedModule`, `androidSharedModule`, `authModule`, `syncModule`, `catalogModule`, `appModule` и `presentationModules()` (по модулю на фичу: `appUiModule`, `authUiModule`, `onboardingUiModule`, `diaryUiModule`, `foodUiModule`, `profileUiModule`). `KoinGraphTest` разрешает все определения, включая ViewModel; UI-тесты берут те же модули плюс `testPlatformModule()` (SQLite в памяти, `MockEngine`, фейки, фиксированные часы).
 
 ```mermaid
 flowchart TB
@@ -131,7 +131,7 @@ flowchart TB
 
     subgraph PM["presentationModules() (commonMain)"]
         UiApp["appUiModule: UserMessages,<br/>AppStartViewModel, AppThemeViewModel,<br/>AppActionsViewModel (отмена записи)"]
-        UiFood["foodUi: ObserveFoodSearch, LoadCardItem,<br/>ObserveFavoriteIds, ObserveLoggableSlots,<br/>ObserveDayBudget;<br/>SearchViewModel, ProductCardViewModel,<br/>ManualFoodViewModel (параметры через parametersOf)"]
+        UiFood["foodUi: ObserveFoodSearch, LoadCardItem,<br/>ObserveFavoriteIds, ObserveLoggableSlots,<br/>ObserveDayBudget, SetCatalogSharing, RemoteFoodSearch;<br/>SearchViewModel, ProductCardViewModel,<br/>ManualFoodViewModel (параметры через parametersOf)"]
         UiFeat["authUi: EmailFlowViewModel (регистрация, сброс пароля),<br/>LoginViewModel; onboardingUi: OnboardingViewModel;<br/>profileUi: ProfileViewModel, ChangePasswordViewModel"]
         UiDiary["diaryUiModule (DiaryUiModule.kt): ObserveDiaryDay,<br/>DiaryViewModel, MealEditViewModel"]
     end

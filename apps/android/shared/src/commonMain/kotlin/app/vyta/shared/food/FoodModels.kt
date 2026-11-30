@@ -17,6 +17,8 @@ enum class FoodSource(
 enum class FoodStatus(
     val dbValue: String,
 ) {
+    /** The author's own food that was not offered to the shared catalog: visible to the author only (ADR-0013). */
+    PRIVATE("private"),
     PENDING("pending"),
     APPROVED("approved"),
     REJECTED("rejected"),
@@ -26,6 +28,20 @@ enum class FoodStatus(
     companion object {
         /** Unknown values fall back to HIDDEN so the food is not offered in search. */
         fun fromDb(value: String): FoodStatus = entries.firstOrNull { it.dbValue == value } ?: HIDDEN
+    }
+}
+
+/** Where a local `foods` row comes from: the user's own food, or a cached copy of a shared catalog food. */
+enum class FoodOrigin(
+    val dbValue: String,
+) {
+    LOCAL("local"),
+    CATALOG("catalog"),
+    ;
+
+    companion object {
+        /** Unknown values are treated as cache so that such a row is never adopted, edited or synced. */
+        fun fromDb(value: String): FoodOrigin = entries.firstOrNull { it.dbValue == value } ?: CATALOG
     }
 }
 
@@ -41,7 +57,20 @@ data class Food(
     val updatedAt: Long,
     /** Owning user id (local only, never sent to the server); null for OFF/admin foods. */
     val createdBy: String? = null,
-)
+    /** The author's request to publish the food in the shared catalog (synced; meaningful for source USER). */
+    val shareRequested: Boolean = false,
+    val origin: FoodOrigin = FoodOrigin.LOCAL,
+    /** Epoch ms of caching; set exactly when [origin] is CATALOG. */
+    val cachedAt: Long? = null,
+    /** `ETag` of the last by-GTIN answer for a cached food, used to revalidate cheaply. */
+    val catalogEtag: String? = null,
+) {
+    /** A food the user made (not a cached catalog copy): the only kind that is edited in place and synced. */
+    val isUserMade: Boolean get() = origin == FoodOrigin.LOCAL && source == FoodSource.USER
+
+    /** [isUserMade] and belonging to [owner] (foods made before the first sign-in have no owner yet). */
+    fun isOwnedBy(owner: String?): Boolean = isUserMade && createdBy == owner
+}
 
 /** Household measure of a food: "1 piece = 55 g". */
 data class FoodUnit(

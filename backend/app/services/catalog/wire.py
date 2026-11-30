@@ -7,7 +7,8 @@ from collections.abc import Iterable, Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Food, FoodSource, FoodUnit
+from app.core.errors import FoodNotFound
+from app.models import Food, FoodSource, FoodStatus, FoodUnit
 from app.schemas.catalog import Attribution, FoodDto, Per100, UnitDto
 
 
@@ -29,6 +30,9 @@ async def load_units(
 
 
 def food_dto(food: Food, units: Sequence[FoodUnit], caller_id: uuid.UUID) -> FoodDto:
+    # Defence in depth: the visibility rule already hides other users' private foods (ADR-0013).
+    if food.status is FoodStatus.PRIVATE and food.created_by != caller_id:
+        raise FoodNotFound
     return FoodDto(
         id=food.id,
         gtin=food.gtin,

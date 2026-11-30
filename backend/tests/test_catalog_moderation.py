@@ -246,7 +246,7 @@ async def test_moderation_and_push_of_the_same_food_do_not_deadlock(
 ) -> None:
     """push locks the author's counter row first, then the food; moderation must do the same."""
     for round_ in range(6):
-        payload = food(name=f"Каша {round_}")
+        payload = food(name=f"Каша {round_}", share_requested=True)
         await push_ok(capi, alice_c, food_op(payload))
         food_id = uuid.UUID(payload["id"])
         reviewed = (await reload(catalog_app, food_id)).updated_at

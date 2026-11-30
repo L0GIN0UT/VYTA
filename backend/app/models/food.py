@@ -4,6 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Computed,
     DateTime,
@@ -53,6 +54,8 @@ class FoodStatus(enum.StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     HIDDEN = "hidden"
+    # A user's own food not offered to the shared catalog: visible to its author only (ADR-0013).
+    PRIVATE = "private"
 
 
 def _enum_values(enum_cls: type[enum.StrEnum]) -> list[str]:
@@ -94,13 +97,27 @@ class Food(Base):
         CheckConstraint(
             "source <> 'off' OR (created_by IS NULL AND server_seq IS NULL)", name="off_unowned"
         ),
-        # Admin moderation queue: filter by status, page by (created_at, id); approved is the bulk.
+        # ADR-0013: only user foods can be private or offered for sharing.
+        CheckConstraint("status <> 'private' OR source = 'user'", name="private_is_user"),
+        CheckConstraint("NOT share_requested OR source = 'user'", name="share_requested_is_user"),
+        # A user food that is neither hidden nor private is in (or went through) moderation, which
+        # only happens after the author asked for it.
+        CheckConstraint(
+            "source <> 'user' OR share_requested OR status IN ('private', 'hidden')",
+            name="user_unshared_is_private",
+        ),
+        CheckConstraint(
+            "source <> 'user' OR NOT share_requested OR status <> 'private'",
+            name="user_shared_not_private",
+        ),
+        # Admin moderation queue: filter by status, page by (created_at, id); approved is the bulk
+        # and private foods are never moderated.
         Index(
             "ix_foods_moderation_queue",
             "status",
             "created_at",
             "id",
-            postgresql_where=text("status <> 'approved'"),
+            postgresql_where=text("status NOT IN ('approved', 'private')"),
         ),
         Index("ix_foods_gtin", "gtin"),
         Index("ix_foods_gtin14", "gtin14"),
@@ -170,6 +187,10 @@ class Food(Base):
     # last_modified_t (seconds, informational).
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     off_last_modified: Mapped[int | None] = mapped_column(BigInteger)
+    # The author's request to publish the food in the shared catalog (ADR-0013). Synced.
+    share_requested: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), default=False
+    )
     # Epoch ms; set when a moderator fixed the row by hand: refresh must not overwrite it.
     locked_at: Mapped[int | None] = mapped_column(BigInteger)
 

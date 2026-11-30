@@ -284,7 +284,7 @@ async def test_food_unit_and_water_boundaries(api: httpx.AsyncClient, alice_h: H
 async def test_food_moderation_status_rules(
     api: httpx.AsyncClient, api_app: FastAPI, alice_h: Headers
 ) -> None:
-    f = food(gtin="4601234567893", name="Другое")
+    f = food(gtin="4601234567893", name="Другое", share_requested=True)
     await push_ok(api, alice_h, food_op(f))
 
     async def set_status(status: str) -> None:

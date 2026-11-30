@@ -1,5 +1,6 @@
 package app.vyta.shared.sync
 
+import app.vyta.shared.barcode.Gtin
 import app.vyta.shared.db.Favorites
 import app.vyta.shared.db.Food_units
 import app.vyta.shared.db.Foods
@@ -8,6 +9,7 @@ import app.vyta.shared.db.Recipe_items
 import app.vyta.shared.db.Recipes
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.food.FavoritePayload
+import app.vyta.shared.food.FoodOrigin
 import app.vyta.shared.food.FoodPayload
 import app.vyta.shared.food.FoodUnitPayload
 import app.vyta.shared.food.RecipeItemPayload
@@ -57,6 +59,11 @@ internal object FoodRowSpec : RowSpec<FoodPayload> {
                 created_at = row.createdAt,
                 updated_at = row.updatedAt,
                 deleted_at = null,
+                share_requested = if (row.shareRequested == true) 1L else 0L,
+                origin = FoodOrigin.LOCAL.dbValue,
+                cached_at = null,
+                catalog_etag = null,
+                gtin14 = Gtin.gtin14OrNull(row.gtin),
             ),
         )
     }

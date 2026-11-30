@@ -48,7 +48,7 @@ async def test_every_golden_op_is_applied(
     assert pulled == entities
 
 
-async def test_golden_food_is_stored_as_a_pending_user_food(
+async def test_golden_food_is_stored_as_a_private_user_food(
     api: httpx.AsyncClient, api_app: FastAPI, alice_h: Headers
 ) -> None:
     ops = _load()
@@ -56,7 +56,7 @@ async def test_golden_food_is_stored_as_a_pending_user_food(
     assert any(o["payload"].get("source") == "admin" for o in foods), "fixture lost its trap"
     await push(api, alice_h, ops)
     rows = await fetch_all(api_app, "SELECT source::text, status::text FROM foods")
-    assert {tuple(r) for r in rows} == {("user", "pending")}
+    assert {tuple(r) for r in rows} == {("user", "private")}
 
 
 PULL_FIXTURE = FIXTURE.with_name("pull-golden.json")

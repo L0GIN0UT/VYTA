@@ -24,14 +24,63 @@ async def authorize_food(_: AsyncSession, user_id: uuid.UUID, row: Food | None, 
         raise OpRejected(NOT_FOUND)
 
 
-def food_extras(user_id: uuid.UUID, row: Food | None, values: dict[str, Any]) -> dict[str, Any]:
-    """Server-controlled columns. Client-sent source/status/created_by are never read."""
+# Columns whose change sends a shared food back to moderation (the content a moderator reviewed).
+CONTENT_COLUMNS = (
+    "gtin",
+    "name",
+    "brand",
+    "kcal",
+    "protein",
+    "fat",
+    "carbs",
+    "fiber",
+    "sugar",
+    "salt",
+)
+
+
+def derive_user_food_status(row: Food | None, *, changed: bool, share: bool) -> FoodStatus:
+    """The status of a user's food after a push (ADR-0013); the client mirrors this rule and both
+    sides are tested against contracts/catalog/share-transitions.json.
+
+    `row` is the stored food (None for a new one), `changed` whether the reviewed content differs
+    from it and `share` the effective share_requested flag after the push.
+    """
     if row is None:
-        return {"source": FoodSource.USER, "status": FoodStatus.PENDING, "created_by": user_id}
-    changed = any(getattr(row, column) != value for column, value in values.items())
-    # Edits send an approved/rejected food back to moderation; a hidden one stays hidden.
-    status = FoodStatus.PENDING if changed and row.status is not FoodStatus.HIDDEN else row.status
-    return {"source": row.source, "status": status, "created_by": row.created_by}
+        return FoodStatus.PENDING if share else FoodStatus.PRIVATE
+    if row.status is FoodStatus.HIDDEN:  # a moderator's decision is sticky
+        return FoodStatus.HIDDEN
+    if not share:
+        return FoodStatus.PRIVATE
+    if row.status is FoodStatus.PRIVATE or not row.share_requested or changed:
+        return FoodStatus.PENDING
+    return row.status
+
+
+def food_extras(user_id: uuid.UUID, row: Food | None, values: dict[str, Any]) -> dict[str, Any]:
+    """Server-controlled columns. Client-sent source/status/created_by are never read; a null
+    (absent) share_requested keeps the stored flag, and is false for a new food."""
+    requested = values.get("share_requested")
+    if row is None:
+        share = bool(requested)
+        status = derive_user_food_status(None, changed=False, share=share)
+        return {
+            "source": FoodSource.USER,
+            "status": status,
+            "share_requested": share,
+            "created_by": user_id,
+        }
+    share = row.share_requested if requested is None else requested
+    changed = any(
+        getattr(row, column) != values[column] for column in CONTENT_COLUMNS if column in values
+    )
+    status = derive_user_food_status(row, changed=changed, share=share)
+    return {
+        "source": row.source,
+        "status": status,
+        "share_requested": share,
+        "created_by": row.created_by,
+    }
 
 
 async def authorize_unit(

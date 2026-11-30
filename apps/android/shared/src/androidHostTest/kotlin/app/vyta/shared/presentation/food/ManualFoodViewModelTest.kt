@@ -4,9 +4,13 @@ package app.vyta.shared.presentation.food
 
 import app.cash.turbine.test
 import app.vyta.shared.diary.DbTest
+import app.vyta.shared.diary.successOrFail
 import app.vyta.shared.food.FoodSource
 import app.vyta.shared.food.FoodStatus
+import app.vyta.shared.food.LoadCardItem
+import app.vyta.shared.food.ManualFoodInput
 import app.vyta.shared.food.Nutrients
+import app.vyta.shared.food.UnitInput
 import app.vyta.shared.settings.InMemorySettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -126,7 +130,7 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
-    fun theBarcodeNeedsEightOrThirteenDigitsWithAValidCheckDigit() =
+    fun theBarcodeNeedsEightTwelveThirteenOrFourteenDigitsWithAValidCheckDigit() =
         runTest {
             val vm = viewModel()
             vm.fillValid()
@@ -135,10 +139,18 @@ class ManualFoodViewModelTest : DbTest() {
                 "12345" to FieldError.GTIN_LENGTH,
                 "4006381333932" to FieldError.GTIN_CHECKSUM,
                 "40063813a3931" to FieldError.GTIN_LENGTH,
+                "036000291453" to FieldError.GTIN_CHECKSUM,
+                "04006381333932" to FieldError.GTIN_CHECKSUM,
+                "004006381333931" to FieldError.GTIN_LENGTH, // 15 digits
             ).forEach { (code, error) ->
                 vm.type(ManualFoodField.GTIN, code)
                 vm.onEvent(ManualFoodEvent.Save)
                 assertEquals(error, vm.errors()[ManualFoodField.GTIN], code)
+            }
+            // Valid codes of every printed length are accepted: EAN-8, UPC-A, EAN-13 and GTIN-14.
+            val form = ManualFoodForm(name = "Хлебцы", kcal = "335", protein = "11", fat = "3", carbs = "66")
+            for (code in listOf("96385074", "036000291452", "4006381333931", "04006381333931")) {
+                assertNull(FormParser.parse(form.copy(gtin = code)).errors[ManualFoodField.GTIN], code)
             }
             vm.type(ManualFoodField.GTIN, "")
             vm.onEvent(ManualFoodEvent.Save)
@@ -314,7 +326,7 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
-    fun savingStoresAPendingUserFoodWithItsUnitsAndNavigatesToIt() =
+    fun savingStoresAPrivateUserFoodWithItsUnitsAndNavigatesToIt() =
         runTest {
             val vm = viewModel()
             vm.fillValid()
@@ -332,7 +344,7 @@ class ManualFoodViewModelTest : DbTest() {
                 val saved = assertNotNull(awaitItem() as? ManualFoodEffect.Saved)
                 val food = assertNotNull(env.foods.get(saved.foodId))
                 assertEquals(FoodSource.USER, food.source)
-                assertEquals(FoodStatus.PENDING, food.status)
+                assertEquals(FoodStatus.PRIVATE, food.status)
                 assertEquals("Лавка ржи", food.brand)
                 assertEquals(Nutrients(335.0, 11.5, 2.8, 66.0, fiber = 7.0), food.per100)
                 assertEquals(listOf("ломтик" to 30.0), env.foods.units(food.id).map { it.name to it.grams })
@@ -416,5 +428,97 @@ class ManualFoodViewModelTest : DbTest() {
             assertEquals(false, vm.state.value.detailsExpanded)
             settings.setAlwaysShowDetailedNutrients(false)
             assertEquals(false, vm.state.value.detailsExpanded)
+        }
+
+    @Test
+    fun theShareSwitchIsOffByDefaultSoTheFoodStaysPrivate() =
+        runTest {
+            val vm = viewModel()
+            assertEquals(false, vm.state.value.shareRequested)
+            vm.fillValid()
+            vm.effects.test {
+                vm.onEvent(ManualFoodEvent.Save)
+                val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
+                assertEquals(FoodStatus.PRIVATE, food.status)
+                assertEquals(false, food.shareRequested)
+            }
+        }
+
+    @Test
+    fun offeringAsksForConsentAndOnlyThenSavesTheFoodForReview() =
+        runTest {
+            val vm = viewModel()
+            vm.fillValid()
+            vm.onEvent(ManualFoodEvent.ShareChanged(true))
+
+            vm.effects.test {
+                vm.onEvent(ManualFoodEvent.Save)
+                assertEquals(true, vm.state.value.consentOpen)
+                assertTrue(env.outbox().none { it.entity == "food" })
+
+                vm.onEvent(ManualFoodEvent.ConfirmShareConsent)
+                val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
+                assertEquals(FoodStatus.PENDING, food.status)
+                assertEquals(true, food.shareRequested)
+                assertEquals(false, vm.state.value.consentOpen)
+            }
+        }
+
+    @Test
+    fun decliningTheConsentSavesNothingAndKeepsTheForm() =
+        runTest {
+            val vm = viewModel()
+            vm.fillValid()
+            vm.onEvent(ManualFoodEvent.ShareChanged(true))
+            vm.onEvent(ManualFoodEvent.Save)
+            vm.onEvent(ManualFoodEvent.DismissShareConsent)
+
+            assertEquals(false, vm.state.value.consentOpen)
+            assertEquals("Хлебцы", vm.form.value.name)
+            assertTrue(env.outbox().none { it.entity == "food" })
+        }
+
+    @Test
+    fun editingFillsTheFormFromTheFoodAndKeepsItsMeasuresAndTheConsent() =
+        runTest {
+            env.guard.onLogin("user-1")
+            val saved =
+                env
+                    .saveFood(
+                        ManualFoodInput(
+                            name = "Хлебцы",
+                            brand = "Лавка",
+                            per100 = Nutrients(335.0, 11.5, 2.8, 66.0, fiber = 7.0),
+                            units = listOf(UnitInput(name = "ломтик", grams = 30.0)),
+                            shareRequested = true,
+                        ),
+                    ).successOrFail()
+                    .food
+            val vm =
+                ManualFoodViewModel(
+                    ManualFoodArgs(null, saved.id),
+                    env.saveFood,
+                    settings,
+                    LoadCardItem(env.foods, env.recipes, env.computeRecipePer100),
+                )
+            backgroundScope.launch { vm.state.collect {} }
+            runCurrent()
+
+            val form = vm.form.value
+            assertEquals("Хлебцы", form.name)
+            assertEquals("11,5", form.protein)
+            assertEquals("335", form.kcal)
+            assertEquals("7", form.fiber)
+            assertEquals("", form.sugar)
+            assertEquals(true, vm.state.value.shareRequested)
+
+            vm.effects.test {
+                vm.type(ManualFoodField.NAME, "Хлебцы цельные")
+                vm.onEvent(ManualFoodEvent.Save)
+                assertEquals(saved.id, (awaitItem() as ManualFoodEffect.Saved).foodId) // edited in place, no consent
+            }
+            val unitsAfter = env.foods.units(saved.id)
+            assertEquals(listOf("ломтик"), unitsAfter.map { it.name })
+            assertEquals(FoodStatus.PENDING, env.foods.get(saved.id)?.status)
         }
 }

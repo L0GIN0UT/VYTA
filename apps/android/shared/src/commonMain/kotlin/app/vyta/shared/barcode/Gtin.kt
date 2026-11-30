@@ -26,6 +26,13 @@ internal object Gtin {
 
     fun toGtin14(code: String): String = code.padStart(GTIN14_LENGTH, '0')
 
+    /**
+     * The zero-padded GTIN-14 of a stored code: 8..14 digits, otherwise null (same rule as the server's generated
+     * `gtin14` column and the SQL backfill of migration 5).
+     */
+    fun gtin14OrNull(code: String?): String? =
+        code?.takeIf { it.length in EAN8_LENGTH..GTIN14_LENGTH && isDigits(it) }?.let(::toGtin14)
+
     /** UPC-E (8 digits: number system, 6 digits, check) to UPC-A (12 digits), GS1 General Specifications 5.2.2. */
     fun upcEToUpcA(upcE: String): String? {
         if (upcE.length != EAN8_LENGTH || !isDigits(upcE)) return null

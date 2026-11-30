@@ -40,21 +40,24 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    G["Product.gtin14"] --> Cache{"есть в локальной БД<br/>(foods.gtin)?"}
-    Cache -- "да" --> Card["Карточка продукта, меньше 1 с, офлайн"]
+    G["Product.gtin14"] --> Own{"свой продукт<br/>(origin local, gtin14)?"}
+    Own -- "да" --> Card["Карточка продукта, меньше 1 с, офлайн"]
+    Own -- "нет" --> Cache{"кэш каталога<br/>(origin catalog, gtin14)?"}
+    Cache -- "да" --> Card
+    Cache -. "фоном, If-None-Match" .-> Server
     Cache -- "нет" --> Net{"есть сеть и сервер?"}
-    Net -- "нет" --> Save["Сохранить код, искать при появлении сети"]
+    Net -- "нет" --> Save["Сохранить код в pending_lookups,<br/>повтор при появлении сети<br/>(1 мин → 6 ч, до 10 попыток, 7 суток, до 50 кодов)"]
     Save --> Manual
     Net -- "да" --> Server["GET /v1/foods/by-gtin/{gtin}"]
     Server --> Result{"ответ сервера"}
-    Result -- "found" --> Store["Сохранить в локальный кэш"]
+    Result -- "found" --> Store["Сохранить в кэш каталога<br/>(только чтение, не в outbox)"]
     Result -- "needs_review" --> Draft["Форма с предзаполнением:<br/>«из Open Food Facts, проверьте»"]
     Result -- "404 food_not_found" --> Label{"сфотографировать этикетку?"}
     Result -- "503 upstream_unavailable" --> Save
     Label -- "да" --> Vlm["VLM читает таблицу пищевой ценности<br/>(4.7) → предзаполненная форма"]
     Label -- "нет" --> Manual["Ручной ввод продукта"]
     Draft --> NewFood
-    Vlm --> NewFood["Новый продукт: source = user,<br/>status = pending (виден автору сразу)"]
+    Vlm --> NewFood["Новый продукт: source = user,<br/>status = private (виден только автору);<br/>pending — только если автор предложил его в каталог"]
     Manual --> NewFood
     Store --> Card
     NewFood --> Card
@@ -84,4 +87,4 @@ flowchart TD
     Quar --> NR
 ```
 
-Чужой `pending` продукт с тем же GTIN в цепочку не попадает: он виден только автору.
+Чужой `private`/`pending` продукт с тем же GTIN в цепочку не попадает: он виден только автору.

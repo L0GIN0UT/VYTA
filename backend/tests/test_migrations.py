@@ -349,14 +349,18 @@ async def test_sync_checks_reject_bad_rows(api_app: FastAPI, admin: User) -> Non
 
     food_sql = (
         "INSERT INTO foods (id, name, kcal, protein, fat, carbs, fiber, sugar, source, status, "
-        "created_at, updated_at, server_seq, last_op_id) VALUES (gen_random_uuid(), 'f', {k}, "
-        "{p}, {f}, {c}, {fi}, {s}, '{src}', 'pending', 1, 1, {sq}, {lo})"
+        "share_requested, created_at, updated_at, server_seq, last_op_id) VALUES "
+        "(gen_random_uuid(), 'f', {k}, {p}, {f}, {c}, {fi}, {s}, '{src}', 'pending', {sh}, "
+        "1, 1, {sq}, {lo})"
     )
 
     def render(**v: Any) -> str:
         user = v["src"] == "user"  # user foods must be synced (seq + op), others never are
         return food_sql.format(
-            sq=1 if user else "NULL", lo="gen_random_uuid()" if user else "NULL", **v
+            sq=1 if user else "NULL",
+            lo="gen_random_uuid()" if user else "NULL",
+            sh=str(user).lower(),  # a user food in moderation was offered to the catalog
+            **v,
         )
 
     implausible = [
@@ -483,7 +487,7 @@ async def test_admin_queue_index_matches_models_and_roundtrips(clean_db: str) ->
         index_sql = "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_foods_moderation_queue'"
         definition = str(await _scalar(engine, index_sql))
         assert "(status, created_at, id)" in definition
-        assert "status <> 'approved'" in definition
+        assert "approved" in definition and "private" in definition  # ADR-0013: not queued
         await alembic_downgrade("0005")
         assert await _scalar(engine, "SELECT to_regclass('ix_foods_moderation_queue') IS NULL")
         await alembic_upgrade()

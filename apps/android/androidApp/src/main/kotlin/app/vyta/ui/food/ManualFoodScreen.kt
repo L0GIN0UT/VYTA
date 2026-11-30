@@ -144,8 +144,10 @@ fun ManualFoodScreen(
             state.formError?.let { FormErrorBanner(it) }
             DetailsSection(state, onEvent, requesters)
             UnitsSection(state, onEvent, requesters)
+            ShareSwitch(state.shareRequested, { onEvent(ManualFoodEvent.ShareChanged(it)) })
         }
         SaveBar(state, onEvent)
+        ShareConsentDialog(state.consentOpen, onEvent)
     }
 }
 
@@ -618,21 +620,12 @@ private fun UnitEditorForm(
 @Composable
 private fun SaveBar(state: ManualFoodUiState, onEvent: (ManualFoodEvent) -> Unit) {
     val colors = VytaTheme.colors
-    // With the keyboard up the bar must stay one button tall, or it would eat the little room that is left.
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Column(Modifier.fillMaxWidth().background(colors.bg).reportsBottomObstruction()) {
         HorizontalDivider(color = colors.dockLine)
         Column(
             modifier = Modifier.padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
         ) {
-            if (!keyboardVisible) {
-                Text(
-                    stringResource(R.string.manual_footnote),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.sec,
-                )
-            }
             VytaPrimaryButton(
                 text = stringResource(if (state.saving) R.string.manual_saving else R.string.manual_save),
                 onClick = { onEvent(ManualFoodEvent.Save) },

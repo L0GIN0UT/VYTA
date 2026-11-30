@@ -147,6 +147,8 @@ class SqlDelightLocalDataGuard(
             wipeFavorites()
             wipeFoodUnits()
             wipeFoods()
+            wipePendingLookups()
+            wipeCatalogMissing()
             wipeMealSlots()
             wipeGoalPlans()
             wipeProfile()

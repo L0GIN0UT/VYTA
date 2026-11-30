@@ -23,6 +23,7 @@ from app.models import Food, FoodSource, FoodStatus, FoodUnit, User
 from app.services.admin.actor import require_active_admin
 from app.services.catalog import moderation
 from app.services.catalog.moderation import AfterLock
+from app.services.catalog.visibility import is_unseen_by_admin, unseen_by_admin
 from app.services.catalog.wire import load_units
 from app.services.sync.nutrients import violation
 
@@ -116,7 +117,7 @@ class AdminFoodService:
         stmt = (
             select(Food, User)
             .outerjoin(User, User.id == Food.created_by)
-            .where(Food.status == status)
+            .where(Food.status == status, ~unseen_by_admin())
             .order_by(Food.created_at, Food.id)
             .limit(limit + 1)
         )
@@ -140,7 +141,8 @@ class AdminFoodService:
                     .where(Food.id == food_id)
                 )
             ).one_or_none()
-            if row is None:
+            # A private food does not exist for admins (ADR-0013).
+            if row is None or is_unseen_by_admin(row[0]):
                 raise FoodNotFound
             return (await _views(session, [(row[0], row[1])]))[0]
 
