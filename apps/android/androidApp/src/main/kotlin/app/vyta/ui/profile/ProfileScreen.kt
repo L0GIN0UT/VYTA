@@ -3,6 +3,7 @@
 package app.vyta.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -84,7 +85,6 @@ fun ProfileScreen(
         SettingsCard(state, onEvent)
         SectionTitle(stringResource(R.string.profile_section_account))
         AccountCard(state.account, enabled = state.loaded, onEvent = onEvent)
-        SectionTitle(stringResource(R.string.profile_section_about))
         AboutCard()
     }
 }
@@ -93,15 +93,31 @@ fun ProfileScreen(
 @Composable
 private fun AboutCard() {
     ProfileCard {
-        Text(
-            text = stringResource(R.string.source_off_attribution),
-            style = MaterialTheme.typography.bodyMedium,
-            color = VytaTheme.colors.sec,
+        Column(
             modifier =
                 Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = RowMinHeight)
                     .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M)
                     .testTag(ProfileTags.ABOUT_ODBL),
-        )
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.profile_about_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = VytaTheme.colors.ink,
+            )
+            Text(
+                text = stringResource(R.string.profile_about_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.sec,
+            )
+            Text(
+                text = stringResource(R.string.source_off_attribution),
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.sec,
+            )
+        }
     }
 }
 

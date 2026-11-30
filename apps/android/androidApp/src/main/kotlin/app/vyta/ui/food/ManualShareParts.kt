@@ -1,5 +1,6 @@
 package app.vyta.ui.food
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -27,8 +30,11 @@ import app.vyta.R
 import app.vyta.shared.presentation.food.ManualFoodEvent
 import app.vyta.ui.components.VytaConfirmDialog
 import app.vyta.ui.components.VytaDialogAction
+import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+
+private val SWITCH_CARD_HEIGHT = 64.dp
 
 /**
  * "Предложить в общий каталог": off by default, so a new food stays private. One switch node (label and helper are
@@ -49,10 +55,12 @@ internal fun ShareSwitch(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = VytaSpacing.ButtonLarge)
+                .heightIn(min = SWITCH_CARD_HEIGHT)
+                .clip(VytaShapes.Card)
+                .background(colors.surf)
                 .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
                 .semantics { stateDescription = if (checked) on else off }
-                .padding(vertical = VytaSpacing.S)
+                .padding(start = VytaSpacing.L, end = VytaSpacing.M, top = VytaSpacing.M, bottom = VytaSpacing.S)
                 .testTag(FoodTags.MANUAL_SHARE_SWITCH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
@@ -71,7 +79,7 @@ internal fun ShareSwitch(
                     checkedThumbColor = colors.onAccent,
                     checkedTrackColor = colors.accent,
                     uncheckedThumbColor = colors.line,
-                    uncheckedTrackColor = colors.surf,
+                    uncheckedTrackColor = Color.Transparent,
                     uncheckedBorderColor = colors.line,
                 ),
         )

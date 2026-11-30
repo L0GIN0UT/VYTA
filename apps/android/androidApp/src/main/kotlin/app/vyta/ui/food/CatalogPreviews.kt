@@ -217,6 +217,28 @@ private fun SearchCatalogEmptyPreview() =
         ),
     )
 
+@VytaPreviews
+@Composable
+private fun SearchEmptyOfflinePreview() =
+    SearchPreviewOf(
+        search(
+            SearchContent.Empty.NoMatches("пудинг чиа с манго"),
+            CatalogSearchState.Offline,
+            query = "пудинг чиа с манго",
+        ),
+    )
+
+@VytaPreviews
+@Composable
+private fun SearchEmptyPausedPreview() =
+    SearchPreviewOf(
+        search(
+            SearchContent.Empty.NoMatches("пудинг чиа с манго"),
+            CatalogSearchState.Paused,
+            query = "пудинг чиа с манго",
+        ),
+    )
+
 private val filledForm =
     ManualFoodForm(
         name = "Хлебцы цельнозерновые с семенами льна и подсолнечника",

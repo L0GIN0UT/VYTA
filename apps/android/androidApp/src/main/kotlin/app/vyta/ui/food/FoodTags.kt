@@ -24,6 +24,7 @@ object FoodTags {
     const val SHARE_DIALOG = "share_dialog"
     const val SEARCH_CATALOG = "search_catalog"
     const val SEARCH_CATALOG_ROW = "search_catalog_row"
+    const val SEARCH_CATALOG_SKELETON = "search_catalog_skeleton"
 
     fun tab(index: Int) = "search_tab_$index"
 

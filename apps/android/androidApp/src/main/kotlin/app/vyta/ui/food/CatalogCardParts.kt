@@ -24,9 +24,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.shared.food.FoodStatus
 import app.vyta.shared.presentation.food.CardSource
@@ -48,6 +54,9 @@ private val ChipHeight = 32.dp
 private val CardInsetStart = 12.dp
 private val CardInsetEnd = 14.dp
 private val StatusGap = 4.dp
+private val OFF_INSET = 4.dp
+private val CHIP_TEXT = 13.sp
+private val EDIT_TEXT = 14.sp
 
 /** "Каталог VYTA" / "Open Food Facts": where the data of a catalog food comes from. Not shown for own foods. */
 @Composable
@@ -59,6 +68,7 @@ internal fun SourceChip(source: CardSource, modifier: Modifier = Modifier) {
             CardSource.OWN -> return
         }
     val colors = VytaTheme.colors
+    val spoken = stringResource(R.string.source_spoken, label)
     Row(
         modifier =
             modifier
@@ -66,12 +76,17 @@ internal fun SourceChip(source: CardSource, modifier: Modifier = Modifier) {
                 .clip(CircleShape)
                 .background(colors.surf2)
                 .padding(start = VytaSpacing.S + 2.dp, end = VytaSpacing.M)
+                .semantics(mergeDescendants = true) { contentDescription = spoken }
                 .testTag(FoodTags.SOURCE_CHIP),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(painterResource(R.drawable.ic_ph_barcode), null, Modifier.size(SmallIcon), colors.sec)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.ink)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = CHIP_TEXT, fontWeight = FontWeight.Bold),
+            color = colors.ink,
+        )
     }
 }
 
@@ -82,7 +97,7 @@ internal fun OffAttribution(modifier: Modifier = Modifier) {
         stringResource(R.string.source_off_attribution),
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
-        modifier = modifier.testTag(FoodTags.OFF_ATTRIBUTION),
+        modifier = modifier.padding(horizontal = OFF_INSET).testTag(FoodTags.OFF_ATTRIBUTION),
     )
 }
 
@@ -99,6 +114,8 @@ internal fun OwnSharingCard(
 ) {
     val colors = VytaTheme.colors
     val look = sharing.look()
+    val statusText = stringResource(look.label)
+    val spokenStatus = stringResource(R.string.share_status_spoken, statusText)
     Column(
         modifier =
             modifier
@@ -106,6 +123,7 @@ internal fun OwnSharingCard(
                 .clip(VytaShapes.Card)
                 .background(colors.surf)
                 .padding(start = CardInsetStart, end = CardInsetEnd, top = VytaSpacing.S, bottom = VytaSpacing.S)
+                .semantics { isTraversalGroup = true }
                 .testTag(FoodTags.SHARE_CARD),
         verticalArrangement = Arrangement.spacedBy(StatusGap),
     ) {
@@ -126,14 +144,23 @@ internal fun OwnSharingCard(
                 )
             }
             Text(
-                stringResource(look.label),
+                statusText,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                 color = colors.ink,
-                modifier = Modifier.weight(1f).testTag(FoodTags.SHARE_STATUS),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .semantics {
+                            contentDescription = spokenStatus
+                            liveRegion = LiveRegionMode.Polite
+                        }.testTag(FoodTags.SHARE_STATUS),
             )
         }
         if (sharing.queued) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 2.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(start = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
                 Icon(painterResource(R.drawable.ic_ph_clock), null, Modifier.size(SmallIcon), colors.sec)
                 Text(
                     stringResource(R.string.share_queued_offline),
@@ -174,7 +201,7 @@ private fun EditLink(onEdit: () -> Unit) {
     ) {
         Text(
             stringResource(R.string.share_edit),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = EDIT_TEXT, fontWeight = FontWeight.SemiBold),
             color = VytaTheme.colors.accentText,
         )
     }
@@ -274,18 +301,33 @@ internal fun SharingDialogs(dialog: SharingDialog?, onEvent: (ProductCardEvent) 
     if (dialog == null) return
     val confirm =
         VytaDialogAction(stringResource(dialog.confirmLabel())) { onEvent(ProductCardEvent.ConfirmSharingDialog) }
-    val cancel =
-        VytaDialogAction(
-            stringResource(R.string.share_consent_cancel),
-        ) { onEvent(ProductCardEvent.DismissSharingDialog) }
-    VytaConfirmDialog(
-        title = stringResource(dialog.title()),
-        message = stringResource(dialog.body()),
-        onDismiss = { onEvent(ProductCardEvent.DismissSharingDialog) },
-        primary = confirm,
-        cancel = cancel,
-        modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
-    )
+    val dismiss = { onEvent(ProductCardEvent.DismissSharingDialog) }
+    val title = stringResource(dialog.title())
+    val message = stringResource(dialog.body())
+    when (dialog) {
+        SharingDialog.CONSENT_OFFER -> {
+            VytaConfirmDialog(
+                title = title,
+                message = message,
+                onDismiss = dismiss,
+                primary = confirm,
+                cancel = VytaDialogAction(stringResource(R.string.share_consent_cancel), dismiss),
+                modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
+            )
+        }
+
+        // Taking a food back is the step that is hard to undo: keeping it is the filled, safe choice.
+        SharingDialog.CONFIRM_REMOVE -> {
+            VytaConfirmDialog(
+                title = title,
+                message = message,
+                onDismiss = dismiss,
+                primary = VytaDialogAction(stringResource(R.string.share_remove_keep), dismiss),
+                destructive = confirm,
+                modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
+            )
+        }
+    }
 }
 
 private fun SharingDialog.title(): Int =

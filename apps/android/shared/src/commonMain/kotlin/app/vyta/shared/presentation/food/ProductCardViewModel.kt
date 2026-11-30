@@ -70,7 +70,10 @@ enum class ProductCardError { INVALID_PORTION, ITEM_GONE, FAILED }
 /** Where the data of a food comes from, shown on its card (the Open Food Facts licence requires the credit). */
 enum class CardSource { OWN, VYTA_CATALOG, OPEN_FOOD_FACTS }
 
-/** What the author can do with the sharing of an own food; null when nothing (rejected, hidden). */
+/**
+ * What the author can do with the sharing of an own food; null when nothing (hidden by a moderator). A rejected
+ * food offers [OFFER] again, as it is or after its content was fixed.
+ */
 enum class ShareAction {
     /** Private: "Предложить в общий каталог". */
     OFFER,

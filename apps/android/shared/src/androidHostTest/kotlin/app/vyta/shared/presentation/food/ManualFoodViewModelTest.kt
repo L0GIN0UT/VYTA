@@ -130,7 +130,7 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
-    fun theBarcodeNeedsEightOrThirteenDigitsWithAValidCheckDigit() =
+    fun theBarcodeNeedsEightTwelveThirteenOrFourteenDigitsWithAValidCheckDigit() =
         runTest {
             val vm = viewModel()
             vm.fillValid()
@@ -139,10 +139,18 @@ class ManualFoodViewModelTest : DbTest() {
                 "12345" to FieldError.GTIN_LENGTH,
                 "4006381333932" to FieldError.GTIN_CHECKSUM,
                 "40063813a3931" to FieldError.GTIN_LENGTH,
+                "036000291453" to FieldError.GTIN_CHECKSUM,
+                "04006381333932" to FieldError.GTIN_CHECKSUM,
+                "004006381333931" to FieldError.GTIN_LENGTH, // 15 digits
             ).forEach { (code, error) ->
                 vm.type(ManualFoodField.GTIN, code)
                 vm.onEvent(ManualFoodEvent.Save)
                 assertEquals(error, vm.errors()[ManualFoodField.GTIN], code)
+            }
+            // Valid codes of every printed length are accepted: EAN-8, UPC-A, EAN-13 and GTIN-14.
+            val form = ManualFoodForm(name = "Хлебцы", kcal = "335", protein = "11", fat = "3", carbs = "66")
+            for (code in listOf("96385074", "036000291452", "4006381333931", "04006381333931")) {
+                assertNull(FormParser.parse(form.copy(gtin = code)).errors[ManualFoodField.GTIN], code)
             }
             vm.type(ManualFoodField.GTIN, "")
             vm.onEvent(ManualFoodEvent.Save)

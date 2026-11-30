@@ -252,6 +252,45 @@ class CatalogScreensTest {
         compose.onNodeWithTag(FoodTags.SEARCH_MANUAL).assertExists()
     }
 
+    @Test
+    fun theEmptyStateSaysWhyNothingWasFoundByWhatCouldBeAsked() {
+        search(SearchContent.Empty.NoMatches("пудинг"), CatalogSearchState.Offline)
+        compose.onNodeWithText(text(R.string.search_nothing_body_offline)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.search_catalog_offline_hint)).assertIsDisplayed()
+    }
+
+    @Test
+    fun anEmptyStateWhileThePauseLastsSaysTheCatalogIsUnavailable() {
+        search(SearchContent.Empty.NoMatches("пудинг"), CatalogSearchState.Paused)
+        compose.onNodeWithText(text(R.string.search_nothing_body_paused)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.search_catalog_paused)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theNotInBaseCardStaysAfterTheCatalogRows() {
+        search(SearchContent.Results(local, false), CatalogSearchState.Results(remote))
+        compose.onNodeWithText(text(R.string.search_not_found_title)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun takingAnApprovedFoodBackKeepsItByDefault() {
+        val events = mutableListOf<ProductCardEvent>()
+        card(
+            ready(
+                CardSource.OWN,
+                SharingState(FoodStatus.APPROVED, ShareAction.REMOVE_FROM_CATALOG, canEdit = true),
+                SharingDialog.CONFIRM_REMOVE,
+            ),
+            events::add,
+        )
+        compose.onNodeWithText(text(R.string.share_remove_keep)).performClick()
+        compose.onNodeWithText(text(R.string.share_remove_confirm)).performClick()
+        assertEquals(
+            listOf<ProductCardEvent>(ProductCardEvent.DismissSharingDialog, ProductCardEvent.ConfirmSharingDialog),
+            events,
+        )
+    }
+
     private fun manual(
         on: Boolean,
         consent: Boolean = false,

@@ -1,6 +1,10 @@
 package app.vyta.shared.presentation.food
 
+import app.vyta.shared.barcode.EAN13_LENGTH
+import app.vyta.shared.barcode.EAN8_LENGTH
+import app.vyta.shared.barcode.GTIN14_LENGTH
 import app.vyta.shared.barcode.Gtin
+import app.vyta.shared.barcode.UPCA_LENGTH
 import app.vyta.shared.common.DomainError
 import app.vyta.shared.common.codePointLength
 import app.vyta.shared.common.hasForbiddenChars
@@ -9,8 +13,8 @@ import app.vyta.shared.food.NutrientPlausibility
 import app.vyta.shared.food.Nutrients
 import kotlin.math.roundToInt
 
-private const val EAN8_DIGITS = 8
-private const val EAN13_DIGITS = 13
+// EAN-8, UPC-A, EAN-13 and GTIN-14: the forms a code is printed in (the server pads all of them to 14).
+private val GTIN_LENGTHS = setOf(EAN8_LENGTH, UPCA_LENGTH, EAN13_LENGTH, GTIN14_LENGTH)
 
 // A trailing separator ("5,") is accepted: it is what the field holds while the user is still typing.
 private val plainNumber = Regex("""\d+(\.\d*)?|\.\d+""")
@@ -118,7 +122,7 @@ internal object FormParser {
     private fun gtinError(gtin: String): FieldError? =
         when {
             gtin.isEmpty() -> null
-            !Gtin.isDigits(gtin) || gtin.length !in setOf(EAN8_DIGITS, EAN13_DIGITS) -> FieldError.GTIN_LENGTH
+            !Gtin.isDigits(gtin) || gtin.length !in GTIN_LENGTHS -> FieldError.GTIN_LENGTH
             !Gtin.hasValidCheckDigit(gtin) -> FieldError.GTIN_CHECKSUM
             else -> null
         }

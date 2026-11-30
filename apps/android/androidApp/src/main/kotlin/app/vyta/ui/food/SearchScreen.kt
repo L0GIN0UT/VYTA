@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -139,7 +141,7 @@ fun SearchScreen(
             }
 
             is SearchContent.Empty -> {
-                EmptyContent(content, state.catalog, onScan, onManual)
+                EmptyContent(content, state.catalog, state.tab, onScan, onManual)
             }
         }
     }
@@ -330,7 +332,13 @@ private fun ResultsList(
     val items = content.items
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag(FoodTags.SEARCH_LIST),
-        contentPadding = PaddingValues(horizontal = VytaSpacing.L),
+        // The last row (or the "not in the base" card) never ends up under the navigation bar.
+        contentPadding =
+            PaddingValues(
+                start = VytaSpacing.L,
+                end = VytaSpacing.L,
+                bottom = VytaSpacing.L + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
     ) {
         if (content.suggestsRecent) {
             item(key = "heading") {
@@ -351,18 +359,12 @@ private fun ResultsList(
             ResultRow(item, rowShape(index, items.size), isLast = index == items.lastIndex, onOpenItem, onEvent)
         }
         catalogSection(state.catalog, onEvent)
-        val catalog = state.catalog
-        val catalogBusy =
-            catalog is CatalogSearchState.Loading ||
-                (catalog is CatalogSearchState.Results && catalog.items.isNotEmpty())
-        if (!catalogBusy) {
-            item(key = "not-found") {
-                NotFoundCard(
-                    onScan = onScan,
-                    onManual = { onManual(state.query.trim().ifEmpty { null }) },
-                    modifier = Modifier.padding(top = VytaSpacing.M, bottom = VytaSpacing.L).navigationBarsPadding(),
-                )
-            }
+        item(key = "not-found") {
+            NotFoundCard(
+                onScan = onScan,
+                onManual = { onManual(state.query.trim().ifEmpty { null }) },
+                modifier = Modifier.padding(top = VytaSpacing.M),
+            )
         }
     }
 }
@@ -536,6 +538,7 @@ private fun NotFoundCard(
 private fun EmptyContent(
     content: SearchContent.Empty,
     catalog: CatalogSearchState,
+    tab: SearchTab,
     onScan: () -> Unit,
     onManual: (String?) -> Unit,
 ) {
@@ -544,7 +547,7 @@ private fun EmptyContent(
             is SearchContent.Empty.NoMatches -> {
                 val quoted =
                     content.query.take(QUOTED_QUERY_LIMIT) + if (content.query.length > QUOTED_QUERY_LIMIT) "…" else ""
-                stringResource(R.string.search_nothing_title) to stringResource(R.string.search_nothing_body, quoted)
+                stringResource(R.string.search_nothing_title) to noMatchesBody(catalog, tab, quoted)
             }
 
             is SearchContent.Empty.NothingYet -> {
@@ -561,13 +564,42 @@ private fun EmptyContent(
                 .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
     ) {
-        if (catalog is CatalogSearchState.Offline) OfflineHint()
+        when (catalog) {
+            CatalogSearchState.Offline -> OfflineHint()
+            CatalogSearchState.Paused, CatalogSearchState.Failed -> PausedHint()
+            else -> Unit
+        }
         StatusBlock(title, body)
         if (content is SearchContent.Empty.NoMatches) {
             NotFoundCard(onScan = onScan, onManual = { onManual(content.query.trim()) })
         }
     }
 }
+
+/** Why nothing was found depends on what could be asked: the catalog answered, was out of reach, or was not asked. */
+@Composable
+private fun noMatchesBody(
+    catalog: CatalogSearchState,
+    tab: SearchTab,
+    quoted: String,
+): String =
+    when {
+        tab != SearchTab.ALL -> {
+            stringResource(R.string.search_nothing_body_tab)
+        }
+
+        catalog is CatalogSearchState.Offline -> {
+            stringResource(R.string.search_nothing_body_offline)
+        }
+
+        catalog is CatalogSearchState.Paused || catalog is CatalogSearchState.Failed -> {
+            stringResource(R.string.search_nothing_body_paused)
+        }
+
+        else -> {
+            stringResource(R.string.search_nothing_body, quoted)
+        }
+    }
 
 private fun SearchTab.emptyTexts(): Pair<Int, Int> =
     when (this) {

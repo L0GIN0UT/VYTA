@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -21,29 +22,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.catalog.CatalogSearchState
 import app.vyta.shared.food.FoodListItem
 import app.vyta.shared.presentation.food.SearchEvent
+import app.vyta.ui.theme.VytaPulse
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.rememberVytaPulse
 
 private val RowMinHeight = 64.dp
 private val IconSize = 20.dp
-private val HintIcon = 18.dp
 private val SkeletonRowHeight = 64.dp
 private const val SKELETON_ROWS = 2
 private const val TWO_LINE_META_FONT_SCALE = 1.5f
@@ -69,16 +73,20 @@ internal fun LazyListScope.catalogSection(catalog: CatalogSearchState, onEvent: 
 
         CatalogSearchState.Paused -> {
             item(key = "catalog-heading") { CatalogHeading(R.string.search_catalog_heading) }
-            item(key = "catalog-paused") {
-                StatusLine(R.drawable.ic_ph_info, stringResource(R.string.search_catalog_paused))
-            }
+            item(key = "catalog-paused") { PausedHint() }
         }
 
         is CatalogSearchState.Results -> {
             if (catalog.items.isNotEmpty()) {
                 item(key = "catalog-heading") { CatalogHeading(R.string.search_catalog_heading) }
                 itemsIndexed(catalog.items, key = { _, item -> "catalog-" + item.id }) { index, item ->
-                    CatalogRow(item, rowShape(index, catalog.items.size), index == catalog.items.lastIndex, onEvent)
+                    CatalogRow(
+                        item,
+                        rowShape(index, catalog.items.size),
+                        index == catalog.items.lastIndex,
+                        onEvent,
+                        Modifier.animateItem(),
+                    )
                 }
             }
         }
@@ -105,14 +113,18 @@ private fun CatalogRow(
     shape: androidx.compose.ui.graphics.Shape,
     isLast: Boolean,
     onEvent: (SearchEvent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = VytaTheme.colors
     val source =
         stringResource(if (item.fromOpenFoodFacts) R.string.source_open_food_facts else R.string.source_vyta_catalog)
-    val meta = stringResource(R.string.search_catalog_row_meta, formatKcal(item.kcalPer100), source)
+    val kcal = formatKcal(item.kcalPer100)
+    val meta =
+        item.brand?.let { stringResource(R.string.search_catalog_row_meta_brand, kcal, it, source) }
+            ?: stringResource(R.string.search_catalog_row_meta, kcal, source)
     // One line of meta; two when the text is scaled up far enough that it would otherwise be cut.
     val metaLines = if (LocalDensity.current.fontScale >= TWO_LINE_META_FONT_SCALE) 2 else 1
-    Column(Modifier.background(colors.surf, shape).clip(shape)) {
+    Column(modifier.background(colors.surf, shape).clip(shape)) {
         Row(
             modifier =
                 Modifier
@@ -153,52 +165,64 @@ private fun CatalogRow(
     }
 }
 
-/** Placeholder rows while the catalog answers; static (no pulsing) so "remove animations" is respected. */
+/**
+ * Placeholder rows while the catalog answers: pulsing grey bars (static with "remove animations"). The heading above
+ * ("Каталог · ищем…") carries the state for screen readers, so the bars themselves are silent.
+ */
 @Composable
 private fun CatalogSkeleton() {
     val colors = VytaTheme.colors
-    val label = stringResource(R.string.search_catalog_loading)
+    val pulse = rememberVytaPulse()
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(VytaShapes.Card)
                 .background(colors.surf)
-                .semantics {
-                    contentDescription = label
-                    liveRegion = LiveRegionMode.Polite
-                },
+                .clearAndSetSemantics {}
+                .testTag(FoodTags.SEARCH_CATALOG_SKELETON),
     ) {
         repeat(SKELETON_ROWS) { index ->
             Column(
                 modifier = Modifier.fillMaxWidth().height(SkeletonRowHeight).padding(horizontal = VytaSpacing.L),
-                verticalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(SKELETON_GAP, Alignment.CenterVertically),
             ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(
-                            SKELETON_NAME_WIDTH,
-                        ).height(SKELETON_BAR)
-                        .clip(VytaShapes.Chip)
-                        .background(colors.surf2),
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth(
-                            SKELETON_META_WIDTH,
-                        ).height(SKELETON_BAR)
-                        .clip(VytaShapes.Chip)
-                        .background(colors.surf2),
-                )
+                val nameWidth = if (index % 2 == 0) SKELETON_NAME_WIDTH else SKELETON_NAME_WIDTH_ALT
+                SkeletonBar(nameWidth, SKELETON_NAME_BAR, SKELETON_NAME_RADIUS, pulse, index)
+                SkeletonBar(SKELETON_META_WIDTH, SKELETON_META_BAR, SKELETON_META_RADIUS, pulse, index)
             }
             if (index < SKELETON_ROWS - 1) HorizontalDivider(color = colors.dockLine)
         }
     }
 }
 
-private const val SKELETON_NAME_WIDTH = 0.7f
+@Composable
+private fun SkeletonBar(
+    width: Float,
+    height: Dp,
+    radius: Dp,
+    pulse: VytaPulse,
+    index: Int,
+) {
+    Box(
+        Modifier
+            .fillMaxWidth(width)
+            .height(height)
+            .graphicsLayer { alpha = pulse.alpha(offset = index * SKELETON_STAGGER) }
+            .clip(RoundedCornerShape(radius))
+            .background(VytaTheme.colors.track),
+    )
+}
+
+private const val SKELETON_NAME_WIDTH = 0.62f
+private const val SKELETON_NAME_WIDTH_ALT = 0.78f
 private const val SKELETON_META_WIDTH = 0.45f
-private val SKELETON_BAR = 14.dp
+private const val SKELETON_STAGGER = 0.15f
+private val SKELETON_GAP = 8.dp
+private val SKELETON_NAME_BAR = 14.dp
+private val SKELETON_META_BAR = 11.dp
+private val SKELETON_NAME_RADIUS = 7.dp
+private val SKELETON_META_RADIUS = 6.dp
 
 /** No local match yet and the catalog is still looking: the heading and the placeholder rows alone. */
 @Composable
@@ -215,9 +239,15 @@ internal fun OfflineHint(modifier: Modifier = Modifier) {
     StatusLine(R.drawable.ic_ph_wifi_slash, stringResource(R.string.search_catalog_offline_hint), modifier)
 }
 
+/** "Каталог сейчас недоступен, показываем сохранённые": calm text only, as on the board. */
+@Composable
+internal fun PausedHint(modifier: Modifier = Modifier) {
+    StatusLine(null, stringResource(R.string.search_catalog_paused), modifier)
+}
+
 @Composable
 private fun StatusLine(
-    icon: Int,
+    icon: Int?,
     text: String,
     modifier: Modifier = Modifier,
 ) {
@@ -229,9 +259,11 @@ private fun StatusLine(
                 .heightIn(min = VytaSpacing.MinTouchTarget)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        horizontalArrangement = Arrangement.spacedBy(HINT_GAP),
     ) {
-        Icon(painterResource(icon), null, Modifier.size(HintIcon), colors.sec)
+        if (icon != null) Icon(painterResource(icon), null, Modifier.size(IconSize), colors.sec)
         Text(text, style = MaterialTheme.typography.bodySmall, color = colors.sec)
     }
 }
+
+private val HINT_GAP = 10.dp

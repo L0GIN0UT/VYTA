@@ -30,6 +30,9 @@
   <string name="share_remove_title">Убрать из общего каталога?</string>
   <string name="share_remove_body">Другие больше не найдут его в поиске. Записи в их дневниках не изменятся.</string>
   <string name="share_remove_confirm">Убрать</string>
+  <string name="share_remove_keep">Оставить</string>
+  <string name="share_status_spoken">Общий каталог: %1$s</string>
+  <string name="source_spoken">Источник: %1$s</string>
 
   <string name="message_share_request_saved">Заявка сохранена</string>
 
@@ -44,5 +47,11 @@
   <string name="search_catalog_loading">Ищем в каталоге…</string>
   <string name="search_catalog_offline_hint">Нет сети — ищем только среди сохранённых</string>
   <string name="search_catalog_paused">Каталог сейчас недоступен, показываем сохранённые</string>
-  <string name="search_catalog_row_meta">%1$s ккал на 100&#160;г · %2$s</string>
+  <string name="search_catalog_row_meta">%1$s ккал · %2$s</string>
+  <string name="search_catalog_row_meta_brand">%1$s ккал · %2$s · %3$s</string>
+  <string name="search_nothing_body_offline">Среди сохранённых ничего нет. Каталог проверим, когда появится сеть.</string>
+  <string name="search_nothing_body_paused">Среди сохранённых ничего нет, а каталог сейчас недоступен. Попробуйте позже или добавьте свой продукт.</string>
+  <string name="search_nothing_body_tab">Здесь ничего похожего. Поищите во вкладке «Всё».</string>
+  <string name="profile_about_title">О приложении</string>
+  <string name="profile_about_subtitle">Open Food Facts · лицензия ODbL</string>
 </resources>
