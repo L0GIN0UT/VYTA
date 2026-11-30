@@ -20,8 +20,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,8 +49,7 @@ private val EmptyBorder = 1.dp
 private val TextActionPadding = 16.dp
 private val RepeatPaddingHorizontal = 14.dp
 private val RepeatIconSize = 20.dp
-private const val STACK_FONT_SCALE = 1.3f
-private const val STACK_WIDTH_DP = 360
+private val MinTextWidth = 120.dp
 
 @Composable
 internal fun MealTitle(title: String, time: String) {
@@ -214,9 +211,6 @@ fun VytaEmptyMealCard(
     usualTime: String? = null,
 ) {
     val colors = VytaTheme.colors
-    // On a narrow screen or with a large font the pill would squeeze the text to nothing: it goes below it.
-    val narrow =
-        LocalDensity.current.fontScale >= STACK_FONT_SCALE || LocalConfiguration.current.screenWidthDp < STACK_WIDTH_DP
     val container =
         modifier
             .fillMaxWidth()
@@ -252,22 +246,17 @@ fun VytaEmptyMealCard(
             AddTextAction(actionLabel, actionDescription, onAdd)
         }
     }
-    if (narrow) {
-        // The action goes below the text, aligned to the end: the title keeps the whole width and never breaks
-        // in the middle of a word.
-        Column(modifier = container, verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
-            text(Modifier.padding(top = VytaSpacing.S, end = VytaSpacing.M))
-            Box(modifier = Modifier.align(Alignment.End)) { action() }
-        }
-    } else {
-        Row(
-            modifier = container,
-            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            text(Modifier.weight(1f))
-            action()
-        }
+    // The action sits beside the text while the text keeps at least 120 dp, otherwise below it, aligned to the end:
+    // the title keeps the whole width and never breaks in the middle of a word.
+    FitRow(
+        modifier = container,
+        mode = FitRowMode.LeadingFill,
+        horizontalGap = VytaSpacing.M,
+        verticalGap = VytaSpacing.Xs,
+        minLeadingWidth = MinTextWidth,
+    ) {
+        text(Modifier.padding(vertical = VytaSpacing.S))
+        action()
     }
 }
 

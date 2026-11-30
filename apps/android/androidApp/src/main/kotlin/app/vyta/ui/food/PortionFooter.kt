@@ -59,8 +59,7 @@ internal fun PortionFooter(
             text =
                 when {
                     state.saving -> stringResource(R.string.product_saving)
-                    compact && remaining != null -> recordButtonText(slot, kcal, day) + "
-" + remaining
+                    compact && remaining != null -> recordButtonText(slot, kcal, day) + "\n" + remaining
                     else -> recordButtonText(slot, kcal, day)
                 },
             onClick = onSave,
