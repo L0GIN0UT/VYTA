@@ -225,6 +225,7 @@
     <item quantity="many">%1$d продуктов</item>
     <item quantity="other">%1$d продукта</item>
   </plurals>
+  <string name="copy_month_description">%1$s %2$d</string>
   <string name="copy_month_title">%1$s&#160;%2$d</string>
   <string name="copy_prev_month">Предыдущий месяц</string>
   <string name="copy_next_month">Следующий месяц</string>

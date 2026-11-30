@@ -7,8 +7,11 @@ import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.today
 import app.vyta.shared.diary.CopyDiaryEntries
 import app.vyta.shared.diary.DiaryDay
+import app.vyta.shared.diary.DiaryEntry
+import app.vyta.shared.diary.DiaryItem
 import app.vyta.shared.diary.DiaryRepository
 import app.vyta.shared.diary.EntryStatus
+import app.vyta.shared.diary.ItemQuantity
 import app.vyta.shared.diary.MacroSums
 import app.vyta.shared.diary.MealSlot
 import app.vyta.shared.diary.MealSlotRepository
@@ -71,7 +74,12 @@ data class CopyToUiState(
     val busy: Boolean = false,
 ) {
     val isDay: Boolean get() = args.slotKey == null
-    val canCopy: Boolean get() = sourceCount > 0 && !busy
+
+    /** Copying a day onto itself, or a meal into its own slot of the same day, would only duplicate it. */
+    val isSelfCopy: Boolean
+        get() = target == args.date && (args.slotKey == null || targetSlot == args.slotKey)
+
+    val canCopy: Boolean get() = sourceCount > 0 && !busy && !isSelfCopy
 }
 
 sealed interface CopyToEvent {
@@ -100,6 +108,20 @@ sealed interface CopyToEffect {
 private data class Source(
     val day: DiaryDay,
     val slots: List<MealSlot>,
+)
+
+/** The user's picks that, together with the source, make up the state. */
+private data class Picks(
+    val target: LocalDate,
+    val month: LocalDate,
+    val slot: String?,
+    val busy: Boolean,
+)
+
+private data class Targets(
+    val source: Source,
+    val dots: Set<LocalDate>,
+    val existingKcal: Int,
 )
 
 /**
@@ -137,10 +159,10 @@ class CopyToViewModel(
 
     val state: StateFlow<CopyToUiState> =
         combine(
-            combine(source, monthDots, targetKcal) { src, dots, existing -> Triple(src, dots, existing) },
-            combine(target, month, targetSlot, busy) { t, m, s, b -> listOf(t, m, s, b) },
+            combine(source, monthDots, targetKcal, ::Targets),
+            combine(target, month, targetSlot, busy, ::Picks),
         ) { (src, dots, existing), picked ->
-            val chosen = picked[TARGET_INDEX] as LocalDate
+            val chosen = picked.target
             val confirmed = src.day.entries.filter { it.status == EntryStatus.CONFIRMED }
             val copied = if (args.slotKey == null) confirmed else confirmed.filter { it.mealSlot == args.slotKey }
             val sourceKcal = MacroSums.of(copied.map { it.toItem() }).kcalRounded
@@ -150,20 +172,18 @@ class CopyToViewModel(
                 sourceKcal = sourceKcal,
                 sourceCount = if (args.slotKey == null) copied.map { it.mealSlot }.distinct().size else copied.size,
                 target = chosen,
-                month = picked[MONTH_INDEX] as LocalDate,
+                month = picked.month,
                 today = today,
                 daysWithEntries = dots,
                 slots = if (args.slotKey == null) emptyList() else src.slots.filterNot { it.hidden },
-                targetSlot = picked[SLOT_INDEX] as String?,
+                targetSlot = picked.slot,
                 note =
-                    if (existing ==
-                        0
-                    ) {
+                    if (existing == 0) {
                         CopyNote.Empty(chosen)
                     } else {
                         CopyNote.Existing(chosen, existing, existing + sourceKcal)
                     },
-                busy = picked[BUSY_INDEX] as Boolean,
+                busy = picked.busy,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), initial())
 
@@ -193,7 +213,7 @@ class CopyToViewModel(
     }
 
     private fun confirm() {
-        if (!busy.compareAndSet(expect = false, update = true)) return
+        if (state.value.isSelfCopy || !busy.compareAndSet(expect = false, update = true)) return
         val date = target.value
         val slot = args.slotKey
         viewModelScope.launch {
@@ -234,20 +254,9 @@ class CopyToViewModel(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
-        const val TARGET_INDEX = 0
-        const val MONTH_INDEX = 1
-        const val SLOT_INDEX = 2
-        const val BUSY_INDEX = 3
     }
 }
 
 private fun LocalDate.firstOfMonth(): LocalDate = LocalDate(year, month, 1)
 
-private fun app.vyta.shared.diary.DiaryEntry.toItem() =
-    app.vyta.shared.diary.DiaryItem(
-        id,
-        null,
-        app.vyta.shared.diary.ItemQuantity
-            .Mass(grams),
-        snapshot,
-    )
+private fun DiaryEntry.toItem() = DiaryItem(id, null, ItemQuantity.Mass(grams), snapshot)

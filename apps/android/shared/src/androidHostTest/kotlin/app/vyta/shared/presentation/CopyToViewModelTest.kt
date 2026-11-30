@@ -25,6 +25,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -84,6 +85,38 @@ class CopyToViewModelTest : DbTest() {
             assertEquals(370, note.existingKcal)
             assertEquals(740, note.totalKcal)
             assertTrue(YESTERDAY in vm.state.value.daysWithEntries)
+        }
+
+    @Test
+    fun aDayCannotBeCopiedOntoItself() =
+        runTest {
+            add(food().id, 100.0, DAY, MealSlotKeys.BREAKFAST)
+            val vm = viewModel(null)
+            assertTrue(vm.loaded().canCopy)
+
+            vm.onEvent(CopyToEvent.PickDate(DAY))
+            runCurrent()
+
+            assertFalse(vm.state.value.canCopy)
+            vm.onEvent(CopyToEvent.Confirm)
+            runCurrent()
+            assertEquals(1, env.diary.entries(DAY).size, "nothing was duplicated")
+        }
+
+    @Test
+    fun aMealCannotBeCopiedIntoItsOwnSlotOfTheSameDayButCanIntoAnother() =
+        runTest {
+            add(food().id, 100.0, DAY, MealSlotKeys.BREAKFAST)
+            val vm = viewModel(MealSlotKeys.BREAKFAST)
+            vm.loaded()
+
+            vm.onEvent(CopyToEvent.PickDate(DAY))
+            runCurrent()
+            assertFalse(vm.state.value.canCopy, "same day, same meal")
+
+            vm.onEvent(CopyToEvent.PickSlot(MealSlotKeys.SNACK))
+            runCurrent()
+            assertTrue(vm.state.value.canCopy, "same day, another meal")
         }
 
     @Test
