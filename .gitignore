@@ -36,3 +36,6 @@ captures/
 
 # Backend local data (deletion ledger, backups)
 backend/data/
+
+# Locally recorded preview renders (goldens are recorded on Linux in CI only)
+apps/android/androidApp/src/test/screenshots/
