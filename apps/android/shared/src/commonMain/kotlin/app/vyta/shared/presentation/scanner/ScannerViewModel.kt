@@ -382,18 +382,21 @@ class ScannerViewModel(
     // ---- manual food ----
 
     private fun enterFoodManually() {
-        val effect =
+        val (prefill, review) =
             when (val sheet = model.value.sheet) {
-                is SheetModel.NeedsReview -> ScannerEffect.OpenManualFood(sheet.prefill, review = true)
-                is SheetModel.NotFound -> ScannerEffect.OpenManualFood(ManualFoodPrefill(gtin = sheet.target.display), review = false)
-                is SheetModel.Deferred -> ScannerEffect.OpenManualFood(ManualFoodPrefill(gtin = sheet.target.display), review = false)
-                is SheetModel.RateLimited -> ScannerEffect.OpenManualFood(ManualFoodPrefill(gtin = sheet.target.display), review = false)
-                is SheetModel.Failed -> ScannerEffect.OpenManualFood(ManualFoodPrefill(gtin = sheet.target.display), review = false)
+                is SheetModel.NeedsReview -> sheet.prefill to true
+                is SheetModel.NotFound -> ManualFoodPrefill(gtin = sheet.target.display) to false
+                is SheetModel.Deferred -> ManualFoodPrefill(gtin = sheet.target.display) to false
+                is SheetModel.RateLimited -> ManualFoodPrefill(gtin = sheet.target.display) to false
+                is SheetModel.Failed -> ManualFoodPrefill(gtin = sheet.target.display) to false
                 else -> return
             }
         // The form is the next screen; coming back, the scanner is ready for the next code.
         dismissSheet()
-        effectChannel.trySend(effect)
+        viewModelScope.launch {
+            val slotKey = effectiveSlot(args.slotKey, observeSlots().first(), clock)
+            effectChannel.send(ScannerEffect.OpenManualFood(prefill, review, slotKey))
+        }
     }
 
     // ---- state ----

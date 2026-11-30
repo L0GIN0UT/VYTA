@@ -51,6 +51,7 @@ import app.vyta.ui.nav.VytaBottomBar
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.nav.WelcomeRoute
 import app.vyta.ui.nav.comingSoonDestination
+import app.vyta.ui.scanner.scannerDestinations
 import app.vyta.ui.onboarding.onboardingDestinations
 import app.vyta.ui.profile.profileDestinations
 import app.vyta.ui.progress.progressDestinations
@@ -173,6 +174,7 @@ internal fun VytaNavHost(
         navigation<MainGraph>(startDestination = DiaryRoute) {
             diaryDestinations(navigator)
             foodDestinations(navigator)
+            scannerDestinations(navigator)
             progressDestinations(navigator)
             profileDestinations(navigator)
             comingSoonDestination(navigator)

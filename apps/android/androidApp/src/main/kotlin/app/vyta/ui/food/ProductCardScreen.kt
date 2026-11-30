@@ -323,7 +323,7 @@ private fun Tile(
 }
 
 @Composable
-private fun PortionCard(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
+internal fun PortionCard(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
     val colors = VytaTheme.colors
     val unit = state.selectedUnit
     val gramsUnit = stringResource(R.string.product_grams_unit)
@@ -438,7 +438,7 @@ private fun PortionResult(state: ProductCardUiState.Ready) {
 }
 
 @Composable
-private fun SlotPicker(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
+internal fun SlotPicker(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
     if (state.slots.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
         Text(

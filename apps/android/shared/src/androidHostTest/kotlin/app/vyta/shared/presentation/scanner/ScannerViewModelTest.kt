@@ -284,7 +284,7 @@ class ScannerViewModelTest : DbTest() {
             vm.effects.test {
                 skipItems(1) // the haptic of the read
                 vm.onEvent(ScannerEvent.EnterFoodManually)
-                assertEquals(ScannerEffect.OpenManualFood(ManualFoodPrefill(gtin = "4006381333931"), review = false), awaitItem())
+                assertEquals(ScannerEffect.OpenManualFood(ManualFoodPrefill(gtin = "4006381333931"), review = false, slotKey = MealSlotKeys.LUNCH), awaitItem())
             }
             assertEquals(ScannerSheet.None, vm.sheet, "coming back the scanner is ready for the next code")
         }
@@ -304,6 +304,7 @@ class ScannerViewModelTest : DbTest() {
                 vm.onEvent(ScannerEvent.EnterFoodManually)
                 val effect = assertIs<ScannerEffect.OpenManualFood>(awaitItem())
                 assertTrue(effect.review)
+                assertEquals(MealSlotKeys.LUNCH, effect.slotKey)
                 assertEquals(ManualFoodPrefill("Хлебцы", "Лавка ржи", "4006381333931", "310", "11,5"), effect.prefill)
             }
         }

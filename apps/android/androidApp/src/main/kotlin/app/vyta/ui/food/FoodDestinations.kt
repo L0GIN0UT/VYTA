@@ -22,6 +22,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import app.vyta.shared.presentation.food.ManualFoodArgs
 import app.vyta.shared.presentation.food.ManualFoodEffect
+import app.vyta.shared.presentation.food.ManualFoodPrefill
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardArgs
 import app.vyta.shared.presentation.food.ProductCardEffect
@@ -30,7 +31,6 @@ import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchArgs
 import app.vyta.shared.presentation.food.SearchEffect
 import app.vyta.shared.presentation.food.SearchViewModel
-import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.ManualFoodRoute
 import app.vyta.ui.nav.ProductCardRoute
 import app.vyta.ui.nav.SearchRoute
@@ -67,8 +67,7 @@ private fun SearchDestination(entry: NavBackStackEntry, navigator: VytaNavigator
         onBack = navigator::back,
         onOpenItem = { id -> navigator.openProduct(id, date, state.slotKey) },
         onManual = { prefill -> navigator.openManualFood(date, state.slotKey, prefill) },
-        // No day and meal: the sheet would offer search, which is where the user already is.
-        onScan = { navigator.openComingSoon(ComingSoonFeature.SCANNER) },
+        onScan = { navigator.openScanner(date, state.slotKey) },
     )
 }
 
@@ -107,7 +106,7 @@ private fun ProductCardDestination(entry: NavBackStackEntry, navigator: VytaNavi
 private fun ManualFoodDestination(entry: NavBackStackEntry, navigator: VytaNavigator) {
     val route = entry.toRoute<ManualFoodRoute>()
     val date = LocalDate.parse(route.date)
-    val viewModel = koinViewModel<ManualFoodViewModel> { parametersOf(ManualFoodArgs(route.prefillName, route.foodId)) }
+    val viewModel = koinViewModel<ManualFoodViewModel> { parametersOf(route.toArgs()) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val unitEditor by viewModel.unitEditor.collectAsStateWithLifecycle()
@@ -131,6 +130,29 @@ private fun ManualFoodDestination(entry: NavBackStackEntry, navigator: VytaNavig
     )
 }
 
+/** The scanner's draft values come in as text; without any of them the form starts from the name only. */
+private fun ManualFoodRoute.toArgs(): ManualFoodArgs {
+    val hasDraft = listOfNotNull(prefillBrand, prefillGtin, prefillKcal, prefillProtein, prefillFat, prefillCarbs).isNotEmpty()
+    val prefill =
+        if (hasDraft || review) {
+            ManualFoodPrefill(
+                name = prefillName.orEmpty(),
+                brand = prefillBrand.orEmpty(),
+                gtin = prefillGtin.orEmpty(),
+                kcal = prefillKcal.orEmpty(),
+                protein = prefillProtein.orEmpty(),
+                fat = prefillFat.orEmpty(),
+                carbs = prefillCarbs.orEmpty(),
+                fiber = prefillFiber.orEmpty(),
+                sugar = prefillSugar.orEmpty(),
+                salt = prefillSalt.orEmpty(),
+            )
+        } else {
+            null
+        }
+    return ManualFoodArgs(prefillName, foodId, prefill, review)
+}
+
 /**
  * Handles one-shot effects only while the screen is at least started: an effect that arrives in the background
  * waits in the buffered channel and is handled when the user is back, so navigation never happens on a hidden screen.
@@ -145,7 +167,7 @@ private fun <T> CollectEffects(effects: Flow<T>, handle: (T) -> Unit) {
 }
 
 /** The "done" tick of the design: only on a meaningful commit (an entry was saved). */
-private fun View.confirmHaptic() {
+internal fun View.confirmHaptic() {
     val constant =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             HapticFeedbackConstants.CONFIRM

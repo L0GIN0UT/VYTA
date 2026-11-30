@@ -3,6 +3,7 @@ package app.vyta.ui.nav
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import androidx.navigation.toRoute
+import app.vyta.shared.presentation.food.ManualFoodPrefill
 import app.vyta.ui.profile.ChangePasswordRoute
 import kotlinx.datetime.LocalDate
 
@@ -56,6 +57,33 @@ class VytaNavigator(
         prefillName: String? = null,
         foodId: String? = null,
     ) = go(ManualFoodRoute(date.toString(), slotKey, prefillName, foodId))
+
+    /** The manual form started from a scanner draft ([review]: its values are unconfirmed). */
+    fun openManualFood(
+        date: LocalDate,
+        slotKey: String,
+        prefill: ManualFoodPrefill,
+        review: Boolean,
+    ) = go(
+        ManualFoodRoute(
+            date = date.toString(),
+            slotKey = slotKey,
+            prefillName = prefill.name.ifEmpty { null },
+            prefillBrand = prefill.brand.ifEmpty { null },
+            prefillGtin = prefill.gtin.ifEmpty { null },
+            prefillKcal = prefill.kcal.ifEmpty { null },
+            prefillProtein = prefill.protein.ifEmpty { null },
+            prefillFat = prefill.fat.ifEmpty { null },
+            prefillCarbs = prefill.carbs.ifEmpty { null },
+            prefillFiber = prefill.fiber.ifEmpty { null },
+            prefillSugar = prefill.sugar.ifEmpty { null },
+            prefillSalt = prefill.salt.ifEmpty { null },
+            review = review,
+        ),
+    )
+
+    /** The camera scanner for [date]; [slotKey] is the meal the user came from (null: by the time of day). */
+    fun openScanner(date: LocalDate, slotKey: String?) = go(ScannerRoute(date.toString(), slotKey))
 
     /**
      * After a manual food was saved: its card replaces the form, so back from the card does not return to a form

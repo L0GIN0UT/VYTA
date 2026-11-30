@@ -155,5 +155,6 @@ sealed interface ScannerEffect {
     data class OpenManualFood(
         val prefill: ManualFoodPrefill,
         val review: Boolean,
+        val slotKey: String,
     ) : ScannerEffect
 }
