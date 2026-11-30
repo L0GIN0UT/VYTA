@@ -56,6 +56,42 @@ class BackfillSafetyTest {
         real.close()
     }
 
+    /** The same trouble also stops the marker write. */
+    private class FailingEverything(
+        private val real: SqlDriver,
+    ) : SqlDriver by real {
+        override fun <R> executeQuery(
+            identifier: Int?,
+            sql: String,
+            mapper: (SqlCursor) -> QueryResult<R>,
+            parameters: Int,
+            binders: (SqlPreparedStatement.() -> Unit)?,
+        ): QueryResult<R> = error("database is locked")
+
+        override fun execute(
+            identifier: Int?,
+            sql: String,
+            parameters: Int,
+            binders: (SqlPreparedStatement.() -> Unit)?,
+        ): QueryResult<Long> = error("database is locked")
+    }
+
+    @Test
+    fun evenWhenTheMarkerCannotBeWrittenTheUpgradeStepReturnsAndLogsClassNamesOnly() {
+        val real = driver()
+
+        backfillProfileOutbox(FailingEverything(real), ids, clock, logger)
+
+        assertEquals(
+            listOf(
+                "profile backfill failed: IllegalStateException",
+                "profile backfill marker failed: IllegalStateException",
+            ),
+            logger.messages,
+        )
+        real.close()
+    }
+
     @Test
     fun aHealthyRunLeavesNoMarkerAndRetryingQueuesTheRowsOnce() {
         val real = driver()

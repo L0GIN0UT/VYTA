@@ -19,7 +19,10 @@ internal object GoalsLimits {
     const val MAX_TDEE = 12_000.0
     const val MIN_KCAL_TARGET = 1000
 
-    /** [MAX_TDEE] plus the largest daily surplus of a gain plan: 12000 + 1.0 kg/week x 7700 / 7 = 13100. */
+    /**
+     * [MAX_TDEE] plus the largest daily surplus of a gain plan: 12000 + 1.0 kg/week x 7700 / 7 = 13100, rounded up
+     * to 13500 (3 % headroom for the rounding of targets to 10 kcal and for a faster pace in a later version).
+     */
     const val MAX_KCAL_TARGET = 13_500
     const val MAX_MACRO_G = 2000
 

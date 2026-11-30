@@ -353,7 +353,7 @@ class MigrationTest {
     @Test
     fun theBackfillSkipsAndCountsRowsThatTheServerBoundsWouldRefuse() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).v4WithData()
-        // Passes the local CHECKs (>= 1000) but not the shared cap of 10000.
+        // Passes the local CHECKs (>= 1000) but not the shared cap of 13500.
         driver.execute(
             null,
             "INSERT INTO goal_plans VALUES " +

@@ -124,6 +124,21 @@ class SyncEngineFailureStateTest : DbTest() {
         }
 
     @Test
+    fun theUpgradeStepCanRunAtBootstrapAndClearsTheFlagBeforeAnySync() =
+        runTest {
+            env.syncState.set(SyncStateStore.APP_VERSION, "1.0")
+            env.syncState.set(SyncStateStore.PULL_SKIPPED, "1")
+            env.syncState.set(SyncStateStore.INITIAL_PULL_COMPLETE, "1")
+
+            engine(appVersion = "2.0").requeueAfterUpgrade()
+
+            assertNull(env.syncState.get(SyncStateStore.INITIAL_PULL_COMPLETE))
+            assertNull(env.syncState.get(SyncStateStore.PULL_CURSOR))
+            assertEquals("2.0", env.syncState.get(SyncStateStore.APP_VERSION))
+            assertEquals(0, api.pulls.size, "no network call: this is bookkeeping only")
+        }
+
+    @Test
     fun aPendingBackfillIsRetriedBeforeThePushAndTheMarkerIsRemoved() =
         runTest {
             signIn()

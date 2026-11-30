@@ -45,19 +45,11 @@ object ProfileOutboxBackfill {
         var skipped = 0
         (readProfile(driver) + readPlans(driver)).forEach { candidate ->
             val json = candidate.json
-            when {
-                json == null -> {
-                    skipped++
-                }
-
-                hasOp(driver, candidate) -> {
-                    Unit
-                }
-
-                else -> {
-                    insertOp(driver, ids.newId(), candidate, json, now)
-                    queued++
-                }
+            if (json == null) {
+                skipped++
+            } else if (!hasOp(driver, candidate)) {
+                insertOp(driver, ids.newId(), candidate, json, now)
+                queued++
             }
         }
         return BackfillResult(queued, skipped)
@@ -81,7 +73,12 @@ internal fun backfillProfileOutbox(
         if (result.skipped > 0) logger.warn("profile backfill skipped ${result.skipped} invalid row(s)")
     } catch (e: RuntimeException) {
         logger.warn("profile backfill failed: ${e::class.simpleName}")
-        markBackfillPending(driver)
+        try {
+            markBackfillPending(driver)
+        } catch (marker: RuntimeException) {
+            // The same trouble may stop the marker too: the upgrade still must not fail.
+            logger.warn("profile backfill marker failed: ${marker::class.simpleName}")
+        }
     }
 }
 

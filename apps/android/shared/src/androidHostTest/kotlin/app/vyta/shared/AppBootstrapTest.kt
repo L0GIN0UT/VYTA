@@ -41,6 +41,20 @@ class AppBootstrapTest {
         }
 
     @Test
+    fun appliesTheUpgradeStepBeforeTheSessionIsRestoredSoRoutingNeverSeesTheOldFlag() =
+        runTest {
+            val auth = FakeAuthRepository()
+
+            AppBootstrap(
+                auth,
+                env.slots,
+                afterUpgrade = { auth.journal += "upgrade" },
+            ) { auth.journal += "sync-start" }.run()
+
+            assertEquals(listOf("upgrade", "restore", "sync-start"), auth.journal)
+        }
+
+    @Test
     fun stillRestoresAndStartsSyncWhenSeedingFails() =
         runTest {
             val auth = FakeAuthRepository()

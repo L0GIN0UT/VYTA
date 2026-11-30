@@ -64,6 +64,18 @@ class RestoringDataScreenTest {
     fun aFailedRunOffersRetryFirstAndContinueSecond() = retryFirstThenContinue(RestoringDataMode.Failed)
 
     @Test
+    fun duringARetryTheDockStaysAndOnlyContinueCanBePressed() {
+        show(RestoringDataMode.Retrying)
+
+        // The busy retry button ignores clicks; the way on stays open.
+        compose.onNodeWithTag(RestoringDataTags.RETRY).performClick()
+        compose.onNodeWithTag(RestoringDataTags.CONTINUE).performClick()
+
+        assertEquals(0, retries)
+        assertEquals(1, continues)
+    }
+
+    @Test
     fun theModeFollowsTheRoutingStateAndConnectivity() {
         val waiting = AppDestination.RestoringData(canContinue = false, failed = false)
         val slow = AppDestination.RestoringData(canContinue = true, failed = false)
@@ -73,5 +85,6 @@ class RestoringDataScreenTest {
         assertEquals(RestoringDataMode.Slow, slow.toMode(online = true))
         assertEquals(RestoringDataMode.Failed, failed.toMode(online = true))
         assertEquals(RestoringDataMode.Offline, failed.toMode(online = false))
+        assertEquals(RestoringDataMode.Retrying, failed.copy(retrying = true).toMode(online = false))
     }
 }

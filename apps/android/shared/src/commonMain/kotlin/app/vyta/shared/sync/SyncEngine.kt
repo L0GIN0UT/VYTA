@@ -165,20 +165,12 @@ class SyncEngine(
             val pause = seconds.coerceIn(MIN_RETRY_AFTER_SECONDS, MAX_RETRY_AFTER_SECONDS)
             state.set(SyncStateStore.NOT_BEFORE, (clock.nowMillis() + pause * MILLIS_PER_SECOND).toString())
         }
-        when (outcome) {
-            is SyncOutcome.Success -> {
-                state.remove(SyncStateStore.NOT_BEFORE)
-                state.remove(SyncStateStore.LAST_FAILURE)
-                state.set(SyncStateStore.LAST_SUCCESS_AT, clock.nowMillis().toString())
-            }
-
-            is SyncOutcome.Failed -> {
-                markFailure(outcome.error)
-            }
-
-            is SyncOutcome.Skipped -> {
-                Unit
-            }
+        if (outcome is SyncOutcome.Success) {
+            state.remove(SyncStateStore.NOT_BEFORE)
+            state.remove(SyncStateStore.LAST_FAILURE)
+            state.set(SyncStateStore.LAST_SUCCESS_AT, clock.nowMillis().toString())
+        } else if (outcome is SyncOutcome.Failed) {
+            markFailure(outcome.error)
         }
         return outcome
     }
@@ -223,8 +215,12 @@ class SyncEngine(
             else -> null
         }
 
-    /** A new app version may know entities or rules the old one did not: give parked/dead ops another try. */
-    private suspend fun requeueAfterUpgrade() {
+    /**
+     * A new app version may know entities or rules the old one did not: give parked/dead ops another try, and pull
+     * everything again when the old version skipped rows. Idempotent, and public so the bootstrap can run it before
+     * routing subscribes: a user without a plan then waits in "restoring data" instead of seeing onboarding flash.
+     */
+    suspend fun requeueAfterUpgrade() {
         val stored = state.get(SyncStateStore.APP_VERSION)
         if (stored != appVersion) {
             if (stored != null) {

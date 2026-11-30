@@ -50,8 +50,11 @@ class AppStartViewModelTest {
     private fun viewModel(auth: FakeAuthRepository, localGuard: RecordingLocalDataGuard = guard) =
         AppStartViewModel(auth, ObservePlanPresence(profiles, syncState, localGuard), syncState, sync, messages)
 
-    private fun restoring(canContinue: Boolean, failed: Boolean = false) =
-        AppDestination.RestoringData(canContinue, failed)
+    private fun restoring(
+        canContinue: Boolean,
+        failed: Boolean = false,
+        retrying: Boolean = false,
+    ) = AppDestination.RestoringData(canContinue, failed, retrying)
 
     private fun awaitingPull() {
         syncState.values.value = emptyMap()
@@ -150,7 +153,7 @@ class AppStartViewModelTest {
         }
 
     @Test
-    fun retryClearsTheFailureAndRunsASyncAgain() =
+    fun retryKeepsTheFailedStateAndRunsASyncAgain() =
         runTest {
             awaitingPull()
             syncState.values.value = mapOf(SyncStateStore.LAST_FAILURE to "Network")
@@ -162,17 +165,21 @@ class AppStartViewModelTest {
                 auth.restore()
                 assertEquals(restoring(canContinue = true, failed = true), awaitItem())
                 val before = sync.syncs
+                // The engine clears the marker when the run works.
+                sync.onSync = { syncState.values.value = emptyMap() }
 
                 viewModel.onEvent(RestoringEvent.Retry)
 
-                assertEquals(restoring(false), awaitItem())
                 assertEquals(before + 1, sync.syncs)
+                assertEquals(restoring(canContinue = false, failed = false, retrying = true), awaitItem())
+                advanceTimeBy(AppStartViewModel.MIN_RETRY_PROGRESS_MILLIS + 1)
+                assertEquals(restoring(canContinue = false, failed = false), awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
 
     @Test
-    fun aRetryKeepsTheProgressStateForAtLeastSixHundredMillisecondsEvenIfItFailsAtOnce() =
+    fun aRetryShowsProgressForAtLeastSixHundredMillisecondsEvenIfItFailsAtOnce() =
         runTest {
             awaitingPull()
             syncState.values.value = mapOf(SyncStateStore.LAST_FAILURE to "Network")
@@ -187,12 +194,61 @@ class AppStartViewModelTest {
                 sync.onSync = { syncState.values.value = mapOf(SyncStateStore.LAST_FAILURE to "Network") }
 
                 viewModel.onEvent(RestoringEvent.Retry)
-                assertEquals(restoring(canContinue = false, failed = false), awaitItem())
+                assertEquals(restoring(canContinue = true, failed = true, retrying = true), awaitItem())
 
                 advanceTimeBy(AppStartViewModel.MIN_RETRY_PROGRESS_MILLIS - 1)
                 expectNoEvents()
                 advanceTimeBy(2)
                 assertEquals(restoring(canContinue = true, failed = true), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun tapsOnRetryWhileOneRunsAreIgnored() =
+        runTest {
+            awaitingPull()
+            syncState.values.value = mapOf(SyncStateStore.LAST_FAILURE to "Network")
+            val auth = FakeAuthRepository(storedSession = SessionState.SignedIn(testUser))
+            val viewModel = viewModel(auth)
+
+            viewModel.state.test {
+                awaitItem()
+                auth.restore()
+                awaitItem()
+                val before = sync.syncs
+
+                viewModel.onEvent(RestoringEvent.Retry)
+                viewModel.onEvent(RestoringEvent.Retry)
+                viewModel.onEvent(RestoringEvent.Retry)
+                advanceTimeBy(AppStartViewModel.MIN_RETRY_PROGRESS_MILLIS + 1)
+
+                assertEquals(before + 1, sync.syncs)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun signingOutWithNobodySubscribedThenTheSameUserSigningInWaitsAgainInsteadOfOnboarding() =
+        runTest {
+            awaitingPull()
+            val auth = FakeAuthRepository(storedSession = SessionState.SignedIn(testUser))
+            val viewModel = viewModel(auth)
+            viewModel.state.test {
+                awaitItem()
+                auth.restore()
+                awaitItem()
+                viewModel.onEvent(RestoringEvent.ContinueWithoutSync)
+                assertEquals(AppDestination.Onboarding, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            advanceTimeBy(STOP_TIMEOUT_PLUS) // the screen is gone: nothing observes the state any more
+
+            auth.state.value = SessionState.SignedOut
+            auth.state.value = SessionState.SignedIn(testUser)
+
+            viewModel.state.test {
+                assertEquals(restoring(canContinue = false), expectMostRecentItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }

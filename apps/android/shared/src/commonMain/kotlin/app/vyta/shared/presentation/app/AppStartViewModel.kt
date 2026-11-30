@@ -10,6 +10,7 @@ import app.vyta.shared.goals.PlanPresence
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.profile.ProfileSync
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -44,10 +45,12 @@ sealed interface AppDestination {
      * may already have one. [failed] is true while the last sync run failed (offline, server down): the screen then
      * offers "retry" first. [canContinue] (a failure, or the wait took longer than
      * [AppStartViewModel.SLOW_AFTER_MILLIS]) offers "continue without sync", so nobody is locked behind a spinner.
+     * [retrying] is true while a retry runs (the failed state keeps its buttons, the retry one shows progress).
      */
     data class RestoringData(
         val canContinue: Boolean,
         val failed: Boolean,
+        val retrying: Boolean = false,
     ) : AppDestination
 
     data object Main : AppDestination
@@ -91,11 +94,18 @@ class AppStartViewModel(
     )
 
     private val waiting = MutableStateFlow(Waiting())
+    private var retryJob: Job? = null
 
     init {
-        // On the sign-out path itself, not as a side effect of routing: notices of the user who left must go.
+        // On the sign-out path itself, not as a side effect of routing (nobody may be subscribed to the state):
+        // notices and the choices of the user who left must go. The destinations also read the session, so no
+        // stale state shows.
         viewModelScope.launch {
-            auth.currentUser.filter { it is SessionState.SignedOut }.collect { userMessages.clear() }
+            auth.currentUser.filter { it is SessionState.SignedOut }.collect {
+                userMessages.clear()
+                waiting.update { it.copy(continuedFor = null, retrying = false) }
+                retryJob?.cancel()
+            }
         }
         // Do not rely on the login trigger alone: waiting on the first pull needs a run to be in flight.
         viewModelScope.launch {
@@ -137,19 +147,19 @@ class AppStartViewModel(
                 waiting.update { it.copy(continuedFor = user) }
             }
 
+            // One retry at a time: taps while it runs are ignored.
             RestoringEvent.Retry -> {
-                viewModelScope.launch { retry() }
+                if (retryJob?.isActive != true) retryJob = viewModelScope.launch { retry() }
             }
         }
     }
 
     /**
-     * The failure marker is cleared so the screen shows progress again; a new failure sets it anew. The progress stays
-     * for at least [MIN_RETRY_PROGRESS_MILLIS] so an immediate failure does not flicker between the two states.
+     * The failure marker stays (the engine clears it on success), so the dock of the failed state stays too and its
+     * button shows work in progress for at least [MIN_RETRY_PROGRESS_MILLIS]: an immediate failure does not flicker.
      */
     private suspend fun retry() {
         waiting.update { it.copy(retrying = true) }
-        syncState.remove(SyncStateStore.LAST_FAILURE)
         try {
             coroutineScope {
                 val minimum = launch { delay(MIN_RETRY_PROGRESS_MILLIS) }
@@ -177,18 +187,11 @@ class AppStartViewModel(
             emitAll(
                 auth.currentUser.flatMapLatest { session ->
                     when (session) {
-                        SessionState.SignedOut -> signedOutDestinations()
+                        SessionState.SignedOut -> flowOf(AppDestination.Auth)
                         is SessionState.SignedIn -> signedInDestinations()
                     }
                 },
             )
-        }
-
-    /** Auth first, then the session-scoped state is dropped: resetting before would flash the old state. */
-    private fun signedOutDestinations(): Flow<AppDestination> =
-        flow {
-            emit(AppDestination.Auth)
-            waiting.update { it.copy(continuedFor = null, retrying = false) }
         }
 
     private fun signedInDestinations(): Flow<AppDestination> =
@@ -197,18 +200,25 @@ class AppStartViewModel(
             syncState.observe(SyncStateStore.LAST_FAILURE),
             waiting,
             auth.currentUser,
-        ) { presence, lastFailure, wait, session ->
+        ) { presence, lastFailure, wait, _ ->
+            // The session is read when the result is computed, not taken from the input that may still carry the
+            // previous value while another input (the sign-out reset) already changed: no flash of a stale state.
+            val session = auth.currentUser.value
             val user = (session as? SessionState.SignedIn)?.user?.id
             when {
                 session is SessionState.SignedOut -> AppDestination.Auth
                 presence == PlanPresence.HasPlan -> AppDestination.Main
                 presence == PlanPresence.NoPlan || wait.continuedFor == user -> AppDestination.Onboarding
-                else -> restoring(failed = lastFailure != null && !wait.retrying, wait)
+                else -> restoring(failed = lastFailure != null, wait)
             }
         }
 
     private fun restoring(failed: Boolean, wait: Waiting) =
-        AppDestination.RestoringData(canContinue = failed || wait.slow, failed = failed)
+        AppDestination.RestoringData(
+            canContinue = failed || wait.slow,
+            failed = failed,
+            retrying = wait.retrying,
+        )
 
     companion object {
         /** Wait this long for the first pull before offering to continue without it. */

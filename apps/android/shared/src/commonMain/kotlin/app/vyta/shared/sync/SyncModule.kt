@@ -69,6 +69,7 @@ val syncModule =
                 get(),
                 get(),
                 { get<LocalDataGuard>().finishPendingWipe() },
+                { get<SyncEngine>().requeueAfterUpgrade() },
             ) { get<SyncLifecycle>().start() }
         }
     }
