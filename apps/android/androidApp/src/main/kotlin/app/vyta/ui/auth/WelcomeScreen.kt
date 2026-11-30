@@ -2,11 +2,13 @@ package app.vyta.ui.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -49,30 +51,33 @@ fun WelcomeScreen(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal),
                 ),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = VytaSpacing.Xl, vertical = VytaSpacing.Xxl),
-            verticalArrangement = Arrangement.spacedBy(VytaSpacing.L, Alignment.CenterVertically),
-        ) {
-            PlateMark(modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(
-                text = stringResource(R.string.welcome_title),
-                style = MaterialTheme.typography.displaySmall,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().semantics { heading() },
-            )
-            Text(
-                text = stringResource(R.string.welcome_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.sec,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        // Centred while it fits, scrolling when it does not: the scrolling column gets at least the available height.
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(min = maxHeight)
+                        .padding(horizontal = VytaSpacing.Xl, vertical = VytaSpacing.Xxl),
+                verticalArrangement = Arrangement.spacedBy(VytaSpacing.L, Alignment.CenterVertically),
+            ) {
+                PlateMark(modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text(
+                    text = stringResource(R.string.welcome_title),
+                    style = MaterialTheme.typography.displaySmall,
+                    color = colors.ink,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { heading() },
+                )
+                Text(
+                    text = stringResource(R.string.welcome_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.sec,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         HorizontalDivider(color = colors.dockLine)
         Column(

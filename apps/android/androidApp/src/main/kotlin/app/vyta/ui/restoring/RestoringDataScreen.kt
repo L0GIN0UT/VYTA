@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -65,7 +66,6 @@ import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
-import app.vyta.ui.theme.rememberVytaPulse
 
 private val BadgeSize = 56.dp
 private val BadgeIconSize = 30.dp
@@ -96,35 +96,39 @@ fun RestoringDataScreen(
                 ).testTag(RestoringDataTags.SCREEN)
                 .semantics { paneTitle = title },
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = VytaSpacing.Xxl),
-            verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xl, Alignment.CenterVertically),
-        ) {
-            Badge(mode)
-            Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-                // Polite live region: a change of state (loading -> failed) is announced without stealing focus.
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.ink,
+        // The content is centred while it fits and scrolls when it does not (large fonts): a scrolling column has no
+        // bounded height to centre in, so it is given at least the height that is available.
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(min = maxHeight)
+                        .padding(horizontal = VytaSpacing.Xxl, vertical = VytaSpacing.Xl),
+                verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xl, Alignment.CenterVertically),
+            ) {
+                Badge(mode)
+                // One polite live region for title and text, so a change (loading -> slow -> failed) is read whole.
+                Column(
                     modifier =
-                        Modifier.semantics {
-                            heading()
-                            liveRegion = LiveRegionMode.Polite
-                        },
-                )
-                Text(
-                    text = stringResource(mode.body()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.sec,
-                )
+                        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.ink,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        text = stringResource(mode.body()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.sec,
+                    )
+                }
+                if (mode.showsProgress()) IndeterminateBar()
             }
-            if (mode == RestoringDataMode.Loading || mode == RestoringDataMode.Slow) IndeterminateBar()
         }
         Actions(mode, onRetry, onContinue)
     }
@@ -141,6 +145,8 @@ private fun Actions(
     onContinue: () -> Unit,
 ) {
     val visible = mode != RestoringDataMode.Loading
+    val offersRetry =
+        mode == RestoringDataMode.Offline || mode == RestoringDataMode.Failed || mode == RestoringDataMode.Retrying
     val fade: AnimationSpec<Float> =
         if (LocalReduceMotion.current) snap() else tween(FADE_MILLIS, easing = LinearOutSlowInEasing)
     val alpha by animateFloatAsState(if (visible) 1f else 0f, fade, label = "dock")
@@ -160,11 +166,19 @@ private fun Actions(
                         .padding(top = VytaSpacing.M, bottom = VytaSpacing.L),
                 verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
             ) {
-                if (mode == RestoringDataMode.Offline || mode == RestoringDataMode.Failed) {
+                if (offersRetry) {
                     VytaPrimaryButton(
                         text = stringResource(R.string.restoring_retry),
                         onClick = onRetry,
                         size = VytaButtonSize.Large,
+                        busyLabel =
+                            if (mode ==
+                                RestoringDataMode.Retrying
+                            ) {
+                                stringResource(R.string.restoring_retrying)
+                            } else {
+                                null
+                            },
                         modifier = Modifier.fillMaxWidth().testTag(RestoringDataTags.RETRY),
                     )
                 }
@@ -188,7 +202,7 @@ private fun Actions(
 @Composable
 private fun Badge(mode: RestoringDataMode) {
     val colors = VytaTheme.colors
-    val progress = mode == RestoringDataMode.Loading || mode == RestoringDataMode.Slow
+    val progress = mode.showsProgress()
     val background = if (progress) colors.accentSoft else colors.surf2
     val tint =
         when (mode) {
@@ -210,14 +224,13 @@ private fun Badge(mode: RestoringDataMode) {
 }
 
 /**
- * A bar sliding along the track. With animations removed it is the same accent segment, centred and at rest, with the
- * calm 0.7 alpha of [rememberVytaPulse] (which only pulses while animations are on).
+ * A bar sliding along the track. With animations removed it is the same accent segment, centred and at rest, fully
+ * opaque: a faded accent would fall under the 3:1 contrast of a graphic element on the track.
  */
 @Composable
 private fun IndeterminateBar() {
     val colors = VytaTheme.colors
     val reduced = LocalReduceMotion.current
-    val pulse = rememberVytaPulse()
     val position: State<Float> =
         if (reduced) {
             remember { mutableFloatStateOf(0f) }
@@ -243,13 +256,7 @@ private fun IndeterminateBar() {
                     val barWidth = size.width * BAR_FRACTION
                     if (reduced) {
                         val x = (size.width - barWidth) / 2
-                        drawRoundRect(
-                            colors.accent,
-                            Offset(x, 0f),
-                            Size(barWidth, size.height),
-                            radius,
-                            alpha = pulse.alpha(),
-                        )
+                        drawRoundRect(colors.accent, Offset(x, 0f), Size(barWidth, size.height), radius)
                     } else {
                         drawRoundRect(
                             colors.accent,
@@ -284,4 +291,10 @@ private fun RestoringOfflinePreview() {
 @Composable
 private fun RestoringFailedPreview() {
     VytaTheme { RestoringDataScreen(RestoringDataMode.Failed, onRetry = {}, onContinue = {}) }
+}
+
+@VytaPreviews
+@Composable
+private fun RestoringRetryingPreview() {
+    VytaTheme { RestoringDataScreen(RestoringDataMode.Retrying, onRetry = {}, onContinue = {}) }
 }
