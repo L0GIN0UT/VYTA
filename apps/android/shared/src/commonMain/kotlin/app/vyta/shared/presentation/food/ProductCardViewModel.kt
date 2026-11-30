@@ -58,6 +58,13 @@ data class SlotOption(
     val name: String,
 )
 
+/** The day an entry goes to when it is not today: the card names it ("28 ноября") and says how far it is. */
+data class LoggingDay(
+    val date: LocalDate,
+    /** Negative for the past: -1 is yesterday. Never zero (today is not named). */
+    val daysFromToday: Int,
+)
+
 enum class ProductCardError { INVALID_PORTION, ITEM_GONE, FAILED }
 
 /** Where the data of a food comes from, shown on its card (the Open Food Facts licence requires the credit). */
@@ -129,6 +136,10 @@ sealed interface ProductCardUiState {
         /** Null for foods that are not the user's own, and for recipes. */
         val sharing: SharingState? = null,
         val sharingDialog: SharingDialog? = null,
+        /** Null when the entry goes to today. */
+        val loggingDay: LoggingDay? = null,
+        /** The barcode of a food, shown under "Подробнее"; null for recipes and foods without one. */
+        val gtin: String? = null,
     ) : ProductCardUiState {
         val canIncrement: Boolean get() = quantity < quantityMax
         val canDecrement: Boolean get() = quantity - quantityStep >= quantityMin
@@ -431,6 +442,7 @@ class ProductCardViewModel(
             context = context.portion,
             wantedSlot = args.slotKey,
             clock = clock,
+            date = args.date,
             // XOR: the setting is the default and a tap flips it, without writing anything while combining.
             detailsExpanded = showDetails != cardInput.detailsToggled,
             saving = cardInput.saving,

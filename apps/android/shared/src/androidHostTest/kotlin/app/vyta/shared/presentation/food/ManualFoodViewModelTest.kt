@@ -475,12 +475,11 @@ class ManualFoodViewModelTest : DbTest() {
                 val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
                 assertEquals(FoodStatus.PRIVATE, food.status)
                 assertEquals(false, food.shareRequested)
-                assertEquals(false, vm.state.value.consentOpen)
             }
         }
 
     @Test
-    fun editingFillsTheFormFromTheFoodAndKeepsItsMeasuresAndTheConsent() =
+    fun editingFillsTheFormFromTheFoodAndKeepsItsMeasuresAndTheShareChoice() =
         runTest {
             env.guard.onLogin("user-1")
             val saved =
@@ -516,7 +515,7 @@ class ManualFoodViewModelTest : DbTest() {
             vm.effects.test {
                 vm.type(ManualFoodField.NAME, "Хлебцы цельные")
                 vm.onEvent(ManualFoodEvent.Save)
-                assertEquals(saved.id, (awaitItem() as ManualFoodEffect.Saved).foodId) // edited in place, no consent
+                assertEquals(saved.id, (awaitItem() as ManualFoodEffect.Saved).foodId) // edited in place
             }
             val unitsAfter = env.foods.units(saved.id)
             assertEquals(listOf("ломтик"), unitsAfter.map { it.name })

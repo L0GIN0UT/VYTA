@@ -130,13 +130,10 @@ sealed interface ScannerEvent {
 
     data object SubmitManualCode : ScannerEvent
 
-    /** The amount, unit, meal and "Записать" of the found sheet: the product card's events. */
+    /** The amount, unit, meal and "Записать" of the found sheet: the product card's events (with "Подробнее", which opens in place). */
     data class Card(
         val event: ProductCardEvent,
     ) : ScannerEvent
-
-    /** "Подробнее": the full product card. */
-    data object OpenDetails : ScannerEvent
 
     /** "Ввести вручную" and "Проверить и сохранить": the manual food form with what is known. */
     data object EnterFoodManually : ScannerEvent
@@ -148,11 +145,6 @@ sealed interface ScannerEffect {
 
     /** The entry is stored; the screen confirms and returns to the diary. */
     data object Logged : ScannerEffect
-
-    data class OpenCard(
-        val foodId: String,
-        val slotKey: String,
-    ) : ScannerEffect
 
     data class OpenManualFood(
         val prefill: ManualFoodPrefill,

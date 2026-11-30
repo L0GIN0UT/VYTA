@@ -141,8 +141,6 @@ class ScannerViewModel(
 
             is ScannerEvent.Card -> onCardEvent(event.event)
 
-            ScannerEvent.OpenDetails -> openDetails()
-
             ScannerEvent.EnterFoodManually -> enterFoodManually()
 
             // The camera and permission events are handled by [onEvent].
@@ -225,6 +223,7 @@ class ScannerViewModel(
                 sheet = SheetModel.Looking(target, visible = false),
                 portion = PortionInput(),
                 error = null,
+                detailsExpanded = false,
             )
         }
         lookupJob =
@@ -330,7 +329,13 @@ class ScannerViewModel(
     private fun dismissSheet() {
         lookupJob?.cancel()
         countdownJob?.cancel()
-        model.update { it.copy(sheet = SheetModel.None, portion = PortionInput(), saving = false, error = null) }
+        model.update { it.copy(
+                sheet = SheetModel.None,
+                portion = PortionInput(),
+                saving = false,
+                error = null,
+                detailsExpanded = false,
+            ) }
     }
 
     private fun submitManualCode() {
@@ -372,7 +377,11 @@ class ScannerViewModel(
                 save(item)
             }
 
-            // The sheet has no favorites, details or sharing; the full card (Подробнее) does.
+            ProductCardEvent.ToggleDetails -> {
+                model.update { it.copy(detailsExpanded = !it.detailsExpanded) }
+            }
+
+            // The sheet has no favorites or sharing; the full card (opened from the search) does.
             else -> {
                 Unit
             }
@@ -409,14 +418,6 @@ class ScannerViewModel(
                     model.update { it.copy(saving = false, error = result.error.toCardError()) }
                 }
             }
-        }
-    }
-
-    private fun openDetails() {
-        val found = model.value.sheet as? SheetModel.Found ?: return
-        viewModelScope.launch {
-            val slotKey = effectiveSlot(model.value.portion.slotKey ?: args.slotKey, observeSlots().first(), clock)
-            effectChannel.send(ScannerEffect.OpenCard(found.item.id, slotKey))
         }
     }
 
@@ -469,7 +470,8 @@ class ScannerViewModel(
         context = context,
         wantedSlot = args.slotKey,
         clock = clock,
-        detailsExpanded = false,
+        date = args.date,
+        detailsExpanded = m.detailsExpanded,
         saving = m.saving,
         error = m.error,
     ).copy(source = sheet.source)

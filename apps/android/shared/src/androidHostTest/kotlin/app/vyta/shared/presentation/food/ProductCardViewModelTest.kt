@@ -3,10 +3,13 @@
 package app.vyta.shared.presentation.food
 
 import app.cash.turbine.test
+import app.vyta.shared.common.today
 import app.vyta.shared.diary.DbTest
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.ObserveDay
+import app.vyta.shared.diary.successOrFail
 import app.vyta.shared.food.LoadCardItem
+import app.vyta.shared.food.ManualFoodInput
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.ObserveDayBudget
 import app.vyta.shared.food.ObserveFavoriteIds
@@ -28,6 +31,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -53,10 +60,14 @@ class ProductCardViewModelTest : DbTest() {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel(itemId: String, slot: String = MealSlotKeys.DINNER): ProductCardViewModel {
+    private fun TestScope.viewModel(
+        itemId: String,
+        slot: String = MealSlotKeys.DINNER,
+        date: LocalDate = DAY,
+    ): ProductCardViewModel {
         val vm =
             ProductCardViewModel(
-                ProductCardArgs(itemId, DAY, slot),
+                ProductCardArgs(itemId, date, slot),
                 env.clock,
                 LoadCardItem(env.foods, env.recipes, env.computeRecipePer100),
                 ObserveFavoriteIds(env.foods),
@@ -92,6 +103,28 @@ class ProductCardViewModelTest : DbTest() {
             assertEquals(MealSlotKeys.DINNER, ready.slotKey)
             assertEquals(343, assertNotNull(ready.preview).kcalRounded)
             assertEquals(listOf("breakfast", "lunch", "dinner", "snack"), ready.slots.map { it.key })
+        }
+
+    @Test
+    fun theDayIsNamedOnlyWhenTheEntryGoesToAnotherDay() =
+        runTest {
+            val today = env.clock.today()
+            val id = food("Гречка", buckwheat).id
+
+            assertEquals(null, viewModel(id, date = today).ready().loggingDay)
+            val yesterday = today.minus(1, DateTimeUnit.DAY)
+            assertEquals(LoggingDay(yesterday, -1), viewModel(id, date = yesterday).ready().loggingDay)
+            val inThreeDays = today.plus(3, DateTimeUnit.DAY)
+            assertEquals(LoggingDay(inThreeDays, 3), viewModel(id, date = inThreeDays).ready().loggingDay)
+        }
+
+    @Test
+    fun theBarcodeOfAFoodIsExposedForTheDetails() =
+        runTest {
+            val withCode =
+                env.saveFood(ManualFoodInput(name = "Гречка", per100 = buckwheat, gtin = "4006381333931")).successOrFail()
+            assertEquals("4006381333931", viewModel(withCode.food.id).ready().gtin)
+            assertEquals(null, viewModel(food("Рис", buckwheat).id).ready().gtin)
         }
 
     @Test
