@@ -441,7 +441,7 @@ class ProductCardViewModel(
     }
 }
 
-private fun Food.cardSource(owner: String?): CardSource =
+internal fun Food.cardSource(owner: String?): CardSource =
     when {
         isOwnedBy(owner) -> CardSource.OWN
         source == FoodSource.OFF -> CardSource.OPEN_FOOD_FACTS

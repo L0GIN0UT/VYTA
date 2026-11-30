@@ -49,6 +49,17 @@ class PreferencesSettingsStoreTest {
         }
 
     @Test
+    fun theCameraPermissionAskedFlagIsStoredAndStartsOff() =
+        runTest {
+            val store = PreferencesSettingsStore(FakePrefsDataStore())
+            assertEquals(false, store.settings.first().cameraPermissionAsked)
+
+            store.setCameraPermissionAsked(true)
+
+            assertEquals(true, store.settings.first().cameraPermissionAsked)
+        }
+
+    @Test
     fun anUnknownStoredThemeFallsBackToSystem() =
         runTest {
             val data = FakePrefsDataStore()

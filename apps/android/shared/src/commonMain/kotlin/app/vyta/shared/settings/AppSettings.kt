@@ -12,6 +12,11 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Show fibre, sugar and salt next to the macros everywhere, not only on the product card. */
     val alwaysShowDetailedNutrients: Boolean = false,
+    /**
+     * The system camera dialog was shown at least once. Android reports "never asked" and "refused for good" the
+     * same way, so the scanner needs this to know when only the app settings can help.
+     */
+    val cameraPermissionAsked: Boolean = false,
 )
 
 interface SettingsStore {
@@ -20,6 +25,8 @@ interface SettingsStore {
     suspend fun setThemeMode(mode: ThemeMode)
 
     suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean)
+
+    suspend fun setCameraPermissionAsked(asked: Boolean)
 }
 
 /** Non-persistent store for tests and previews. */
@@ -33,4 +40,6 @@ class InMemorySettingsStore(
 
     override suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean) =
         state.update { it.copy(alwaysShowDetailedNutrients = enabled) }
+
+    override suspend fun setCameraPermissionAsked(asked: Boolean) = state.update { it.copy(cameraPermissionAsked = asked) }
 }

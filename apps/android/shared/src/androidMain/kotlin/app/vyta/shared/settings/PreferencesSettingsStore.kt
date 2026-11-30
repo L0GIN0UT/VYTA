@@ -29,6 +29,7 @@ class PreferencesSettingsStore(
 ) : SettingsStore {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val detailedKey = booleanPreferencesKey("always_show_detailed_nutrients")
+    private val cameraAskedKey = booleanPreferencesKey("camera_permission_asked")
 
     override val settings: Flow<AppSettings> =
         dataStore.data
@@ -40,6 +41,7 @@ class PreferencesSettingsStore(
                         prefs[themeKey]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } }
                             ?: ThemeMode.SYSTEM,
                     alwaysShowDetailedNutrients = prefs[detailedKey] ?: false,
+                    cameraPermissionAsked = prefs[cameraAskedKey] ?: false,
                 )
             }
 
@@ -49,6 +51,10 @@ class PreferencesSettingsStore(
 
     override suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean) {
         dataStore.edit { it[detailedKey] = enabled }
+    }
+
+    override suspend fun setCameraPermissionAsked(asked: Boolean) {
+        dataStore.edit { it[cameraAskedKey] = asked }
     }
 }
 
