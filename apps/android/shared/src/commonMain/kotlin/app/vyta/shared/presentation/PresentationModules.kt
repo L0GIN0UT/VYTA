@@ -6,11 +6,13 @@ import app.vyta.shared.account.DefaultAccountPasswordRepository
 import app.vyta.shared.account.KtorAccountPasswordApi
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.SessionManager
+import app.vyta.shared.catalog.RemoteFoodSearch
 import app.vyta.shared.food.LoadCardItem
 import app.vyta.shared.food.ObserveDayBudget
 import app.vyta.shared.food.ObserveFavoriteIds
 import app.vyta.shared.food.ObserveFoodSearch
 import app.vyta.shared.food.ObserveLoggableSlots
+import app.vyta.shared.food.SetCatalogSharing
 import app.vyta.shared.presentation.app.AppActionsViewModel
 import app.vyta.shared.presentation.app.AppStartViewModel
 import app.vyta.shared.presentation.app.AppThemeViewModel
@@ -27,6 +29,7 @@ import app.vyta.shared.presentation.profile.DefaultProfileSync
 import app.vyta.shared.presentation.profile.ProfileSync
 import app.vyta.shared.presentation.profile.ProfileViewModel
 import app.vyta.shared.sync.AppScope
+import app.vyta.shared.sync.NetworkMonitor
 import io.ktor.client.HttpClient
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -64,9 +67,23 @@ val foodUiModule =
         factory { ObserveFavoriteIds(get()) }
         factory { ObserveLoggableSlots(get()) }
         factory { ObserveDayBudget(get(), get()) }
-        viewModel { params -> SearchViewModel(params.get(), get(), get(), get()) }
         viewModel { params ->
-            ProductCardViewModel(params.get(), get(), get(), get(), get(), get(), get(), get(), get(), get())
+            SearchViewModel(params.get(), get(), get(), get(), get<RemoteFoodSearch>(), get<NetworkMonitor>().isOnline)
+        }
+        viewModel { params ->
+            ProductCardViewModel(
+                params.get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get<SetCatalogSharing>(),
+            )
         }
         viewModel { params -> ManualFoodViewModel(params.get(), get(), get()) }
     }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Sharing an own food with the shared catalog (ADR-0013). Wording is final; the screens follow the design boards. -->
+  <string name="share_switch_label">Предложить в общий каталог</string>
+  <string name="share_switch_helper">После проверки его смогут находить другие. Без этого продукт виден только вам.</string>
+
+  <string name="share_status_private">Виден только вам</string>
+  <string name="share_status_pending">На проверке</string>
+  <string name="share_status_approved">В общем каталоге</string>
+  <string name="share_status_rejected">Не принят в общий каталог</string>
+  <string name="share_status_hidden">Скрыт модератором</string>
+
+  <string name="share_action_offer">Предложить в общий каталог</string>
+  <string name="share_action_withdraw_request">Отозвать заявку</string>
+  <string name="share_action_remove">Убрать из общего каталога</string>
+
+  <string name="share_consent_title">Предложить в общий каталог?</string>
+  <string name="share_consent_body">Название, бренд, штрихкод, КБЖУ и меры станут видны всем после проверки. Модератор увидит, от кого заявка; другим пользователям автор не показывается.</string>
+  <string name="share_consent_confirm">Предложить</string>
+  <string name="share_consent_cancel">Отмена</string>
+
+  <string name="share_remove_title">Убрать из общего каталога?</string>
+  <string name="share_remove_body">Другие больше не найдут его в поиске. Записи в их дневниках не изменятся.</string>
+  <string name="share_remove_confirm">Убрать</string>
+  <string name="share_edit_approved_note">После изменения продукт снова пройдёт проверку.</string>
+  <string name="share_queued_offline">Отправим, когда появится сеть</string>
+
+  <!-- Sources shown on a product card -->
+  <string name="source_vyta_catalog">Каталог VYTA</string>
+  <string name="source_open_food_facts">Open Food Facts</string>
+  <string name="source_own">Ваш продукт</string>
+  <string name="source_off_attribution">Данные: Open Food Facts (ODbL)</string>
+
+  <!-- Search: catalog section -->
+  <string name="search_catalog_section">Из общего каталога</string>
+  <string name="search_catalog_offline_hint">Нет сети — ищем только среди сохранённых</string>
+</resources>

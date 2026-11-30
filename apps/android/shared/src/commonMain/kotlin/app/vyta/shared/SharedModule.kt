@@ -36,6 +36,7 @@ import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.RecipeRepository
 import app.vyta.shared.food.SaveManualFood
 import app.vyta.shared.food.SaveRecipe
+import app.vyta.shared.food.SetCatalogSharing
 import app.vyta.shared.food.SqlDelightFoodRepository
 import app.vyta.shared.food.SqlDelightRecipeRepository
 import app.vyta.shared.food.ToggleFavorite
@@ -116,6 +117,7 @@ val sharedModule =
         factory { AgeOn(get()) }
         factory { SaveManualFood(get(), get(), get(), get()) }
         factory { ToggleFavorite(get()) }
+        factory { SetCatalogSharing(get(), get()) }
         factory { ComputeRecipePer100(get()) }
         factory { SaveRecipe(get(), get(), get(), get(), get()) }
         factory { AddDiaryEntry(get(), get(), get(), get(), get(), get(), get()) }

@@ -417,4 +417,52 @@ class ManualFoodViewModelTest : DbTest() {
             settings.setAlwaysShowDetailedNutrients(false)
             assertEquals(false, vm.state.value.detailsExpanded)
         }
+
+    @Test
+    fun theShareSwitchIsOffByDefaultSoTheFoodStaysPrivate() =
+        runTest {
+            val vm = viewModel()
+            assertEquals(false, vm.state.value.shareRequested)
+            vm.fillValid()
+            vm.effects.test {
+                vm.onEvent(ManualFoodEvent.Save)
+                val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
+                assertEquals(FoodStatus.PRIVATE, food.status)
+                assertEquals(false, food.shareRequested)
+            }
+        }
+
+    @Test
+    fun offeringAsksForConsentAndOnlyThenSavesTheFoodForReview() =
+        runTest {
+            val vm = viewModel()
+            vm.fillValid()
+            vm.onEvent(ManualFoodEvent.ShareChanged(true))
+
+            vm.effects.test {
+                vm.onEvent(ManualFoodEvent.Save)
+                assertEquals(true, vm.state.value.consentOpen)
+                assertTrue(env.outbox().none { it.entity == "food" })
+
+                vm.onEvent(ManualFoodEvent.ConfirmShareConsent)
+                val food = assertNotNull(env.foods.get((awaitItem() as ManualFoodEffect.Saved).foodId))
+                assertEquals(FoodStatus.PENDING, food.status)
+                assertEquals(true, food.shareRequested)
+                assertEquals(false, vm.state.value.consentOpen)
+            }
+        }
+
+    @Test
+    fun decliningTheConsentSavesNothingAndKeepsTheForm() =
+        runTest {
+            val vm = viewModel()
+            vm.fillValid()
+            vm.onEvent(ManualFoodEvent.ShareChanged(true))
+            vm.onEvent(ManualFoodEvent.Save)
+            vm.onEvent(ManualFoodEvent.DismissShareConsent)
+
+            assertEquals(false, vm.state.value.consentOpen)
+            assertEquals("Хлебцы", vm.form.value.name)
+            assertTrue(env.outbox().none { it.entity == "food" })
+        }
 }

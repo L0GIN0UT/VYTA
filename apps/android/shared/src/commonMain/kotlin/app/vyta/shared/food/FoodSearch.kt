@@ -19,6 +19,8 @@ data class FoodListItem(
     val brand: String?,
     val kcalPer100: Double,
     val isFavorite: Boolean,
+    /** A row of the shared catalog that is not saved on the phone yet (tapping it caches the food first). */
+    val isCatalog: Boolean = false,
 )
 
 /**

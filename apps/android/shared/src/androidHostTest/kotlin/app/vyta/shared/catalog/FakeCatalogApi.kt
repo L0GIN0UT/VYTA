@@ -1,0 +1,30 @@
+package app.vyta.shared.catalog
+
+internal class FakeCatalogApi : CatalogApi {
+    var gtinAnswers = ArrayDeque<CatalogResult<GtinAnswer>>()
+    var idsAnswer: (List<String>) -> CatalogResult<FoodsByIdsDto> = { CatalogResult.Success(FoodsByIdsDto()) }
+    val gtinCalls = mutableListOf<Pair<String, String?>>()
+    val idsCalls = mutableListOf<List<String>>()
+
+    override suspend fun byGtin(gtin14: String, etag: String?): CatalogResult<GtinAnswer> {
+        gtinCalls += gtin14 to etag
+        return gtinAnswers.removeFirstOrNull() ?: CatalogResult.Failure(CatalogError.Network)
+    }
+
+    override suspend fun byIds(ids: List<String>): CatalogResult<FoodsByIdsDto> {
+        idsCalls += ids
+        return idsAnswer(ids)
+    }
+
+    var searchAnswer: (String) -> CatalogResult<FoodSearchDto> = { CatalogResult.Failure(CatalogError.Network) }
+    val searchCalls = mutableListOf<String>()
+
+    override suspend fun search(
+        query: String,
+        limit: Int,
+        cursor: String?,
+    ): CatalogResult<FoodSearchDto> {
+        searchCalls += query
+        return searchAnswer(query)
+    }
+}

@@ -34,29 +34,6 @@ private fun dto(
     units: List<CatalogUnitDto> = listOf(CatalogUnitDto("cu-1", "порция", 125.0)),
 ) = CatalogFoodDto(id, gtin, "Йогурт", "Бренд", OATS, source, status, false, 10, 20, units)
 
-private class FakeCatalogApi : CatalogApi {
-    var gtinAnswers = ArrayDeque<CatalogResult<GtinAnswer>>()
-    var idsAnswer: (List<String>) -> CatalogResult<FoodsByIdsDto> = { CatalogResult.Success(FoodsByIdsDto()) }
-    val gtinCalls = mutableListOf<Pair<String, String?>>()
-    val idsCalls = mutableListOf<List<String>>()
-
-    override suspend fun byGtin(gtin14: String, etag: String?): CatalogResult<GtinAnswer> {
-        gtinCalls += gtin14 to etag
-        return gtinAnswers.removeFirstOrNull() ?: CatalogResult.Failure(CatalogError.Network)
-    }
-
-    override suspend fun byIds(ids: List<String>): CatalogResult<FoodsByIdsDto> {
-        idsCalls += ids
-        return idsAnswer(ids)
-    }
-
-    override suspend fun search(
-        query: String,
-        limit: Int,
-        cursor: String?,
-    ): CatalogResult<FoodSearchDto> = CatalogResult.Failure(CatalogError.Network)
-}
-
 class CatalogDataTest : DbTest() {
     private val catalog = SqlDelightCatalogRepository(env.database, env.clock, Dispatchers.Unconfined)
     private val pending = SqlDelightPendingLookupStore(env.database, env.clock, Dispatchers.Unconfined)

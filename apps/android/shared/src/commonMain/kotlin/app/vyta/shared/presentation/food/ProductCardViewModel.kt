@@ -14,6 +14,10 @@ import app.vyta.shared.diary.MealSlot
 import app.vyta.shared.diary.Portion
 import app.vyta.shared.food.CardItem
 import app.vyta.shared.food.DayBudget
+import app.vyta.shared.food.Food
+import app.vyta.shared.food.FoodOrigin
+import app.vyta.shared.food.FoodSource
+import app.vyta.shared.food.FoodStatus
 import app.vyta.shared.food.FoodUnit
 import app.vyta.shared.food.Limits
 import app.vyta.shared.food.LoadCardItem
@@ -22,6 +26,7 @@ import app.vyta.shared.food.ObserveDayBudget
 import app.vyta.shared.food.ObserveFavoriteIds
 import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.food.PortionPreview
+import app.vyta.shared.food.SetCatalogSharing
 import app.vyta.shared.food.ToggleFavorite
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
@@ -62,6 +67,36 @@ data class SlotOption(
 
 enum class ProductCardError { INVALID_PORTION, ITEM_GONE, FAILED }
 
+/** Where the data of a food comes from, shown on its card (the Open Food Facts licence requires the credit). */
+enum class CardSource { OWN, VYTA_CATALOG, OPEN_FOOD_FACTS }
+
+/** What the author can do with the sharing of an own food; null when nothing (rejected, hidden). */
+enum class ShareAction {
+    /** Private: "Предложить в общий каталог". */
+    OFFER,
+
+    /** On review: "Отозвать заявку". */
+    WITHDRAW_REQUEST,
+
+    /** In the shared catalog: "Убрать из общего каталога" (asks to confirm). */
+    REMOVE_FROM_CATALOG,
+}
+
+/** The sharing status line and action of an own food (ADR-0013). */
+data class SharingState(
+    val status: FoodStatus,
+    val action: ShareAction?,
+)
+
+/** A confirmation the sharing needs before anything changes. */
+enum class SharingDialog {
+    /** Before offering: the name, brand, code and nutrition become visible to everyone after review. */
+    CONSENT_OFFER,
+
+    /** Before taking an approved food back: others stop finding it, their diaries stay as they are. */
+    CONFIRM_REMOVE,
+}
+
 sealed interface ProductCardUiState {
     data object Loading : ProductCardUiState
 
@@ -93,6 +128,10 @@ sealed interface ProductCardUiState {
         val detailsExpanded: Boolean,
         val saving: Boolean,
         val error: ProductCardError?,
+        val source: CardSource? = null,
+        /** Null for foods that are not the user's own, and for recipes. */
+        val sharing: SharingState? = null,
+        val sharingDialog: SharingDialog? = null,
     ) : ProductCardUiState {
         val canIncrement: Boolean get() = quantity < quantityMax
         val canDecrement: Boolean get() = quantity - quantityStep >= quantityMin
@@ -123,12 +162,27 @@ sealed interface ProductCardEvent {
 
     data object ToggleDetails : ProductCardEvent
 
+    /** The "offer to the shared catalog" button: asks for consent first. */
+    data object OfferToCatalog : ProductCardEvent
+
+    /** "Withdraw the request" / "remove from the shared catalog": the second one asks to confirm first. */
+    data object WithdrawFromCatalog : ProductCardEvent
+
+    data object ConfirmSharingDialog : ProductCardEvent
+
+    data object DismissSharingDialog : ProductCardEvent
+
     data object Save : ProductCardEvent
 }
 
 sealed interface ProductCardEffect {
     /** The entry is stored; the screen confirms with a haptic and returns to the diary. */
     data object Logged : ProductCardEffect
+
+    /** The sharing was changed locally and queued; the screen may remind that it is sent when online. */
+    data class SharingChanged(
+        val offered: Boolean,
+    ) : ProductCardEffect
 }
 
 private data class CardInput(
@@ -136,6 +190,7 @@ private data class CardInput(
     val unitId: String? = null,
     val slotKey: String? = null,
     val detailsToggled: Boolean = false,
+    val sharingDialog: SharingDialog? = null,
     val saving: Boolean = false,
     val error: ProductCardError? = null,
 )
@@ -184,7 +239,7 @@ private class Amounts(
 class ProductCardViewModel(
     private val args: ProductCardArgs,
     private val clock: AppClock,
-    loadItem: LoadCardItem,
+    private val loadItem: LoadCardItem,
     observeFavoriteIds: ObserveFavoriteIds,
     private val observeSlots: ObserveLoggableSlots,
     observeBudget: ObserveDayBudget,
@@ -192,6 +247,8 @@ class ProductCardViewModel(
     private val addEntry: AddDiaryEntry,
     private val toggleFavorite: ToggleFavorite,
     private val messages: UserMessages,
+    /** Null hides the sharing actions. */
+    private val setSharing: SetCatalogSharing? = null,
 ) : ViewModel() {
     private val input = MutableStateFlow(CardInput())
     private val loaded = MutableStateFlow<Loaded>(Loaded.Loading)
@@ -232,6 +289,48 @@ class ProductCardViewModel(
             ProductCardEvent.ToggleDetails -> input.update { it.copy(detailsToggled = !it.detailsToggled) }
             ProductCardEvent.ToggleFavorite -> toggleFavoriteOfFood()
             ProductCardEvent.Save -> save()
+            ProductCardEvent.OfferToCatalog -> input.update { it.copy(sharingDialog = SharingDialog.CONSENT_OFFER) }
+            ProductCardEvent.WithdrawFromCatalog -> withdrawRequested()
+            ProductCardEvent.ConfirmSharingDialog -> confirmSharing()
+            ProductCardEvent.DismissSharingDialog -> input.update { it.copy(sharingDialog = null) }
+        }
+    }
+
+    private fun ownFood(): Food? = (foundItem() as? CardItem.OfFood)?.food?.takeIf { it.isOwn() }
+
+    /** Taking back an approved food asks first; withdrawing a request on review does not. */
+    private fun withdrawRequested() {
+        val food = ownFood() ?: return
+        if (food.status == FoodStatus.APPROVED) {
+            input.update { it.copy(sharingDialog = SharingDialog.CONFIRM_REMOVE) }
+        } else {
+            applySharing(offer = false)
+        }
+    }
+
+    private fun confirmSharing() {
+        val dialog = input.getAndUpdate { it.copy(sharingDialog = null) }.sharingDialog ?: return
+        applySharing(offer = dialog == SharingDialog.CONSENT_OFFER)
+    }
+
+    private fun applySharing(offer: Boolean) {
+        val food = ownFood() ?: return
+        val use = setSharing ?: return
+        viewModelScope.launch {
+            when (use(food.id, offer)) {
+                is DomainResult.Success -> {
+                    // The card shows the status the save derived, not the one it was opened with.
+                    when (val reloaded = loadItem(food.id)) {
+                        is DomainResult.Success -> loaded.value = Loaded.Found(reloaded.value)
+                        is DomainResult.Failure -> Unit
+                    }
+                    effectChannel.send(ProductCardEffect.SharingChanged(offer))
+                }
+
+                is DomainResult.Failure -> {
+                    input.update { it.copy(error = ProductCardError.ITEM_GONE) }
+                }
+            }
         }
     }
 
@@ -343,7 +442,22 @@ class ProductCardViewModel(
             detailsExpanded = showDetails != cardInput.detailsToggled,
             saving = cardInput.saving,
             error = cardInput.error,
+            source = (item as? CardItem.OfFood)?.food?.cardSource(),
+            sharing = sharingOf(item),
+            sharingDialog = cardInput.sharingDialog,
         )
+    }
+
+    private fun sharingOf(item: CardItem): SharingState? {
+        val food = (item as? CardItem.OfFood)?.food?.takeIf { it.isOwn() && setSharing != null } ?: return null
+        val action =
+            when (food.status) {
+                FoodStatus.PRIVATE -> ShareAction.OFFER
+                FoodStatus.PENDING -> ShareAction.WITHDRAW_REQUEST
+                FoodStatus.APPROVED -> ShareAction.REMOVE_FROM_CATALOG
+                FoodStatus.REJECTED, FoodStatus.HIDDEN -> null
+            }
+        return SharingState(food.status, action)
     }
 
     /** A hidden or removed slot is replaced by the one that fits the time of day: the row always has a choice. */
@@ -367,3 +481,13 @@ class ProductCardViewModel(
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
+
+/** The user's own food (not a cached copy of someone else's). */
+private fun Food.isOwn(): Boolean = origin == FoodOrigin.LOCAL && source == FoodSource.USER
+
+private fun Food.cardSource(): CardSource =
+    when {
+        isOwn() -> CardSource.OWN
+        source == FoodSource.OFF -> CardSource.OPEN_FOOD_FACTS
+        else -> CardSource.VYTA_CATALOG
+    }

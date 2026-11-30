@@ -352,9 +352,20 @@ erDiagram
         real fat
         real carbs
         text source "off, user, admin"
-        text status "pending, approved, rejected, hidden"
+        text status "private, pending, approved, rejected, hidden"
         text created_by "только локально"
         integer deleted_at
+        integer share_requested "0/1, синхронизируется"
+        text origin "local или catalog"
+        integer cached_at "только у catalog"
+        text catalog_etag
+        text gtin14 "индекс, добивка нулями"
+    }
+    pending_lookups {
+        text gtin14 PK
+        integer created_at
+        integer attempts
+        integer next_attempt_at
     }
     food_units {
         text id PK
