@@ -102,7 +102,7 @@ class OnboardingViewModelTest {
         runVmTest {
             val vm = vm()
             vm.onEvent(OnboardingEvent.AgeChanged(5))
-            assertEquals(14, vm.current.ageYears)
+            assertEquals(18, vm.current.ageYears)
             vm.onEvent(OnboardingEvent.AgeChanged(150))
             assertEquals(100, vm.current.ageYears)
             vm.onEvent(OnboardingEvent.HeightChanged(10))
@@ -114,20 +114,29 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    fun anAgeUnder18GoesToTheAdultsOnlyScreenAndStoresNothing() =
+    fun theAgeStepperStopsAt18BecauseTheAppIsForAdults() =
         runVmTest {
             val vm = vm()
             vm.onEvent(OnboardingEvent.SexSelected(Sex.MALE))
             vm.onEvent(OnboardingEvent.AgeChanged(16))
-            vm.onEvent(OnboardingEvent.AboutNext)
-            assertEquals(OnboardingStep.UNDER18, vm.current.step)
-            assertNull(profiles.plan.value)
-
-            vm.onEvent(OnboardingEvent.Back)
-            assertEquals(OnboardingStep.ABOUT, vm.current.step)
-            vm.onEvent(OnboardingEvent.AgeChanged(18))
+            assertEquals(18, vm.current.ageYears)
             vm.onEvent(OnboardingEvent.AboutNext)
             assertEquals(OnboardingStep.ACTIVITY, vm.current.step)
+            assertNull(profiles.plan.value)
+        }
+
+    @Test
+    fun theGoalStepOffersPacesWithTheirNormAndDate() =
+        runVmTest {
+            val vm = vm()
+            vm.fillBriefExample()
+            val rows = vm.current.paceRows
+            assertEquals(listOf(2430, 2150, 1880), rows.map { it.kcal })
+            assertTrue(rows.all { it.date != null })
+            assertEquals(2150, rows.first { it.kgPerWeek == vm.current.effectivePace }.kcal)
+            vm.onEvent(OnboardingEvent.GoalSelected(GoalChoice.MAINTAIN))
+            assertTrue(vm.current.paceRows.isEmpty())
+            assertEquals(2700, vm.current.maintainKcal)
         }
 
     @Test

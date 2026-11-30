@@ -3,6 +3,7 @@ package app.vyta
 import android.app.Application
 import androidx.work.Configuration
 import app.vyta.shared.AppBootstrap
+import app.vyta.shared.reminders.RestoreReminders
 import app.vyta.shared.sync.AppScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -26,6 +27,9 @@ class VytaApplication :
                 androidContext(this@VytaApplication)
                 modules(appModules())
             }.koin
-        koin.get<CoroutineScope>(AppScope).launch { koin.get<AppBootstrap>().run() }
+        koin.get<CoroutineScope>(AppScope).launch {
+            koin.get<AppBootstrap>().run()
+            koin.get<RestoreReminders>()()
+        }
     }
 }

@@ -6,12 +6,14 @@ import app.vyta.shared.auth.AuthRepository
 import app.vyta.shared.auth.SessionState
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.today
+import app.vyta.shared.diary.MealSlot
 import app.vyta.shared.goals.ObserveCurrentPlan
 import app.vyta.shared.goals.ObserveProfile
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.UserProfile
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
+import app.vyta.shared.settings.ReminderSettings
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.SyncOutcome
 import app.vyta.shared.sync.SyncStatus
@@ -53,6 +55,7 @@ class ProfileViewModel(
     observePlan: ObserveCurrentPlan,
     observeProfile: ObserveProfile,
     private val settings: SettingsStore,
+    mealSlots: Flow<List<MealSlot>>,
     private val sync: ProfileSync,
     private val clock: AppClock,
     private val messages: UserMessages,
@@ -79,10 +82,10 @@ class ProfileViewModel(
         combine(
             account,
             plan,
-            settings.settings,
+            combine(settings.settings, mealSlots, ::Pair),
             combine(status, ticker(), ::Pair),
             local,
-        ) { account, plan, prefs, sync, local ->
+        ) { account, plan, (prefs, slots), sync, local ->
             val (status, now) = sync
             ProfileUiState(
                 loaded = status != null,
@@ -90,6 +93,9 @@ class ProfileViewModel(
                 plan = plan,
                 themeMode = prefs.themeMode,
                 alwaysShowDetails = prefs.alwaysShowDetailedNutrients,
+                waterGoalMl = prefs.waterGoalMl,
+                mealNames = slots.filter { !it.hidden }.map { it.name },
+                reminders = reminderSummary(prefs.reminders, slots),
                 sync = status?.let { SyncSectionState.of(it, now) } ?: SyncSectionState.Synced(LastSyncAge.Never),
                 syncing = local.syncing,
                 retrying = local.retrying,
@@ -116,9 +122,15 @@ class ProfileViewModel(
                 retryFailed()
             }
 
-            ProfileEvent.EditGoal -> {
-                emit(ProfileEffect.EditGoal)
-            }
+            ProfileEvent.EditGoal -> emit(ProfileEffect.EditGoal)
+            ProfileEvent.EditProtein -> emit(ProfileEffect.EditProtein)
+            ProfileEvent.EditWater -> emit(ProfileEffect.EditWater)
+            ProfileEvent.OpenMeals -> emit(ProfileEffect.Meals)
+            ProfileEvent.OpenReminders -> emit(ProfileEffect.Reminders)
+            ProfileEvent.OpenExport -> emit(ProfileEffect.Export)
+            ProfileEvent.OpenAbout -> emit(ProfileEffect.About)
+            ProfileEvent.DeleteAccount -> emit(ProfileEffect.DeleteAccount)
+            ProfileEvent.OpenProgress -> emit(ProfileEffect.Progress)
 
             ProfileEvent.ChangePassword -> {
                 emit(ProfileEffect.ChangePassword)
@@ -247,7 +259,15 @@ class ProfileViewModel(
             targetWeightKg = plan.targetWeightKg,
             expectedGoalDate = profile?.let { plan.expectedGoalDate(it.weightKg, today) },
             today = today,
+            weightRecordedOn = profile?.ageRecordedOn,
+            proteinGPerKg = plan.macros.proteinGPerKg,
         )
+    }
+
+    private fun reminderSummary(reminders: ReminderSettings, slots: List<MealSlot>): ReminderSummary {
+        val visible = slots.filter { !it.hidden }
+        val enabled = visible.count { reminders.meal(it.key).enabled } + if (reminders.weighIn.enabled) 1 else 0
+        return ReminderSummary(enabled = enabled, total = visible.size + 1)
     }
 
     /** Re-reads the clock every minute so "5 мин назад" does not freeze. */

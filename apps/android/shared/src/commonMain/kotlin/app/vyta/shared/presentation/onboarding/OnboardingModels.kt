@@ -1,8 +1,12 @@
 package app.vyta.shared.presentation.onboarding
 
 import app.vyta.shared.goals.ActivityLevel
+import app.vyta.shared.goals.MacroSettings
 import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.goals.Sex
+import app.vyta.shared.presentation.goal.PaceRowInput
+import app.vyta.shared.presentation.goal.PaceRowPreview
+import app.vyta.shared.presentation.goal.PaceRowPreviews
 import kotlinx.datetime.LocalDate
 
 enum class OnboardingStep { ABOUT, UNDER18, ACTIVITY, GOAL, RESULT }
@@ -137,6 +141,34 @@ data class OnboardingUiState(
     val goalHint: GoalHint?
         get() = GoalMath.hint(this)
 
+    /**
+     * The paces on offer with the norm and the date each one leads to (docs/product-spec.md 3.1); empty for maintain
+     * and while the sex is unknown.
+     */
+    val paceRows: List<PaceRowPreview>
+        get() = rowInput()?.let(PaceRowPreviews::of).orEmpty()
+
+    /** The norm of a "hold the weight" plan, for the button of that choice. */
+    val maintainKcal: Int?
+        get() = rowInput()?.let(PaceRowPreviews::maintainKcal)
+
+    private fun rowInput(): PaceRowInput? {
+        val chosen = sex ?: return null
+        val day = today ?: return null
+        return PaceRowInput(
+            sex = chosen,
+            ageYears = ageYears,
+            heightCm = heightCm.toDouble(),
+            weightKg = weightKg,
+            activity = activity,
+            macros = MacroSettings(),
+            goal = goal,
+            targetKg = targetWeightKg,
+            currentPaceKgPerWeek = null,
+            today = day,
+        )
+    }
+
     val aboutBlock: StepBlock?
         get() = if (sex == null) StepBlock.SEX_REQUIRED else null
 
@@ -149,7 +181,7 @@ data class OnboardingUiState(
             }
 
     companion object {
-        const val MIN_AGE = 14
+        const val MIN_AGE = 18
         const val MAX_AGE = 100
         const val DEFAULT_AGE = 30
         const val DEFAULT_HEIGHT = 170

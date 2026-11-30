@@ -3,13 +3,16 @@ package app.vyta
 import app.vyta.shared.androidSharedModule
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.authModule
+import app.vyta.reminders.WorkManagerReminderScheduler
 import app.vyta.shared.catalog.catalogModule
 import app.vyta.shared.presentation.presentationModules
+import app.vyta.shared.reminders.ReminderScheduler
 import app.vyta.shared.sharedModule
 import app.vyta.shared.sync.AppVersionName
 import app.vyta.shared.sync.syncModule
 import app.vyta.ui.scanner.CameraXScannerHost
 import app.vyta.ui.scanner.ScannerCameraHost
+import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
@@ -19,6 +22,7 @@ val appModule =
         single { ApiConfig(BuildConfig.API_BASE_URL) }
         // Name and code: a rebuild with the same name but a new code is also an upgrade.
         single(AppVersionName) { "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}" }
+        single<ReminderScheduler> { WorkManagerReminderScheduler(androidContext(), get()) }
     }
 
 /** The camera scanner's platform part: the live camera with zxing-cpp. Tests replace it with a fake. */
