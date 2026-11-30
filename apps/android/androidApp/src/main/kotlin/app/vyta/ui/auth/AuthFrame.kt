@@ -100,7 +100,11 @@ fun AuthHeader(
     @DrawableRes icon: Int? = null,
 ) {
     val colors = VytaTheme.colors
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+    // 4 dp in from the screen inset: the same x as the field labels under it (board: header 20, label 4 + 16).
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = VytaSpacing.Xs),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+    ) {
         if (icon != null) {
             Box(
                 modifier =

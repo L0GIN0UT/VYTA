@@ -52,6 +52,7 @@ import app.vyta.ui.components.VytaHeroNumber
 import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.vytaDashedBorder
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -413,18 +414,21 @@ private fun previewState(plan: PlanPreview) =
     OnboardingUiState(step = OnboardingStep.RESULT, weightKg = 78.4, today = previewToday, preview = plan)
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PlanResultPreview() {
     VytaTheme { PlanResultScreen(previewState(previewPlan()), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PlanResultHoldPreview() {
     VytaTheme { PlanResultScreen(previewState(previewPlan(GoalChoice.MAINTAIN, null, null)), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PlanResultWarningsPreview() {
     val warnings = listOf(PlanWarning.BelowFloor(1_110, 1_210, clamped = true), PlanWarning.CarbsNegative(40))

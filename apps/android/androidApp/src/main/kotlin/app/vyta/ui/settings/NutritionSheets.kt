@@ -33,6 +33,7 @@ import app.vyta.shared.settings.WaterGoal
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaTextButton
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.profile.formatDayMonth
@@ -232,27 +233,30 @@ private const val TENTH = 10.0
 
 @Suppress("MagicNumber") // sample data of the previews
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
-private fun NutritionSheetsPreview() {
-    VytaPreviewSurface {
-        Column(
-            verticalArrangement =
-                androidx.compose.foundation.layout.Arrangement
-                    .spacedBy(VytaSpacing.M),
-        ) {
-            ProteinSheetContent(
-                ProteinSheetUiState(
-                    loading = false,
-                    tenths = 19,
-                    currentTenths = 18,
-                    weightKg = 78.4,
-                    weightRecordedOn = kotlinx.datetime.LocalDate(2026, 11, 29),
-                    effect = ProteinEffect(149, 63, 247, 2150, 8, -8),
-                ),
-                onEvent = {},
-                onCancel = {},
-            )
-            WaterSheetContent(WaterSheetUiState(goalMl = 2250, currentMl = 2000), onEvent = {}, onCancel = {})
-        }
+private fun ProteinSheetPreview() {
+    SheetPreviewFrame {
+        ProteinSheetContent(
+            ProteinSheetUiState(
+                loading = false,
+                tenths = 19,
+                currentTenths = 18,
+                weightKg = 78.4,
+                weightRecordedOn = kotlinx.datetime.LocalDate(2026, 11, 29),
+                effect = ProteinEffect(149, 63, 247, 2150, 8, -8),
+            ),
+            onEvent = {},
+            onCancel = {},
+        )
+    }
+}
+
+@VytaPreviews
+@VytaPhonePreviews
+@Composable
+private fun WaterSheetPreview() {
+    SheetPreviewFrame {
+        WaterSheetContent(WaterSheetUiState(goalMl = 2250, currentMl = 2000), onEvent = {}, onCancel = {})
     }
 }

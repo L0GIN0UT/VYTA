@@ -35,6 +35,7 @@ import app.vyta.ui.components.VytaDestructiveButton
 import app.vyta.ui.components.VytaPasswordToggle
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaTextField
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -152,7 +153,13 @@ fun DeleteAccountContent(
         enabled = state.canDelete,
         modifier = Modifier.fillMaxWidth().testTag(DeleteTags.DELETE),
     )
-    if (!state.confirmed && state.online && !state.deleting) Caption(stringResource(R.string.delete_why_disabled))
+    // The button explains itself: which of the two conditions is still missing.
+    if (state.online && !state.deleting) {
+        when {
+            !state.confirmed -> Caption(stringResource(R.string.delete_why_disabled))
+            state.password.isEmpty() -> Caption(stringResource(R.string.delete_why_password))
+        }
+    }
 }
 
 @Composable
@@ -192,18 +199,37 @@ private fun ProblemLine(state: DeleteAccountUiState) {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun DeletePreview() {
-    VytaTheme {
-        Column {
-            DeleteAccountContent(DeleteAccountUiState(), {}, {}, {})
-            DeleteAccountContent(DeleteAccountUiState(confirmed = true, password = "x", online = false), {}, {}, {})
-            DeleteAccountContent(
-                DeleteAccountUiState(confirmed = true, password = "x", problem = AccountDataProblem.TRY_AGAIN),
-                {},
-                {},
-                {},
-            )
-        }
+    SheetPreviewFrame { DeleteAccountContent(DeleteAccountUiState(), {}, {}, {}) }
+}
+
+@VytaPhonePreviews
+@Composable
+private fun DeleteConfirmedPreview() {
+    SheetPreviewFrame {
+        DeleteAccountContent(DeleteAccountUiState(confirmed = true, password = "x"), {}, {}, {})
+    }
+}
+
+@VytaPhonePreviews
+@Composable
+private fun DeleteOfflinePreview() {
+    SheetPreviewFrame {
+        DeleteAccountContent(DeleteAccountUiState(confirmed = true, password = "x", online = false), {}, {}, {})
+    }
+}
+
+@VytaPhonePreviews
+@Composable
+private fun DeleteFailedPreview() {
+    SheetPreviewFrame {
+        DeleteAccountContent(
+            DeleteAccountUiState(confirmed = true, password = "x", problem = AccountDataProblem.TRY_AGAIN),
+            {},
+            {},
+            {},
+        )
     }
 }

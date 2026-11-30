@@ -1,10 +1,13 @@
 package app.vyta.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +23,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.DialogWindowProvider
 import app.vyta.ui.components.VytaBottomSheet
+import app.vyta.ui.components.VytaSheetHandle
+import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
@@ -80,3 +85,34 @@ fun SpacedRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }
 }
+
+/**
+ * A sheet as the screen shows it, for previews and screenshots: dimmed screen, the sheet with its handle and the same
+ * inner padding [SheetHost] gives its content. Without it a preview would show the raw content at the screen edges.
+ */
+@Composable
+internal fun SheetPreviewFrame(content: @Composable () -> Unit) {
+    val colors = VytaTheme.colors
+    VytaTheme {
+        Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
+            Box(modifier = Modifier.fillMaxSize().background(colors.ink.copy(alpha = PREVIEW_SCRIM_ALPHA)))
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(if (colors.isDark) colors.surf2 else colors.surf, VytaShapes.SheetTop),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                VytaSheetHandle(modifier = Modifier.padding(top = VytaSpacing.M))
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M),
+                    verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+                    content = { content() },
+                )
+            }
+        }
+    }
+}
+
+private const val PREVIEW_SCRIM_ALPHA = 0.32f

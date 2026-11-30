@@ -29,6 +29,7 @@ import app.vyta.ui.components.VytaStepperSize
 import app.vyta.ui.components.VytaStepperTyping
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.components.VytaTopBar
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -104,6 +105,7 @@ fun AboutScreen(
                     text = stringResource(R.string.sex_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = VytaTheme.colors.sec,
+                    modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
                 )
             }
         }
@@ -187,6 +189,7 @@ fun AboutScreen(
             text = stringResource(R.string.about_typing_hint) + " " + stringResource(R.string.about_weight_hint),
             style = MaterialTheme.typography.bodySmall,
             color = VytaTheme.colors.sec,
+            modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
         )
     }
 }
@@ -265,24 +268,28 @@ fun ActivityScreen(
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun AboutPreview() {
     VytaTheme { AboutScreen(OnboardingUiState(), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun AboutFilledPreview() {
     VytaTheme { AboutScreen(OnboardingUiState(sex = Sex.FEMALE, ageYears = 34, heightCm = 180, weightKg = 78.4), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun Under18Preview() {
     VytaTheme { Under18Screen({}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ActivityPreview() {
     VytaTheme { ActivityScreen(OnboardingUiState(activity = ActivityLevel.MODERATE), {}) }

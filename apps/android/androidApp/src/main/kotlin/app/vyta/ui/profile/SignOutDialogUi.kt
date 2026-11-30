@@ -12,6 +12,7 @@ import app.vyta.ui.components.VytaConfirmDialog
 import app.vyta.ui.components.VytaConfirmDialogContent
 import app.vyta.ui.components.VytaDialogAction
 import app.vyta.ui.components.VytaDialogSending
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
@@ -132,6 +133,7 @@ private fun SignOutPreviewItem(dialog: SignOutDialog) {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun SignOutDialogsPreview() {
     VytaPreviewSurface {

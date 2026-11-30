@@ -32,7 +32,9 @@ import app.vyta.ui.components.VytaStepperTyping
 import app.vyta.ui.onboarding.ChoiceCard
 import app.vyta.ui.onboarding.ChoiceGroup
 import app.vyta.ui.onboarding.FormSection
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.preview.VytaTallPreviews
 import app.vyta.ui.profile.ResumedEffects
 import app.vyta.ui.profile.formatDayMonth
 import app.vyta.ui.profile.formatWeight
@@ -230,6 +232,8 @@ private fun ActivityLevel.hintRes(): Int =
 
 @Suppress("MagicNumber") // sample data of the previews
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun EditAboutPreview() {
     VytaTheme {

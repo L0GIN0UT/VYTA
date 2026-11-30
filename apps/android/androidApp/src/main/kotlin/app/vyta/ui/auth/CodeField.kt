@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.auth.AuthValidation
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaShapes
@@ -131,6 +132,7 @@ fun CodeField(
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeFieldPreview() {
     VytaPreviewSurface {

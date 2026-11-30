@@ -155,10 +155,10 @@
   <string name="edit_goal_pace_gain">+%1$s · %2$s</string>
   <string name="edit_goal_pace_current">сейчас</string>
   <string name="edit_goal_pace_kcal">%1$s&#160;ккал</string>
-  <string name="edit_goal_pace_kcal_date">%1$s&#160;ккал · к&#160;%2$s</string>
+  <string name="edit_goal_pace_kcal_date">%1$s&#160;ккал · %2$s</string>
   <string name="edit_goal_pace_minimum">это минимум для вашего тела</string>
   <string name="edit_goal_dates_note">Дата примерная: вес меняется неравномерно. Через 2&#160;недели уточним норму по вашему весу и дневнику.</string>
-  <string name="edit_goal_note_floor">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела. Поэтому при %2$s цель займёт чуть дольше: к&#160;%3$s.</string>
+  <string name="edit_goal_note_floor">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела. Поэтому при %2$s цель займёт чуть дольше: %3$s.</string>
   <string name="edit_goal_note_floor_undated">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела.</string>
   <string name="edit_goal_note_fast_gain">Это быстрее, чем обычно растёт мышечная масса: заметная часть прироста будет жиром.</string>
   <string name="edit_goal_note_hold">Ешьте столько, сколько тратите: норма&#160;— %1$s&#160;ккал. Через 2&#160;недели уточним её по вашему весу и дневнику.</string>
@@ -287,6 +287,7 @@
   <string name="delete_stay">Остаться</string>
   <string name="delete_forever">Удалить навсегда</string>
   <string name="delete_why_disabled">Сначала отметьте пункт выше</string>
+  <string name="delete_why_password">Введите пароль от аккаунта</string>
   <string name="delete_deleting">Удаляем…</string>
 
   <!-- About -->

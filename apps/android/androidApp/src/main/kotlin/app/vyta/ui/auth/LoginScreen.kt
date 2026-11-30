@@ -1,6 +1,9 @@
+@file:Suppress("TooManyFunctions") // the screen plus one preview per state
+
 package app.vyta.ui.auth
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +32,9 @@ import app.vyta.ui.components.VytaPasswordToggle
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.components.VytaTextField
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 @Composable
@@ -122,12 +127,13 @@ fun LoginScreen(
                 text = stringResource(R.string.login_eye_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = VytaTheme.colors.sec,
-                modifier = Modifier.testTag(AuthTags.LOGIN_EYE_HINT),
+                modifier = Modifier.padding(horizontal = VytaSpacing.Xs).testTag(AuthTags.LOGIN_EYE_HINT),
             )
         }
         VytaTextButton(
             text = stringResource(R.string.login_forgot),
             onClick = onForgot,
+            inline = true,
             modifier = Modifier.testTag(AuthTags.LOGIN_FORGOT),
         )
     }
@@ -201,19 +207,49 @@ internal fun emailErrorText(error: EmailError?): String? =
 private val filledLogin = LoginUiState(email = "demo@example.com", password = "secret-password")
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun LoginPreview() {
     VytaTheme { LoginScreen(LoginUiState(), {}, {}, {}, {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun LoginLimitedPreview() {
     VytaTheme { LoginScreen(filledLogin.copy(lockSecondsLeft = 899), {}, {}, {}, {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun LoginNetworkErrorPreview() {
     VytaTheme { LoginScreen(filledLogin.copy(failure = LoginFailure.NETWORK), {}, {}, {}, {}) }
+}
+
+@VytaPreviews
+@VytaPhonePreviews
+@Composable
+private fun LoginWrongPasswordPreview() {
+    VytaTheme {
+        LoginScreen(
+            filledLogin.copy(failure = LoginFailure.INVALID_CREDENTIALS, invalidAttempts = 2),
+            {},
+            {},
+            {},
+            {},
+        )
+    }
+}
+
+@VytaPhonePreviews
+@Composable
+private fun LoginDisabledPreview() {
+    VytaTheme { LoginScreen(filledLogin.copy(failure = LoginFailure.DISABLED), {}, {}, {}, {}) }
+}
+
+@VytaPhonePreviews
+@Composable
+private fun LoginBusyPreview() {
+    VytaTheme { LoginScreen(filledLogin.copy(busy = true), {}, {}, {}, {}) }
 }

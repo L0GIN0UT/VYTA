@@ -29,6 +29,7 @@ import app.vyta.ui.components.VytaDialogAction
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.components.VytaTextField
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
 
@@ -208,12 +209,14 @@ private fun LeaveDialog(kind: EmailFlowKind, onEvent: (EmailFlowEvent) -> Unit) 
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun RegisterStartPreview() {
     VytaTheme { EmailFlowScreen(EmailFlowUiState(EmailFlowKind.REGISTER), {}, {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun RegisterStartErrorPreview() {
     val form =
@@ -228,12 +231,14 @@ private fun RegisterStartErrorPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ResetStartPreview() {
     VytaTheme { EmailFlowScreen(EmailFlowUiState(EmailFlowKind.RESET), {}, {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ResetDonePreview() {
     VytaTheme { EmailFlowScreen(EmailFlowUiState(EmailFlowKind.RESET, step = EmailFlowStep.DONE), {}, {}) }

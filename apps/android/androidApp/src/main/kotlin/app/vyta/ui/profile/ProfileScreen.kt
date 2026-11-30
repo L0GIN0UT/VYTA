@@ -37,7 +37,9 @@ import app.vyta.shared.presentation.profile.ProfileUiState
 import app.vyta.shared.presentation.profile.ReminderSummary
 import app.vyta.shared.presentation.profile.SyncSectionState
 import app.vyta.shared.settings.ThemeMode
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.preview.VytaTallPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -142,12 +144,16 @@ internal fun previewState(sync: SyncSectionState = SyncSectionState.Synced(LastS
     )
 
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun ProfilePreview() {
     VytaTheme { ProfileScreen(previewState(), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun ProfileMaintainNonAdminPreview() {
     VytaTheme {
@@ -162,18 +168,21 @@ private fun ProfileMaintainNonAdminPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ProfileNoPlanPreview() {
     VytaTheme { ProfileScreen(previewState().copy(plan = null), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ProfileLoadingPreview() {
     VytaTheme { ProfileScreen(ProfileUiState(), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ProfileSyncingPreview() {
     VytaTheme {

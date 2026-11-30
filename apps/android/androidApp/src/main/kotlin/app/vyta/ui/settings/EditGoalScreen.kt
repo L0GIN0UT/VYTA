@@ -37,7 +37,9 @@ import app.vyta.ui.onboarding.ChoiceCard
 import app.vyta.ui.onboarding.ChoiceGroup
 import app.vyta.ui.onboarding.FormSection
 import app.vyta.ui.onboarding.goalDateText
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.preview.VytaTallPreviews
 import app.vyta.ui.profile.ResumedEffects
 import app.vyta.ui.profile.formatDayMonth
 import app.vyta.ui.profile.formatWeight
@@ -154,6 +156,7 @@ private fun GoalChoices(state: EditGoalUiState, onEvent: (EditGoalEvent) -> Unit
                     selected = state.goal == goal,
                     onClick = { onEvent(EditGoalEvent.GoalSelected(goal)) },
                     modifier = cell.testTag(EditGoalTags.goal(goal)),
+                    horizontalPadding = VytaSpacing.Xs,
                 )
             }
         }
@@ -349,6 +352,8 @@ private val previewRows =
 
 @Suppress("MagicNumber") // sample data of the previews
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun EditGoalPreview() {
     VytaTheme {
@@ -374,6 +379,7 @@ private fun EditGoalPreview() {
 
 @Suppress("MagicNumber") // sample data of the previews
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun EditGoalFloorPreview() {
     VytaTheme {
@@ -398,6 +404,7 @@ private fun EditGoalFloorPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun EditGoalHoldPreview() {
     VytaTheme {

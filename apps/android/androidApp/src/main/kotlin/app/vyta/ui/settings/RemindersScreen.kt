@@ -54,7 +54,9 @@ import app.vyta.shared.reminders.ReminderId
 import app.vyta.ui.components.VytaBanner
 import app.vyta.ui.components.VytaBannerAction
 import app.vyta.ui.components.VytaBannerTone
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.preview.VytaTallPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -165,7 +167,7 @@ fun RemindersScreen(
                 ReminderLine(row, row.name.orEmpty(), state.notificationsAllowed, onEvent)
             }
         }
-        Caption(stringResource(R.string.reminders_meals_note))
+        Caption(stringResource(R.string.reminders_meals_note), modifier = Modifier.padding(horizontal = VytaSpacing.S))
         GroupLabel(stringResource(R.string.reminders_section_weigh))
         SurfaceCard {
             ReminderLine(
@@ -175,7 +177,7 @@ fun RemindersScreen(
                 onEvent,
             )
         }
-        Caption(stringResource(R.string.reminders_weigh_note))
+        Caption(stringResource(R.string.reminders_weigh_note), modifier = Modifier.padding(horizontal = VytaSpacing.S))
         GroupLabel(stringResource(R.string.reminders_section_other))
         SurfaceCard {
             NavRow(
@@ -309,12 +311,16 @@ private val previewState =
     )
 
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun RemindersPreview() {
     VytaTheme { RemindersScreen(previewState, {}, {}, {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun RemindersDeniedPreview() {
     VytaTheme { RemindersScreen(previewState.copy(notificationsAllowed = false), {}, {}, {}) }

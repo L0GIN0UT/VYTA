@@ -30,6 +30,7 @@ import app.vyta.R
 import app.vyta.ui.components.VytaButtonSize
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaSecondaryButton
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -84,16 +85,18 @@ fun WelcomeScreen(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(
-                        horizontal = VytaSpacing.Screen,
-                    ).padding(top = VytaSpacing.L, bottom = VytaSpacing.L),
+                    .padding(horizontal = VytaSpacing.Screen)
+                    .padding(top = VytaSpacing.Xl, bottom = VytaSpacing.L),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Extra air below the note: it belongs to the buttons' block, not to the divider above it.
             Text(
                 text = stringResource(R.string.welcome_invite_only),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.sec,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = VytaSpacing.Xs),
             )
             VytaPrimaryButton(
                 text = stringResource(R.string.welcome_have_invite),
@@ -111,6 +114,7 @@ fun WelcomeScreen(
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun WelcomeScreenPreview() {
     VytaTheme { WelcomeScreen(onHaveInvite = {}, onLogin = {}) }

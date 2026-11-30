@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -45,6 +46,7 @@ fun ChoiceCard(
     modifier: Modifier = Modifier,
     description: String? = null,
     spoken: String? = null,
+    horizontalPadding: Dp = VytaSpacing.L,
 ) {
     val colors = VytaTheme.colors
     val border =
@@ -65,7 +67,7 @@ fun ChoiceCard(
                 .border(border, VytaShapes.Button)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
-                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M),
+                .padding(horizontal = horizontalPadding, vertical = VytaSpacing.M),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -118,7 +120,13 @@ fun FormSection(
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-        Text(text = label, style = MaterialTheme.typography.titleSmall, color = VytaTheme.colors.ink)
+        // 4 dp in from the cards, like the headline above it (board: label padding-left 4).
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = VytaTheme.colors.ink,
+            modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+        )
         content()
     }
 }

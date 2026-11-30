@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
 import app.vyta.ui.components.VytaStepperTyping
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.settings.PaceRows
 import app.vyta.ui.theme.VytaSpacing
@@ -83,6 +85,7 @@ fun GoalScreen(
                 text = stringResource(R.string.goal_save_error),
                 style = MaterialTheme.typography.bodySmall,
                 color = VytaTheme.colors.error,
+                modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
             )
         }
     }
@@ -114,6 +117,8 @@ private fun GoalChoices(state: OnboardingUiState, onEvent: (OnboardingEvent) -> 
                     selected = state.goal == goal,
                     onClick = { onEvent(OnboardingEvent.GoalSelected(goal)) },
                     modifier = cell.testTag(OnboardingTags.goal(goal)),
+                    // Three equal cells on a 360 dp phone: the 16 dp inset would break "Сбросить" mid-word.
+                    horizontalPadding = VytaSpacing.Xs,
                 )
             }
         }
@@ -122,7 +127,11 @@ private fun GoalChoices(state: OnboardingUiState, onEvent: (OnboardingEvent) -> 
 
 @Composable
 private fun HoldNote() {
-    Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+    // Inset like the headline above and the section labels: the board's text column starts 4 dp inside the cards.
+    Column(
+        modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+    ) {
         Text(
             text = stringResource(R.string.hold_head),
             style = MaterialTheme.typography.titleMedium,
@@ -165,6 +174,7 @@ private fun TargetSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -
         text = stringResource(R.string.target_typing_hint),
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
+        modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
     )
     GoalHintText(state)
 }
@@ -194,7 +204,12 @@ private fun GoalHintText(state: OnboardingUiState) {
                 return
             }
         }
-    Text(text = text, style = MaterialTheme.typography.bodySmall, color = if (isError) colors.error else colors.sec)
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (isError) colors.error else colors.sec,
+        modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+    )
 }
 
 @Composable
@@ -253,6 +268,7 @@ private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> 
         text = stringResource(R.string.goal_dates_note),
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
+        modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
     )
     state.paceRows.firstOrNull { it.kgPerWeek == state.effectivePace && it.clamped }?.let { row ->
         val date = row.date
@@ -270,6 +286,7 @@ private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> 
                 },
             style = MaterialTheme.typography.bodySmall,
             color = VytaTheme.colors.ink,
+            modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
         )
     }
     val note = state.paceNote ?: return
@@ -287,6 +304,7 @@ private fun PaceNoteView(
             text = stringResource(R.string.edit_goal_note_fast_gain),
             style = MaterialTheme.typography.bodySmall,
             color = VytaTheme.colors.ink,
+            modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
         )
     }
     if (note.aggressive) {
@@ -318,24 +336,28 @@ private val previewState =
     OnboardingUiState(sex = Sex.MALE, ageYears = 34, heightCm = 180, weightKg = 78.4, today = previewToday)
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun GoalCutPreview() {
     VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 72.0), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun GoalWrongSidePreview() {
     VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 80.0), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun GoalFastGainPreview() {
     VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.GAIN, paceKgPerWeek = 0.5), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun GoalHoldPreview() {
     VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.MAINTAIN), {}) }

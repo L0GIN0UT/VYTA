@@ -28,6 +28,7 @@ import app.vyta.shared.presentation.profile.ExportUiState
 import app.vyta.shared.presentation.profile.ExportViewModel
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaTextButton
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -157,13 +158,20 @@ private fun share(context: Context, files: List<ExportFile>) {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ExportPreview() {
-    VytaTheme {
-        Column {
-            ExportSheetContent(ExportUiState(), {}, {})
-            ExportSheetContent(ExportUiState(format = ExportFormat.CSV, busy = true), {}, {})
-            ExportSheetContent(ExportUiState(problem = AccountDataProblem.TRY_AGAIN), {}, {})
-        }
-    }
+    SheetPreviewFrame { ExportSheetContent(ExportUiState(), {}, {}) }
+}
+
+@VytaPhonePreviews
+@Composable
+private fun ExportCsvBusyPreview() {
+    SheetPreviewFrame { ExportSheetContent(ExportUiState(format = ExportFormat.CSV, busy = true), {}, {}) }
+}
+
+@VytaPhonePreviews
+@Composable
+private fun ExportFailedPreview() {
+    SheetPreviewFrame { ExportSheetContent(ExportUiState(problem = AccountDataProblem.TRY_AGAIN), {}, {}) }
 }

@@ -46,6 +46,7 @@ import app.vyta.shared.presentation.profile.MealSlotsEvent
 import app.vyta.shared.presentation.profile.MealSlotsSettingsViewModel
 import app.vyta.shared.presentation.profile.MealSlotsUiState
 import app.vyta.ui.components.VytaTextField
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -324,6 +325,7 @@ private fun AddRow(onClick: () -> Unit) {
 private const val MAX_FIELD_CHARS = 60
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun MealsPreview() {
     VytaTheme {

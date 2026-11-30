@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import app.vyta.BuildConfig
 import app.vyta.R
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -63,6 +64,7 @@ fun AboutAppRoot(onBack: () -> Unit) {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun AboutPreview() {
     VytaTheme { AboutAppScreen("0.4.9", {}) }

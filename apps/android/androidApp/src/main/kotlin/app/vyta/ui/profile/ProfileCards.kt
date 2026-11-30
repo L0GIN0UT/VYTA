@@ -110,11 +110,23 @@ internal fun AccountHeader(email: String?, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Group heading aligned with the text inside the cards (card inset + the card's own text inset, 24 dp in the
+ * board), with air above it and a tight gap to its card.
+ */
+@Composable
+private fun ProfileGroupLabel(text: String) {
+    GroupLabel(
+        text = text,
+        modifier = Modifier.padding(start = VytaSpacing.Screen, top = VytaSpacing.L, bottom = VytaSpacing.Xs),
+    )
+}
+
 // --- Goal ---------------------------------------------------------------------------------------------------------
 
 @Composable
 internal fun GoalSection(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
-    GroupLabel(stringResource(R.string.profile_section_goal))
+    ProfileGroupLabel(stringResource(R.string.profile_section_goal))
     val plan = state.plan
     SurfaceCard(modifier = Modifier.padding(horizontal = VytaSpacing.Screen)) {
         when {
@@ -291,7 +303,7 @@ private fun NoGoalCard(onCalculate: () -> Unit) {
 
 @Composable
 internal fun NutritionSection(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
-    GroupLabel(stringResource(R.string.profile_section_nutrition))
+    ProfileGroupLabel(stringResource(R.string.profile_section_nutrition))
     SurfaceCard(modifier = Modifier.padding(horizontal = VytaSpacing.Screen).testTag(ProfileTags.NUTRITION_CARD)) {
         val plan = state.plan
         if (state.loaded && plan != null) {
@@ -413,7 +425,7 @@ private fun SwitchRow(
 
 @Composable
 internal fun NotificationsSection(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
-    GroupLabel(stringResource(R.string.profile_section_notifications))
+    ProfileGroupLabel(stringResource(R.string.profile_section_notifications))
     SurfaceCard(modifier = Modifier.padding(horizontal = VytaSpacing.Screen)) {
         NavRow(
             title = stringResource(R.string.profile_reminders_title),
@@ -488,7 +500,8 @@ private fun ThemeOption(
                 .clip(VytaShapes.Chip)
                 .background(if (isSelected) colors.accent else Color.Transparent)
                 .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = VytaSpacing.M, vertical = VytaSpacing.M)
+                // Narrow side padding: three equal cells on 360 dp, and "Системная" must not break inside the word.
+                .padding(horizontal = VytaSpacing.Xs, vertical = VytaSpacing.M)
                 .testTag(ProfileTags.theme(mode)),
     )
 }
@@ -507,7 +520,7 @@ internal fun DataSection(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit)
     val colors = VytaTheme.colors
     val enabled = state.loaded
     val fullCard = state.loaded && (state.sync is SyncSectionState.Failed || state.sync is SyncSectionState.Rejected)
-    GroupLabel(stringResource(R.string.profile_section_data))
+    ProfileGroupLabel(stringResource(R.string.profile_section_data))
     if (fullCard) SyncStatus(state, onEvent)
     SurfaceCard(modifier = Modifier.padding(horizontal = VytaSpacing.Screen)) {
         if (!fullCard) {

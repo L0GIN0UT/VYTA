@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,6 +60,7 @@ private val SoonDash = 1.dp
 private val RadioSize = 22.dp
 private val RadioDot = 10.dp
 private val RowMin = 56.dp
+private const val STACK_FONT_SCALE = 1.5f
 
 /**
  * A pushed settings screen: top bar with back, a scrolling body (so 200 % font never pushes anything off screen)
@@ -87,11 +90,12 @@ fun SettingsFrame(
                 Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = VytaSpacing.Screen),
+                    .padding(start = VytaSpacing.Screen, end = VytaSpacing.Screen, top = VytaSpacing.S),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
             content = content,
         )
         if (bottom != null) {
+            HorizontalDivider(color = VytaTheme.colors.dockLine)
             Column(
                 modifier =
                     Modifier
@@ -158,19 +162,27 @@ fun NavRow(
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
+        // At large fonts the title would break inside a word ("Администриров/ание"): the leading icon goes and the
+        // value / "скоро" tag drop under the title, so the text gets the whole row.
+        val stacked = LocalDensity.current.fontScale >= STACK_FONT_SCALE
+        if (icon != null && !stacked) {
             Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(IconSize))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MaterialTheme.typography.titleSmall, color = titleColor)
             if (hint != null) Text(text = hint, style = MaterialTheme.typography.bodySmall, color = colors.sec)
+            if (stacked) {
+                if (value != null) Text(text = value, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                if (soon) SoonTag(modifier = Modifier.padding(top = VytaSpacing.Xs))
+            }
         }
-        if (value != null) {
-            Text(text = value, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        if (!stacked) {
+            if (value != null) {
+                Text(text = value, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+            }
+            if (soon) SoonTag()
         }
-        if (soon) {
-            SoonTag()
-        } else if (chevron) {
+        if (!soon && chevron) {
             Icon(
                 painter = painterResource(R.drawable.ic_ph_caret_right),
                 contentDescription = null,

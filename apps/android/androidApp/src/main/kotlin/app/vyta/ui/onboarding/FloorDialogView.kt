@@ -18,6 +18,7 @@ import app.vyta.shared.presentation.onboarding.GoalChoice
 import app.vyta.shared.presentation.onboarding.OnboardingEvent
 import app.vyta.ui.components.VytaConfirmDialog
 import app.vyta.ui.components.VytaDialogAction
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -138,18 +139,21 @@ private fun sampleDialog(
 )
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun FloorSoftPreview() {
     VytaTheme { FloorDialogView(sampleDialog(hard = false)) {} }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun FloorHardPreview() {
     VytaTheme { FloorDialogView(sampleDialog(hard = true)) {} }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun FloorAboveTdeePreview() {
     VytaTheme { FloorDialogView(sampleDialog(hard = true, floorKgPerWeek = 0.1)) {} }

@@ -38,6 +38,7 @@ import app.vyta.shared.presentation.profile.ProfileUiState
 import app.vyta.shared.presentation.profile.SyncNotice
 import app.vyta.shared.presentation.profile.SyncSectionState
 import app.vyta.ui.components.VytaPrimaryButton
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaShapes
@@ -347,6 +348,7 @@ private fun SyncNotice.textRes(): Int =
 
 @Suppress("MagicNumber") // sample counts of the previews
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun SyncStatusPreview() {
     val age = LastSyncAge.Minutes(5)

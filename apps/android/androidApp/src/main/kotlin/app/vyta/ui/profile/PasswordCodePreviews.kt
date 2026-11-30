@@ -5,11 +5,13 @@ import app.vyta.shared.presentation.profile.ChangePasswordStep
 import app.vyta.shared.presentation.profile.CodeProblem
 import app.vyta.shared.presentation.profile.CodeState
 import app.vyta.shared.presentation.profile.PasswordFlow
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalTime
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepPreview() {
     VytaTheme {
@@ -24,6 +26,7 @@ private fun CodeStepPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepWrongPreview() {
     VytaTheme {
@@ -44,6 +47,7 @@ private fun CodeStepWrongPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepDeadPreview() {
     VytaTheme {
@@ -59,6 +63,7 @@ private fun CodeStepDeadPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepNetworkPreview() {
     VytaTheme {
@@ -74,6 +79,7 @@ private fun CodeStepNetworkPreview() {
 
 @Suppress("MagicNumber") // sample data of the previews
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepLockedPreview() {
     VytaTheme {
@@ -88,6 +94,7 @@ private fun CodeStepLockedPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepFailedPreview() {
     VytaTheme {
@@ -102,6 +109,7 @@ private fun CodeStepFailedPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepCheckingPreview() {
     VytaTheme {
