@@ -423,6 +423,41 @@ erDiagram
     }
 ```
 
+## Сервер: вес (есть, 4.6)
+
+Миграция `20261130_0010_weight_entries` ([docs/api/sync.md](../api/sync.md)). Одна строка на пользователя и локальный день; ключ — дата, поэтому tombstone оживает более новым взвешиванием (чистый LWW, как у `favorites`). CHECK зеркалят клиента.
+
+```mermaid
+erDiagram
+    users ||--o{ weight_entries : "владеет (по date)"
+
+    weight_entries {
+        uuid user_id PK
+        date date PK "не раньше 2000-01-01"
+        float8 weight_kg "30..300"
+        bigint created_at
+        bigint deleted_at "NULL или равен updated_at"
+        bigint updated_at
+        bigint server_seq "уникален в паре с user_id"
+        uuid last_op_id
+    }
+```
+
+### Вес на клиенте (синхронизируется)
+
+Схема версии 7 (`6.sqm`). Строки уходят в outbox как `weight_entry` (`entity_id = date`); `LocalDataGuard` стирает таблицу при выходе и при входе другого пользователя.
+
+```mermaid
+erDiagram
+    weight_entries {
+        text date PK "YYYY-MM-DD, одно взвешивание в день"
+        real weight_kg "30..300, шаг 0.1 задаёт LogWeight"
+        integer created_at
+        integer updated_at
+        integer deleted_at "NULL или равен updated_at"
+    }
+```
+
 ### Профиль и планы целей на клиенте (синхронизируются)
 
 Схема версии 5 (миграции `3.sqm`, `4.sqm`). Строки уходят в outbox как `profile` (`entity_id = self`) и `goal_plan` (`entity_id = valid_from`); `LocalDataGuard` стирает обе таблицы при выходе и при входе другого пользователя.

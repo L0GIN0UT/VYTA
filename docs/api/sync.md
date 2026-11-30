@@ -157,6 +157,7 @@
 | `meal_slot` | `key` (≤ 64) | `key`, `name` (≤ 100), `sort_order` (0…1 000 000), `default_minute` (0…1439), `hidden`, `updated_at` | нет (слот скрывается флагом `hidden`) |
 | `profile` | фиксированный `self` (одна строка на пользователя) | `sex` (`male`/`female`), `age_years` (18…100), `age_recorded_on` (`YYYY-MM-DD`), `height_cm` (120…230), `weight_kg` (30…300), `activity` (`sedentary`/`light`/`moderate`/`high`/`very_high`), `updated_at` | нет |
 | `goal_plan` | `valid_from` (`YYYY-MM-DD`) | `id`, `valid_from`, `goal_type` (`cut`/`maintain`/`gain`), `rate_kg_week` (−1,5…1,0; знак согласован с `goal_type`, для `maintain` ровно 0), `effective_rate_kg_week` (\|x\| ≤ 3,0), `protein_g_kg` (0…5], `fat_g_kg` (0…5], `bmr` (0…5000], `tdee` (0…12000], `kcal_target` (целое 1000…13500), `protein_g`, `fat_g`, `carb_g` (целые 0…2000), `below_floor_confirmed` (bool), `target_weight_kg`? (30…300; для `maintain` отсутствует), `created_at`, `updated_at` | нет |
+| `weight_entry` | `date` (`YYYY-MM-DD`) | `date` (2000-01-01 … сегодня + 2 дня, UTC), `weight_kg` (30…300, конечное), `created_at`, `updated_at`, `deleted_at`? | да (чистый LWW, как `favorite`) |
 
 Особенности:
 
@@ -167,8 +168,17 @@
 - **`profile`** — синглтон: `entity_id` всегда `self` (ключа в payload нет), строка на сервере — `user_profiles` с PK `user_id`. Любой другой `entity_id` — `entity_id_mismatch`.
 - **`goal_plan`** — история норм: ключ — дата `valid_from`, строка — `goal_plans` с PK `(user_id, valid_from)`; `id` (UUIDv7) — обычная колонка. Если два устройства создали план на один день с разными `id`, остаётся одна строка: победитель LWW `(updated_at, op_id)` вместе со своим `id`; проигравший получает `stale` с `current`, и клиент заменяет локальную строку (по `valid_from`) версией сервера. `entity_id` ≠ `valid_from` из payload — `entity_id_mismatch`.
 - У `profile` и `goal_plan` **нет tombstone**: `delete` отклоняется (`validation_error`, `detail: op_type`). Сервер никогда не строже клиента: границы выше — это ограничения правдоподобия (клиент их соблюдает при сохранении), а не рекомендации по питанию; согласованность `kcal ≈ 4Б + 9Ж + 4У` и `tdee ≥ bmr` не проверяется. Те же границы закреплены CHECK в таблицах.
+- **`weight_entry`** — взвешивание: одна строка на пользователя и **локальный день** (PK `(user_id, date)`, `entity_id` — дата). Второе взвешивание за день заменяет первое. Ключ — дата, а не `id`, поэтому tombstone не «липкий»: как у `favorite`, и `upsert`, и `delete` идут через обычный LWW `(updated_at, op_id)`, а более новое взвешивание того же дня оживляет удалённую строку (`deleted_at` сбрасывается, `created_at` первой записи сохраняется). `delete` несёт `weight_kg` и `created_at` строки и `deleted_at = updated_at`. Границы зеркалят клиента (`BodyProfile`), ограничения даты — те же, что у плана. Время суток не хранится: для тренда берётся один вес в день.
 - Новый монотонный `updated_at` для строки клиент выдаёт как `max(now, прежний + 1)`, чтобы повторное сохранение в ту же миллисекунду не проигрывало LWW.
 - При выходе из аккаунта клиент стирает локальные профиль и планы вместе с остальными синхронизируемыми данными и outbox; при повторном входе они возвращаются через `pull`. Значения здоровья (вес, рост, возраст) не попадают в логи сервера.
+
+## Вес и рекомендация нормы на клиенте
+
+- **Очередь.** `WeightRepository.upsert/delete` в одной транзакции пишут строку `weight_entries` и одну операцию outbox (`weight_entry`, `entity_id` — дата); запись того же веса в тот же день ничего не пишет. `updated_at` строго растёт (`max(now, прежний + 1)`), `created_at` первого взвешивания дня сохраняется.
+- **Миграция схемы 6 → 7** (`6.sqm`): пересобирает outbox с новым значением `entity` (порядок `seq`, статусы, `attempts`, `last_error` сохраняются) и создаёт пустую `weight_entries`; вес из онбординга остаётся в профиле и взвешиванием не становится.
+- **Применение pull.** `WeightEntryRowSpec` (ключ — дата). Конфликт — чистый LWW в обе стороны (`shouldApply`, как у избранного): сервер оживляет удалённый день более новым весом, значит и клиент не держится за свой tombstone. Строка вне границ (`PulledRowValidator.weightEntry`) пропускается и логируется.
+- **Выход** стирает `weight_entries` вместе с остальными синхронизируемыми данными; ключ `norm_suggestion_dismissed_on` в `app_meta` тоже удаляется.
+- **Рекомендация нормы** (`SuggestNorm`, [ADR-0014](../adr/0014-adaptive-tdee.md)) ничего не пишет и не синхронизируется: она считается на устройстве из синхронизированных веса, дневника и плана. Принятие создаёт обычный `goal_plan` (и обновляет профиль) через `ProfileRepository.save`, то есть теми же двумя операциями outbox, что и сохранение плана.
 
 ## Профиль и планы на клиенте
 

@@ -59,9 +59,25 @@ flowchart TD
     Macros --> Plan["Plan: BMR, TDEE, Δ, норма, БЖУ, предупреждения"]
 ```
 
-## Адаптивный TDEE, еженедельно (домен есть, 4.2a; запуск и UI — 4.6)
+## Адаптивный TDEE, еженедельно (домен есть, 4.2a; данные и запуск — 4.6, экраны — позже)
 
-`AdaptiveTdee.recompute`, тренд — `WeightTrend` (EMA с учётом пропусков).
+`AdaptiveTdee.recompute`, тренд — `WeightTrend` (EMA с учётом пропусков). Запускает `SuggestNorm` ([ADR-0014](../adr/0014-adaptive-tdee.md)): раз в неделю, окно заканчивается вчера; результат — предложение, которое принимает или отклоняет пользователь.
+
+```mermaid
+flowchart TD
+    Open(["SuggestNorm"]) --> HasPlan{"есть профиль и план?"}
+    HasPlan -- "нет" --> NoPlan["NoPlan"]
+    HasPlan -- "да" --> Due{"прошло 7 дней с начала плана<br/>или с последнего «Оставить»?"}
+    Due -- "нет" --> NotDue["NotDue(dueOn)"]
+    Due -- "да" --> Calc["AdaptiveTdee.recompute<br/>окно: 14 дней до вчера, BMR по тренду веса"]
+    Calc --> Res{"результат"}
+    Res -- "мало данных" --> Insuff["Insufficient(причина)"]
+    Res -- "норма не изменилась" --> Same["Unchanged"]
+    Res -- "иная норма" --> Prop["Proposal(NormSuggestion)"]
+    Prop --> Choice{"решение пользователя"}
+    Choice -- "принять" --> Save["AcceptNormSuggestion:<br/>новый goal_plan с сегодняшней даты<br/>через ProfileRepository.save"]
+    Choice -- "оставить" --> Dismiss["DismissNormSuggestion:<br/>следующая проверка через 7 дней"]
+```
 
 ```mermaid
 flowchart TD

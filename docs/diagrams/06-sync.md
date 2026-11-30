@@ -160,16 +160,16 @@ flowchart TD
     Own -- "нет" --> Clamp["Подрезать время,<br/>если больше now + 5 мин"]
     Clamp --> Row{"строка есть?"}
     Row -- "нет" --> Insert["Вставить (delete вставляет tombstone)<br/>applied"]
-    Row -- "да" --> Tomb{"строка — tombstone<br/>и это не favorite?"}
+    Row -- "да" --> Tomb{"строка — tombstone<br/>и это не favorite / weight_entry?"}
     Tomb -- "да" --> Stale["stale + current"]
-    Tomb -- "нет" --> Del{"op = delete<br/>и это не favorite?"}
+    Tomb -- "нет" --> Del{"op = delete<br/>и это не favorite / weight_entry?"}
     Del -- "да" --> DeleteWins["Delete-wins: tombstone<br/>updated_at = deleted_at = max(входящий, сохранённый)<br/>applied"]
     Del -- "нет" --> Lww{"(updated_at, op_id) больше<br/>сохранённой пары?"}
     Lww -- "да" --> Apply["Записать, server_seq + 1<br/>applied"]
     Lww -- "нет" --> Stale
 ```
 
-Избранное (`favorite`) — множество по `food_id`: и `upsert`, и `delete` проходят обычный LWW, поэтому tombstone избранного «оживает» более новым добавлением.
+Избранное (`favorite`) — множество по `food_id`, а взвешивание (`weight_entry`) — строка по дате: у обоих и `upsert`, и `delete` проходят обычный LWW, поэтому tombstone «оживает» более новым добавлением или взвешиванием того же дня.
 
 ## Продукты: статус и кэш каталога (клиент)
 
@@ -181,7 +181,7 @@ flowchart TD
 flowchart TD
     Change(["строка из pull или current"]) --> Ok{"проходит локальные CHECK?"}
     Ok -- "нет" --> Skip["Пропустить, в лог только entity и id,<br/>флаг pull_skipped"]
-    Ok -- "да" --> Fav{"entity = favorite?"}
+    Ok -- "да" --> Fav{"entity = favorite<br/>или weight_entry?"}
     Fav -- "нет" --> SrvTomb{"с сервера пришёл tombstone?"}
     SrvTomb -- "да" --> ApplyIt["Применить"]
     SrvTomb -- "нет" --> LocTomb{"локально tombstone и delete<br/>ещё ждёт в outbox (pending или parked)?"}
