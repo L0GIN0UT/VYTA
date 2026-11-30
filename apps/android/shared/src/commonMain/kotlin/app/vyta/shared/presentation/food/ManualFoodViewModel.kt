@@ -140,8 +140,8 @@ data class ManualFoodUiState(
     val saving: Boolean,
     /** Counts rejected saves, so the screen can move focus to the first wrong field every time, not only once. */
     val failedSaves: Int = 0,
-    /** The "offer to the shared catalog" switch; off by default: a new food is private (ADR-0013). */
-    val shareRequested: Boolean = false,
+    /** The "share with others" switch: on by default for a new food; the visible, explained switch is the consent. */
+    val shareRequested: Boolean = true,
     /** A draft to check against the pack: the form says so and unknown values are left empty. */
     val review: Boolean = false,
 ) {

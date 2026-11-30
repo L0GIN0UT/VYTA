@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -43,7 +42,8 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val ValueBoxWidth = 104.dp
-private val UnitColumnWidth = 34.dp
+/** Wide enough for "ккал" at 100 %; scaled with the font so every unit of the table has the same column. */
+private val UnitColumnWidth = 44.dp
 private val RowMinHeight = 52.dp
 private val ValueFontSize = 17.sp
 private val BoxBorder = 1.5.dp
@@ -113,7 +113,7 @@ private fun UnitText(unit: String) {
         unit,
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
-        modifier = Modifier.widthIn(min = UnitColumnWidth).padding(start = VytaSpacing.S),
+        modifier = Modifier.width(UnitColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(start = VytaSpacing.S),
         maxLines = 1,
         softWrap = false,
     )

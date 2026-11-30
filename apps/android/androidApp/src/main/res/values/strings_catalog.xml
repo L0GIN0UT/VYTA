@@ -4,7 +4,7 @@
   <string name="state_on">Включено</string>
   <string name="state_off">Выключено</string>
   <string name="share_switch_label">Поделиться с другими</string>
-  <string name="share_switch_helper">После проверки продукт смогут найти и другие. Выключите, если он нужен только вам.</string>
+  <string name="share_switch_helper">После проверки продукт смогут найти другие&#160;— это можно выключить внизу.</string>
 
   <string name="share_status_private">Только у вас</string>
   <string name="share_status_pending">На проверке</string>

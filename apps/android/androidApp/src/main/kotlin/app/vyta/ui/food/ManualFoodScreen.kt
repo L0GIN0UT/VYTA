@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -87,7 +88,8 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.vytaSpec
 
-private const val STACK_FONT_SCALE = 1.5f
+private const val STACK_FONT_SCALE = 1.3f
+private const val SIDE_BY_SIDE_MIN_WIDTH_DP = 400
 private const val GTIN_WIDTH_WEIGHT = 1.3f
 private const val NAME_MAX_LINES = 3
 private const val QUARTER_TURN = 90f
@@ -199,7 +201,10 @@ private fun IdentityFields(
     onEvent: (ManualFoodEvent) -> Unit,
     requesters: Map<ManualFoodField, FocusRequester>,
 ) {
-    val stacked = LocalDensity.current.fontScale >= STACK_FONT_SCALE
+    // Brand and barcode share a line only on a wide screen at a normal font: the 13 digits are never cut.
+    val stacked =
+        LocalConfiguration.current.screenWidthDp < SIDE_BY_SIDE_MIN_WIDTH_DP ||
+            LocalDensity.current.fontScale >= STACK_FONT_SCALE
     ManualField(
         state,
         ManualFoodField.NAME,
@@ -219,7 +224,6 @@ private fun IdentityFields(
             onEvent,
             requesters.getValue(ManualFoodField.BRAND),
             modifier = it,
-            placeholder = stringResource(R.string.manual_gtin_placeholder),
         )
     }
     val gtin: @Composable (Modifier) -> Unit = {
