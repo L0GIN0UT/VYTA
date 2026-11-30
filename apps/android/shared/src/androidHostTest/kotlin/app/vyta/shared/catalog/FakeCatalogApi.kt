@@ -9,8 +9,12 @@ internal class FakeCatalogApi : CatalogApi {
     val gtinCalls = mutableListOf<Pair<String, String?>>()
     val idsCalls = mutableListOf<List<String>>()
 
+    /** Runs while a code request is in flight (to simulate a sign-out or account switch meanwhile). */
+    var beforeAnswer: suspend () -> Unit = {}
+
     override suspend fun byGtin(gtin14: String, etag: String?): CatalogResult<GtinAnswer> {
         gtinCalls += gtin14 to etag
+        beforeAnswer()
         return gtinAnswers.removeFirstOrNull() ?: CatalogResult.Failure(CatalogError.Network)
     }
 

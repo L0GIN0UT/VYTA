@@ -71,6 +71,7 @@ class ProductCardSharingTest : DbTest() {
                 ToggleFavorite(env.foods),
                 messages,
                 SetCatalogSharing(env.foods, env.guard),
+                env.guard::ownerUserId,
             )
         backgroundScope.launch { vm.state.collect {} }
         runCurrent()
@@ -180,5 +181,18 @@ class ProductCardSharingTest : DbTest() {
             assertEquals(CardSource.OPEN_FOOD_FACTS, off.source)
             assertNull(off.sharing)
             assertEquals(CardSource.VYTA_CATALOG, viewModel("adm-1").ready().source)
+        }
+
+    @Test
+    fun aFoodOfAnotherOwnerIsNotOfferedForSharing() =
+        runTest {
+            env.guard.onLogin("user-1")
+            val theirs = food("Чужой")
+            env.foods.save(theirs.copy(createdBy = "user-2"), emptyList())
+
+            val ready = viewModel(theirs.id).ready()
+
+            assertNull(ready.sharing)
+            assertEquals(CardSource.VYTA_CATALOG, ready.source)
         }
 }

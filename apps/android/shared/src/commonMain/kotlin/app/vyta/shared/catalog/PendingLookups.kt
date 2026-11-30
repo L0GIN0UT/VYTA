@@ -1,6 +1,7 @@
 package app.vyta.shared.catalog
 
 import app.vyta.shared.common.AppClock
+import app.vyta.shared.db.OWNER_KEY
 import app.vyta.shared.db.Pending_lookups
 import app.vyta.shared.db.VytaDatabase
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,9 +33,15 @@ object PendingLookupPolicy {
 interface PendingLookupStore {
     /**
      * Remembers [gtin14] (idempotent), dropping expired rows and the oldest ones beyond the cap. The code is due at
-     * once: the first retry happens as soon as the network is back (or the background loop next looks).
+     * once, or at [notBeforeMillis] when the server asked to wait: the first retry happens as soon as the network is
+     * back (or the background loop next looks). Nothing is written when [ownerAtStart] is no longer the signed-in
+     * user: the previous account's code must not end up in the next account's queue.
      */
-    suspend fun defer(gtin14: String)
+    suspend fun defer(
+        gtin14: String,
+        ownerAtStart: String?,
+        notBeforeMillis: Long = 0L,
+    )
 
     /** When the next deferred code is due (epoch ms); null when none is waiting. */
     suspend fun nextDueAt(): Long?
@@ -62,12 +69,18 @@ class SqlDelightPendingLookupStore(
 ) : PendingLookupStore {
     private val queries get() = database.pendingLookupQueries
 
-    override suspend fun defer(gtin14: String) {
+    override suspend fun defer(
+        gtin14: String,
+        ownerAtStart: String?,
+        notBeforeMillis: Long,
+    ) {
         withContext(dispatcher) {
             database.transaction {
+                val owner = database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull()
+                if (owner != ownerAtStart) return@transaction
                 val now = clock.nowMillis()
                 queries.deleteExpiredPendingLookups(now - PendingLookupPolicy.TTL_MILLIS)
-                queries.insertPendingLookup(gtin14, now, now)
+                queries.insertPendingLookup(gtin14, now, maxOf(now, notBeforeMillis))
                 queries.deleteOldestPendingLookupsBeyond(PendingLookupPolicy.MAX_ROWS.toLong())
             }
         }

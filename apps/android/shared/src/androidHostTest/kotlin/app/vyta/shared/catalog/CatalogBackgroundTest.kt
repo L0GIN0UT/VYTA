@@ -52,7 +52,16 @@ class CatalogBackgroundTest : DbTest() {
 
     private fun TestScope.background(): Pair<LookupBarcode, CatalogBackground> {
         lateinit var background: CatalogBackground
-        val lookup = LookupBarcode(catalog, api, pending, env.clock, backgroundScope, env.guard) { background.nudge() }
+        val lookup =
+            LookupBarcode(
+                catalog,
+                api,
+                pending,
+                env.clock,
+                backgroundScope,
+                env.guard,
+                onDeferred = { background.nudge() },
+            )
         background =
             CatalogBackground(
                 ResolvePendingLookups(pending, lookup, catalog),
@@ -159,8 +168,75 @@ class CatalogBackgroundTest : DbTest() {
             assertEquals(1, signedOutCalls)
 
             // Signed out: a code that is due is not tried.
-            pending.defer(CODE)
+            pending.defer(CODE, null)
             pass(120_000)
             assertTrue(api.gtinCalls.isEmpty())
+        }
+
+    @Test
+    fun aRateLimitRestsTheWholeQueueForTheRequestedTime() =
+        runTest {
+            online.value = true
+            val (_, loop) = background()
+            pending.defer(CODE, null)
+            pending.defer("04006381333931", null)
+            loop.nudge()
+            api.gtinAnswers += CatalogResult.Failure(CatalogError.RateLimited(120))
+            runCurrent()
+            val first = api.gtinCalls.size
+
+            pass(100_000) // still inside the 120 s
+            assertEquals(first, api.gtinCalls.size)
+
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.NotFound)
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.NotFound)
+            pass(21_000)
+            assertTrue(api.gtinCalls.size > first)
+            assertEquals(0L, pending.count())
+        }
+
+    @Test
+    fun aScanThatWasRateLimitedKeepsItsCodeWaitingForTheRetryAfter() =
+        runTest {
+            val (lookup, _) = background()
+            api.gtinAnswers += CatalogResult.Failure(CatalogError.Unavailable(90))
+            assertEquals(BarcodeLookup.Deferred, lookup(CODE))
+            val due = pending.due(10)
+            assertEquals(0, due.size) // not due before the 90 s are over
+            assertEquals(env.clock.nowMillis() + 90_000, pending.nextDueAt())
+        }
+
+    @Test
+    fun aFailingQueueReadDoesNotEndTheLoop() =
+        runTest {
+            online.value = true
+            val flaky =
+                object : PendingLookupStore by pending {
+                    var failures = 1
+
+                    override suspend fun nextDueAt(): Long? {
+                        if (failures-- > 0) error("read failed")
+                        return pending.nextDueAt()
+                    }
+                }
+            val lookup = LookupBarcode(catalog, api, flaky, env.clock, backgroundScope, env.guard)
+            val background =
+                CatalogBackground(
+                    ResolvePendingLookups(flaky, lookup, catalog),
+                    HydrateCatalogFoods(catalog, api, env.clock, env.guard),
+                    PruneCatalogCache(catalog, env.clock),
+                    flaky,
+                    env.clock,
+                    logger,
+                    backgroundScope,
+                )
+            background.start(online, signedIn)
+            runCurrent()
+            assertEquals(listOf("catalog queue read failed: IllegalStateException"), warnings)
+
+            pending.defer(CODE, null)
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.NotFound)
+            pass(20_000)
+            assertEquals(0L, pending.count()) // the loop looked again after the failed read
         }
 }

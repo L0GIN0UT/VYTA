@@ -103,7 +103,7 @@ class CatalogReviewFixesTest : DbTest() {
             )
             // The food arrives by sync: the queue then settles the code without asking the catalog.
             env.saveFood(ManualFoodInput(name = "Свой", per100 = PER100, gtin = "4601000000012")).successOrFail()
-            assertEquals(1, ResolvePendingLookups(pending, lookup(this), catalog)())
+            assertEquals(1, ResolvePendingLookups(pending, lookup(this), catalog)().settled)
             assertEquals(1, api.gtinCalls.size)
         }
 
@@ -204,11 +204,11 @@ class CatalogReviewFixesTest : DbTest() {
     @Test
     fun aRefusedSessionKeepsTheCodesAndStopsTheRun() =
         runTest {
-            pending.defer(CODE)
-            pending.defer(OTHER_CODE)
+            pending.defer(CODE, null)
+            pending.defer(OTHER_CODE, null)
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Unauthorized)
 
-            assertEquals(0, ResolvePendingLookups(pending, lookup(this), catalog)())
+            assertEquals(0, ResolvePendingLookups(pending, lookup(this), catalog)().settled)
 
             assertEquals(2L, pending.count())
             assertEquals(1, api.gtinCalls.size)
@@ -225,11 +225,11 @@ class CatalogReviewFixesTest : DbTest() {
     @Test
     fun noNetworkStopsTheRunAfterTheFirstFailure() =
         runTest {
-            pending.defer(CODE)
-            pending.defer(OTHER_CODE)
+            pending.defer(CODE, null)
+            pending.defer(OTHER_CODE, null)
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Network)
 
-            ResolvePendingLookups(pending, lookup(this), catalog)()
+            ResolvePendingLookups(pending, lookup(this), catalog)().settled
 
             assertEquals(1, api.gtinCalls.size)
         }
@@ -244,5 +244,56 @@ class CatalogReviewFixesTest : DbTest() {
             api.gtinAnswers += CatalogResult.Success(GtinAnswer.NotFound)
             lookup(CODE)
             assertEquals(2, api.gtinCalls.size)
+        }
+
+    // ---- L4: the previous account's code is never written into the next account's queue ----
+
+    @Test
+    fun aCodeScannedBeforeAnAccountSwitchIsNotQueuedForTheNewAccount() =
+        runTest {
+            env.guard.onLogin("user-1")
+            api.gtinAnswers += CatalogResult.Failure(CatalogError.Network)
+            api.beforeAnswer = { env.guard.onLogin("user-2") } // the account changes while the request is in flight
+
+            assertEquals(BarcodeLookup.Failed, lookup(this)(CODE))
+
+            assertEquals(0L, pending.count())
+        }
+
+    // ---- L5: an own food scanned before sync asks for a pull and counts no attempt ----
+
+    @Test
+    fun anOwnFoodNotSyncedYetAsksForAPullAndCountsNoAttempt() =
+        runTest {
+            var pulls = 0
+            val lookup = LookupBarcode(catalog, api, pending, env.clock, this, env.guard, requestPull = { pulls++ })
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.Found(dto(owned = true), "W/\"1\""))
+            assertEquals(BarcodeLookup.Deferred, lookup(CODE))
+            assertEquals(1, pulls)
+
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.Found(dto(owned = true), "W/\"1\""))
+            ResolvePendingLookups(pending, lookup, catalog)()
+
+            assertEquals(2, pulls)
+            assertEquals(
+                listOf(0),
+                env.database.pendingLookupQueries.selectAllPendingLookups().executeAsList().map {
+                    it.attempts.toInt()
+                },
+            )
+        }
+
+    // ---- L8: a code that now belongs to another food retires the old copy ----
+
+    @Test
+    fun aCodeThatNowBelongsToAnotherFoodRetiresTheOldCopy() =
+        runTest {
+            catalog.store(dto(id = "old"), "W/\"1\"")
+            env.clock.millis += 61_000
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.Found(dto(id = "new"), "W/\"2\""))
+            lookup(this)(CODE)
+            advanceUntilIdle()
+            assertNull(env.foods.get("old"))
+            assertEquals("new", catalog.cachedByGtin14(CODE)?.id)
         }
 }

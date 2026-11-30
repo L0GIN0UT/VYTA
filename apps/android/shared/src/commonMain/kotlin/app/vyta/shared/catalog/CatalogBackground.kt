@@ -27,49 +27,68 @@ class ResolvePendingLookups(
     private val lookup: LookupBarcode,
     private val catalog: CatalogRepository,
 ) {
-    /** Returns how many codes were settled. Stops early when the server asks to slow down or the network is gone. */
-    suspend operator fun invoke(): Int {
+    /**
+     * How many codes were settled and whether the whole queue must rest. The run stops at the first sign that the
+     * server (or the network, or the session) cannot be asked now: the next codes would meet the same answer.
+     */
+    data class Outcome(
+        val settled: Int,
+        /** How long no request should be made (the server's `Retry-After`, or a base delay); null: no need to rest. */
+        val pauseMillis: Long?,
+    )
+
+    suspend operator fun invoke(): Outcome {
         pending.expire()
         var settled = 0
         for (row in pending.due(BATCH)) {
-            when (step(row)) {
-                Step.SETTLED -> settled++
-                Step.KEPT -> Unit
-                Step.STOP -> break
-            }
+            val step = step(row)
+            if (step.settled) settled++
+            if (step.stop) return Outcome(settled, step.pauseMillis)
         }
-        return settled
+        return Outcome(settled, null)
     }
 
-    private enum class Step { SETTLED, KEPT, STOP }
+    private class Step(
+        val settled: Boolean = false,
+        val stop: Boolean = false,
+        val pauseMillis: Long? = null,
+    )
 
     private suspend fun step(row: PendingLookup): Step {
         // The food may have arrived by sync meanwhile (an own food the catalog reported as owned).
         if (catalog.ownByGtin14(row.gtin14) != null) {
             pending.resolved(row.gtin14)
-            return Step.SETTLED
+            return Step(settled = true)
         }
         return when (val remote = lookup.fetchRemote(row.gtin14)) {
             is RemoteLookup.Retry -> {
-                pending.failed(row.gtin14, remote.retryAfterSeconds.secondsToMillis())
-                // No network: the next codes would fail the same way, and each failure costs an attempt.
-                if (remote.offline) Step.STOP else Step.KEPT
+                val wait = remote.retryAfterSeconds.secondsToMillis()
+                pending.failed(row.gtin14, wait)
+                // Server trouble or no network: the next codes would fail the same way, and each costs an attempt.
+                Step(stop = true, pauseMillis = wait ?: if (remote.offline) OFFLINE_REST_MILLIS else BASE_REST_MILLIS)
+            }
+
+            RemoteLookup.OwnFoodNotSynced -> {
+                // The pull was asked for; no attempt is counted, and the code is looked at again later.
+                pending.postpone(row.gtin14, BASE_REST_MILLIS)
+                Step()
             }
 
             RemoteLookup.SessionNotReady -> {
-                // The token was refused: keep the code (no attempt counted) and stop; a later run retries it.
-                pending.postpone(row.gtin14, PendingLookupPolicy.BASE_DELAY_MILLIS)
-                Step.STOP
+                // The token was refused: keep the code (no attempt counted) and rest.
+                pending.postpone(row.gtin14, BASE_REST_MILLIS)
+                Step(stop = true, pauseMillis = BASE_REST_MILLIS)
             }
 
             is RemoteLookup.Done -> {
                 val result = remote.result
                 if (result is BarcodeLookup.RateLimited) {
-                    pending.failed(row.gtin14, result.retryAfterSeconds.secondsToMillis())
-                    Step.STOP
+                    val wait = result.retryAfterSeconds.secondsToMillis()
+                    pending.failed(row.gtin14, wait)
+                    Step(stop = true, pauseMillis = wait ?: BASE_REST_MILLIS)
                 } else {
                     pending.resolved(row.gtin14)
-                    Step.SETTLED
+                    Step(settled = true)
                 }
             }
         }
@@ -77,6 +96,8 @@ class ResolvePendingLookups(
 
     private companion object {
         const val BATCH = PendingLookupPolicy.MAX_ROWS
+        const val BASE_REST_MILLIS = PendingLookupPolicy.BASE_DELAY_MILLIS
+        const val OFFLINE_REST_MILLIS = 15_000L
     }
 }
 
@@ -159,6 +180,9 @@ class CatalogBackground(
     private val lock = Mutex()
     private val nudges = MutableStateFlow(0)
 
+    /** No request to the catalog before this time (epoch ms): one pause for the whole queue, not one per code. */
+    private var pausedUntil = 0L
+
     /** Looks at the queue soon (a code was just stored for later). */
     fun nudge() {
         nudges.update { it + 1 }
@@ -181,14 +205,30 @@ class CatalogBackground(
 
     private suspend fun loopWhileActive() {
         while (true) {
-            runSafely {
-                resolve()
-                hydrate()
+            if (clock.nowMillis() >= pausedUntil) {
+                runSafely {
+                    val outcome = resolve()
+                    outcome.pauseMillis?.let { pausedUntil = maxOf(pausedUntil, clock.nowMillis() + it) }
+                    // While the catalog is resting, the other requests rest with it.
+                    if (outcome.pauseMillis == null) hydrate()
+                }
             }
-            val next = pending.nextDueAt() ?: return
-            delay((next - clock.nowMillis()).coerceAtLeast(MIN_LOOP_DELAY_MILLIS))
+            val next = nextDueOrSoon() ?: return
+            delay((maxOf(next, pausedUntil) - clock.nowMillis()).coerceAtLeast(MIN_LOOP_DELAY_MILLIS))
         }
     }
+
+    /** When the queue should be looked at next; a failing read only means "soon", it never ends the loop. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun nextDueOrSoon(): Long? =
+        try {
+            pending.nextDueAt()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("catalog queue read failed: ${e::class.simpleName}")
+            clock.nowMillis() + QUEUE_READ_RETRY_MILLIS
+        }
 
     @Suppress("TooGenericExceptionCaught") // one failing run must not stop the background work
     private suspend fun runSafely(block: suspend () -> Any?) {
@@ -203,5 +243,6 @@ class CatalogBackground(
 
     private companion object {
         const val MIN_LOOP_DELAY_MILLIS = 1_000L
+        const val QUEUE_READ_RETRY_MILLIS = 15_000L
     }
 }

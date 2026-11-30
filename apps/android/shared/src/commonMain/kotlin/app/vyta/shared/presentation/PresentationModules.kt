@@ -7,6 +7,7 @@ import app.vyta.shared.account.KtorAccountPasswordApi
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.catalog.RemoteFoodSearch
+import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.LoadCardItem
 import app.vyta.shared.food.ObserveDayBudget
@@ -86,6 +87,7 @@ val foodUiModule =
                 get(),
                 get(),
                 get<SetCatalogSharing>(),
+                get<LocalDataGuard>()::ownerUserId,
             )
         }
         viewModel { params -> ManualFoodViewModel(params.get(), get(), get(), get()) }

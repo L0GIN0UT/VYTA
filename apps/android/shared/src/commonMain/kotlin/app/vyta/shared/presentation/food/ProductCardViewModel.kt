@@ -256,7 +256,10 @@ class ProductCardViewModel(
     private val messages: UserMessages,
     /** Null hides the sharing actions. */
     private val setSharing: SetCatalogSharing? = null,
+    /** The signed-in owner of the local data: a food is "own" only when it belongs to them. */
+    private val ownerOf: suspend () -> String? = { null },
 ) : ViewModel() {
+    private var owner: String? = null
     private val input = MutableStateFlow(CardInput())
     private val loaded = MutableStateFlow<Loaded>(Loaded.Loading)
     private val effectChannel = Channel<ProductCardEffect>(Channel.BUFFERED)
@@ -276,6 +279,7 @@ class ProductCardViewModel(
     /** Reads the item; of two reads in flight only the one started last is shown. A failure is shown, not hidden. */
     private suspend fun load() {
         val version = ++loadVersion
+        owner = ownerOf()
         val next =
             when (val result = loadItem(args.itemId)) {
                 is DomainResult.Success -> Loaded.Found(result.value)
@@ -333,7 +337,7 @@ class ProductCardViewModel(
         }
     }
 
-    private fun ownFood(): Food? = (foundItem() as? CardItem.OfFood)?.food?.takeIf { it.isOwn() }
+    private fun ownFood(): Food? = (foundItem() as? CardItem.OfFood)?.food?.takeIf { it.isOwnedBy(owner) }
 
     /** Taking back an approved food asks first; withdrawing a request on review does not. */
     private fun withdrawRequested() {
@@ -476,14 +480,14 @@ class ProductCardViewModel(
             detailsExpanded = showDetails != cardInput.detailsToggled,
             saving = cardInput.saving,
             error = cardInput.error,
-            source = (item as? CardItem.OfFood)?.food?.cardSource(),
+            source = (item as? CardItem.OfFood)?.food?.cardSource(owner),
             sharing = sharingOf(item, context.unsent),
             sharingDialog = cardInput.sharingDialog,
         )
     }
 
     private fun sharingOf(item: CardItem, unsent: Boolean): SharingState? {
-        val food = (item as? CardItem.OfFood)?.food?.takeIf { it.isOwn() && setSharing != null } ?: return null
+        val food = (item as? CardItem.OfFood)?.food?.takeIf { it.isOwnedBy(owner) && setSharing != null } ?: return null
         val action =
             when (food.status) {
                 FoodStatus.PRIVATE -> ShareAction.OFFER
@@ -523,12 +527,9 @@ class ProductCardViewModel(
     }
 }
 
-/** The user's own food (not a cached copy of someone else's). */
-private fun Food.isOwn(): Boolean = isUserMade
-
-private fun Food.cardSource(): CardSource =
+private fun Food.cardSource(owner: String?): CardSource =
     when {
-        isOwn() -> CardSource.OWN
+        isOwnedBy(owner) -> CardSource.OWN
         source == FoodSource.OFF -> CardSource.OPEN_FOOD_FACTS
         else -> CardSource.VYTA_CATALOG
     }

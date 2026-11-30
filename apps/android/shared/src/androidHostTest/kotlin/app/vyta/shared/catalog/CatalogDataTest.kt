@@ -121,7 +121,7 @@ class CatalogDataTest : DbTest() {
     fun signOutWipesTheCacheAndThePendingLookups() =
         runTest {
             catalog.store(dto(), null)
-            pending.defer(CODE)
+            pending.defer(CODE, null)
             env.guard.onLogin("user-1")
             env.guard.onLogout()
             assertEquals(
@@ -196,12 +196,12 @@ class CatalogDataTest : DbTest() {
     @Test
     fun deferringIsIdempotentCappedAndExpires() =
         runTest {
-            pending.defer(CODE)
-            pending.defer(CODE)
+            pending.defer(CODE, null)
+            pending.defer(CODE, null)
             assertEquals(1L, pending.count())
             repeat(PendingLookupPolicy.MAX_ROWS + 5) { i ->
                 env.clock.millis += 1
-                pending.defer("%014d".format(i))
+                pending.defer("%014d".format(i), null)
             }
             assertEquals(PendingLookupPolicy.MAX_ROWS.toLong(), pending.count())
             env.clock.millis += PendingLookupPolicy.TTL_MILLIS + 1
@@ -215,7 +215,7 @@ class CatalogDataTest : DbTest() {
             assertEquals(60_000L, PendingLookupPolicy.delayAfter(1))
             assertEquals(120_000L, PendingLookupPolicy.delayAfter(2))
             assertEquals(PendingLookupPolicy.MAX_DELAY_MILLIS, PendingLookupPolicy.delayAfter(30))
-            pending.defer(CODE)
+            pending.defer(CODE, null)
             repeat(PendingLookupPolicy.MAX_ATTEMPTS - 1) {
                 pending.failed(CODE)
                 assertEquals(1L, pending.count())
@@ -326,7 +326,7 @@ class CatalogDataTest : DbTest() {
             lookup(CODE)
             env.clock.millis += 61_000
             api.gtinAnswers += found()
-            assertEquals(1, ResolvePendingLookups(pending, lookup, catalog)())
+            assertEquals(1, ResolvePendingLookups(pending, lookup, catalog)().settled)
             assertEquals(0L, pending.count())
             assertEquals("cat-1", catalog.cachedByGtin14(CODE)?.id)
         }
@@ -340,7 +340,7 @@ class CatalogDataTest : DbTest() {
             lookup("04006381333931")
             env.clock.millis += 61_000
             api.gtinAnswers += CatalogResult.Failure(CatalogError.RateLimited(120))
-            assertEquals(0, ResolvePendingLookups(pending, lookup, catalog)())
+            assertEquals(0, ResolvePendingLookups(pending, lookup, catalog)().settled)
             assertEquals(1, api.gtinCalls.size - 2) // the run stopped after the first 429
             assertEquals(listOf(CODE), pending.due(10).map { it.gtin14 }) // the first one tried backs off
         }

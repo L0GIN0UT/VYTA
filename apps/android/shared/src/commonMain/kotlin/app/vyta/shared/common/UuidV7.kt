@@ -1,5 +1,7 @@
 package app.vyta.shared.common
 
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -11,28 +13,39 @@ fun interface IdGenerator {
 /**
  * UUIDv7 (RFC 9562) stamped with the injected clock. Ids are monotonic: those made in the same millisecond (or after
  * the clock went backwards) are ordered by a 12-bit counter in the `rand_a` field, so the order of operations is kept
- * even where the server clamps timestamps and has to break a tie by op id. Meant for one writer at a time (ids are made
- * inside database transactions, which are serial).
+ * even where the server clamps timestamps and has to break a tie by op id. Safe to call from several threads: the
+ * (millisecond, counter) pair is one atomic value advanced by compare-and-set, so no two ids share it.
  */
-@OptIn(ExperimentalUuidApi::class)
+@OptIn(ExperimentalUuidApi::class, ExperimentalAtomicApi::class)
 class UuidV7Generator(
     private val clock: AppClock,
 ) : IdGenerator {
-    private var lastMillis = -1L
-    private var counter = 0
+    /** `millis shl COUNTER_BITS or counter` of the last id handed out. */
+    private val last = AtomicLong(0L)
 
     override fun newId(): String {
-        var millis = maxOf(clock.nowMillis(), lastMillis)
-        if (millis == lastMillis) {
-            counter++
-            if (counter > MAX_COUNTER) {
-                millis++
-                counter = 0
+        while (true) {
+            val previous = last.load()
+            val previousMillis = previous shr COUNTER_BITS
+            val previousCounter = (previous and COUNTER_MASK).toInt()
+            val now = maxOf(clock.nowMillis(), previousMillis)
+            val (millis, counter) =
+                when {
+                    now > previousMillis -> now to 0
+                    previousCounter < MAX_COUNTER -> previousMillis to previousCounter + 1
+                    else -> (previousMillis + 1) to 0 // 4096 ids in one millisecond: borrow the next one
+                }
+            if (last.compareAndSet(
+                    previous,
+                    (millis shl COUNTER_BITS) or counter.toLong(),
+                )
+            ) {
+                return build(millis, counter)
             }
-        } else {
-            counter = 0
         }
-        lastMillis = millis
+    }
+
+    private fun build(millis: Long, counter: Int): String {
         val bytes = Uuid.random().toByteArray()
         for (i in 0 until TIMESTAMP_BYTES) bytes[i] = (millis shr (BITS_PER_BYTE * (TIMESTAMP_BYTES - 1 - i))).toByte()
         bytes[VERSION_BYTE] = (VERSION_7 or (counter shr BITS_PER_BYTE)).toByte()
@@ -44,6 +57,8 @@ class UuidV7Generator(
     private companion object {
         const val TIMESTAMP_BYTES = 6
         const val BITS_PER_BYTE = 8
+        const val COUNTER_BITS = 12
+        const val COUNTER_MASK = 0xFFFL
         const val VERSION_BYTE = 6
         const val COUNTER_BYTE = 7
         const val VARIANT_BYTE = 8

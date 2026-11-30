@@ -3,6 +3,7 @@ package app.vyta.shared.catalog
 import app.vyta.shared.DbDispatcher
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.sync.AppScope
+import app.vyta.shared.sync.SyncScheduler
 import io.ktor.client.HttpClient
 import org.koin.dsl.module
 
@@ -15,7 +16,16 @@ val catalogModule =
         single { RemoteFoodSearch(get(), get(), get(), get()) }
         single {
             // The background loop is looked up lazily: it needs this very lookup (through the retry of codes).
-            LookupBarcode(get(), get(), get(), get(), get(AppScope), get()) { get<CatalogBackground>().nudge() }
+            LookupBarcode(
+                get(),
+                get(),
+                get(),
+                get(),
+                get(AppScope),
+                get(),
+                onDeferred = { get<CatalogBackground>().nudge() },
+                requestPull = { get<SyncScheduler>().requestSync() },
+            )
         }
         factory { ResolvePendingLookups(get(), get(), get()) }
         factory { HydrateCatalogFoods(get(), get(), get(), get()) }

@@ -5,6 +5,7 @@ import app.vyta.shared.common.AppClock
 import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.food.Food
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -52,6 +53,9 @@ internal sealed interface RemoteLookup {
 
     /** The session is not usable right now (token refused): the code must be kept, never dropped. */
     data object SessionNotReady : RemoteLookup
+
+    /** The code is the user's own food, which sync has not delivered yet: a pull was asked for. */
+    data object OwnFoodNotSynced : RemoteLookup
 }
 
 private const val MEMO_MILLIS = 60_000L
@@ -80,6 +84,8 @@ class LookupBarcode(
     private val guard: LocalDataGuard,
     /** Called when a code was stored for later, so the background loop looks at it soon. */
     private val onDeferred: () -> Unit = {},
+    /** Asks for a sync pull: the catalog reported a food as the user's own that is not on this phone yet. */
+    private val requestPull: () -> Unit = {},
 ) {
     private val memoLock = Mutex()
     private val memo = LinkedHashMap<String, Pair<Long, BarcodeLookup>>()
@@ -89,7 +95,8 @@ class LookupBarcode(
         if (!isGtin14(gtin14)) {
             BarcodeLookup.Failed
         } else {
-            local(gtin14) ?: recall(gtin14) ?: remote(gtin14)
+            val owner = guard.ownerUserId()
+            local(gtin14) ?: recall(gtin14) ?: remote(gtin14, owner)
         }
 
     /** Forgets remembered answers and stops background checks (sign-out, another account). */
@@ -112,7 +119,7 @@ class LookupBarcode(
         }
     }
 
-    private suspend fun remote(gtin14: String): BarcodeLookup =
+    private suspend fun remote(gtin14: String, owner: String?): BarcodeLookup =
         when (val remote = fetchRemote(gtin14)) {
             is RemoteLookup.Done -> {
                 remember(gtin14, remote.result)
@@ -120,7 +127,12 @@ class LookupBarcode(
             }
 
             is RemoteLookup.Retry -> {
-                defer(gtin14)
+                val notBefore = remote.retryAfterSeconds.secondsToMillis()?.let { clock.nowMillis() + it } ?: 0L
+                defer(gtin14, owner, notBefore)
+            }
+
+            RemoteLookup.OwnFoodNotSynced -> {
+                defer(gtin14, owner, 0L)
             }
 
             RemoteLookup.SessionNotReady -> {
@@ -128,8 +140,14 @@ class LookupBarcode(
             }
         }
 
-    private suspend fun defer(gtin14: String): BarcodeLookup {
-        pending.defer(gtin14)
+    private suspend fun defer(
+        gtin14: String,
+        owner: String?,
+        notBeforeMillis: Long,
+    ): BarcodeLookup {
+        // A sign-out or account switch while the request was in flight: nothing is written for the old account.
+        if (guard.ownerUserId() != owner) return BarcodeLookup.Failed
+        pending.defer(gtin14, owner, notBeforeMillis)
         onDeferred()
         return BarcodeLookup.Deferred
     }
@@ -146,11 +164,20 @@ class LookupBarcode(
     private suspend fun answer(answer: GtinAnswer, owner: String?): RemoteLookup =
         when (answer) {
             is GtinAnswer.Found -> {
-                // An own food is not cached (it arrives by sync); a stale session's answer is dropped. Either way the
-                // code stays in the queue until the food is local.
-                catalog.cache(answer.food, answer.etag, owner)?.let {
-                    RemoteLookup.Done(BarcodeLookup.Found(it, FoundVia.CATALOG))
-                } ?: RemoteLookup.Retry(null)
+                when {
+                    // An own food is not cached (it arrives by sync): ask for a pull, keep the code, count no attempt.
+                    answer.food.owned -> {
+                        requestPull()
+                        RemoteLookup.OwnFoodNotSynced
+                    }
+
+                    // A stale session's answer is dropped.
+                    else -> {
+                        catalog.cache(answer.food, answer.etag, owner)?.let {
+                            RemoteLookup.Done(BarcodeLookup.Found(it, FoundVia.CATALOG))
+                        } ?: RemoteLookup.Retry(null)
+                    }
+                }
             }
 
             is GtinAnswer.NeedsReview -> {
@@ -174,9 +201,11 @@ class LookupBarcode(
     private suspend fun revalidateInBackground(gtin14: String, cached: Food) {
         val recentlyChecked = cached.cachedAt?.let { clock.nowMillis() - it < MEMO_MILLIS } == true
         if (recentlyChecked) return
-        val job = scope.launch { revalidate(gtin14, cached) }
+        // Registered before it starts, so a sign-out right now can still cancel it.
+        val job = scope.launch(start = CoroutineStart.LAZY) { revalidate(gtin14, cached) }
         memoLock.withLock { revalidations += job }
         job.invokeOnCompletion { scope.launch { memoLock.withLock { revalidations -= job } } }
+        job.start()
     }
 
     private suspend fun revalidate(gtin14: String, cached: Food) {
@@ -184,15 +213,25 @@ class LookupBarcode(
         when (val response = api.byGtin(gtin14, cached.catalogEtag)) {
             is CatalogResult.Success -> {
                 when (val answer = response.value) {
-                    GtinAnswer.NotModified -> catalog.touch(cached.id)
+                    GtinAnswer.NotModified -> {
+                        catalog.touch(cached.id)
+                    }
 
-                    is GtinAnswer.Found -> catalog.cache(answer.food, answer.etag, owner)
+                    is GtinAnswer.Found -> {
+                        // The code now belongs to another food: the old copy must not keep answering for it.
+                        if (answer.food.id != cached.id) catalog.retire(cached.id)
+                        catalog.cache(answer.food, answer.etag, owner)
+                    }
 
                     // The catalog no longer has it (withdrawn or hidden): the copy goes, or stays only for the
                     // entries and recipes that already use it.
-                    GtinAnswer.NotFound -> catalog.retire(cached.id)
+                    GtinAnswer.NotFound -> {
+                        catalog.retire(cached.id)
+                    }
 
-                    is GtinAnswer.NeedsReview -> Unit
+                    is GtinAnswer.NeedsReview -> {
+                        Unit
+                    }
                 }
             }
 
