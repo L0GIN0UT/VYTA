@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -100,6 +101,23 @@ class VytaStepperTest {
         listOf(LESS, MORE).forEach {
             compose.onNodeWithContentDescription(it).assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
         }
+    }
+
+    @Test
+    fun focusingTheValueDoesNotMoveItsBoxOrItsDigits() {
+        stepper(withTyping = true)
+        val idle = compose.onNodeWithContentDescription(LABEL).getBoundsInRoot()
+
+        compose.onNodeWithContentDescription(LABEL).performClick()
+        compose.waitForIdle()
+        val focused = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+        compose.onNode(hasSetTextAction()).performTextReplacement("81,5")
+        val typing = compose.onNode(hasSetTextAction()).getBoundsInRoot()
+
+        assertEquals(idle.top, focused.top, "the box keeps its top when focused")
+        assertEquals(idle.bottom - idle.top, focused.bottom - focused.top, "the box keeps its height when focused")
+        assertEquals(focused.top, typing.top, "typing does not move the box")
+        assertEquals(focused.bottom - focused.top, typing.bottom - typing.top, "typing does not change the height")
     }
 
     @Test
