@@ -4,8 +4,10 @@ import android.content.Context
 import android.os.Looper
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
@@ -20,8 +23,14 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import app.vyta.R
 import app.vyta.shared.common.DomainResult
+import app.vyta.shared.diary.AddDiaryEntry
+import app.vyta.shared.diary.AddEntryRequest
+import app.vyta.shared.diary.DefaultMealSlot
 import app.vyta.shared.diary.DiaryRepository
+import app.vyta.shared.diary.EntryTarget
 import app.vyta.shared.diary.MealSlotKeys
+import app.vyta.shared.diary.MealSlotRepository
+import app.vyta.shared.diary.Portion
 import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.ManualFoodInput
 import app.vyta.shared.food.Nutrients
@@ -32,6 +41,7 @@ import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.testing.TestApp
 import app.vyta.ui.VytaApp
+import app.vyta.ui.diary.DiaryTags
 import app.vyta.ui.nav.DiaryRoute
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.theme.VytaTheme
@@ -248,6 +258,40 @@ class FoodLoggingJourneyTest {
         val food = runBlocking { TestApp.get<FoodRepository>().get(assertNotNull(entry.foodId)) }
         assertEquals("пудинг чиа", food?.name)
         assertEquals(335.0, food?.per100?.kcal)
+    }
+
+    @Test
+    fun aMealThatAlreadyHasFoodTakesAnotherPortionInTwoTaps() {
+        val oats = seed("Овсянка", Nutrients(370.0, 13.0, 7.0, 60.0))
+        TestApp.savePlan()
+        runBlocking {
+            TestApp.get<MealSlotRepository>().ensureDefaults()
+            TestApp.get<AddDiaryEntry>()(
+                AddEntryRequest(date, MealSlotKeys.BREAKFAST, EntryTarget.OfFood(oats.id), Portion.Grams(250.0)),
+            )
+        }
+        // The "+" of the filled breakfast (1) opens the search for that meal (not for lunch, the meal of the clock);
+        // the "+" of the recent row (2) logs the last portion again; the empty search already suggests it.
+        val breakfastName = DefaultMealSlot.defaults.first { it.key == MealSlotKeys.BREAKFAST }.name
+        // The cards are below the fold of the small test screen: the list scrolls them into view first.
+        compose.onNodeWithTag(DiaryTags.FEED).performScrollToNode(hasTestTag(DiaryTags.add(MealSlotKeys.BREAKFAST)))
+        taps++
+        compose
+            .onNode(
+                hasContentDescription(text(R.string.diary_meal_add_description, breakfastName)) and hasClickAction(),
+            ).performClick()
+        waitForTag(FoodTags.QUICK_ADD)
+        tap(FoodTags.QUICK_ADD)
+        // The search stays open with an "Отменить" snackbar, so the next food can be added at once.
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            settle()
+            entries().size == 2
+        }
+
+        assertTrue(taps <= MAX_TAPS, "took $taps taps")
+        val logged = entries()
+        assertEquals(listOf(MealSlotKeys.BREAKFAST, MealSlotKeys.BREAKFAST), logged.map { it.mealSlot })
+        assertEquals(listOf(250.0, 250.0), logged.map { it.grams })
     }
 
     @Test
