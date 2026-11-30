@@ -14,7 +14,7 @@
 
 | Метод и путь | Назначение | Успех | Ошибки |
 |---|---|---|---|
-| `GET /v1/admin/foods?status=&source=&limit=&cursor=` | очередь; `status` по умолчанию `pending`, `source` — `off`/`user`/`admin`, `limit` 1..100 (50) | `200 { items, next_cursor }` | `422 validation_error`, `422 invalid_cursor` |
+| `GET /v1/admin/foods?status=&source=&limit=&cursor=` | очередь; `status` по умолчанию `pending`, `source` — `off`/`user`/`admin`/`reference`, `limit` 1..100 (50) | `200 { items, next_cursor }` | `422 validation_error`, `422 invalid_cursor` |
 | `GET /v1/admin/foods/{id}` | один продукт | `200 AdminFood` | `404 food_not_found` (в том числе для неверного формата id) |
 | `POST /v1/admin/foods/{id}/approve` | одобрить | `200 AdminFood` | `404`, `409 moderation_conflict`, `422 moderation_invalid` |
 | `POST /v1/admin/foods/{id}/reject` | отклонить | `200 AdminFood` | `404`, `409 moderation_conflict` |

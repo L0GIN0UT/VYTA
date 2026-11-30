@@ -132,9 +132,11 @@ erDiagram
         text gtin
         text name
         float8 kcal "на 100 г"
-        enum source "off, user, admin"
+        enum source "off, user, admin, reference"
         enum status "private, pending, approved, rejected, hidden"
         bool share_requested "просьба автора; только user"
+        text synonyms "в поиске; reference"
+        text external_id "usda:id; только reference, уникален"
         uuid created_by FK "SET NULL"
     }
     food_units {

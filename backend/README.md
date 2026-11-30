@@ -97,6 +97,15 @@ VYTA_ADMIN_PASSWORD=... uv run python -m app.cli create-admin --email you@exampl
 
 Then log in, and create invites via `POST /v1/admin/invites`.
 
+### Seeding the catalog
+
+Generic foods ("Базовые продукты", USDA SR Legacy) and Russian store products (Open Food Facts); see `docs/ops/catalog-seed.md`. Both commands are idempotent.
+
+```sh
+uv run python -m app.cli import-generic --source usda --file FoodData_Central_sr_legacy_food_csv_2018-04.zip
+uv run python -m app.cli import-off --file en.openfoodfacts.org.products.csv.gz --dry-run   # count only
+```
+
 ## Run with Docker Compose
 
 ```sh
