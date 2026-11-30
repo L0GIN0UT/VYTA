@@ -6,6 +6,7 @@ import app.vyta.shared.account.DefaultAccountPasswordRepository
 import app.vyta.shared.account.KtorAccountPasswordApi
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.SessionManager
+import app.vyta.shared.catalog.LookupBarcode
 import app.vyta.shared.catalog.RemoteFoodSearch
 import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.food.FoodRepository
@@ -30,6 +31,7 @@ import app.vyta.shared.presentation.profile.ChangePasswordViewModel
 import app.vyta.shared.presentation.profile.DefaultProfileSync
 import app.vyta.shared.presentation.profile.ProfileSync
 import app.vyta.shared.presentation.profile.ProfileViewModel
+import app.vyta.shared.presentation.scanner.ScannerViewModel
 import app.vyta.shared.sync.AppScope
 import app.vyta.shared.sync.NetworkMonitor
 import io.ktor.client.HttpClient
@@ -92,6 +94,26 @@ val foodUiModule =
         }
         viewModel { params -> ManualFoodViewModel(params.get(), get(), get(), get()) }
     }
+val scannerUiModule =
+    module {
+        viewModel { params ->
+            val lookup = get<LookupBarcode>()
+            ScannerViewModel(
+                params.get(),
+                get(),
+                { gtin14 -> lookup(gtin14) },
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get<NetworkMonitor>().isOnline,
+                get<LocalDataGuard>()::ownerUserId,
+            )
+        }
+    }
 val profileUiModule =
     module {
         single<AccountPasswordApi> { KtorAccountPasswordApi(get<HttpClient>(), get<ApiConfig>()) }
@@ -104,4 +126,4 @@ val profileUiModule =
     }
 
 fun presentationModules(): List<Module> =
-    listOf(appUiModule, authUiModule, onboardingUiModule, diaryUiModule, foodUiModule, profileUiModule)
+    listOf(appUiModule, authUiModule, onboardingUiModule, diaryUiModule, foodUiModule, scannerUiModule, profileUiModule)

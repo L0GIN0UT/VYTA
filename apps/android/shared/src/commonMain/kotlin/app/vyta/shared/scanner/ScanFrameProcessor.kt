@@ -6,28 +6,6 @@ import app.vyta.shared.barcode.InvalidReason
 import app.vyta.shared.barcode.NotAProductReason
 import app.vyta.shared.barcode.Symbology
 
-/** The part of the image to read, in the frame's own pixels (the viewfinder; the rest is ignored). */
-data class ScanRegion(
-    val left: Int,
-    val top: Int,
-    val width: Int,
-    val height: Int,
-)
-
-/**
- * One camera frame as the decoder needs it: the luminance plane only. Platform code fills it from its own image
- * type and releases that image right after the decoder returns; nothing here keeps a reference to platform types.
- */
-class ScanFrame(
-    val luma: ByteArray,
-    val width: Int,
-    val height: Int,
-    val rowStride: Int,
-    val rotationDegrees: Int,
-    val region: ScanRegion?,
-    val timestampMillis: Long,
-)
-
 /**
  * A barcode as read by the decoder. [text] can be a marking code with a serial and a crypto key that identifies one
  * physical pack, so it exists only until [ScanFrameProcessor] has turned it into a GTIN; it is never printed.
@@ -39,10 +17,13 @@ class DecodedBarcode(
     override fun toString(): String = "DecodedBarcode($symbology, ${text.length} chars)"
 }
 
-/** Reads barcodes from a frame; the platform provides the implementation (zxing-cpp on Android). */
-fun interface BarcodeDecoder {
+/**
+ * Reads barcodes from a camera frame of the platform's own type [F]; the platform provides the implementation
+ * (zxing-cpp on Android, reading an `ImageProxy`), so the shared code never sees platform image types.
+ */
+fun interface BarcodeDecoder<in F> {
     /** All barcodes found in the frame; empty when there is none. Never throws for an unreadable frame. */
-    fun decode(frame: ScanFrame): List<DecodedBarcode>
+    fun decode(frame: F): List<DecodedBarcode>
 }
 
 /** What a stopped scan hands over. Carries the GTIN only; the raw code is gone by then. */
@@ -65,8 +46,8 @@ sealed interface ScanOutcome {
  * product at all (a link, a service code) is reported only when it is seen twice in a row, so one noisy frame does
  * not interrupt the user. Pure and single-threaded: the analyzer calls it from one executor.
  */
-class ScanFrameProcessor(
-    private val decoder: BarcodeDecoder,
+class ScanFrameProcessor<in F>(
+    private val decoder: BarcodeDecoder<F>,
 ) {
     private var pending: Sighting? = null
 
@@ -79,10 +60,11 @@ class ScanFrameProcessor(
         pending = null
     }
 
-    fun process(frame: ScanFrame): ScanOutcome? {
+    /** [nowMillis] is the time of the frame (monotonic); only differences between calls matter. */
+    fun process(frame: F, nowMillis: Long): ScanOutcome? {
         if (isStopped) return null
         val results = decoder.decode(frame).map { it to BarcodeParser.parse(it.text, it.symbology) }
-        val outcome = firstProduct(results) ?: firstNotAProduct(results) ?: confirmedJunk(results, frame.timestampMillis)
+        val outcome = firstProduct(results) ?: firstNotAProduct(results) ?: confirmedJunk(results, nowMillis)
         if (outcome != null) {
             isStopped = true
             pending = null
