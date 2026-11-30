@@ -5,13 +5,12 @@ package app.vyta.ui.food
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -24,11 +23,14 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
+import app.vyta.ui.components.FitRow
+import app.vyta.ui.components.FitRowMode
 import app.vyta.ui.components.VytaHeroNumber
 import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaRadioChipRow
@@ -43,6 +45,7 @@ import app.vyta.ui.theme.VytaTheme
 /** How big the kcal of the portion is: the card owns the screen, the scanner sheet shares it with the camera. */
 internal enum class PortionHero { Card, Sheet }
 
+private val MinHeroWidth = 120.dp
 private val SheetHeroSize = 32.sp
 
 /**
@@ -142,8 +145,7 @@ private fun QuantityStepper(state: ProductCardUiState.Ready, onEvent: (ProductCa
     }
 }
 
-/** The kcal of the portion with the macros beside it; they drop under it when the font leaves no room. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The kcal of the portion with the macros beside it; they drop under it when they do not fit beside it. */
 @Composable
 private fun PortionResult(state: ProductCardUiState.Ready, hero: PortionHero) {
     val colors = VytaTheme.colors
@@ -153,10 +155,14 @@ private fun PortionResult(state: ProductCardUiState.Ready, hero: PortionHero) {
             PortionHero.Card -> MaterialTheme.typography.displayMedium
             PortionHero.Sheet -> MaterialTheme.typography.displaySmall.copy(fontSize = SheetHeroSize)
         }
-    FlowRow(
+    // Side by side, on one bottom line, while the number keeps at least 120 dp; otherwise the macros go under it.
+    FitRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+        mode = FitRowMode.LeadingFill,
+        horizontalGap = VytaSpacing.M,
+        verticalGap = VytaSpacing.Xs,
+        minLeadingWidth = MinHeroWidth,
+        verticalAlignment = Alignment.Bottom,
     ) {
         VytaHeroNumber(
             value = preview?.kcalRounded?.let { NumberFormat.integer(it) } ?: "—",

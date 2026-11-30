@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.presentation.food.LoggingDay
+import app.vyta.shared.presentation.food.ProductCardError
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.ui.components.VytaBanner
@@ -146,6 +148,7 @@ private fun ColumnScope.ReadyContent(
     onBack: () -> Unit,
     onEdit: () -> Unit,
 ) {
+    val largeFont = LocalDensity.current.fontScale >= COMPACT_FOOTER_FONT_SCALE
     VytaTopBar(
         onBack = onBack,
         backDescription = stringResource(R.string.product_back),
@@ -167,8 +170,19 @@ private fun ColumnScope.ReadyContent(
         PortionDetails(state, onEvent)
         state.sharing?.let { OwnSharingCard(it, onEvent, onEdit) }
         state.source?.let { SourceLine(it) }
+        // At a very large font the error is part of the scrolling content, not of the pinned footer.
+        if (largeFont) state.error?.let { CardError(it) }
     }
-    BottomBar(state, onEvent)
+    BottomBar(state, onEvent, showError = !largeFont)
+}
+
+@Composable
+private fun CardError(error: ProductCardError) {
+    VytaBanner(
+        text = stringResource(error.textRes()),
+        tone = VytaBannerTone.Error,
+        icon = R.drawable.ic_ph_warning_circle,
+    )
 }
 
 /** The star is a switch with a fixed name ("В избранном"); its on/off state is what changes, not its label. */
@@ -255,20 +269,14 @@ private fun DayBadge(day: LoggingDay) {
 }
 
 @Composable
-private fun BottomBar(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
+private fun BottomBar(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit, showError: Boolean) {
     val colors = VytaTheme.colors
     Column(Modifier.fillMaxWidth().background(colors.surf).reportsBottomObstruction()) {
         Column(
             modifier = Modifier.padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
         ) {
-            state.error?.let {
-                VytaBanner(
-                    text = stringResource(it.textRes()),
-                    tone = VytaBannerTone.Error,
-                    icon = R.drawable.ic_ph_warning_circle,
-                )
-            }
+            if (showError) state.error?.let { CardError(it) }
             PortionFooter(state, onSave = { onEvent(ProductCardEvent.Save) })
         }
     }

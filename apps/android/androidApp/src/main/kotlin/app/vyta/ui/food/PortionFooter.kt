@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import app.vyta.R
@@ -20,6 +21,9 @@ import app.vyta.ui.onboarding.dayMonthText
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
+/** From this font scale the pinned footer is only the button: its error and remainder live elsewhere. */
+internal const val COMPACT_FOOTER_FONT_SCALE = 1.75f
+
 /**
  * What the button will do and what it leaves behind (ux-decisions 7, 13): the day's remainder after this portion, then
  * "Записать в обед — 312 ккал" (with the date when it is not today). Shared by the card and the scanner sheet.
@@ -30,6 +34,7 @@ internal fun PortionFooter(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val compact = LocalDensity.current.fontScale >= COMPACT_FOOTER_FONT_SCALE
     val preview = state.preview
     val slot = state.slots.firstOrNull { it.key == state.slotKey }
     val kcal = preview?.let { NumberFormat.integer(it.kcalRounded) } ?: "—"
@@ -39,7 +44,9 @@ internal fun PortionFooter(
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        remainingText(state)?.let {
+        // At a very large font the pinned footer would eat the screen: the remainder moves into the button.
+        val remaining = remainingText(state)
+        if (!compact) remaining?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,
@@ -49,7 +56,13 @@ internal fun PortionFooter(
             )
         }
         VytaPrimaryButton(
-            text = if (state.saving) stringResource(R.string.product_saving) else recordButtonText(slot, kcal, day),
+            text =
+                when {
+                    state.saving -> stringResource(R.string.product_saving)
+                    compact && remaining != null -> recordButtonText(slot, kcal, day) + "
+" + remaining
+                    else -> recordButtonText(slot, kcal, day)
+                },
             onClick = onSave,
             enabled = preview != null && !state.saving,
             disabledReason = if (preview == null) stringResource(R.string.product_record_disabled) else null,
