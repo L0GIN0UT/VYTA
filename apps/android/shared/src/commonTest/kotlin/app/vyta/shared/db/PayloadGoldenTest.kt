@@ -37,7 +37,7 @@ class PayloadGoldenTest {
         assertEquals(
             """{"id":"f1","name":"Овсянка",""" +
                 """"per100":{"kcal":370.0,"protein":13.0,"fat":7.0,"carbs":60.0,"fiber":10.0},""" +
-                """"source":"user","status":"pending","created_at":1,"updated_at":2}""",
+                """"source":"user","status":"pending","created_at":1,"updated_at":2,"share_requested":false}""",
             VytaJson.encodeToString(FoodPayload.serializer(), payload),
         )
     }

@@ -12,15 +12,23 @@ CREATE TABLE foods (
     sugar REAL CHECK (sugar IS NULL OR sugar >= 0),
     salt REAL CHECK (salt IS NULL OR salt >= 0),
     source TEXT NOT NULL CHECK (source IN ('off', 'user', 'admin')),
-    status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'hidden')),
+    status TEXT NOT NULL CHECK (status IN ('private', 'pending', 'approved', 'rejected', 'hidden')),
     created_by TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
-    CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at)
+    share_requested INTEGER NOT NULL DEFAULT 0 CHECK (share_requested IN (0, 1)),
+    origin TEXT NOT NULL DEFAULT 'local' CHECK (origin IN ('local', 'catalog')),
+    cached_at INTEGER,
+    catalog_etag TEXT,
+    gtin14 TEXT,
+    CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at),
+    CONSTRAINT foods_catalog_cache CHECK ((origin = 'catalog') = (cached_at IS NOT NULL))
 );
 
 CREATE INDEX foods_gtin_idx ON foods (gtin);
+
+CREATE INDEX foods_gtin14_idx ON foods (gtin14);
 
 CREATE TABLE food_units (
     id TEXT PRIMARY KEY NOT NULL,
@@ -43,13 +51,43 @@ upsertFood:
 INSERT OR REPLACE INTO foods VALUES ?;
 
 adoptUserFoods:
-UPDATE foods SET created_by = :userId WHERE source = 'user' AND created_by IS NULL;
+-- Only the user's own (local) foods: cached catalog foods of other authors also have source 'user' and no owner.
+UPDATE foods SET created_by = :userId WHERE source = 'user' AND created_by IS NULL AND origin = 'local';
 
 selectFoodAnyById:
 SELECT * FROM foods WHERE id = ?;
 
 selectFoodById:
 SELECT * FROM foods WHERE id = ? AND deleted_at IS NULL;
+
+-- The user's own food for a code (any GTIN form, via the zero-padded gtin14). Newest first.
+selectOwnByGtin14:
+SELECT * FROM foods WHERE gtin14 = ? AND origin = 'local' AND deleted_at IS NULL ORDER BY updated_at DESC, id LIMIT 1;
+
+selectCatalogByGtin14:
+SELECT * FROM foods WHERE gtin14 = ? AND origin = 'catalog' ORDER BY cached_at DESC, id LIMIT 1;
+
+-- Ids referenced by diary entries and recipe items that have no food row (cached or own) yet.
+selectMissingReferencedFoodIds:
+SELECT food_id FROM (
+    SELECT food_id FROM diary_entries WHERE food_id IS NOT NULL AND deleted_at IS NULL
+    UNION
+    SELECT food_id FROM recipe_items WHERE deleted_at IS NULL
+)
+WHERE food_id NOT IN (SELECT id FROM foods)
+ORDER BY food_id
+LIMIT :limit;
+
+-- Cache rows not used for a while (origin catalog only) and not referenced by a diary entry or recipe item.
+pruneCatalogCache:
+DELETE FROM foods
+WHERE origin = 'catalog' AND cached_at < :olderThan
+    AND id NOT IN (SELECT food_id FROM diary_entries WHERE food_id IS NOT NULL)
+    AND id NOT IN (SELECT food_id FROM recipe_items)
+    AND id NOT IN (SELECT food_id FROM favorites WHERE deleted_at IS NULL);
+
+selectCatalogEtag:
+SELECT catalog_etag FROM foods WHERE id = ? AND origin = 'catalog';
 
 searchFoods:
 SELECT * FROM foods
@@ -88,3 +126,16 @@ SELECT f.* FROM foods f
 JOIN favorites v ON v.food_id = f.id
 WHERE f.deleted_at IS NULL AND v.deleted_at IS NULL
 ORDER BY f.name, f.id;
+
+touchCatalogFood:
+UPDATE foods SET cached_at = :at WHERE id = :id AND origin = 'catalog';
+
+-- Units of a cached food are replaced as a whole by the next catalog answer.
+deleteUnitsOfFood:
+DELETE FROM food_units WHERE food_id = ?;
+
+deleteOrphanUnits:
+DELETE FROM food_units WHERE food_id NOT IN (SELECT id FROM foods);
+
+countCatalogFoods:
+SELECT count(*) FROM foods WHERE origin = 'catalog';

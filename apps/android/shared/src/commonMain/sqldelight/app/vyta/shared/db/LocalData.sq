@@ -27,6 +27,9 @@ DELETE FROM food_units;
 wipeFoods:
 DELETE FROM foods;
 
+wipePendingLookups:
+DELETE FROM pending_lookups;
+
 wipeMealSlots:
 DELETE FROM meal_slots;
 

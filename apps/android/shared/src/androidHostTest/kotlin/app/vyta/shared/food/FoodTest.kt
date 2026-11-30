@@ -18,20 +18,34 @@ class FoodTest : DbTest() {
 
     private fun failure(result: DomainResult<*>): DomainError = (result as DomainResult.Failure).error
 
-    private suspend fun seed(source: FoodSource, status: FoodStatus): Food {
-        val food = Food("seed-$source", null, "Каша", null, oats, source, status, 1, 1)
+    private suspend fun seed(
+        source: FoodSource,
+        status: FoodStatus,
+        shared: Boolean = false,
+    ): Food {
+        val food = Food("seed-$source", null, "Каша", null, oats, source, status, 1, 1, shareRequested = shared)
         env.foods.save(food, emptyList())
         return food
     }
 
     @Test
-    fun newManualFoodIsUserOwnedAndPending() =
+    fun newManualFoodIsUserOwnedAndPrivateByDefault() =
         runTest {
             val saved = env.saveFood(ManualFoodInput(name = " Каша ", per100 = oats)).successOrFail()
             assertEquals(FoodSource.USER, saved.food.source)
-            assertEquals(FoodStatus.PENDING, saved.food.status)
+            assertEquals(FoodStatus.PRIVATE, saved.food.status)
+            assertEquals(false, saved.food.shareRequested)
             assertEquals("Каша", saved.food.name)
             assertEquals(null, saved.copiedFromId)
+        }
+
+    @Test
+    fun newManualFoodOfferedToTheCatalogIsPending() =
+        runTest {
+            val saved =
+                env.saveFood(ManualFoodInput(name = "Каша", per100 = oats, shareRequested = true)).successOrFail()
+            assertEquals(FoodStatus.PENDING, saved.food.status)
+            assertEquals(true, env.foods.get(saved.food.id)?.shareRequested)
         }
 
     @Test
@@ -48,7 +62,7 @@ class FoodTest : DbTest() {
             assertNotEquals(original.id, saved.food.id)
             assertEquals(original.id, saved.copiedFromId)
             assertEquals(FoodSource.USER, saved.food.source)
-            assertEquals(FoodStatus.PENDING, saved.food.status)
+            assertEquals(FoodStatus.PRIVATE, saved.food.status)
             val untouched = env.foods.get(original.id)
             assertEquals("Каша", untouched?.name)
             assertEquals(FoodSource.OFF, untouched?.source)
@@ -57,7 +71,7 @@ class FoodTest : DbTest() {
     @Test
     fun editingApprovedUserFoodSendsItBackToPending() =
         runTest {
-            val mine = seed(FoodSource.USER, FoodStatus.APPROVED)
+            val mine = seed(FoodSource.USER, FoodStatus.APPROVED, shared = true)
             val saved = env.saveFood(ManualFoodInput(id = mine.id, name = "Каша 2", per100 = oats)).successOrFail()
             assertEquals(mine.id, saved.food.id)
             assertEquals(FoodStatus.PENDING, saved.food.status)

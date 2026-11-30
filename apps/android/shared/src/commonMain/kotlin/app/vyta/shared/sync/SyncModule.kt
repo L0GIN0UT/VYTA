@@ -5,6 +5,7 @@ import app.vyta.shared.AppBootstrap
 import app.vyta.shared.DbDispatcher
 import app.vyta.shared.DefaultDispatcher
 import app.vyta.shared.auth.ApiConfig
+import app.vyta.shared.catalog.CatalogBackground
 import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.db.ProfileOutboxBackfill
 import io.ktor.client.HttpClient
@@ -45,6 +46,7 @@ val syncModule =
                 get(),
                 get(),
                 get<String>(AppVersionName),
+                afterPull = { get<CatalogBackground>().afterPull() },
                 profileBackfill = {
                     withContext(get<CoroutineDispatcher>(DbDispatcher)) {
                         ProfileOutboxBackfill.queue(get<SqlDriver>(), get(), get())
@@ -70,6 +72,9 @@ val syncModule =
                 get(),
                 { get<LocalDataGuard>().finishPendingWipe() },
                 { get<SyncEngine>().requeueAfterUpgrade() },
-            ) { get<SyncLifecycle>().start() }
+            ) {
+                get<SyncLifecycle>().start()
+                get<CatalogBackground>().start(get<NetworkMonitor>().isOnline)
+            }
         }
     }

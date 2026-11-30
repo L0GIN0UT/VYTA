@@ -2,6 +2,7 @@ package app.vyta.shared.food
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.vyta.shared.barcode.Gtin
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.nextUpdatedAt
 import app.vyta.shared.db.Favorites
@@ -16,6 +17,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 interface FoodRepository {
@@ -65,6 +68,7 @@ fun normalizeSearchText(text: String): String = text.trim().lowercase().replace(
 /** `^` is the LIKE escape character (a backslash is mangled by the SQLDelight parser). */
 private fun escapeLike(text: String): String = text.replace("^", "^^").replace("%", "^%").replace("_", "^_")
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 internal data class FoodPayload(
     val id: String,
@@ -76,6 +80,9 @@ internal data class FoodPayload(
     val status: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Always sent, also when false (the server keeps the stored flag for a missing one). */
+    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
+    val shareRequested: Boolean = false,
 )
 
 @Serializable
@@ -114,6 +121,7 @@ class SqlDelightFoodRepository(
     }
 
     private fun writeFood(food: Food) {
+        require(food.origin == FoodOrigin.LOCAL) { "cached catalog foods are never saved through the outbox path" }
         val existing = queries.selectFoodAnyById(food.id).executeAsOneOrNull()
         val row = food.toRow()
         val unchanged = existing != null && existing.copy(updated_at = row.updated_at) == row
@@ -237,6 +245,11 @@ private fun Food.toRow() =
         created_at = createdAt,
         updated_at = updatedAt,
         deleted_at = null,
+        share_requested = if (shareRequested) 1L else 0L,
+        origin = origin.dbValue,
+        cached_at = cachedAt,
+        catalog_etag = catalogEtag,
+        gtin14 = Gtin.gtin14OrNull(gtin),
     )
 
 private fun Foods.toPayload() =
@@ -250,9 +263,10 @@ private fun Foods.toPayload() =
         status,
         created_at,
         updated_at,
+        share_requested != 0L,
     )
 
-private fun Foods.toDomain() =
+internal fun Foods.toDomain() =
     Food(
         id = id,
         gtin = gtin,
@@ -264,6 +278,10 @@ private fun Foods.toDomain() =
         createdAt = created_at,
         updatedAt = updated_at,
         createdBy = created_by,
+        shareRequested = share_requested != 0L,
+        origin = FoodOrigin.fromDb(origin),
+        cachedAt = cached_at,
+        catalogEtag = catalog_etag,
     )
 
 private fun Food_units.toDomain() = FoodUnit(id, food_id, name, grams)

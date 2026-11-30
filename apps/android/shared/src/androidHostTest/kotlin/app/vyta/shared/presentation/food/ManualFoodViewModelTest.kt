@@ -314,7 +314,7 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
-    fun savingStoresAPendingUserFoodWithItsUnitsAndNavigatesToIt() =
+    fun savingStoresAPrivateUserFoodWithItsUnitsAndNavigatesToIt() =
         runTest {
             val vm = viewModel()
             vm.fillValid()
@@ -332,7 +332,7 @@ class ManualFoodViewModelTest : DbTest() {
                 val saved = assertNotNull(awaitItem() as? ManualFoodEffect.Saved)
                 val food = assertNotNull(env.foods.get(saved.foodId))
                 assertEquals(FoodSource.USER, food.source)
-                assertEquals(FoodStatus.PENDING, food.status)
+                assertEquals(FoodStatus.PRIVATE, food.status)
                 assertEquals("Лавка ржи", food.brand)
                 assertEquals(Nutrients(335.0, 11.5, 2.8, 66.0, fiber = 7.0), food.per100)
                 assertEquals(listOf("ломтик" to 30.0), env.foods.units(food.id).map { it.name to it.grams })

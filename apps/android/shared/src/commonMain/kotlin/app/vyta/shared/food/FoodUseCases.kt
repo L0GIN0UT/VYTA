@@ -26,6 +26,8 @@ data class ManualFoodInput(
     val gtin: String? = null,
     val per100: Nutrients,
     val units: List<UnitInput> = emptyList(),
+    /** Offer the food to the shared catalog; null keeps the stored choice (false for a new food). */
+    val shareRequested: Boolean? = null,
 )
 
 sealed interface FoodWarning {
@@ -85,12 +87,13 @@ private fun validUnit(unit: UnitInput): Boolean =
         unit.grams <= Limits.MAX_UNIT_GRAMS
 
 /**
- * Creates or edits a user-defined food (source `user`, status `pending` until moderated).
+ * Creates or edits a user-defined food (source `user`, private unless the author offers it to the shared catalog,
+ * see [CatalogSharing] and ADR-0013).
  *
- * Catalog protection: only foods with source USER that belong to the current local owner (`created_by`) can be
- * edited in place. Editing any other food (OFF/ADMIN, or another user's) creates a new USER copy owned by the
- * current user (new id, status PENDING). Editing an APPROVED user food sends it back to PENDING for
- * re-moderation. (The server additionally ignores client-sent source/status/created_by.)
+ * Catalog protection: only the user's own foods (origin local, source USER, `created_by` = the current local owner)
+ * are edited in place. Editing any other food (OFF/ADMIN, a cached catalog food, another user's) creates a new USER
+ * copy owned by the current user (new id, private). Editing shared content sends the food back to review. (The
+ * server additionally ignores client-sent source/status/created_by and derives the status itself.)
  * Provided unit ids must belong to the edited food.
  */
 class SaveManualFood(
@@ -116,7 +119,7 @@ class SaveManualFood(
 
     private suspend fun save(input: ManualFoodInput, existing: Food?): DomainResult<SavedFood> {
         val owner = guard.ownerUserId()
-        val copy = existing != null && !(existing.source == FoodSource.USER && existing.createdBy == owner)
+        val copy = existing != null && !existing.isOwnedBy(owner)
         val food = build(input, existing.takeUnless { copy }, owner, clock.nowMillis())
         return resolveUnits(food.id, input.units, existing, reuseIds = !copy).map { units ->
             foods.save(food, units)
@@ -131,18 +134,29 @@ class SaveManualFood(
         edited: Food?,
         owner: String?,
         now: Long,
-    ) = Food(
-        id = edited?.id ?: ids.newId(),
-        gtin = input.gtin?.trim()?.takeIf { it.isNotEmpty() },
-        name = input.name.trim(),
-        brand = input.brand?.trim()?.takeIf { it.isNotEmpty() },
-        per100 = input.per100,
-        source = FoodSource.USER,
-        status = if (edited == null || edited.status == FoodStatus.APPROVED) FoodStatus.PENDING else edited.status,
-        createdAt = edited?.createdAt ?: now,
-        updatedAt = now,
-        createdBy = owner,
-    )
+    ): Food {
+        val candidate =
+            Food(
+                id = edited?.id ?: ids.newId(),
+                gtin = input.gtin?.trim()?.takeIf { it.isNotEmpty() },
+                name = input.name.trim(),
+                brand = input.brand?.trim()?.takeIf { it.isNotEmpty() },
+                per100 = input.per100,
+                source = FoodSource.USER,
+                status = FoodStatus.PRIVATE,
+                createdAt = edited?.createdAt ?: now,
+                updatedAt = now,
+                createdBy = owner,
+            )
+        val share = input.shareRequested ?: edited?.shareRequested ?: false
+        val status =
+            CatalogSharing.deriveStatus(
+                stored = edited?.let { StoredShare(it.status, it.shareRequested) },
+                contentChanged = edited != null && CatalogSharing.contentChanged(edited, candidate),
+                share = share,
+            )
+        return candidate.copy(status = status, shareRequested = share)
+    }
 
     /**
      * Provided unit ids must belong to [existing] (the edited food, or the original of a copy). They are kept
@@ -165,6 +179,29 @@ class SaveManualFood(
     }
 
     private fun unitId(input: UnitInput, reuse: Boolean): String = if (reuse) input.id ?: ids.newId() else ids.newId()
+}
+
+/**
+ * Offers the user's own food to the shared catalog, or takes it back ("withdraw", also after approval). Works
+ * offline: the new status is derived locally by [CatalogSharing] and the change is queued like any other edit.
+ * Foods that are not the user's own (catalog cache, other authors) cannot be shared: not found.
+ */
+class SetCatalogSharing(
+    private val foods: FoodRepository,
+    private val guard: LocalDataGuard,
+) {
+    suspend operator fun invoke(foodId: String, share: Boolean): DomainResult<Food> {
+        val food = foods.get(foodId)
+        return if (food == null || !food.isOwnedBy(guard.ownerUserId())) {
+            notFound("food", foodId)
+        } else {
+            val status =
+                CatalogSharing.deriveStatus(StoredShare(food.status, food.shareRequested), false, share)
+            val updated = food.copy(status = status, shareRequested = share)
+            foods.save(updated, foods.units(foodId))
+            DomainResult.Success(foods.get(foodId) ?: updated)
+        }
+    }
 }
 
 class ToggleFavorite(

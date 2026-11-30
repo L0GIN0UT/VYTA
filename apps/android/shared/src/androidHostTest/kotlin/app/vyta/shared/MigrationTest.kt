@@ -33,6 +33,7 @@ class MigrationTest {
             "sync_state",
             "user_profile",
             "goal_plans",
+            "pending_lookups",
         )
 
     private fun JdbcSqliteDriver.tables(): Set<String> =
@@ -404,12 +405,79 @@ class MigrationTest {
         driver.close()
     }
 
+    private fun JdbcSqliteDriver.v5Food(
+        id: String,
+        gtin: String?,
+        source: String,
+        status: String,
+        by: String?,
+    ) = execute(
+        null,
+        "INSERT INTO foods VALUES ('$id', ${gtin?.let { "'$it'" }}, 'f', NULL, 'f', 100, 5, 3, 15, NULL, NULL, " +
+            "NULL, '$source', '$status', ${by?.let { "'$it'" }}, 1, 1, NULL)",
+        0,
+    )
+
+    @Test
+    fun migratingV5ToV6AppliesPolicyAWithoutTouchingOtherRowsAndBackfillsGtin14() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, 5)
+        driver.v5Food("u-pending", "4607001234565", "user", "pending", "me")
+        driver.v5Food("u-approved", "036000291452", "user", "approved", "me")
+        driver.v5Food("u-rejected", null, "user", "rejected", "me")
+        driver.v5Food("u-hidden", "12345", "user", "hidden", "me")
+        driver.v5Food("o-approved", "96385074", "off", "approved", null)
+        driver.v5Food("a-pending", "abc4607001234", "admin", "pending", null)
+        driver.execute(null, "INSERT INTO food_units VALUES ('unit-1', 'u-pending', 'шт', 55.0, 1, NULL)", 0)
+
+        VytaDatabase.Schema.migrate(driver, 5, 6)
+
+        val foods = VytaDatabase(driver).foodQueries
+
+        fun row(id: String) = foods.selectFoodAnyById(id).executeAsOne()
+        assertEquals("private", row("u-pending").status)
+        assertEquals(0L, row("u-pending").share_requested)
+        listOf("u-approved" to "approved", "u-rejected" to "rejected", "u-hidden" to "hidden").forEach { (id, status) ->
+            assertEquals(status, row(id).status)
+            assertEquals(1L, row(id).share_requested)
+        }
+        assertEquals("pending", row("a-pending").status) // quarantined catalog rows are not user foods
+        assertEquals(0L, row("a-pending").share_requested)
+        assertEquals("local", row("o-approved").origin)
+        assertEquals(null, row("o-approved").cached_at)
+        assertEquals("04607001234565", row("u-pending").gtin14)
+        assertEquals("00036000291452", row("u-approved").gtin14)
+        assertEquals("00000096385074", row("o-approved").gtin14)
+        assertEquals(null, row("u-hidden").gtin14) // 5 digits is no GTIN
+        assertEquals(null, row("a-pending").gtin14)
+        assertEquals(null, row("u-rejected").gtin14)
+        assertEquals(1, foods.selectUnitsByFood("u-pending").executeAsList().size)
+        assertEquals(0L, VytaDatabase(driver).pendingLookupQueries.countPendingLookups().executeAsOne())
+        driver.close()
+    }
+
+    @Test
+    fun theCatalogCacheCheckTiesOriginToCachedAt() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        VytaDatabase.Schema.create(driver)
+        val insert =
+            "INSERT INTO foods (id, name, search_key, kcal, protein, fat, carbs, source, status, created_at, " +
+                "updated_at, origin, cached_at) VALUES ('x', 'f', 'f', 1, 0, 0, 0, 'off', 'approved', 1, 1, %s)"
+        for (bad in listOf("'catalog', NULL", "'local', 5")) {
+            val failed = runCatching { driver.execute(null, insert.format(bad), 0) }.isFailure
+            assertTrue(failed, "$bad must violate the cache CHECK")
+        }
+        driver.execute(null, insert.format("'catalog', 5"), 0)
+        driver.close()
+    }
+
     @Test
     fun freshCreateProducesAllTablesAtCurrentVersion() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
         assertEquals(expectedTables, driver.tables())
-        assertEquals(5L, VytaDatabase.Schema.version)
+        assertEquals(6L, VytaDatabase.Schema.version)
         assertTrue("outbox_entity_idx" in driver.indexes())
         driver.close()
     }
