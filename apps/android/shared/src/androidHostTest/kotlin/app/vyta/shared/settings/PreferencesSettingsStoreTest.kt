@@ -49,6 +49,17 @@ class PreferencesSettingsStoreTest {
         }
 
     @Test
+    fun theCameraDeniedFlagIsStoredAndStartsOff() =
+        runTest {
+            val store = PreferencesSettingsStore(FakePrefsDataStore())
+            assertEquals(false, store.settings.first().cameraDeniedWithoutRationale)
+
+            store.setCameraDeniedWithoutRationale(true)
+
+            assertEquals(true, store.settings.first().cameraDeniedWithoutRationale)
+        }
+
+    @Test
     fun anUnknownStoredThemeFallsBackToSystem() =
         runTest {
             val data = FakePrefsDataStore()

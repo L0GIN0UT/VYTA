@@ -18,6 +18,7 @@ import app.vyta.R
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.app.AppDestination
+import app.vyta.shared.presentation.food.ManualFoodPrefill
 import app.vyta.shared.sync.SyncLogger
 import app.vyta.ui.diary.DiaryTags
 import app.vyta.ui.food.FoodTags
@@ -25,6 +26,7 @@ import app.vyta.ui.mealedit.MealEditTags
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.profile.ProfileTags
+import app.vyta.ui.scanner.ScannerTags
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
 import org.junit.Rule
@@ -164,6 +166,7 @@ class VytaAppNavigationTest {
                 { navigator.openSearch(date, null) } to FoodTags.SEARCH_FIELD,
                 { navigator.openProduct("food-1", date, "lunch") } to FoodTags.PRODUCT_NOT_FOUND,
                 { navigator.openManualFood(date, "lunch", "Борщ") } to FoodTags.MANUAL_SCREEN,
+                { navigator.openScanner(date, "lunch") } to ScannerTags.SCREEN,
             )
         opens.forEach { (open, title) ->
             compose.runOnIdle(open)
@@ -193,13 +196,13 @@ class VytaAppNavigationTest {
     fun theSoonSheetNamesTheFeatureAndClosesWithItsButton() {
         start(AppDestination.Main)
 
-        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.SCANNER) }
-        assertShown(R.string.coming_soon_scanner)
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.PHOTO) }
+        assertShown(R.string.coming_soon_photo)
         compose.onNodeWithText(text(R.string.coming_soon_title)).assertExists()
 
         compose.onNodeWithText(text(R.string.action_ok)).performClick()
         compose.waitForIdle()
-        assertNotShown(R.string.coming_soon_scanner)
+        assertNotShown(R.string.coming_soon_photo)
         assertDiaryShown()
     }
 
@@ -207,14 +210,28 @@ class VytaAppNavigationTest {
     fun theSoonSheetOfAFoodFeatureOffersSearchForTheMealTheUserCameFrom() {
         start(AppDestination.Main)
 
-        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.SCANNER, date, "lunch") }
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.PHOTO, date, "lunch") }
         compose.onNodeWithText(text(R.string.coming_soon_meanwhile)).assertExists()
 
         compose.onNodeWithText(text(R.string.coming_soon_search)).performClick()
         compose.waitForIdle()
 
         assertTagShown(FoodTags.SEARCH_FIELD)
-        assertNotShown(R.string.coming_soon_scanner)
+        assertNotShown(R.string.coming_soon_photo)
+    }
+
+    @Test
+    fun aDraftFormOpensOnceAndAnIgnoredSecondCallSaysSo() {
+        start(AppDestination.Main)
+        val results = mutableListOf<Boolean>()
+
+        compose.runOnIdle {
+            val draft = ManualFoodPrefill(gtin = "4006381333931")
+            results += navigator.openManualFood(date, "lunch", draft, review = false)
+            results += navigator.openManualFood(date, "lunch", draft, review = false)
+        }
+
+        assertEquals(listOf(true, false), results)
     }
 
     @Test

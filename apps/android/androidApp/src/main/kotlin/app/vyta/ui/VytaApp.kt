@@ -56,6 +56,7 @@ import app.vyta.ui.profile.profileDestinations
 import app.vyta.ui.progress.progressDestinations
 import app.vyta.ui.restoring.RestoringDataScreen
 import app.vyta.ui.restoring.toMode
+import app.vyta.ui.scanner.scannerDestinations
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.coroutines.flow.Flow
 
@@ -173,6 +174,7 @@ internal fun VytaNavHost(
         navigation<MainGraph>(startDestination = DiaryRoute) {
             diaryDestinations(navigator)
             foodDestinations(navigator)
+            scannerDestinations(navigator)
             progressDestinations(navigator)
             profileDestinations(navigator)
             comingSoonDestination(navigator)

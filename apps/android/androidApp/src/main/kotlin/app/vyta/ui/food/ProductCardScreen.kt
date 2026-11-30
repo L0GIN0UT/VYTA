@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -323,7 +324,11 @@ private fun Tile(
 }
 
 @Composable
-private fun PortionCard(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
+internal fun PortionCard(
+    state: ProductCardUiState.Ready,
+    onEvent: (ProductCardEvent) -> Unit,
+    containerColor: Color? = null,
+) {
     val colors = VytaTheme.colors
     val unit = state.selectedUnit
     val gramsUnit = stringResource(R.string.product_grams_unit)
@@ -338,7 +343,7 @@ private fun PortionCard(state: ProductCardUiState.Ready, onEvent: (ProductCardEv
             Modifier
                 .fillMaxWidth()
                 .clip(VytaShapes.Card)
-                .background(colors.surf)
+                .background(containerColor ?: colors.surf)
                 .padding(VytaSpacing.L),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
@@ -438,7 +443,7 @@ private fun PortionResult(state: ProductCardUiState.Ready) {
 }
 
 @Composable
-private fun SlotPicker(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
+internal fun SlotPicker(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit) {
     if (state.slots.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
         Text(

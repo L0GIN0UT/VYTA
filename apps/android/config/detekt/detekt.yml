@@ -21,6 +21,7 @@ style:
     ignoreAnnotated:
       - Preview
       - VytaPreviews
+      - ScannerPreviews
     ignoreNamedArgument: true
   MaxLineLength:
     active: true
@@ -30,6 +31,7 @@ style:
     ignoreAnnotated:
       - Preview
       - VytaPreviews
+      - ScannerPreviews
 complexity:
   TooManyFunctions:
     excludes:

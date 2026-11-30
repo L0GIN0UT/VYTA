@@ -17,6 +17,7 @@ object FoodTags {
     const val MANUAL_SHARE_SWITCH = "manual_share_switch"
     const val SOURCE_CHIP = "source_chip"
     const val OFF_ATTRIBUTION = "off_attribution"
+    const val REVIEW_NOTE = "review_note"
     const val SHARE_CARD = "share_card"
     const val SHARE_STATUS = "share_status"
     const val SHARE_ACTION = "share_action"

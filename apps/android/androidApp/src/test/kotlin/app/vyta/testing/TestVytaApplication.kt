@@ -19,6 +19,7 @@ import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.NetworkMonitor
 import app.vyta.shared.sync.SyncLogger
 import app.vyta.shared.sync.SyncScheduler
+import app.vyta.ui.scanner.ScannerCameraHost
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondError
@@ -96,6 +97,8 @@ fun testPlatformModule(): Module =
         single<NetworkMonitor> { FakeNetworkMonitor() }
         single<SettingsStore> { InMemorySettingsStore() }
         single<AppClock> { FixedClock() }
+        single { FakeScannerCameraHost() }
+        single<ScannerCameraHost> { get<FakeScannerCameraHost>() }
     }
 
 /** Production modules with [testPlatformModule] on top (later definitions override earlier ones). */

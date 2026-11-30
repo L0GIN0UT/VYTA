@@ -128,7 +128,10 @@ fun ManualFoodScreen(
                 ).imePadding()
                 .testTag(FoodTags.MANUAL_SCREEN),
     ) {
-        VytaTopBar(onBack = onBack, title = stringResource(R.string.manual_title))
+        VytaTopBar(
+            onBack = onBack,
+            title = stringResource(if (state.review) R.string.manual_review_title else R.string.manual_title),
+        )
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = VytaSpacing.L),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
@@ -138,6 +141,7 @@ fun ManualFoodScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.sec,
             )
+            if (state.review) ReviewNote()
             IdentityFields(state, onEvent, requesters)
             NutrientFields(state, onEvent, requesters)
             state.mismatch?.let { MismatchPrompt(it, onEvent) }
@@ -305,7 +309,9 @@ private fun NutrientFields(
             onEvent,
             requesters.getValue(ManualFoodField.KCAL),
             ImeAction.Next,
-            note = stringResource(R.string.manual_kcal_note).takeIf { state.mismatch != null },
+            note =
+                stringResource(R.string.manual_kcal_note).takeIf { state.mismatch != null }
+                    ?: missingValueNote(state.review, state.form.kcal),
         )
         NumberRow(
             state,
@@ -315,6 +321,7 @@ private fun NutrientFields(
             onEvent,
             requesters.getValue(ManualFoodField.PROTEIN),
             ImeAction.Next,
+            note = missingValueNote(state.review, state.form.protein),
         )
         NumberRow(
             state,
@@ -324,6 +331,7 @@ private fun NutrientFields(
             onEvent,
             requesters.getValue(ManualFoodField.FAT),
             ImeAction.Next,
+            note = missingValueNote(state.review, state.form.fat),
         )
         NumberRow(
             state,
@@ -333,6 +341,7 @@ private fun NutrientFields(
             onEvent,
             requesters.getValue(ManualFoodField.CARBS),
             lastIme,
+            note = missingValueNote(state.review, state.form.carbs),
         )
     }
 }

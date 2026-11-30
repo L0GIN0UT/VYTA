@@ -51,7 +51,7 @@ flowchart TB
     classDef planned stroke-dasharray: 5 5
 ```
 
-Экраны «поиск», «карточка продукта», «свой продукт» (`ui/food`), «профиль» (цель, статус синка, тема, выход, смена пароля), «дневник» и «редактор приёма» (`ui/diary`, `ui/mealedit`), а также вход, регистрация и онбординг готовы; ViewModel — в `shared/presentation/<фича>`. Остаётся заглушкой «Прогресс». Слой данных каталога (`shared/catalog`: клиент API, кэш только для чтения, цепочка поиска кода, отложенные коды, догрузка продуктов, фоновые задачи) готов; камера и сканер (CameraX, декодер zxing-cpp без Google) — PR C среза 4.5b.
+Экраны «поиск», «карточка продукта», «свой продукт» (`ui/food`), «профиль» (цель, статус синка, тема, выход, смена пароля), «дневник» и «редактор приёма» (`ui/diary`, `ui/mealedit`), а также вход, регистрация и онбординг готовы; ViewModel — в `shared/presentation/<фича>`. Остаётся заглушкой «Прогресс». Слой данных каталога (`shared/catalog`: клиент API, кэш только для чтения, цепочка поиска кода, отложенные коды, догрузка продуктов, фоновые задачи) готов; камера и сканер (`ui/scanner`: CameraX, декодер zxing-cpp без Google — [ADR-0012](../adr/0012-barcode-decoder-zxing-cpp.md); в `shared`: `ScanFrameProcessor`, правила ввода кода, `ScannerViewModel`, права камеры) готовы.
 
 ### Навигация и маршрутизация
 
@@ -69,8 +69,8 @@ flowchart TB
     Start -- "SignedIn, план есть" --> M["MainGraph"]
 
     M --> T["Вкладки: Diary, Progress, Profile<br/>(saveState и restoreState)"]
-    M --> P["Поверх вкладок: MealEdit, Search,<br/>ProductCard, ManualFood"]
-    M --> S["Лист «Скоро»: сканер, фото,<br/>вес, прогресс, админка"]
+    M --> P["Поверх вкладок: MealEdit, Search,<br/>ProductCard, ManualFood, Scanner"]
+    M --> S["Лист «Скоро»: фото,<br/>вес, прогресс, админка"]
     M -- "Профиль: цель" --> E["OnboardingGraph(EDIT_GOAL)<br/>поверх Main, граф не меняется"]
 
     O -- "сохранён первый план" --> M

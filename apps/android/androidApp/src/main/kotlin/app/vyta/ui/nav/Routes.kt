@@ -86,11 +86,30 @@ data class ManualFoodRoute(
     val prefillName: String? = null,
     /** An existing food to edit; null creates a new one. */
     val foodId: String? = null,
+    /** A scanner draft: the form starts filled with these (text as typed; primitives only, like every route). */
+    val prefillBrand: String? = null,
+    val prefillGtin: String? = null,
+    val prefillKcal: String? = null,
+    val prefillProtein: String? = null,
+    val prefillFat: String? = null,
+    val prefillCarbs: String? = null,
+    val prefillFiber: String? = null,
+    val prefillSugar: String? = null,
+    val prefillSalt: String? = null,
+    /** The draft is unconfirmed: the form asks to check it against the pack. */
+    val review: Boolean = false,
+)
+
+@Serializable
+data class ScannerRoute(
+    val date: String,
+    /** The meal the user came from; null: the meal of the time of day. */
+    val slotKey: String? = null,
 )
 
 /** Features whose entry points exist in the UI before the feature does; they open a "Скоро" sheet. */
 @Serializable
-enum class ComingSoonFeature { SCANNER, PHOTO, WEIGHT, PROGRESS, ADMIN }
+enum class ComingSoonFeature { PHOTO, WEIGHT, PROGRESS, ADMIN }
 
 @Serializable
 data class ComingSoonRoute(

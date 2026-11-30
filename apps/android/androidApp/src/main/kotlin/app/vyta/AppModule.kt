@@ -8,6 +8,8 @@ import app.vyta.shared.presentation.presentationModules
 import app.vyta.shared.sharedModule
 import app.vyta.shared.sync.AppVersionName
 import app.vyta.shared.sync.syncModule
+import app.vyta.ui.scanner.CameraXScannerHost
+import app.vyta.ui.scanner.ScannerCameraHost
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
@@ -19,6 +21,13 @@ val appModule =
         single(AppVersionName) { "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}" }
     }
 
+/** The camera scanner's platform part: the live camera with zxing-cpp. Tests replace it with a fake. */
+val scannerModule =
+    module {
+        single<ScannerCameraHost> { CameraXScannerHost() }
+    }
+
 /** Every production module, in override order; the single source for the app and the graph test. */
 fun appModules(): List<Module> =
-    listOf(sharedModule, androidSharedModule, authModule, syncModule, catalogModule, appModule) + presentationModules()
+    listOf(sharedModule, androidSharedModule, authModule, syncModule, catalogModule, appModule, scannerModule) +
+        presentationModules()

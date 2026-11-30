@@ -35,6 +35,24 @@ import kotlin.math.roundToInt
 data class ManualFoodArgs(
     val prefillName: String?,
     val foodId: String? = null,
+    /** A draft from the scanner (a known code with incomplete data); fills more than the name. */
+    val prefill: ManualFoodPrefill? = null,
+    /** The draft is unconfirmed: the form asks to check it against the pack ("Проверьте данные"). */
+    val review: Boolean = false,
+)
+
+/** Values to start the form with, as the user would type them; empty means unknown. */
+data class ManualFoodPrefill(
+    val name: String = "",
+    val brand: String = "",
+    val gtin: String = "",
+    val kcal: String = "",
+    val protein: String = "",
+    val fat: String = "",
+    val carbs: String = "",
+    val fiber: String = "",
+    val sugar: String = "",
+    val salt: String = "",
 )
 
 enum class ManualFoodField {
@@ -126,6 +144,8 @@ data class ManualFoodUiState(
     val shareRequested: Boolean = false,
     /** The consent dialog before a food that is offered to everyone is saved. */
     val consentOpen: Boolean = false,
+    /** A draft to check against the pack: the form says so and unknown values are left empty. */
+    val review: Boolean = false,
 ) {
     val canAddUnit: Boolean get() = units.size < ManualFoodViewModel.MAX_UNITS
 }
@@ -202,16 +222,7 @@ class ManualFoodViewModel(
     settings: SettingsStore,
     private val loadItem: LoadCardItem? = null,
 ) : ViewModel() {
-    private val formFlow =
-        MutableStateFlow(
-            ManualFoodForm(
-                name =
-                    args.prefillName
-                        .orEmpty()
-                        .withoutLineBreaks()
-                        .takeCodePoints(Limits.MAX_NAME_LENGTH),
-            ),
-        )
+    private val formFlow = MutableStateFlow(initialForm(args))
     private val editorFlow = MutableStateFlow<UnitEditor?>(null)
     private val model = MutableStateFlow(Model())
     private val detailsSetting = settings.settings.map { it.alwaysShowDetailedNutrients }
@@ -244,11 +255,22 @@ class ManualFoodViewModel(
                 failedSaves = current.failedSaves,
                 shareRequested = current.shareRequested,
                 consentOpen = current.consentOpen,
+                review = args.review,
             )
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            ManualFoodUiState(formFlow.value, emptyMap(), null, false, emptyList(), null, null, false),
+            ManualFoodUiState(
+                formFlow.value,
+                emptyMap(),
+                null,
+                false,
+                emptyList(),
+                null,
+                null,
+                false,
+                review = args.review,
+            ),
         )
 
     fun onEvent(event: ManualFoodEvent) {
@@ -552,8 +574,24 @@ class ManualFoodViewModel(
     }
 }
 
+private fun initialForm(args: ManualFoodArgs): ManualFoodForm {
+    val prefill = args.prefill ?: ManualFoodPrefill(name = args.prefillName.orEmpty())
+    return ManualFoodForm(
+        name = prefill.name.withoutLineBreaks().takeCodePoints(Limits.MAX_NAME_LENGTH),
+        brand = prefill.brand.withoutLineBreaks().takeCodePoints(Limits.MAX_NAME_LENGTH),
+        gtin = prefill.gtin.filter { it in '0'..'9' },
+        kcal = prefill.kcal,
+        protein = prefill.protein,
+        fat = prefill.fat,
+        carbs = prefill.carbs,
+        fiber = prefill.fiber,
+        sugar = prefill.sugar,
+        salt = prefill.salt,
+    )
+}
+
 private const val FIELD_FRACTION_DIGITS = 3
 
 /** A stored number as the user would type it ("11,5", "70"); null (unknown) is an empty field. */
-private fun Double?.asField(): String =
+internal fun Double?.asField(): String =
     this?.let { NumberFormat.decimal(it, FIELD_FRACTION_DIGITS).trimEnd('0').trimEnd(',') }.orEmpty()

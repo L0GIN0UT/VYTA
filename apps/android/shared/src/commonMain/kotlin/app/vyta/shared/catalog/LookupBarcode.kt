@@ -14,6 +14,18 @@ import kotlinx.coroutines.sync.withLock
 /** Where a found product came from. */
 enum class FoundVia { OWN, CACHE, CATALOG }
 
+/** Why a code could not be resolved right away. */
+enum class DeferReason {
+    /** No network. */
+    OFFLINE,
+
+    /** There is a network but the catalog did not answer (unavailable): tried again in a minute or so. */
+    RETRY_SOON,
+
+    /** The code is the user's own food, which sync has not brought to this phone yet. */
+    OWN_FOOD,
+}
+
 /** Outcome of looking a scanned product code up. */
 sealed interface BarcodeLookup {
     data class Found(
@@ -28,8 +40,10 @@ sealed interface BarcodeLookup {
 
     data object NotFound : BarcodeLookup
 
-    /** No network or the catalog is unavailable: the code was saved and is retried when possible. */
-    data object Deferred : BarcodeLookup
+    /** The code was saved and is retried when possible; [reason] says why it could not be resolved now. */
+    data class Deferred(
+        val reason: DeferReason,
+    ) : BarcodeLookup
 
     data class RateLimited(
         val retryAfterSeconds: Long?,
@@ -128,11 +142,11 @@ class LookupBarcode(
 
             is RemoteLookup.Retry -> {
                 val notBefore = remote.retryAfterSeconds.secondsToMillis()?.let { clock.nowMillis() + it } ?: 0L
-                defer(gtin14, owner, notBefore)
+                defer(gtin14, owner, notBefore, if (remote.offline) DeferReason.OFFLINE else DeferReason.RETRY_SOON)
             }
 
             RemoteLookup.OwnFoodNotSynced -> {
-                defer(gtin14, owner, 0L)
+                defer(gtin14, owner, 0L, DeferReason.OWN_FOOD)
             }
 
             RemoteLookup.SessionNotReady -> {
@@ -144,12 +158,13 @@ class LookupBarcode(
         gtin14: String,
         owner: String?,
         notBeforeMillis: Long,
+        reason: DeferReason,
     ): BarcodeLookup {
         // A sign-out or account switch while the request was in flight: nothing is written for the old account.
         if (guard.ownerUserId() != owner) return BarcodeLookup.Failed
         pending.defer(gtin14, owner, notBeforeMillis)
         onDeferred()
-        return BarcodeLookup.Deferred
+        return BarcodeLookup.Deferred(reason)
     }
 
     /** One request to the catalog; a found food is cached. Used by the deferred-lookup retry as well. */

@@ -86,7 +86,7 @@ fun DiaryScreen(
             val slotNow = { DefaultMealSlot.forMinuteOfDay(clock.minuteOfDay()) }
             DiaryNavigation(
                 onSearch = { navigator.openSearch(date, null) },
-                onScan = { navigator.openComingSoon(ComingSoonFeature.SCANNER, date, slotNow()) },
+                onScan = { navigator.openScanner(date, slotNow()) },
                 onPhoto = { navigator.openComingSoon(ComingSoonFeature.PHOTO, date, slotNow()) },
                 onWeight = { navigator.openComingSoon(ComingSoonFeature.WEIGHT) },
                 onEditMeal = { navigator.openMealEdit(date, it) },

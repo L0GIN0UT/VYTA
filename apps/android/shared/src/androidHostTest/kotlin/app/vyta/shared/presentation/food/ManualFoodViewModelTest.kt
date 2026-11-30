@@ -76,6 +76,24 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
+    fun aScannerDraftFillsTheKnownFieldsAndMarksTheFormForReview() =
+        runTest {
+            val prefill = ManualFoodPrefill(name = "Хлебцы", brand = "Лавка ржи", gtin = "4607098765437", kcal = "310")
+            val vm = ManualFoodViewModel(ManualFoodArgs(null, prefill = prefill, review = true), env.saveFood, settings)
+            backgroundScope.launch { vm.state.collect {} }
+            runCurrent()
+
+            val state = vm.state.value
+            assertTrue(state.review)
+            assertEquals("Хлебцы", state.form.name)
+            assertEquals("Лавка ржи", state.form.brand)
+            assertEquals("4607098765437", state.form.gtin)
+            assertEquals("310", state.form.kcal)
+            assertEquals("", state.form.fat, "unknown values stay empty for the user to type from the pack")
+            assertEquals(false, viewModel().state.value.review)
+        }
+
+    @Test
     fun savingAnEmptyFormMarksTheRequiredFieldsAndStoresNothing() =
         runTest {
             val vm = viewModel()

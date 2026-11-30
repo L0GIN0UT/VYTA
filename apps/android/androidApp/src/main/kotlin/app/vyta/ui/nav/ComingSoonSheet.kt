@@ -33,7 +33,6 @@ import kotlinx.datetime.LocalDate
 @StringRes
 private fun ComingSoonFeature.messageRes(): Int =
     when (this) {
-        ComingSoonFeature.SCANNER -> R.string.coming_soon_scanner
         ComingSoonFeature.PHOTO -> R.string.coming_soon_photo
         ComingSoonFeature.WEIGHT -> R.string.coming_soon_weight
         ComingSoonFeature.PROGRESS -> R.string.coming_soon_progress
@@ -139,7 +138,7 @@ private fun ComingSoonPreview() {
     VytaPreviewSurface {
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.L)) {
             ComingSoonContent(
-                ComingSoonFeature.SCANNER,
+                ComingSoonFeature.PHOTO,
                 canLogManually = true,
                 onDismiss = {},
                 onSearch = {},

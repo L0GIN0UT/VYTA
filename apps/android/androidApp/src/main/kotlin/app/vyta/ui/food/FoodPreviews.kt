@@ -238,6 +238,20 @@ private fun ManualFoodEmptyPreview() {
 
 @VytaPreviews
 @Composable
+private fun ManualFoodReviewPreview() {
+    VytaTheme {
+        ManualFoodScreen(
+            manual(
+                ManualFoodForm(name = "Хлебцы цельнозерновые", gtin = "4607098765437", kcal = "310", protein = "11,5"),
+            ).copy(review = true),
+            onEvent = {},
+            onBack = {},
+        )
+    }
+}
+
+@VytaPreviews
+@Composable
 private fun ManualFoodErrorsPreview() {
     VytaTheme {
         ManualFoodScreen(

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Scanner: camera screen -->
+  <string name="scanner_title">Сканер</string>
+  <string name="scanner_close">Закрыть сканер</string>
+  <string name="scanner_torch">Фонарик</string>
+  <string name="scanner_offline">Нет сети — ищем среди сохранённых, остальное найдём позже</string>
+  <string name="scanner_hint">Наведите камеру на штрихкод или код «Честного знака»</string>
+  <string name="scanner_hint_sub">Подойдёт и квадратный код с упаковки. Держите на расстоянии ладони.</string>
+  <string name="scanner_viewfinder">Рамка сканера: наведите её на штрихкод</string>
+  <string name="scanner_manual">Ввести код вручную</string>
+  <string name="scanner_code">Код %1$s</string>
+  <string name="scanner_close_sheet">Закрыть, вернуться к сканеру</string>
+
+  <!-- Found sheet -->
+  <string name="scanner_found_own">Ваш продукт</string>
+  <string name="scanner_found_details">Подробнее</string>
+
+  <!-- Not found -->
+  <string name="scanner_not_found_title">Такого продукта ещё нет</string>
+  <string name="scanner_not_found_body">Не нашли ни среди ваших продуктов, ни в каталоге VYTA, ни в Open Food Facts. Добавьте его вручную: название и КБЖУ с упаковки.</string>
+  <string name="scanner_enter_manually">Ввести вручную</string>
+  <string name="scanner_scan_next">Сканировать дальше</string>
+  <string name="scanner_scan_again">Сканировать снова</string>
+
+  <!-- Looking -->
+  <string name="scanner_looking_title">Ищем продукт…</string>
+  <string name="scanner_looking_body">Ищем среди ваших продуктов и в каталогах</string>
+  <string name="scanner_cancel">Отмена</string>
+
+  <!-- Needs review -->
+  <string name="scanner_review_title">Нужно проверить цифры</string>
+  <string name="scanner_review_body">Нашли такой продукт, но данные о нём неполные. Проверьте их и сохраните как свой.</string>
+  <string name="scanner_review_action">Проверить и сохранить</string>
+
+  <!-- Deferred -->
+  <string name="scanner_deferred_title">Найдём, когда появится сеть</string>
+  <string name="scanner_deferred_soon_title">Скоро найдём</string>
+  <string name="scanner_deferred_soon_body">Код сохранён. Проверим его через минуту и покажем результат в «Недавних».</string>
+  <string name="scanner_deferred_own_title">Это ваш продукт</string>
+  <string name="scanner_deferred_own_body">Подгружаем его с других устройств — он появится в «Недавних», как только загрузится.</string>
+  <string name="scanner_deferred_body">Код сохранён. Проверим его, когда появится связь, и покажем результат в «Недавних».</string>
+
+  <!-- Not a product -->
+  <string name="scanner_not_product_title">Это не код продукта</string>
+  <string name="scanner_not_product_body">Похоже на ссылку или служебный код. Наведите камеру на штрихкод на упаковке.</string>
+
+  <!-- Rate limited -->
+  <string name="scanner_rate_title">Немного подождите</string>
+  <string name="scanner_rate_body">Слишком много запросов подряд — подождите немного</string>
+  <string name="scanner_rate_retry_in">Повторить через %1$s</string>
+  <string name="scanner_retry">Повторить</string>
+
+  <!-- Lookup failed (no board yet) -->
+  <string name="scanner_failed_title">Не получилось найти</string>
+  <string name="scanner_failed_body">Не удалось связаться с каталогом. Попробуйте ещё раз или введите продукт вручную.</string>
+
+  <!-- Permission and camera states -->
+  <string name="scanner_permission_title">Нужен доступ к камере</string>
+  <string name="scanner_permission_body">Камера нужна, чтобы считать штрихкод. Снимки не сохраняются и никуда не отправляются.</string>
+  <string name="scanner_permission_allow">Разрешить</string>
+  <string name="scanner_settings_title">Доступ к камере выключен</string>
+  <string name="scanner_settings_body">В настройках приложения откройте «Разрешения» и включите камеру.</string>
+  <string name="scanner_settings_open">Открыть настройки</string>
+  <string name="scanner_no_camera_title">На этом устройстве нет камеры</string>
+  <string name="scanner_no_camera_body">Штрихкод можно ввести вручную.</string>
+  <string name="scanner_camera_error_title">Камера не запустилась</string>
+  <string name="scanner_camera_error_body">Закройте другие приложения, которые используют камеру, и попробуйте снова.</string>
+  <string name="scanner_status_close">Закрыть</string>
+
+  <!-- Manual code entry -->
+  <string name="scanner_code_title">Ввести код вручную</string>
+  <string name="scanner_code_field">Штрихкод</string>
+  <string name="scanner_code_helper">8, 12, 13 или 14 цифр с упаковки</string>
+  <string name="scanner_code_find">Найти</string>
+  <string name="scanner_code_back">Назад к сканеру</string>
+  <string name="scanner_code_disabled">Введите 8, 12, 13 или 14 цифр</string>
+
+  <!-- Manual food form opened with a draft -->
+  <string name="manual_review_title">Проверьте данные</string>
+  <string name="manual_review_note_title">Данные неполные — сверьте с упаковкой</string>
+  <string name="manual_review_note_body">Продукт виден только вам, пока вы не предложите его в каталог.</string>
+  <string name="manual_review_missing">нужно заполнить</string>
+</resources>

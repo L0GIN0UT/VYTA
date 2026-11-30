@@ -309,9 +309,9 @@ class CatalogDataTest : DbTest() {
         runTest {
             val lookup = lookup(this)
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Network)
-            assertEquals(BarcodeLookup.Deferred, lookup(CODE))
+            assertEquals(BarcodeLookup.Deferred(DeferReason.OFFLINE), lookup(CODE))
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Unavailable(30))
-            assertEquals(BarcodeLookup.Deferred, lookup("04006381333931"))
+            assertEquals(BarcodeLookup.Deferred(DeferReason.RETRY_SOON), lookup("04006381333931"))
             assertEquals(2L, pending.count())
             api.gtinAnswers += CatalogResult.Failure(CatalogError.RateLimited(9))
             assertEquals(BarcodeLookup.RateLimited(9), lookup("04600000000015"))
@@ -329,6 +329,14 @@ class CatalogDataTest : DbTest() {
             assertEquals(1, ResolvePendingLookups(pending, lookup, catalog)().settled)
             assertEquals(0L, pending.count())
             assertEquals("cat-1", catalog.cachedByGtin14(CODE)?.id)
+        }
+
+    @Test
+    fun anAnsweringButUnavailableCatalogIsRetriedSoonNotCalledOffline() =
+        runTest {
+            api.gtinAnswers += CatalogResult.Failure(CatalogError.Unavailable(null))
+
+            assertEquals(BarcodeLookup.Deferred(DeferReason.RETRY_SOON), lookup(this)(CODE))
         }
 
     @Test
