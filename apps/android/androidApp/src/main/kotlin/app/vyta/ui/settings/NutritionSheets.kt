@@ -54,6 +54,9 @@ object SheetTags {
 
 private const val ML_PER_LITRE = 1000.0
 
+// The widest the water goal gets (5 l with two decimals): the number slot of the stepper is this wide.
+private const val WATER_VALUE_SLOT = "5,00"
+
 @Composable
 fun ProteinSheetRoot(onDismiss: () -> Unit) {
     val viewModel = koinViewModel<ProteinSheetViewModel>()
@@ -184,6 +187,7 @@ fun WaterSheetContent(
             ),
         canDecrement = state.canDecrease,
         canIncrement = state.canIncrease,
+        valueSlot = WATER_VALUE_SLOT,
         modifier = Modifier.fillMaxWidth(),
     )
     Caption(stringResource(R.string.water_range))

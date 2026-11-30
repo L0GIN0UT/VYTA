@@ -2,19 +2,26 @@
 
 package app.vyta.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
@@ -25,6 +32,7 @@ import app.vyta.shared.presentation.goal.EditAboutEffect
 import app.vyta.shared.presentation.goal.EditAboutEvent
 import app.vyta.shared.presentation.goal.EditAboutUiState
 import app.vyta.shared.presentation.goal.EditAboutViewModel
+import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
@@ -48,6 +56,9 @@ object EditAboutTags {
     const val SAVE = "edit_about_save"
     const val AGE = "edit_about_age"
     const val HEIGHT = "edit_about_height"
+    const val WEIGHT = "edit_about_weight"
+    const val WEIGHT_VALUE = "edit_about_weight_value"
+    const val WEIGHT_LINK = "edit_about_weight_link"
 
     fun sex(sex: Sex) = "edit_about_${sex.name.lowercase()}"
 
@@ -55,12 +66,12 @@ object EditAboutTags {
 }
 
 @Composable
-fun EditAboutRoot(onBack: () -> Unit) {
+fun EditAboutRoot(onBack: () -> Unit, onOpenProgress: () -> Unit) {
     val viewModel = koinViewModel<EditAboutViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onBack)
     ResumedEffects(viewModel.effects) { if (it == EditAboutEffect.Close) close() }
-    EditAboutScreen(state, viewModel::onEvent, onBack)
+    EditAboutScreen(state, viewModel::onEvent, onBack, onOpenProgress)
 }
 
 @Composable
@@ -68,6 +79,7 @@ fun EditAboutScreen(
     state: EditAboutUiState,
     onEvent: (EditAboutEvent) -> Unit,
     onBack: () -> Unit,
+    onOpenProgress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SettingsFrame(
@@ -108,7 +120,7 @@ fun EditAboutScreen(
             return@SettingsFrame
         }
         Caption(stringResource(R.string.edit_about_subtitle))
-        FormSection(stringResource(R.string.edit_about_sex)) {
+        FormSection(stringResource(R.string.edit_about_sex), inset = VytaSpacing.L) {
             ChoiceGroup { cell ->
                 Sex.entries.forEach { sex ->
                     ChoiceCard(
@@ -140,8 +152,8 @@ fun EditAboutScreen(
             onChange = { onEvent(EditAboutEvent.HeightChanged(it)) },
             tag = EditAboutTags.HEIGHT,
         )
-        WeightRow(state)
-        FormSection(stringResource(R.string.edit_about_activity)) {
+        WeightRow(state, onOpenProgress)
+        FormSection(stringResource(R.string.edit_about_activity), inset = VytaSpacing.L) {
             Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
                 ActivityLevel.entries.forEach { level ->
                     OptionCard(
@@ -191,24 +203,47 @@ private fun BodyStepper(
     )
 }
 
-/** The stored weight is shown, not edited: weighing happens in Progress, so there is one place for it. */
+/**
+ * The stored weight is shown, not edited: weighing happens in Progress, so there is one place for it. Laid out like
+ * the steppers above (label on the left, the figure right-aligned and large), with a real 48 dp link to Progress.
+ */
 @Composable
-private fun WeightRow(state: EditAboutUiState) {
-    val day = state.weightRecordedOn?.let { formatDayMonth(it, withYear = false) }.orEmpty()
-    SurfaceCard {
-        Column(modifier = Modifier.padding(VytaSpacing.L)) {
-            Text(
-                text = stringResource(R.string.edit_about_weight, day),
-                style = MaterialTheme.typography.titleSmall,
-                color = VytaTheme.colors.ink,
-            )
-            Caption(stringResource(R.string.edit_about_weight_hint))
-            Text(
-                text = formatWeight(state.weightKg) + " " + stringResource(R.string.weight_unit),
-                style = MaterialTheme.typography.titleMedium,
-                color = VytaTheme.colors.ink,
+private fun WeightRow(state: EditAboutUiState, onOpenProgress: () -> Unit) {
+    val colors = VytaTheme.colors
+    val day = state.weightRecordedOn?.let { formatDayMonth(it, withYear = false) }
+    SurfaceCard(modifier = Modifier.testTag(EditAboutTags.WEIGHT)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = VytaSpacing.L, end = VytaSpacing.L, top = VytaSpacing.M),
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.edit_about_weight),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.ink,
+                )
+                if (day != null) Caption(stringResource(R.string.edit_about_weight_from, day))
+            }
+            VytaNumberText(
+                value = formatWeight(state.weightKg),
+                unit = stringResource(R.string.weight_unit),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.testTag(EditAboutTags.WEIGHT_VALUE),
             )
         }
+        Text(
+            text = stringResource(R.string.edit_about_weight_link),
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.accentText,
+            modifier =
+                Modifier
+                    .heightIn(min = VytaSpacing.MinTouchTarget)
+                    .clickable(role = Role.Button, onClick = onOpenProgress)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .padding(horizontal = VytaSpacing.L)
+                    .testTag(EditAboutTags.WEIGHT_LINK),
+        )
     }
 }
 
@@ -252,6 +287,7 @@ private fun EditAboutPreview() {
             ),
             onEvent = {},
             onBack = {},
+            onOpenProgress = {},
         )
     }
 }

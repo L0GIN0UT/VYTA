@@ -47,6 +47,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.ui.components.VytaTopBar
@@ -110,14 +114,17 @@ fun SettingsFrame(
     }
 }
 
-/** A group heading inside a screen. */
+/**
+ * A group heading inside a screen, inset 16 dp so it starts at 32 dp with the text inside the cards below it (card
+ * inset + the card's own text inset).
+ */
 @Composable
 fun GroupLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = VytaTheme.colors.sec,
-        modifier = modifier.padding(horizontal = VytaSpacing.S).semantics { heading() },
+        modifier = modifier.padding(horizontal = VytaSpacing.L).semantics { heading() },
     )
 }
 
@@ -148,6 +155,7 @@ fun NavRow(
     enabled: Boolean = true,
     titleColor: Color = VytaTheme.colors.ink,
     iconTint: Color = VytaTheme.colors.ink,
+    horizontalPadding: Dp = VytaSpacing.L,
 ) {
     val colors = VytaTheme.colors
     val soonDescription = stringResource(R.string.soon_description, title)
@@ -157,7 +165,7 @@ fun NavRow(
                 .fillMaxWidth()
                 .heightIn(min = RowMin)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S)
+                .padding(horizontal = horizontalPadding, vertical = VytaSpacing.S)
                 .let { if (soon) it.semantics { contentDescription = soonDescription } else it },
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +177,7 @@ fun NavRow(
             Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(IconSize))
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall, color = titleColor)
+            Text(text = title, style = RowTitleStyle(), color = titleColor)
             if (hint != null) Text(text = hint, style = MaterialTheme.typography.bodySmall, color = colors.sec)
             if (stacked) {
                 if (value != null) Text(text = value, style = MaterialTheme.typography.titleSmall, color = colors.ink)
@@ -182,7 +190,8 @@ fun NavRow(
             }
             if (soon) SoonTag()
         }
-        if (!soon && chevron) {
+        // Stacked, the chevron is the first thing to go: the text needs the width more than the affordance does.
+        if (!soon && chevron && !stacked) {
             Icon(
                 painter = painterResource(R.drawable.ic_ph_caret_right),
                 contentDescription = null,
@@ -192,6 +201,14 @@ fun NavRow(
         }
     }
 }
+
+/**
+ * Row title that may break a long word at a hyphenation point ("Адми-нистри-рование") instead of gluing it to the
+ * edge: automatic hyphenation plus the soft hyphens the long titles carry in their strings.
+ */
+@Composable
+private fun RowTitleStyle(): TextStyle =
+    MaterialTheme.typography.titleSmall.copy(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
 
 /** The quiet "скоро" tag: 12 sp / 700, dashed outline, secondary text (docs/design-system.md, rule "скоро"). */
 @Composable

@@ -181,7 +181,7 @@ fun RemindersScreen(
                 ReminderLine(row, row.name.orEmpty(), state.notificationsAllowed, onEvent)
             }
         }
-        Caption(stringResource(R.string.reminders_meals_note), modifier = Modifier.padding(horizontal = VytaSpacing.S))
+        Caption(stringResource(R.string.reminders_meals_note), modifier = Modifier.padding(horizontal = VytaSpacing.L))
         GroupLabel(stringResource(R.string.reminders_section_weigh))
         SurfaceCard {
             ReminderLine(
@@ -191,7 +191,7 @@ fun RemindersScreen(
                 onEvent,
             )
         }
-        Caption(stringResource(R.string.reminders_weigh_note), modifier = Modifier.padding(horizontal = VytaSpacing.S))
+        Caption(stringResource(R.string.reminders_weigh_note), modifier = Modifier.padding(horizontal = VytaSpacing.L))
         GroupLabel(stringResource(R.string.reminders_section_other))
         SurfaceCard {
             NavRow(

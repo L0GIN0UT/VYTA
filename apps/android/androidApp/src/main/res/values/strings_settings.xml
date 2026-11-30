@@ -43,16 +43,16 @@
   <string name="profile_water_value">%1$s&#160;л</string>
   <string name="profile_meals_title">Приёмы пищи</string>
   <string name="profile_meals_hint_empty">настройка списка в дневнике</string>
-  <string name="profile_details_title_v8">Показывать клетчатку, сахар и соль</string>
+  <string name="profile_details_title_v8">Показывать клет&#173;чатку, сахар и&#160;соль</string>
   <string name="profile_details_hint_v8">в дневнике и карточках продуктов</string>
 
   <!-- Notifications and theme -->
-  <string name="profile_reminders_title">Напоминания</string>
+  <string name="profile_reminders_title">Напо&#173;минания</string>
   <string name="profile_reminders_hint">приём пищи, взвешивание</string>
   <string name="profile_reminders_value">%1$d&#160;из&#160;%2$d</string>
 
   <!-- Data and account -->
-  <string name="profile_photo_consent_title">Помочь улучшить распознавание</string>
+  <string name="profile_photo_consent_title">Помочь улуч&#173;шить распо&#173;зна&#173;вание</string>
   <string name="profile_photo_consent_hint">Появится вместе с распознаванием по фото</string>
   <string name="soon_tag">скоро</string>
   <string name="soon_description">%1$s — скоро</string>
@@ -62,14 +62,14 @@
   <string name="profile_password_hint">код придёт на почту</string>
   <string name="profile_about_title_v8">О приложении</string>
   <string name="profile_about_hint">версия и источники данных</string>
-  <string name="profile_admin_title">Администрирование</string>
+  <string name="profile_admin_title">Адми&#173;нистри&#173;рование</string>
   <string name="profile_admin_hint_v8">приглашения</string>
   <string name="profile_sign_out_v8">Выйти</string>
   <string name="profile_delete_title">Удалить аккаунт</string>
   <string name="profile_delete_hint">вместе со всеми данными</string>
 
   <!-- Sync row and card (v8 copy) -->
-  <string name="sync_row_ok">Отправлено · %1$s</string>
+  <string name="sync_row_ok">Отправлено&#160;·&#160;%1$s</string>
   <string name="sync_row_never">Данные пока только на телефоне</string>
   <plurals name="sync_row_pending">
     <item quantity="one">Не отправлено: %1$d&#160;запись</item>
@@ -89,10 +89,10 @@
   <string name="sync_row_refresh">Проверить отправку</string>
   <string name="sync_ago_now">только что</string>
   <plurals name="sync_ago_minutes">
-    <item quantity="one">%1$d&#160;мин назад</item>
-    <item quantity="few">%1$d&#160;мин назад</item>
-    <item quantity="many">%1$d&#160;мин назад</item>
-    <item quantity="other">%1$d&#160;мин назад</item>
+    <item quantity="one">%1$d&#160;мин&#160;назад</item>
+    <item quantity="few">%1$d&#160;мин&#160;назад</item>
+    <item quantity="many">%1$d&#160;мин&#160;назад</item>
+    <item quantity="other">%1$d&#160;мин&#160;назад</item>
   </plurals>
   <plurals name="sync_ago_hours">
     <item quantity="one">%1$d&#160;час назад</item>
@@ -180,8 +180,9 @@
   <string name="edit_about_age_unit">лет</string>
   <string name="edit_about_height">Рост</string>
   <string name="edit_about_height_unit">см</string>
-  <string name="edit_about_weight">Вес · из записи %1$s</string>
-  <string name="edit_about_weight_hint">Изменить вес&#160;— в&#160;Прогрессе</string>
+  <string name="edit_about_weight">Вес</string>
+  <string name="edit_about_weight_from">Из записи %1$s</string>
+  <string name="edit_about_weight_link">Изменить вес в&#160;Прогрессе</string>
   <string name="edit_about_activity">Активность</string>
   <string name="edit_about_age_less">Меньше на год</string>
   <string name="edit_about_age_more">Больше на год</string>
@@ -234,7 +235,7 @@
   <string name="meals_problem_failed">Не получилось сохранить. Попробуйте ещё раз.</string>
 
   <!-- Reminders -->
-  <string name="reminders_title">Напоминания</string>
+  <string name="reminders_title">Напо&#173;минания</string>
   <string name="reminders_denied_title">Уведомления выключены в настройках телефона</string>
   <string name="reminders_denied_body">Без них напоминания не придут.</string>
   <string name="reminders_open_settings">Открыть настройки</string>
@@ -248,7 +249,7 @@
   <string name="reminders_photo_title">Фото готово к проверке</string>
   <string name="reminders_photo_hint">сообщим, когда блюдо распознано</string>
   <string name="reminders_time_description">%1$s, время напоминания %2$s</string>
-  <string name="reminders_channel">Напоминания</string>
+  <string name="reminders_channel">Напо&#173;минания</string>
   <string name="reminder_meal_fallback_title">Приём пищи</string>
   <string name="reminder_public_title">VYTA — напоминание</string>
   <string name="reminder_meal_text">Запишите, что съели.</string>

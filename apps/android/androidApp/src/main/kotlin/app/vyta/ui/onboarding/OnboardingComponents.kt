@@ -117,6 +117,7 @@ private fun ChoiceGroupLayout(modifier: Modifier, content: @Composable (Modifier
 fun FormSection(
     label: String,
     modifier: Modifier = Modifier,
+    inset: Dp = VytaSpacing.Xs,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
@@ -125,7 +126,7 @@ fun FormSection(
             text = label,
             style = MaterialTheme.typography.titleSmall,
             color = VytaTheme.colors.ink,
-            modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+            modifier = Modifier.padding(horizontal = inset),
         )
         content()
     }

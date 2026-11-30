@@ -2,7 +2,10 @@
 
 package app.vyta.ui.auth
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +41,7 @@ import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(
     state: LoginUiState,
@@ -50,6 +54,8 @@ fun LoginScreen(
     var passwordShown by rememberSaveable { mutableStateOf(false) }
     val locked = state.lockSecondsLeft > 0
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    // With the keyboard up the dock is only the primary button: the extra link would squeeze the fields.
+    val keyboardUp = WindowInsets.isImeVisible
     SecureWindowEffect()
     val submit = { onEvent(LoginEvent.Submit) }
     AuthFrame(
@@ -77,7 +83,9 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth().testTag(AuthTags.LOGIN_SUBMIT),
             )
             // At large fonts the link would eat a third of the dock: it moves into the scrolling content.
-            if (!largeFont) VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
+            if (!largeFont && !keyboardUp) {
+                VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
+            }
         },
     ) {
         AuthHeader(title = stringResource(R.string.login_title), subtitle = stringResource(R.string.login_subtitle))

@@ -51,7 +51,7 @@ fun NavGraphBuilder.profileDestinations(navigator: VytaNavigator) {
     composable<ProfileRoute> { ProfileRoot(navigator) }
     composable<ChangePasswordRoute> { ChangePasswordRoot(navigator) }
     composable<EditGoalRoute> { EditGoalRoot(onBack = navigator::back, onAbout = { navigator.open(EditAboutRoute) }) }
-    composable<EditAboutRoute> { EditAboutRoot(onBack = navigator::back) }
+    composable<EditAboutRoute> { EditAboutRoot(onBack = navigator::back, onOpenProgress = navigator::openProgress) }
     composable<MealsSettingsRoute> { MealsSettingsRoot(onBack = navigator::back) }
     composable<RemindersRoute> {
         RemindersRoot(

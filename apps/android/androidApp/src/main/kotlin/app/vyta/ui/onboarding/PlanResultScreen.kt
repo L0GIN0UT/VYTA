@@ -47,6 +47,7 @@ import app.vyta.shared.presentation.onboarding.SaveError
 import app.vyta.ui.auth.AuthFrame
 import app.vyta.ui.auth.AuthHeader
 import app.vyta.ui.components.VytaBanner
+import app.vyta.ui.components.VytaBannerAction
 import app.vyta.ui.components.VytaBannerTone
 import app.vyta.ui.components.VytaHeroNumber
 import app.vyta.ui.components.VytaNumberText
@@ -89,8 +90,14 @@ fun PlanResultScreen(
             VytaBanner(
                 text = stringResource(R.string.plan_save_error),
                 icon = R.drawable.ic_ph_warning_circle,
+                // The failure is usually a dropped connection: retry sits right where the message is.
+                action =
+                    VytaBannerAction(
+                        stringResource(R.string.auth_retry),
+                        { onEvent(OnboardingEvent.StartDiary) },
+                    ),
                 tone = VytaBannerTone.Error,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.PLAN_SAVE_ERROR),
             )
         }
         NormCard(plan)

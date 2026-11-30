@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -34,6 +35,8 @@ import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+
+private const val LARGE_FONT_SCALE = 1.5f
 
 /** First screen of the signed-out app: what VYTA does and the two ways in. Registration is invite-only. */
 @Composable
@@ -63,7 +66,10 @@ fun WelcomeScreen(
                         .padding(horizontal = VytaSpacing.Xl, vertical = VytaSpacing.Xxl),
                 verticalArrangement = Arrangement.spacedBy(VytaSpacing.L, Alignment.CenterVertically),
             ) {
-                PlateMark(modifier = Modifier.align(Alignment.CenterHorizontally))
+                PlateMark(
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    plateSize = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) PlateSizeCompact else PlateSize,
+                )
                 Text(
                     text = stringResource(R.string.welcome_title),
                     style = MaterialTheme.typography.displaySmall,

@@ -77,11 +77,6 @@ fun AboutScreen(
                 showReason = true,
                 modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.ABOUT_NEXT),
             )
-            Text(
-                text = stringResource(R.string.about_adults_only),
-                style = MaterialTheme.typography.bodySmall,
-                color = VytaTheme.colors.sec,
-            )
         },
     ) {
         AuthHeader(title = stringResource(R.string.about_title), subtitle = stringResource(R.string.about_subtitle))
@@ -190,6 +185,13 @@ fun AboutScreen(
             style = MaterialTheme.typography.bodySmall,
             color = VytaTheme.colors.sec,
             modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+        )
+        // In the scrolling content, not in the dock: the dock stays one button, and the note is read with the form.
+        Text(
+            text = stringResource(R.string.about_adults_only),
+            style = MaterialTheme.typography.bodySmall,
+            color = VytaTheme.colors.sec,
+            modifier = Modifier.padding(horizontal = VytaSpacing.Xs).testTag(OnboardingTags.ABOUT_ADULTS_ONLY),
         )
     }
 }

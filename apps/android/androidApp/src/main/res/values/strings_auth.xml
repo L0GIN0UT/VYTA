@@ -3,8 +3,8 @@
   <!-- Welcome -->
   <string name="welcome_brand_description">VYTA</string>
   <string name="welcome_wordmark">VYTA</string>
-  <string name="welcome_title">Сфотографируйте тарелку — остальное посчитаем</string>
-  <string name="welcome_body">Калории и БЖУ по фото. Вы проверяете и поправляете — в дневник попадает только подтверждённое.</string>
+  <string name="welcome_title">Дневник питания, который считает за&#160;вас</string>
+  <string name="welcome_body">Сканируйте штрихкод или ищите продукт — калории и&#160;БЖУ посчитаем. Распознавание тарелки по&#160;фото — скоро.</string>
   <string name="welcome_invite_only">Регистрация только по приглашению</string>
   <string name="welcome_have_invite">У меня есть приглашение</string>
   <string name="welcome_login">Войти</string>

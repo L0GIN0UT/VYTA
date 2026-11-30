@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,11 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vyta.R
 import app.vyta.shared.presentation.profile.AccountDataProblem
@@ -87,36 +90,21 @@ fun DeleteAccountContent(
             }
         }
     }
-    SurfaceCard {
+    // Two hairlines instead of a card: a card on a sheet of the same colour disappears, and the row's text must start
+    // at the same x (16 dp) as the list above it and the checkbox below.
+    Column {
+        HorizontalDivider(color = VytaTheme.colors.line)
         NavRow(
             title = stringResource(R.string.delete_export_title),
             hint = stringResource(R.string.delete_export_hint),
             icon = R.drawable.ic_ph_cloud_arrow_down,
             onClick = onExport,
+            horizontalPadding = 0.dp,
             modifier = Modifier.testTag(DeleteTags.EXPORT_FIRST),
         )
+        HorizontalDivider(color = VytaTheme.colors.line)
     }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = VytaSpacing.MinTouchTarget)
-                .toggleable(
-                    value = state.confirmed,
-                    enabled = !state.deleting,
-                    role = Role.Checkbox,
-                    onValueChange = { onEvent(DeleteAccountEvent.ToggleConfirmed) },
-                ).testTag(DeleteTags.CONFIRM),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
-    ) {
-        Checkbox(checked = state.confirmed, onCheckedChange = null)
-        Text(
-            text = stringResource(R.string.delete_confirm),
-            style = MaterialTheme.typography.bodyMedium,
-            color = VytaTheme.colors.ink,
-        )
-    }
+    ConfirmRow(state, onEvent)
     // The server asks for the account password: a stolen unlocked phone must not be able to erase the account.
     VytaTextField(
         value = state.password,
@@ -159,6 +147,35 @@ fun DeleteAccountContent(
             !state.confirmed -> Caption(stringResource(R.string.delete_why_disabled))
             state.password.isEmpty() -> Caption(stringResource(R.string.delete_why_password))
         }
+    }
+}
+
+/** The checkbox sits level with the FIRST line of its text, however many lines the text takes. */
+@Composable
+private fun ConfirmRow(state: DeleteAccountUiState, onEvent: (DeleteAccountEvent) -> Unit) {
+    val style = MaterialTheme.typography.bodyMedium
+    val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .toggleable(
+                    value = state.confirmed,
+                    enabled = !state.deleting,
+                    role = Role.Checkbox,
+                    onValueChange = { onEvent(DeleteAccountEvent.ToggleConfirmed) },
+                ).testTag(DeleteTags.CONFIRM),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+    ) {
+        Checkbox(checked = state.confirmed, onCheckedChange = null)
+        Text(
+            text = stringResource(R.string.delete_confirm),
+            style = style,
+            color = VytaTheme.colors.ink,
+            modifier = Modifier.padding(top = ((VytaSpacing.MinTouchTarget - lineHeight) / 2).coerceAtLeast(0.dp)),
+        )
     }
 }
 

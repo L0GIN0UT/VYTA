@@ -19,13 +19,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.goals.ActivityLevel
+import app.vyta.shared.goals.MacroSettings
+import app.vyta.shared.goals.Sex
 import app.vyta.shared.presentation.goal.AboutSummary
 import app.vyta.shared.presentation.goal.EditGoalEffect
 import app.vyta.shared.presentation.goal.EditGoalEvent
 import app.vyta.shared.presentation.goal.EditGoalUiState
 import app.vyta.shared.presentation.goal.EditGoalViewModel
 import app.vyta.shared.presentation.goal.GoalNote
+import app.vyta.shared.presentation.goal.PaceRowInput
 import app.vyta.shared.presentation.goal.PaceRowPreview
+import app.vyta.shared.presentation.goal.PaceRowPreviews
 import app.vyta.shared.presentation.goal.TargetHint
 import app.vyta.shared.presentation.onboarding.GoalChoice
 import app.vyta.shared.presentation.onboarding.PaceTag
@@ -120,6 +124,9 @@ fun EditGoalScreen(
             TargetBlock(state, onEvent)
             if (state.rows.isNotEmpty()) {
                 FormSection(stringResource(R.string.edit_goal_pace_label)) {
+                    // Every row is raised to the floor: one note up here says it once instead of on every row.
+                    val floor = state.note as? GoalNote.FloorRaised
+                    if (floor != null && state.rows.allClamped()) NoteText(floor)
                     PaceRows(state.goal, state.rows, state.paceKgPerWeek, { onEvent(EditGoalEvent.PaceSelected(it)) }) {
                         EditGoalTags.pace(it)
                     }
@@ -127,7 +134,7 @@ fun EditGoalScreen(
                 Caption(stringResource(R.string.edit_goal_dates_note))
             }
         }
-        state.note?.let { NoteText(it) }
+        state.note?.takeUnless { it is GoalNote.FloorRaised && state.floorOnTop() }?.let { NoteText(it) }
         if (state.error != null) {
             Text(
                 text = stringResource(R.string.settings_save_failed),
@@ -138,6 +145,8 @@ fun EditGoalScreen(
         state.about?.let { AboutLink(it, onAbout) }
     }
 }
+
+private fun EditGoalUiState.floorOnTop(): Boolean = goal != GoalChoice.MAINTAIN && rows.allClamped()
 
 @Composable
 private fun GoalChoices(state: EditGoalUiState, onEvent: (EditGoalEvent) -> Unit) {
@@ -300,6 +309,8 @@ internal fun PaceRows(
     onSelect: (Double) -> Unit,
     tag: (Double) -> String,
 ) {
+    // When every row says "минимум", the line is noise: the section's note says it once.
+    val everyRowClamped = rows.allClamped()
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
         rows.forEach { row ->
             OptionCard(
@@ -321,7 +332,7 @@ internal fun PaceRows(
                     color = VytaTheme.colors.ink,
                 )
                 Text(text = kcalDateLine(row), style = MaterialTheme.typography.bodySmall, color = VytaTheme.colors.sec)
-                if (row.clamped) {
+                if (row.clamped && !everyRowClamped) {
                     Text(
                         text = stringResource(R.string.edit_goal_pace_minimum),
                         style = MaterialTheme.typography.bodySmall,
@@ -332,6 +343,9 @@ internal fun PaceRows(
         }
     }
 }
+
+/** True when the calorie floor raised the norm of every offered pace. */
+internal fun List<PaceRowPreview>.allClamped(): Boolean = isNotEmpty() && all { it.clamped }
 
 @Composable
 private fun kcalDateLine(row: PaceRowPreview): String {
@@ -377,30 +391,47 @@ private fun EditGoalPreview() {
     }
 }
 
+/**
+ * A small, light woman: the calorie floor lifts every pace, so all rows are "minimum". Built with the real calculator
+ * (the same one the view model uses), so the norm, the hint and the dates agree with each other.
+ */
 @Suppress("MagicNumber") // sample data of the previews
+private fun floorPreviewState(): EditGoalUiState {
+    val today = LocalDate(2026, 11, 29)
+    val input =
+        PaceRowInput(
+            sex = Sex.FEMALE,
+            ageYears = 60,
+            heightCm = 155.0,
+            weightKg = 52.2,
+            activity = ActivityLevel.SEDENTARY,
+            macros = MacroSettings(),
+            goal = GoalChoice.CUT,
+            targetKg = 48.0,
+            currentPaceKgPerWeek = 0.25,
+            today = today,
+        )
+    val rows = PaceRowPreviews.of(input)
+    val selected = rows.last()
+    return EditGoalUiState(
+        loading = false,
+        goal = GoalChoice.CUT,
+        paceKgPerWeek = selected.kgPerWeek,
+        targetKg = input.targetKg,
+        weightKg = input.weightKg,
+        rows = rows,
+        hint = TargetHint.Estimate(input.weightKg, today, 4.2),
+        note = GoalNote.FloorRaised(selected.kcal, selected.kgPerWeek, selected.date, selected.dateShowYear),
+        kcal = selected.kcal,
+        changed = true,
+    )
+}
+
 @VytaPreviews
 @VytaPhonePreviews
 @Composable
 private fun EditGoalFloorPreview() {
-    VytaTheme {
-        EditGoalScreen(
-            EditGoalUiState(
-                loading = false,
-                goal = GoalChoice.CUT,
-                paceKgPerWeek = 0.75,
-                targetKg = 48.0,
-                weightKg = 52.2,
-                rows = previewRows.map { it.copy(kcal = 1210, clamped = true) },
-                hint = TargetHint.WrongSide(GoalChoice.CUT, 52.2),
-                note = GoalNote.FloorRaised(1210, 0.75, LocalDate(2027, 6, 1), false),
-                kcal = 1210,
-                changed = true,
-            ),
-            onEvent = {},
-            onBack = {},
-            onAbout = {},
-        )
-    }
+    VytaTheme { EditGoalScreen(floorPreviewState(), onEvent = {}, onBack = {}, onAbout = {}) }
 }
 
 @VytaPreviews

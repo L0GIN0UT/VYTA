@@ -23,7 +23,7 @@
   <string name="height_decrement">Меньше на сантиметр</string>
   <string name="height_increment">Больше на сантиметр</string>
   <string name="height_typing">Ввести рост</string>
-  <string name="weight_label">Вес · сегодня</string>
+  <string name="weight_label">Вес&#160;·&#160;сегодня</string>
   <string name="weight_unit">кг</string>
   <string name="weight_decrement">Меньше на 100 граммов</string>
   <string name="weight_increment">Больше на 100 граммов</string>
@@ -130,9 +130,9 @@
   <!-- Plan result -->
   <string name="plan_title">Ваша норма</string>
   <string name="plan_subtitle_cut">Сбросить вес, −%1$s&#160;кг в неделю</string>
-  <string name="plan_subtitle_cut_target">Сбросить вес, −%1$s&#160;кг в неделю · цель %2$s&#160;кг</string>
+  <string name="plan_subtitle_cut_target">Сбросить вес, −%1$s&#160;кг в неделю ·&#160;цель&#160;%2$s&#160;кг</string>
   <string name="plan_subtitle_gain">Набрать вес, +%1$s&#160;кг в неделю</string>
-  <string name="plan_subtitle_gain_target">Набрать вес, +%1$s&#160;кг в неделю · цель %2$s&#160;кг</string>
+  <string name="plan_subtitle_gain_target">Набрать вес, +%1$s&#160;кг в неделю ·&#160;цель&#160;%2$s&#160;кг</string>
   <string name="plan_subtitle_maintain">Держать вес</string>
   <string name="plan_norm_label">Норма на день</string>
   <string name="plan_kcal_unit">ккал</string>

@@ -38,6 +38,7 @@ import app.vyta.ui.components.VytaStepperTyping
 import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.settings.PaceRows
+import app.vyta.ui.settings.allClamped
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
@@ -255,7 +256,10 @@ private fun goalCtaText(state: OnboardingUiState): String {
 
 @Composable
 private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> Unit) {
+    val everyRowClamped = state.paceRows.allClamped()
     FormSection(stringResource(R.string.pace_label)) {
+        // Every row is raised to the floor: the note goes up here, once, instead of under the list and on each row.
+        if (everyRowClamped) FloorNote(state)
         PaceRows(
             goal = state.goal,
             rows = state.paceRows,
@@ -270,27 +274,31 @@ private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> 
         color = VytaTheme.colors.sec,
         modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
     )
-    state.paceRows.firstOrNull { it.kgPerWeek == state.effectivePace && it.clamped }?.let { row ->
-        val date = row.date
-        Text(
-            text =
-                if (date != null) {
-                    stringResource(
-                        R.string.edit_goal_note_floor,
-                        NumberFormat.integer(row.kcal),
-                        "−" + paceText(row.kgPerWeek),
-                        goalDateText(date, row.dateShowYear),
-                    )
-                } else {
-                    stringResource(R.string.edit_goal_note_floor_undated, NumberFormat.integer(row.kcal))
-                },
-            style = MaterialTheme.typography.bodySmall,
-            color = VytaTheme.colors.ink,
-            modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
-        )
-    }
+    if (!everyRowClamped) FloorNote(state)
     val note = state.paceNote ?: return
     PaceNoteView(note, state, onEvent)
+}
+
+@Composable
+private fun FloorNote(state: OnboardingUiState) {
+    val row = state.paceRows.firstOrNull { it.kgPerWeek == state.effectivePace && it.clamped } ?: return
+    val date = row.date
+    Text(
+        text =
+            if (date != null) {
+                stringResource(
+                    R.string.edit_goal_note_floor,
+                    NumberFormat.integer(row.kcal),
+                    "−" + paceText(row.kgPerWeek),
+                    goalDateText(date, row.dateShowYear),
+                )
+            } else {
+                stringResource(R.string.edit_goal_note_floor_undated, NumberFormat.integer(row.kcal))
+            },
+        style = MaterialTheme.typography.bodySmall,
+        color = VytaTheme.colors.ink,
+        modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+    )
 }
 
 @Composable
