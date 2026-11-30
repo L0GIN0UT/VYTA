@@ -68,6 +68,8 @@ class FoodDto(BaseModel):
     updated_at: int
     units: list[UnitDto]
     attribution: Attribution | None = None
+    # reference foods computed as the median of Open Food Facts products: how many (ADR-0014 D7)
+    median_count: int | None = None
 
 
 class FoodFound(BaseModel):

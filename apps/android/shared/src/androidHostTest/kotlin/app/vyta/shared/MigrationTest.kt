@@ -432,7 +432,7 @@ class MigrationTest {
         driver.v5Food("a-pending", "abc4607001234", "admin", "pending", null)
         driver.execute(null, "INSERT INTO food_units VALUES ('unit-1', 'u-pending', 'шт', 55.0, 1, NULL)", 0)
 
-        VytaDatabase.Schema.migrate(driver, 5, 6)
+        VytaDatabase.Schema.migrate(driver, 5, VytaDatabase.Schema.version)
 
         val foods = VytaDatabase(driver).foodQueries
 
@@ -479,6 +479,7 @@ class MigrationTest {
         assertEquals("off", foods.selectFoodAnyById("o").executeAsOne().source)
         assertEquals("04607001234565", foods.selectFoodAnyById("o").executeAsOne().gtin14)
         assertEquals("reference", foods.selectFoodAnyById("r").executeAsOne().source)
+        assertEquals(null, foods.selectFoodAnyById("o").executeAsOne().median_count)
         assertEquals(1, foods.selectUnitsByFood("o").executeAsList().size)
         assertTrue("foods_gtin14_idx" in driver.indexes() && "foods_gtin_idx" in driver.indexes())
         driver.close()

@@ -94,6 +94,11 @@ async def test_staples_are_medians_with_provenance_and_idempotent(
     assert (row.external_id, row.status) == ("offmedian:tvorog-5", FoodStatus.APPROVED)
     assert row.quality_flags == [f"median_of_{MIN_PRODUCTS}_off_products"]
     assert (row.kcal, row.protein, row.fat, row.carbs) == (121.0, 16.0, 5.0, 3.0)
+    ids = await capi.get("/v1/foods", params={"ids": str(row.id)}, headers=alice_c)
+    [dto] = ids.json()["foods"]
+    assert dto["source"] == "reference"
+    assert dto["median_count"] == MIN_PRODUCTS
+    assert dto["attribution"]["license"] == "ODbL-1.0"  # derived from Open Food Facts data
     again = await import_staples(sessionmaker, STAPLES, products, NOW)
     assert (again.imported.inserted, again.imported.unchanged) == (0, 1)
     resp = await capi.get("/v1/foods/search", params={"q": "творог 5"}, headers=alice_c)

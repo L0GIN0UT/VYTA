@@ -22,6 +22,7 @@ CREATE TABLE foods (
     cached_at INTEGER,
     catalog_etag TEXT,
     gtin14 TEXT,
+    median_count INTEGER CHECK (median_count IS NULL OR median_count > 0),
     CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at),
     CONSTRAINT foods_catalog_cache CHECK ((origin = 'catalog') = (cached_at IS NOT NULL))
 );

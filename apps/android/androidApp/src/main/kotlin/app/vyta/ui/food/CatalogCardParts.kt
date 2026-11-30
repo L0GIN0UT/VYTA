@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -60,13 +61,32 @@ private val EDIT_TEXT = 14.sp
 
 /** "Каталог VYTA" / "Open Food Facts": where the data of a catalog food comes from. Not shown for own foods. */
 @Composable
-internal fun SourceChip(source: CardSource, modifier: Modifier = Modifier) {
+internal fun SourceChip(
+    source: CardSource,
+    modifier: Modifier = Modifier,
+    medianCount: Int? = null,
+) {
     val label =
         when (source) {
-            CardSource.OPEN_FOOD_FACTS -> stringResource(R.string.source_open_food_facts)
-            CardSource.VYTA_CATALOG -> stringResource(R.string.source_vyta_catalog)
-            CardSource.REFERENCE -> stringResource(R.string.source_vyta_reference)
-            CardSource.OWN -> return
+            CardSource.OPEN_FOOD_FACTS -> {
+                stringResource(R.string.source_open_food_facts)
+            }
+
+            CardSource.VYTA_CATALOG -> {
+                stringResource(R.string.source_vyta_catalog)
+            }
+
+            CardSource.REFERENCE -> {
+                stringResource(R.string.source_vyta_reference)
+            }
+
+            CardSource.OFF_MEDIAN -> {
+                pluralStringResource(R.plurals.source_off_median, medianCount ?: 0, medianCount ?: 0)
+            }
+
+            CardSource.OWN -> {
+                return
+            }
         }
     val colors = VytaTheme.colors
     val spoken = stringResource(R.string.source_spoken, label)

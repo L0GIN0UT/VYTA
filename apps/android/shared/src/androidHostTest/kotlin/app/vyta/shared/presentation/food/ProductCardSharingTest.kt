@@ -182,6 +182,23 @@ class ProductCardSharingTest : DbTest() {
                 null,
             )
 
+            catalog.store(
+                CatalogFoodDto(
+                    "med-1",
+                    null,
+                    "Творог 5 %",
+                    null,
+                    per100,
+                    "reference",
+                    "approved",
+                    false,
+                    1,
+                    2,
+                    medianCount = 77,
+                ),
+                null,
+            )
+
             val off = viewModel("off-1").ready()
             assertEquals(CardSource.OPEN_FOOD_FACTS, off.source)
             assertNull(off.sharing)
@@ -189,6 +206,9 @@ class ProductCardSharingTest : DbTest() {
             val reference = viewModel("ref-1").ready()
             assertEquals(CardSource.REFERENCE, reference.source)
             assertNull(reference.sharing)
+            val median = viewModel("med-1").ready()
+            assertEquals(CardSource.OFF_MEDIAN, median.source)
+            assertEquals(77, median.medianCount)
         }
 
     @Test

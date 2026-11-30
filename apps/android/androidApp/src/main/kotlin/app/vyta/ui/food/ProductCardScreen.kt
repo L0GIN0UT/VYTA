@@ -198,14 +198,18 @@ private fun ColumnScope.ReadyContent(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
             Header(state)
-            state.source?.let { SourceChip(it) }
+            state.source?.let { SourceChip(it, medianCount = state.medianCount) }
         }
         PerHundredTiles(state.per100)
         PortionCard(state, onEvent)
         SlotPicker(state, onEvent)
         Details(state, onEvent)
         state.sharing?.let { OwnSharingCard(it, onEvent, onEdit) }
-        if (state.source == CardSource.OPEN_FOOD_FACTS) OffAttribution(Modifier.padding(horizontal = VytaSpacing.S))
+        if (state.source == CardSource.OPEN_FOOD_FACTS ||
+            state.source == CardSource.OFF_MEDIAN
+        ) {
+            OffAttribution(Modifier.padding(horizontal = VytaSpacing.S))
+        }
     }
     BottomBar(state, onEvent)
 }

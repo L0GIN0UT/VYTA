@@ -543,6 +543,7 @@ private fun SourceBadge(source: CardSource) {
             CardSource.OWN -> stringResource(R.string.scanner_found_own)
             CardSource.VYTA_CATALOG -> stringResource(R.string.source_vyta_catalog)
             CardSource.REFERENCE -> stringResource(R.string.source_vyta_reference)
+            CardSource.OFF_MEDIAN -> stringResource(R.string.source_off_median_short)
             CardSource.OPEN_FOOD_FACTS -> stringResource(R.string.source_open_food_facts)
         }
     val icon = if (source == CardSource.OWN) R.drawable.ic_ph_user_circle else R.drawable.ic_ph_barcode

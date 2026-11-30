@@ -1,4 +1,4 @@
--- Migration 6 -> 7: foods.source accepts 'reference' ("Базовые продукты", the curated generic foods of the shared
+-- Migration 6 -> 7: foods gets median_count (products behind a median reference food) and foods.source accepts 'reference' ("Базовые продукты", the curated generic foods of the shared
 -- catalog, ADR-0014). SQLite cannot alter a CHECK, so foods is rebuilt exactly as in 5.sqm; rows are copied unchanged.
 -- Foreign keys are off in this app (references between synced rows are soft), so DROP TABLE is safe.
 
@@ -26,17 +26,18 @@ CREATE TABLE foods_new (
     cached_at INTEGER,
     catalog_etag TEXT,
     gtin14 TEXT,
+    median_count INTEGER CHECK (median_count IS NULL OR median_count > 0),
     CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at),
     CONSTRAINT foods_catalog_cache CHECK ((origin = 'catalog') = (cached_at IS NOT NULL))
 );
 
 INSERT INTO foods_new (
     id, gtin, name, brand, search_key, kcal, protein, fat, carbs, fiber, sugar, salt, source, status, created_by,
-    created_at, updated_at, deleted_at, share_requested, origin, cached_at, catalog_etag, gtin14
+    created_at, updated_at, deleted_at, share_requested, origin, cached_at, catalog_etag, gtin14, median_count
 )
 SELECT
     id, gtin, name, brand, search_key, kcal, protein, fat, carbs, fiber, sugar, salt, source, status, created_by,
-    created_at, updated_at, deleted_at, share_requested, origin, cached_at, catalog_etag, gtin14
+    created_at, updated_at, deleted_at, share_requested, origin, cached_at, catalog_etag, gtin14, NULL
 FROM foods;
 
 DROP INDEX foods_gtin_idx;

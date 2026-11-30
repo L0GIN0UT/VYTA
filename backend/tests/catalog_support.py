@@ -96,6 +96,8 @@ async def insert_food(
     units: tuple[tuple[str, float], ...] = (),
     food_id: uuid.UUID | None = None,
     created_at: int = T0,
+    external_id: str | None = None,
+    quality_flags: list[str] | None = None,
 ) -> uuid.UUID:
     """Insert a catalog row directly (user foods get the sync columns the CHECKs require)."""
     resolved = source or (FoodSource.USER if owner else FoodSource.ADMIN)
@@ -118,7 +120,9 @@ async def insert_food(
                 # ADR-0013: a user food is private/hidden or was offered to the catalog.
                 share_requested=synced and status not in (FoodStatus.PRIVATE, FoodStatus.HIDDEN),
                 created_by=owner,
-                external_id=f"usda:{fid.int % 10**9}" if resolved is FoodSource.REFERENCE else None,
+                external_id=external_id
+                or (f"usda:{fid.int % 10**9}" if resolved is FoodSource.REFERENCE else None),
+                quality_flags=quality_flags or [],
                 created_at=created_at,
                 updated_at=created_at,
                 server_seq=await allocate_seq(session, owner) if synced and owner else None,

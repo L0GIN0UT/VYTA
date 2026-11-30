@@ -31,6 +31,7 @@ MASK_MS = 1_764_000_000_000
 FOOD_1 = uuid.UUID("018f0000-0000-7000-8000-0000000000a1")
 FOOD_2 = uuid.UUID("018f0000-0000-7000-8000-0000000000a2")
 FOOD_3 = uuid.UUID("018f0000-0000-7000-8000-0000000000a3")
+FOOD_4 = uuid.UUID("018f0000-0000-7000-8000-0000000000a4")
 GHOST = uuid.UUID("018f0000-0000-7000-8000-0000000000ff")
 
 H = dict[str, str]
@@ -108,8 +109,18 @@ async def test_foods_by_ids(capi: httpx.AsyncClient, alice_c: H, catalog_app: Fa
         source=FoodSource.REFERENCE,
         units=(("стакан", 168.0),),
     )
+    await insert_food(
+        catalog_app,
+        food_id=FOOD_4,
+        name="Творог 5 %",
+        source=FoodSource.REFERENCE,
+        external_id="offmedian:tvorog-5",
+        quality_flags=["median_of_77_off_products"],
+    )
     resp = await capi.get(
-        "/v1/foods", params={"ids": f"{FOOD_1},{GHOST},{FOOD_2},{FOOD_3}"}, headers=alice_c
+        "/v1/foods",
+        params={"ids": f"{FOOD_1},{GHOST},{FOOD_2},{FOOD_3},{FOOD_4}"},
+        headers=alice_c,
     )
     assert resp.status_code == 200
     body = resp.json()
