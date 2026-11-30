@@ -239,6 +239,15 @@ class ProfileScreenTest {
     }
 
     @Test
+    fun theSoonPhotoRowExplainsInsteadOfDoingNothing() {
+        show()
+
+        compose.onNodeWithTag(ProfileTags.PHOTO_SOON).performScrollTo().performClick()
+
+        assertEquals(listOf<ProfileEvent>(ProfileEvent.PhotoConsentSoon), events)
+    }
+
+    @Test
     fun withoutAPlanTheProteinRowIsHiddenButWaterAndMealsStay() {
         show(previewState().copy(plan = null))
 

@@ -372,6 +372,16 @@ class SettingsScreensTest {
         assertTrue(events.isEmpty(), "inert switches send nothing: $events")
     }
 
+    @Test
+    fun theSoonPhotoReminderRowOpensTheExplanation() {
+        var opened = 0
+        show { RemindersScreen(RemindersUiState(listOf(breakfast), weigh), {}, {}, {}, onPhotoSoon = { opened++ }) }
+
+        compose.onNodeWithTag(RemindersTags.PHOTO_SOON).performScrollTo().performClick()
+
+        assertEquals(1, opened)
+    }
+
     // --- Export --------------------------------------------------------------------------------------------------
 
     @Test

@@ -99,6 +99,8 @@ class KoinGraphTest {
             }
             single<SettingsStore> { InMemorySettingsStore() }
             single<app.vyta.shared.reminders.ReminderScheduler> { app.vyta.shared.reminders.NoReminderScheduler }
+            single<app.vyta.shared.account.ExportFiles> { app.vyta.shared.account.NoExportFiles }
+            single { app.vyta.account.CacheExportFiles(java.io.File("build/tmp/koin-graph-cache")) }
         }
 
     private fun app(): KoinApplication = koinApplication { modules(appModules() + contextFreeOverrides) }
