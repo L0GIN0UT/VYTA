@@ -77,9 +77,12 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.catalog.CatalogSearchState
@@ -102,7 +105,6 @@ import kotlinx.coroutines.delay
 private val SearchBoxBorder = 2.dp
 private val TabBorder = 1.5.dp
 private val RowMinHeight = 64.dp
-private val StarSize = 16.dp
 private val IconSize = 20.dp
 private val StatusBadge = 64.dp
 private val QuickAddCircle = 36.dp
@@ -531,27 +533,27 @@ private fun ResultRow(
                 Modifier.weight(1f).padding(vertical = VytaSpacing.S),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
-                ) {
-                    Text(
-                        item.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (item.isFavorite) {
-                        Icon(
-                            painterResource(R.drawable.ic_ph_star_fill),
-                            stringResource(R.string.search_in_favorites),
-                            Modifier.size(StarSize),
-                            colors.accentText,
-                        )
-                    }
-                }
+                // The star is the last character of the name, so it stays right after it however the name wraps.
+                val favoriteLabel = stringResource(R.string.search_in_favorites)
+                val star = colors.accentText
+                Text(
+                    text =
+                        buildAnnotatedString {
+                            append(item.name)
+                            if (item.isFavorite) {
+                                append(" ")
+                                withStyle(SpanStyle(color = star)) { append("★") }
+                            }
+                        },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier.semantics {
+                            if (item.isFavorite) contentDescription = "${item.name}, $favoriteLabel"
+                        },
+                )
                 // The brand gives way (one line, ellipsis); the energy figure is never cut and, at large fonts, has
                 // its own line.
                 val separate = LocalDensity.current.fontScale >= SEPARATE_KCAL_FONT_SCALE

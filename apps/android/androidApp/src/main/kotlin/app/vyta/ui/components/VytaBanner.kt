@@ -40,6 +40,9 @@ private val ErrorBannerBorder = 1.5.dp
 private val MinTextColumnWidth = 160.dp
 private const val NO_ACTION_ICON_FONT_SCALE = 1.3f
 private val BannerIconSize = 22.dp
+
+/** Centres the icon on the first line of the text: (36 dp text row - 22 dp icon) / 2. */
+private val BannerIconTop = 7.dp
 private val ActionIconSize = 18.dp
 private val BannerRadius = 16.dp
 private val BannerGap = 10.dp
@@ -101,13 +104,14 @@ fun VytaBanner(
                     liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
         horizontalArrangement = Arrangement.spacedBy(BannerGap),
-        verticalAlignment = Alignment.CenterVertically,
+        // Top-aligned: when the text wraps or the action stacks, the icon stays on the first text line.
+        verticalAlignment = Alignment.Top,
     ) {
         Icon(
             painter = painterResource(if (isError) R.drawable.ic_ph_warning_circle else icon),
             contentDescription = null,
             tint = if (isError) colors.error else colors.sec,
-            modifier = Modifier.size(BannerIconSize),
+            modifier = Modifier.padding(top = BannerIconTop).size(BannerIconSize),
         )
         FitRow(
             modifier = Modifier.weight(1f),

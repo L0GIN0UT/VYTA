@@ -246,8 +246,8 @@ private fun DiaryList(
                 menu =
                     DiaryMenuActions(
                         closed = day?.completed == true,
-                        // A day that is not closed can only be closed when closing is offered (never an empty day).
-                        canToggle = day != null && (day.completed || DayCompletion.closeOffered(day, minuteOfDay)),
+                        // Needs a confirmed entry; the inline row is evening or all-filled only.
+                        canToggle = day != null && DayCompletion.menuToggleOffered(day),
                         onCopyDay = navigation.onCopyDay,
                         onToggleClosed = {
                             onEvent(if (day?.completed == true) DiaryEvent.ReopenDay else DiaryEvent.CloseDay)

@@ -45,6 +45,19 @@ class DayCompletionTest {
     private val partial = listOf(meal("b", 400.0), meal("l"), meal("d"), meal("s"))
 
     @Test
+    fun theMenuOffersClosingAnyDayWithAConfirmedEntryEvenInTheMorning() {
+        assertTrue(DayCompletion.menuToggleOffered(day(partial)))
+        assertTrue(DayCompletion.menuToggleOffered(day(partial, isToday = false, isPast = true)))
+    }
+
+    @Test
+    fun theMenuNeverOffersClosingAnEmptyDayButAlwaysReopeningAClosedOne() {
+        val empty = listOf(meal("b"), meal("l"))
+        assertFalse(DayCompletion.menuToggleOffered(day(empty)))
+        assertTrue(DayCompletion.menuToggleOffered(day(empty, completed = true)))
+    }
+
+    @Test
     fun todayIsNotOfferedInTheMorningOrMidday() {
         assertFalse(DayCompletion.closeOffered(day(partial), MORNING))
     }

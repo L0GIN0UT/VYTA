@@ -170,11 +170,7 @@ class DiaryScreenTest : DiaryUiTestBase() {
 
     @Test
     fun theMenuClosesTheDayAndReopensIt() {
-        // Closing is offered once every shown meal has something (or in the evening): fill all four.
-        startDiary {
-            val oats = food()
-            listOf("breakfast", "lunch", "dinner", "snack").forEach { log(oats, 100.0, slot = it) }
-        }
+        startDiary { log(food(), 100.0) }
         assertEquals(0, tagCount(DiaryTags.CLOSED_DAY))
 
         compose.onNodeWithTag(DiaryTags.MENU).performClick()
