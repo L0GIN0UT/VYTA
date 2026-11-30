@@ -151,7 +151,6 @@ fun ManualFoodScreen(
             ShareSwitch(state.shareRequested, { onEvent(ManualFoodEvent.ShareChanged(it)) })
         }
         SaveBar(state, onEvent)
-        ShareConsentDialog(state.consentOpen, onEvent)
     }
 }
 

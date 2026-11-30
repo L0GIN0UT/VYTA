@@ -90,9 +90,6 @@ data class SharingState(
 
 /** A confirmation the sharing needs before anything changes. */
 enum class SharingDialog {
-    /** Before offering: the name, brand, code and nutrition become visible to everyone after review. */
-    CONSENT_OFFER,
-
     /** Before taking an approved food back: others stop finding it, their diaries stay as they are. */
     CONFIRM_REMOVE,
 }
@@ -162,7 +159,7 @@ sealed interface ProductCardEvent {
 
     data object ToggleDetails : ProductCardEvent
 
-    /** The "offer to the shared catalog" button: asks for consent first. */
+    /** The "share with others" action: the visible action is the consent, no extra dialog. */
     data object OfferToCatalog : ProductCardEvent
 
     /** "Withdraw the request" / "remove from the shared catalog": the second one asks to confirm first. */
@@ -341,7 +338,7 @@ class ProductCardViewModel(
 
     private fun confirmSharing() {
         val dialog = input.getAndUpdate { it.copy(sharingDialog = null) }.sharingDialog ?: return
-        applySharing(offer = dialog == SharingDialog.CONSENT_OFFER)
+        if (dialog == SharingDialog.CONFIRM_REMOVE) applySharing(offer = false)
     }
 
     private fun applySharing(offer: Boolean) {

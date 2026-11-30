@@ -89,7 +89,7 @@ class CatalogScreensTest {
     ) = compose.setContent { VytaTheme { ProductCardScreen(state, onEvent, onBack = {}, onEdit = onEdit) } }
 
     @Test
-    fun anOwnPrivateFoodShowsItsStatusAndOffersToShareWithConsent() {
+    fun anOwnPrivateFoodShowsItsStatusAndOffersToShare() {
         val events = mutableListOf<ProductCardEvent>()
         card(ready(CardSource.OWN, SharingState(FoodStatus.PRIVATE, ShareAction.OFFER)), events::add)
 
@@ -105,24 +105,6 @@ class CatalogScreensTest {
             .performClick()
         assertEquals(listOf<ProductCardEvent>(ProductCardEvent.OfferToCatalog), events)
         compose.onNodeWithTag(FoodTags.SOURCE_CHIP).assertDoesNotExist()
-    }
-
-    @Test
-    fun theConsentDialogOffersAndCancels() {
-        val events = mutableListOf<ProductCardEvent>()
-        card(
-            ready(CardSource.OWN, SharingState(FoodStatus.PRIVATE, ShareAction.OFFER), SharingDialog.CONSENT_OFFER),
-            events::add,
-        )
-
-        compose.onNodeWithText(text(R.string.share_consent_title)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.share_consent_body)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.share_consent_confirm)).performClick()
-        compose.onNodeWithText(text(R.string.share_consent_cancel)).performClick()
-        assertEquals(
-            listOf<ProductCardEvent>(ProductCardEvent.ConfirmSharingDialog, ProductCardEvent.DismissSharingDialog),
-            events,
-        )
     }
 
     @Test
@@ -294,7 +276,6 @@ class CatalogScreensTest {
 
     private fun manual(
         on: Boolean,
-        consent: Boolean = false,
         events: MutableList<ManualFoodEvent> = mutableListOf(),
     ) {
         val form = ManualFoodForm(name = "Хлебцы", kcal = "341", protein = "11", fat = "3", carbs = "66")
@@ -309,7 +290,6 @@ class CatalogScreensTest {
                 null,
                 false,
                 shareRequested = on,
-                consentOpen = consent,
             )
         compose.setContent { VytaTheme { ManualFoodScreen(state, events::add, onBack = {}) } }
     }
@@ -326,20 +306,6 @@ class CatalogScreensTest {
             .assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag(FoodTags.MANUAL_SHARE_SWITCH).performClick()
         assertEquals(listOf<ManualFoodEvent>(ManualFoodEvent.ShareChanged(true)), events)
-    }
-
-    @Test
-    fun anOfferedFoodAsksForConsentBeforeSaving() {
-        val events = mutableListOf<ManualFoodEvent>()
-        manual(on = true, consent = true, events = events)
-
-        compose.onNodeWithText(text(R.string.share_consent_title)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.share_consent_confirm)).performClick()
-        compose.onNodeWithText(text(R.string.share_consent_cancel)).performClick()
-        assertEquals(
-            listOf<ManualFoodEvent>(ManualFoodEvent.ConfirmShareConsent, ManualFoodEvent.DismissShareConsent),
-            events,
-        )
     }
 
     @Test

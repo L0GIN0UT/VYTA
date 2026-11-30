@@ -22,10 +22,6 @@
   <string name="share_hidden_hint">Другие его не видят. Вам он по-прежнему доступен.</string>
   <string name="share_edit_approved_note">После изменения продукт снова пройдёт проверку.</string>
 
-  <string name="share_consent_title">Предложить в общий каталог?</string>
-  <string name="share_consent_body">Название, бренд, штрихкод, КБЖУ и меры станут видны всем после проверки. Модератор увидит, от кого заявка; другим пользователям автор не показывается.</string>
-  <string name="share_consent_confirm">Предложить</string>
-  <string name="share_consent_cancel">Отмена</string>
 
   <string name="share_remove_title">Убрать из общего доступа?</string>
   <string name="share_remove_body">Другие больше не найдут его в поиске. Записи в их дневниках не изменятся.</string>

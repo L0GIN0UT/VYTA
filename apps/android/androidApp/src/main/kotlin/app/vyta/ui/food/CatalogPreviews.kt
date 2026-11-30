@@ -111,13 +111,6 @@ private fun OwnHiddenPreview() = CardPreviewOf(card(CardSource.OWN, SharingState
 
 @VytaPreviews
 @Composable
-private fun OwnConsentDialogPreview() =
-    CardPreviewOf(
-        card(CardSource.OWN, SharingState(FoodStatus.PRIVATE, ShareAction.OFFER), dialog = SharingDialog.CONSENT_OFFER),
-    )
-
-@VytaPreviews
-@Composable
 private fun OwnRemoveDialogPreview() =
     CardPreviewOf(
         card(
@@ -250,7 +243,7 @@ private val filledForm =
         carbs = "66,0",
     )
 
-private fun manualShare(on: Boolean, consent: Boolean = false) =
+private fun manualShare(on: Boolean) =
     ManualFoodUiState(
         form = filledForm,
         errors = emptyMap(),
@@ -261,7 +254,6 @@ private fun manualShare(on: Boolean, consent: Boolean = false) =
         mismatch = null,
         saving = false,
         shareRequested = on,
-        consentOpen = consent,
     )
 
 @VytaPreviews
@@ -274,10 +266,4 @@ private fun ManualShareOffPreview() {
 @Composable
 private fun ManualShareOnPreview() {
     VytaTheme { ManualFoodScreen(manualShare(on = true), onEvent = {}, onBack = {}) }
-}
-
-@VytaPreviews
-@Composable
-private fun ManualShareConsentPreview() {
-    VytaTheme { ManualFoodScreen(manualShare(on = true, consent = true), onEvent = {}, onBack = {}) }
 }
