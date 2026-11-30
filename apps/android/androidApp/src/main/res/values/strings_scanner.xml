@@ -9,7 +9,7 @@
   <string name="scanner_hint_sub">Подойдёт и квадратный код с упаковки. Держите на расстоянии ладони.</string>
   <string name="scanner_viewfinder">Рамка сканера: наведите её на штрихкод</string>
   <string name="scanner_manual">Ввести код вручную</string>
-  <string name="scanner_code">Код %1$s</string>
+  <string name="scanner_code">Штрихкод %1$s</string>
   <string name="scanner_close_sheet">Закрыть, вернуться к сканеру</string>
 
   <!-- Found sheet -->
@@ -39,7 +39,7 @@
   <string name="scanner_deferred_soon_body">Код сохранён. Проверим его через минуту и покажем результат в «Недавних».</string>
   <string name="scanner_deferred_own_title">Это ваш продукт</string>
   <string name="scanner_deferred_own_body">Подгружаем его с других устройств&#160;— он появится в «Недавних», как только загрузится.</string>
-  <string name="scanner_deferred_body">Код сохранён. Проверим его, когда появится связь, и покажем результат в «Недавних».</string>
+  <string name="scanner_deferred_body">Код сохранён. Проверим его, когда появится связь, — продукт появится в «Недавних».</string>
 
   <!-- Not a product -->
   <string name="scanner_not_product_title">Это не код продукта</string>

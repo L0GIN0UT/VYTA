@@ -15,6 +15,13 @@ data class ScannerArgs(
     val slotKey: String?,
 )
 
+/** The meal and day a scan is for ("Перекус · сегодня"); [slotName] is null while the meals are still loading. */
+data class ScanContext(
+    val slotName: String?,
+    val date: LocalDate,
+    val today: LocalDate,
+)
+
 /** What is wrong with a typed code; the screen turns it into Russian text. */
 enum class ManualCodeError { LENGTH, CHECKSUM }
 
@@ -82,6 +89,8 @@ data class ScannerUiState(
     val cameraAttempt: Int = 0,
     /** The camera should be reading codes now (granted, nothing on top, no pending answer). */
     val analyzing: Boolean = false,
+    /** Where the scanned food will be logged; shown on the sheet of a deferred code. */
+    val context: ScanContext? = null,
 )
 
 sealed interface ScannerEvent {

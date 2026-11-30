@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import kotlinx.datetime.LocalDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -23,6 +24,7 @@ import app.vyta.shared.presentation.food.SlotOption
 import app.vyta.shared.presentation.food.UnitOption
 import app.vyta.shared.presentation.scanner.ManualCodeError
 import app.vyta.shared.presentation.scanner.ManualCodeState
+import app.vyta.shared.presentation.scanner.ScanContext
 import app.vyta.shared.presentation.scanner.ScannerSheet
 import app.vyta.shared.presentation.scanner.ScannerUiState
 import app.vyta.shared.scanner.CameraAccess
@@ -118,7 +120,7 @@ private fun Screen(state: ScannerUiState, torch: TorchUi = TorchUi()) {
 
 /** A sheet shown inline over the dark camera, as it appears on the device. */
 @Composable
-private fun SheetOverCamera(sheet: ScannerSheet) {
+private fun SheetOverCamera(sheet: ScannerSheet, context: ScanContext? = PREVIEW_CONTEXT) {
     VytaTheme {
         val colors = VytaTheme.colors
         Box(
@@ -130,11 +132,13 @@ private fun SheetOverCamera(sheet: ScannerSheet) {
                     .fillMaxWidth()
                     .background(if (colors.isDark) colors.surf2 else colors.surf, VytaShapes.SheetTop),
             ) {
-                ScannerSheetContent(sheet, onEvent = {})
+                ScannerSheetContent(sheet, onEvent = {}, context = context)
             }
         }
     }
 }
+
+private val PREVIEW_CONTEXT = ScanContext("Перекус", LocalDate(2026, 11, 29), LocalDate(2026, 11, 29))
 
 @ScannerPreviews
 @Composable

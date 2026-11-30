@@ -62,10 +62,17 @@ private const val MILLIS_PER_DAY = 86_400_000L
 
 /** "Обед · сегодня", "Ужин · вчера", "Перекус · 27 ноября". */
 @Composable
-internal fun contextLabel(state: SearchUiState): String {
-    val meal = state.slots.firstOrNull { it.key == state.slotKey }?.name ?: stringResource(R.string.diary_meal_generic)
-    return stringResource(R.string.search_context_chip, meal, dayWord(state.date, state.today))
-}
+internal fun contextLabel(state: SearchUiState): String =
+    contextLabel(state.slots.firstOrNull { it.key == state.slotKey }?.name, state.date, state.today)
+
+/** "Перекус · сегодня": the meal (generic while unknown) and the day a food is going to. */
+@Composable
+internal fun contextLabel(mealName: String?, date: LocalDate, today: LocalDate): String =
+    stringResource(
+        R.string.search_context_chip,
+        mealName ?: stringResource(R.string.diary_meal_generic),
+        dayWord(date, today),
+    )
 
 @Composable
 private fun dayWord(date: LocalDate, today: LocalDate): String =

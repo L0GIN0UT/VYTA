@@ -126,7 +126,7 @@ fun ScannerScreen(
         } else {
             ScannerBase(state, torch, onEvent, actions, camera)
         }
-        ScannerSheetHost(state.sheet, onEvent)
+        ScannerSheetHost(state.sheet, onEvent, context = state.context)
     }
 }
 

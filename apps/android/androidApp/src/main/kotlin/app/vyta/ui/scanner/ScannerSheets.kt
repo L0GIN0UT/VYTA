@@ -52,7 +52,9 @@ import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.scanner.ScannerEvent
+import app.vyta.shared.presentation.scanner.ScanContext
 import app.vyta.shared.presentation.scanner.ScannerSheet
+import app.vyta.ui.food.contextLabel
 import app.vyta.ui.components.VytaBottomSheet
 import app.vyta.ui.components.VytaOutlineButton
 import app.vyta.ui.components.VytaPrimaryButton
@@ -88,6 +90,7 @@ fun ScannerSheetHost(
     sheet: ScannerSheet,
     onEvent: (ScannerEvent) -> Unit,
     modifier: Modifier = Modifier,
+    context: ScanContext? = null,
 ) {
     if (sheet == ScannerSheet.None) return
     VytaBottomSheet(
@@ -98,20 +101,20 @@ fun ScannerSheetHost(
         },
         modifier = modifier.testTag(ScannerTags.SHEET),
     ) {
-        ScannerSheetContent(sheet, onEvent)
+        ScannerSheetContent(sheet, onEvent, context)
     }
 }
 
 /** The inside of a sheet; separate from the host so previews and screenshot tests can show it inline. */
 @Composable
-fun ScannerSheetContent(sheet: ScannerSheet, onEvent: (ScannerEvent) -> Unit) {
+fun ScannerSheetContent(sheet: ScannerSheet, onEvent: (ScannerEvent) -> Unit, context: ScanContext? = null) {
     when (sheet) {
         ScannerSheet.None -> Unit
         is ScannerSheet.Looking -> LookingSheet(sheet, onEvent)
         is ScannerSheet.Found -> FoundSheet(sheet, onEvent)
         is ScannerSheet.NotFound -> NotFoundSheet(sheet, onEvent)
         is ScannerSheet.NeedsReview -> NeedsReviewSheet(sheet, onEvent)
-        is ScannerSheet.Deferred -> DeferredSheet(sheet, onEvent)
+        is ScannerSheet.Deferred -> DeferredSheet(sheet, onEvent, context)
         ScannerSheet.NotAProduct -> NotAProductSheet(onEvent)
         is ScannerSheet.RateLimited -> RateLimitedSheet(sheet, onEvent)
         is ScannerSheet.Failed -> FailedSheet(sheet, onEvent)
@@ -178,7 +181,7 @@ private fun NeedsReviewSheet(sheet: ScannerSheet.NeedsReview, onEvent: (ScannerE
 }
 
 @Composable
-private fun DeferredSheet(sheet: ScannerSheet.Deferred, onEvent: (ScannerEvent) -> Unit) {
+private fun DeferredSheet(sheet: ScannerSheet.Deferred, onEvent: (ScannerEvent) -> Unit, context: ScanContext?) {
     val (title, body) =
         when (sheet.reason) {
             DeferReason.OFFLINE -> R.string.scanner_deferred_title to R.string.scanner_deferred_body
@@ -193,6 +196,8 @@ private fun DeferredSheet(sheet: ScannerSheet.Deferred, onEvent: (ScannerEvent) 
         tile = TileStyle.Neutral,
         title = stringResource(title),
         code = sheet.code,
+        // Where the product will be logged once it is found: the board's "Перекус · сегодня" line.
+        contextLine = context?.let { contextLabel(it.slotName, it.date, it.today) },
         body = stringResource(body),
         primary = scanNext(onEvent, ScannerTags.SHEET_PRIMARY),
         secondary = if (canTypeIn) enterManually(onEvent, ScannerTags.SHEET_SECONDARY) else null,
@@ -297,6 +302,7 @@ private fun MessageSheet(
     secondary: SheetAction?,
     tile: TileStyle = TileStyle.Accent,
     busy: Boolean = false,
+    contextLine: String? = null,
 ) {
     val colors = VytaTheme.colors
     Column(
@@ -321,6 +327,7 @@ private fun MessageSheet(
                     modifier = Modifier.semantics { heading() },
                 )
                 code?.let { CodeLine(it) }
+                contextLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.sec) }
             }
         }
         if (busy) {

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.vyta.shared.catalog.BarcodeLookup
 import app.vyta.shared.catalog.FoundVia
 import app.vyta.shared.common.AppClock
+import app.vyta.shared.common.today
 import app.vyta.shared.common.DomainResult
 import app.vyta.shared.diary.AddDiaryEntry
 import app.vyta.shared.diary.AddEntryRequest
@@ -460,6 +461,12 @@ class ScannerViewModel(
             cameraAttempt = m.cameraAttempt,
             analyzing =
                 m.access == CameraAccess.GRANTED && !m.cameraError && manual == null && m.sheet == SheetModel.None,
+            context =
+                ScanContext(
+                    slotName = context.slots.firstOrNull { it.key == effectiveSlot(args.slotKey, context.slots, clock) }?.name,
+                    date = args.date,
+                    today = clock.today(),
+                ),
         )
 
     private fun foundCard(
