@@ -113,7 +113,7 @@
   <string name="manual_unit_cancel">Отмена</string>
   <string name="manual_save">Сохранить и выбрать порцию</string>
   <string name="manual_saving">Сохраняем…</string>
-  <string name="manual_mismatch_title">Ккал не сходятся с БЖУ</string>
+  <string name="manual_mismatch_title">Калории не сходятся с БЖУ</string>
   <string name="manual_mismatch_body">По БЖУ выходит около %1$s&#160;ккал, а вы указали %2$s. Сверьте с упаковкой.</string>
   <string name="manual_mismatch_fix">Исправить на %1$s</string>
   <string name="manual_mismatch_keep">Оставить %1$s</string>
@@ -125,7 +125,7 @@
   <string name="manual_error_not_a_number">Введите число, например 12,5</string>
   <string name="manual_error_too_long">Слишком длинно: не больше 200 символов</string>
   <string name="manual_error_invalid_text">В названии есть недопустимые символы</string>
-  <string name="manual_error_gtin_length">Нужно 8, 12, 13 или 14 цифр</string>
+  <string name="manual_error_gtin_length">В штрихкоде 8, 12, 13 или 14&#160;цифр&#160;— здесь %1$d</string>
   <string name="manual_error_gtin_checksum">Проверьте цифры штрихкода</string>
   <string name="manual_error_kcal_high">Не больше 902&#160;ккал на 100&#160;г</string>
   <string name="manual_error_over_100">Не больше 100&#160;г на 100&#160;г</string>

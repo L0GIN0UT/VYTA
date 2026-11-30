@@ -32,7 +32,13 @@ fun formatGrams(value: Double): String = stringResource(R.string.product_amount_
 
 fun formatKcal(value: Double): String = NumberFormat.integer(value.roundToInt())
 
-fun Resources.fieldErrorText(field: ManualFoodField, error: FieldError): String = getString(fieldErrorRes(field, error))
+/** [typed] is what the field holds: a wrong barcode length says how many digits it has now. */
+fun Resources.fieldErrorText(field: ManualFoodField, error: FieldError, typed: String = ""): String =
+    if (error == FieldError.GTIN_LENGTH) {
+        getString(R.string.manual_error_gtin_length, typed.count { it.isDigit() })
+    } else {
+        getString(fieldErrorRes(field, error))
+    }
 
 @StringRes
 @Suppress("CyclomaticComplexMethod") // a flat enum-to-string table

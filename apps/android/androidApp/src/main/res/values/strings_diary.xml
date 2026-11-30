@@ -31,7 +31,7 @@
     <item>декабря</item>
   </string-array>
   <string name="diary_prev_day">Предыдущий день</string>
-  <string name="diary_next_day_unavailable">Дальше завтрашнего дня нельзя</string>
+  <string name="diary_next_day_unavailable">Следующий день недоступен</string>
   <string name="diary_today_description">Вернуться к сегодняшнему дню</string>
   <string name="diary_next_day">Следующий день</string>
   <string name="diary_open_calendar">Открыть календарь</string>

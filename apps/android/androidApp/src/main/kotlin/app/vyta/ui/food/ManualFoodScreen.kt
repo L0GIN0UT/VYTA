@@ -177,7 +177,7 @@ private fun ManualField(
         label = label,
         modifier = modifier.focusRequester(requester).testTag(FoodTags.field(field)),
         placeholder = placeholder,
-        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it) },
+        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it, value) },
         maxLines = maxLines,
         keyboardOptions =
             KeyboardOptions(
@@ -272,7 +272,7 @@ private fun NumberRow(
         focusRequester = requester,
         imeAction = ime,
         modifier = Modifier.testTag(FoodTags.field(field)),
-        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it) },
+        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it, value) },
         note = note,
     )
 }
