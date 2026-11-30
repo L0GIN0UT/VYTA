@@ -7,23 +7,23 @@
   <string name="day_progress_no_goal_label">Съедено сегодня</string>
   <string name="day_progress_no_goal_label_past">Съедено</string>
   <string name="day_progress_unit">ккал</string>
-  <string name="day_progress_unit_of_goal">ккал из %1$s</string>
+  <string name="day_progress_unit_of_goal">ккал из&#160;%1$s</string>
   <string name="day_progress_eaten_label">съедено</string>
   <string name="day_progress_plan">норма %1$s</string>
-  <string name="day_progress_past_under">на %1$s ккал меньше нормы</string>
-  <string name="day_progress_past_over">на %1$s ккал сверх нормы</string>
-  <string name="day_progress_draft">≈ %1$s в черновике</string>
+  <string name="day_progress_past_under">на %1$s&#160;ккал меньше нормы</string>
+  <string name="day_progress_past_over">на %1$s&#160;ккал сверх нормы</string>
+  <string name="day_progress_draft">≈&#160;%1$s в черновике</string>
   <!-- Separator between several pending meals ("обед и ужин" is built by the diary; this joins spoken tails). -->
   <string name="day_progress_join">", "</string>
   <!-- Spoken summaries: %1$s/%3$s/%4$s are kcal phrases ("1 730 килокалорий"), %2$s is a plain number. -->
   <!-- %1$s of the remaining variants is a full phrase ("Осталось 1 730 килокалорий"); %4$s of the draft ones is genitive. -->
-  <string name="day_progress_description">%1$s из %2$s. Съедено %3$s</string>
-  <string name="day_progress_description_draft">%1$s из %2$s. Съедено %3$s, около %4$s по фото ждут проверки</string>
+  <string name="day_progress_description">%1$s&#160;из&#160;%2$s. Съедено %3$s</string>
+  <string name="day_progress_description_draft">%1$s&#160;из&#160;%2$s. Съедено %3$s, около %4$s по фото ждут проверки</string>
   <string name="day_progress_description_over">Съедено %1$s при плане %2$s, сверх плана %3$s</string>
   <string name="day_progress_description_over_draft">Съедено %1$s при плане %2$s, сверх плана %3$s. Около %4$s по фото ждут проверки</string>
   <string name="day_progress_description_no_goal">Съедено %1$s. Цель не задана</string>
   <!-- A meal is still being recognized: the remaining and the plan stay in the summary, %4$s says what is pending. -->
-  <string name="day_progress_description_pending">%1$s из %2$s. Съедено %3$s, %4$s</string>
+  <string name="day_progress_description_pending">%1$s&#160;из&#160;%2$s. Съедено %3$s, %4$s</string>
   <string name="day_progress_description_over_pending">Съедено %1$s при плане %2$s, сверх плана %3$s, %4$s</string>
 
   <!-- The verb agrees with the number: "Осталась 1 килокалория", "Осталось 2 килокалории". -->
@@ -53,7 +53,7 @@
     <item quantity="many">%1$s граммов</item>
     <item quantity="other">%1$s грамма</item>
   </plurals>
-  <string name="macro_description">%1$s: %2$s из %3$s</string>
+  <string name="macro_description">%1$s: %2$s&#160;из&#160;%3$s</string>
 
   <!-- Dock (scan, photo, search) -->
   <string name="dock_scan">Сканировать</string>

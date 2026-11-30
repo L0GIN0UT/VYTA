@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -35,6 +36,9 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val BannerBorder = 1.dp
+private val ErrorBannerBorder = 1.5.dp
+private val MinTextColumnWidth = 160.dp
+private const val NO_ACTION_ICON_FONT_SCALE = 1.3f
 private val BannerIconSize = 22.dp
 private val ActionIconSize = 18.dp
 private val BannerRadius = 16.dp
@@ -59,7 +63,7 @@ enum class VytaBannerTone { Calm, Error }
  * style: the data is safe on the phone, nothing is lost. Error keeps the surface and gets a 1.5 dp error border and
  * an error icon, so it never relies on colour alone.
  *
- * The [action] sits under the text, aligned to the end, so a long message never squeezes it.
+ * The [action] sits beside the text when the text keeps at least 160 dp, otherwise under it, aligned to the end.
  */
 @Composable
 fun VytaBanner(
@@ -74,8 +78,8 @@ fun VytaBanner(
     val colors = VytaTheme.colors
     val isError = tone == VytaBannerTone.Error
     val shape = RoundedCornerShape(BannerRadius)
-    // One row as on the diary board: icon, text (wraps freely), the action at the end. At a large font the text
-    // simply takes more lines; the strip never shrinks below a 48 dp target.
+    // The icon, then the text with the action beside it when it fits, else under it (see FitRow): a long message
+    // never squeezes the action, and at 100 % on a 360 dp phone a short status stays on one line.
     Row(
         modifier =
             modifier
@@ -83,12 +87,15 @@ fun VytaBanner(
                 .heightIn(min = VytaSpacing.MinTouchTarget)
                 .clip(shape)
                 .background(colors.surf2)
-                .border(BannerBorder, colors.dockLine, shape)
-                .padding(
+                .border(
+                    if (isError) ErrorBannerBorder else BannerBorder,
+                    if (isError) colors.error else colors.dockLine,
+                    shape,
+                ).padding(
                     start = BannerPaddingStart,
                     end = if (action != null) VytaSpacing.Xs else BannerPaddingStart,
-                    top = if (action != null) 0.dp else BannerPaddingVertical,
-                    bottom = if (action != null) 0.dp else BannerPaddingVertical,
+                    top = BannerPaddingVertical,
+                    bottom = BannerPaddingVertical,
                 ).semantics {
                     liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
@@ -101,36 +108,58 @@ fun VytaBanner(
             tint = if (isError) colors.error else colors.sec,
             modifier = Modifier.size(BannerIconSize),
         )
-        Column(modifier = Modifier.weight(1f).padding(vertical = if (action != null) VytaSpacing.S else 0.dp)) {
-            if (title != null) {
-                Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+        FitRow(
+            modifier = Modifier.weight(1f),
+            mode = FitRowMode.LeadingFill,
+            horizontalGap = VytaSpacing.S,
+            verticalGap = 0.dp,
+            minLeadingWidth = MinTextColumnWidth,
+        ) {
+            Column {
+                if (title != null) {
+                    Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (title != null) colors.sec else colors.ink,
+                )
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (title != null) colors.sec else colors.ink,
+            if (action != null) BannerAction(action)
+        }
+    }
+}
+
+@Composable
+private fun BannerAction(action: VytaBannerAction) {
+    val colors = VytaTheme.colors
+    // The arrow is a nicety: at a large font it only takes room from the label.
+    val showIcon = LocalDensity.current.fontScale < NO_ACTION_ICON_FONT_SCALE
+    Row(
+        modifier =
+            Modifier
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .clip(VytaShapes.Control)
+                .clickable(role = Role.Button, onClick = action.onClick)
+                .padding(horizontal = VytaSpacing.M),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showIcon) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_arrow_clockwise),
+                contentDescription = null,
+                tint = colors.accentText,
+                modifier = Modifier.size(ActionIconSize),
             )
         }
-        if (action != null) {
-            Row(
-                modifier =
-                    Modifier
-                        .heightIn(min = VytaSpacing.MinTouchTarget)
-                        .clip(VytaShapes.Control)
-                        .clickable(role = Role.Button, onClick = action.onClick)
-                        .padding(horizontal = VytaSpacing.M),
-                horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_ph_arrow_clockwise),
-                    contentDescription = null,
-                    tint = colors.accentText,
-                    modifier = Modifier.size(ActionIconSize),
-                )
-                Text(text = action.label, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
-            }
-        }
+        Text(
+            text = action.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.accentText,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

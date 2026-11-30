@@ -42,10 +42,10 @@
   <string name="search_catalog_heading_paused">Ещё в каталоге</string>
   <string name="search_catalog_heading_loading">Ещё в каталоге · ищем…</string>
   <string name="search_catalog_loading">Ищем в каталоге…</string>
-  <string name="search_catalog_offline_hint">Нет сети — ищем только на телефоне</string>
-  <string name="search_catalog_paused">Каталог не отвечает — показываем найденное на телефоне</string>
-  <string name="search_catalog_row_meta">%1$s ккал на 100&#160;г · %2$s</string>
-  <string name="search_catalog_row_meta_brand">%1$s ккал на 100&#160;г · %2$s · %3$s</string>
+  <string name="search_catalog_offline_hint">Нет сети&#160;— ищем только на телефоне</string>
+  <string name="search_catalog_paused">Каталог не отвечает&#160;— показываем найденное на телефоне</string>
+  <string name="search_catalog_row_meta">%1$s&#160;ккал на 100&#160;г · %2$s</string>
+  <string name="search_catalog_row_meta_brand">%1$s&#160;ккал на 100&#160;г · %2$s · %3$s</string>
   <string name="search_nothing_body_offline">На телефоне ничего нет. Каталог проверим, когда появится сеть.</string>
   <string name="search_nothing_body_paused">На телефоне ничего нет, а каталог не отвечает. Попробуйте позже или добавьте продукт сами.</string>
   <string name="search_nothing_body_tab">Поищите среди всех продуктов.</string>

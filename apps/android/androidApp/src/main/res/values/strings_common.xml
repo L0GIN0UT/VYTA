@@ -29,7 +29,7 @@
 
   <!-- App-level snackbars (UserMessage) -->
   <string name="message_copied">Скопировано на %1$s</string>
-  <string name="message_entry_logged_closed_day">Добавлено — итог дня обновлён</string>
+  <string name="message_entry_logged_closed_day">Добавлено&#160;— итог дня обновлён</string>
   <string name="message_entry_logged">%1$s&#160;· %2$s</string>
   <string name="message_logged_breakfast">Завтрак записан</string>
   <string name="message_logged_lunch">Обед записан</string>

@@ -53,6 +53,8 @@ import app.vyta.shared.diary.MealView
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.diary.DiarySyncBanner
 import app.vyta.shared.presentation.diary.DiaryUiState
+import app.vyta.ui.components.FitRow
+import app.vyta.ui.components.FitRowMode
 import app.vyta.ui.components.VytaBanner
 import app.vyta.ui.components.VytaBannerAction
 import app.vyta.ui.components.VytaBannerTone
@@ -187,31 +189,46 @@ internal fun DiaryHeader(
     onToday: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val stacked = LocalDensity.current.fontScale >= STACK_FONT_SCALE
     val controls: @Composable () -> Unit = {
-        IconAction(R.drawable.ic_ph_caret_left, R.string.diary_prev_day, onPrevious, DiaryTags.PREVIOUS)
-        // Disabled rather than hidden, so the controls never move when the user reaches the limit.
-        IconAction(
-            R.drawable.ic_ph_caret_right,
-            R.string.diary_next_day,
-            onNext,
-            DiaryTags.NEXT,
-            enabled = state.canGoForward,
-        )
-        IconAction(R.drawable.ic_ph_calendar, R.string.diary_open_calendar, onCalendar, DiaryTags.CALENDAR)
-        DayMenu(menu)
-    }
-    val titles: @Composable (Modifier) -> Unit = { titleModifier ->
-        Column(modifier = titleModifier) {
-            Text(
-                text = dayTitle(state),
-                // A long date ("30 ноября 2026") shrinks to 20 sp before it wraps, and wraps to two lines at most.
-                style = MaterialTheme.typography.headlineLarge.copy(lineHeight = TitleLineHeight),
-                color = VytaTheme.colors.ink,
-                maxLines = 2,
-                autoSize = TextAutoSize.StepBased(minFontSize = TitleMinSize, maxFontSize = TitleMaxSize),
-                modifier = Modifier.semantics { heading() }.testTag(DiaryTags.TITLE),
+        Row(verticalAlignment = Alignment.Top) {
+            IconAction(R.drawable.ic_ph_caret_left, R.string.diary_prev_day, onPrevious, DiaryTags.PREVIOUS)
+            // Disabled rather than hidden, so the controls never move when the user reaches the limit.
+            IconAction(
+                R.drawable.ic_ph_caret_right,
+                R.string.diary_next_day,
+                onNext,
+                DiaryTags.NEXT,
+                enabled = state.canGoForward,
             )
+            DayMenu(menu)
+        }
+    }
+    // The title row is as high as the icons (48 dp) and the title is centred in it, so on every day the title and
+    // the icons share one line; the weekday and "К сегодня" hang below. Tapping the title opens the calendar.
+    val titles: @Composable () -> Unit = {
+        Column {
+            Box(
+                modifier =
+                    Modifier
+                        .heightIn(min = VytaSpacing.MinTouchTarget)
+                        .clip(VytaShapes.Control)
+                        .clickable(
+                            onClickLabel = stringResource(R.string.diary_open_calendar),
+                            role = Role.Button,
+                            onClick = onCalendar,
+                        ).testTag(DiaryTags.CALENDAR),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = dayTitle(state),
+                    // A long date ("30 ноября 2026") shrinks to 20 sp before it wraps, and wraps to two lines at most.
+                    style = MaterialTheme.typography.headlineLarge.copy(lineHeight = TitleLineHeight),
+                    color = VytaTheme.colors.ink,
+                    maxLines = 2,
+                    autoSize = TextAutoSize.StepBased(minFontSize = TitleMinSize, maxFontSize = TitleMaxSize),
+                    modifier = Modifier.semantics { heading() }.testTag(DiaryTags.TITLE),
+                )
+            }
             Text(
                 text = daySubtitle(state),
                 style = MaterialTheme.typography.bodyMedium,
@@ -220,20 +237,16 @@ internal fun DiaryHeader(
             if (state.daysFromToday != 0) TodayAction(onToday, Modifier.offset(x = -VytaSpacing.M))
         }
     }
-    if (stacked) {
-        // At a large font the four controls take their own row above the title, so neither is squeezed.
-        Column(modifier = modifier.fillMaxWidth().padding(start = VytaSpacing.Xl, end = VytaSpacing.S)) {
-            Row(modifier = Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) { controls() }
-            titles(Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(
-            modifier = modifier.fillMaxWidth().padding(start = VytaSpacing.Xl, end = VytaSpacing.S),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            titles(Modifier.weight(1f))
-            controls()
-        }
+    FitRow(
+        modifier = modifier.fillMaxWidth().padding(start = VytaSpacing.Xl, end = VytaSpacing.S),
+        mode = FitRowMode.LeadingFill,
+        horizontalGap = 0.dp,
+        verticalGap = 0.dp,
+        minLeadingWidth = MinTitleWidth,
+        verticalAlignment = Alignment.Top,
+    ) {
+        titles()
+        controls()
     }
 }
 
@@ -283,7 +296,7 @@ private fun DayMenuItem(
     )
 }
 
-private const val STACK_FONT_SCALE = 1.3f
+private val MinTitleWidth = 150.dp
 private val TitleMinSize = 20.sp
 private val TitleMaxSize = 26.sp
 private val TitleLineHeight = 1.15.em

@@ -4,7 +4,7 @@
   <string name="scanner_title">Сканер</string>
   <string name="scanner_close">Закрыть сканер</string>
   <string name="scanner_torch">Фонарик</string>
-  <string name="scanner_offline">Нет сети — ищем среди сохранённых, остальное найдём позже</string>
+  <string name="scanner_offline">Нет сети&#160;— ищем среди сохранённых, остальное найдём позже</string>
   <string name="scanner_hint">Наведите камеру на штрихкод или код «Честного знака»</string>
   <string name="scanner_hint_sub">Подойдёт и квадратный код с упаковки. Держите на расстоянии ладони.</string>
   <string name="scanner_viewfinder">Рамка сканера: наведите её на штрихкод</string>
@@ -38,7 +38,7 @@
   <string name="scanner_deferred_soon_title">Скоро найдём</string>
   <string name="scanner_deferred_soon_body">Код сохранён. Проверим его через минуту и покажем результат в «Недавних».</string>
   <string name="scanner_deferred_own_title">Это ваш продукт</string>
-  <string name="scanner_deferred_own_body">Подгружаем его с других устройств — он появится в «Недавних», как только загрузится.</string>
+  <string name="scanner_deferred_own_body">Подгружаем его с других устройств&#160;— он появится в «Недавних», как только загрузится.</string>
   <string name="scanner_deferred_body">Код сохранён. Проверим его, когда появится связь, и покажем результат в «Недавних».</string>
 
   <!-- Not a product -->
@@ -47,7 +47,7 @@
 
   <!-- Rate limited -->
   <string name="scanner_rate_title">Немного подождите</string>
-  <string name="scanner_rate_body">Слишком много запросов подряд — подождите немного</string>
+  <string name="scanner_rate_body">Слишком много запросов подряд&#160;— подождите немного</string>
   <string name="scanner_rate_retry_in">Повторить через %1$s</string>
   <string name="scanner_retry">Повторить</string>
 
