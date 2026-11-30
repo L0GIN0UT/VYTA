@@ -83,9 +83,7 @@ private fun SearchDestination(entry: NavBackStackEntry, navigator: VytaNavigator
                 scope.launch {
                     val spec = effect.toSnack(resources, state)
                     val result = snackbar.showSnackbar(spec.message, spec.action, duration = SnackbarDuration.Short)
-                    if (result ==
-                        SnackbarResult.ActionPerformed
-                    ) {
+                    if (result == SnackbarResult.ActionPerformed) {
                         viewModel.onEvent(SearchEvent.UndoLogged(effect.entryId))
                     }
                 }
@@ -93,6 +91,10 @@ private fun SearchDestination(entry: NavBackStackEntry, navigator: VytaNavigator
 
             SearchEffect.LogFailed -> {
                 scope.launch { snackbar.showSnackbar(resources.getString(R.string.search_snack_failed)) }
+            }
+
+            SearchEffect.UndoFailed -> {
+                scope.launch { snackbar.showSnackbar(resources.getString(R.string.diary_snack_failed_undo)) }
             }
         }
     }

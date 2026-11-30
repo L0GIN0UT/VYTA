@@ -172,4 +172,56 @@ class SearchLoggingTest : DbTest() {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun twoQuickAddTapsOnTheSameFoodLogItOnce() =
+        runTest {
+            val oats = food("Овсянка", Nutrients(100.0, 3.0, 2.0, 15.0))
+            add(oats.id, 150.0, YESTERDAY)
+            val vm = viewModel(MealSlotKeys.DINNER)
+
+            vm.effects.test {
+                vm.onEvent(SearchEvent.QuickAdd(oats.id))
+                vm.onEvent(SearchEvent.QuickAdd(oats.id))
+                runCurrent()
+
+                assertIs<SearchEffect.Logged>(awaitItem())
+                assertEquals(1, env.diary.entries(DAY, MealSlotKeys.DINNER).size)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun aFoodCanBeQuickAddedAgainOnceTheFirstTapIsDone() =
+        runTest {
+            val oats = food("Овсянка", Nutrients(100.0, 3.0, 2.0, 15.0))
+            add(oats.id, 150.0, YESTERDAY)
+            val vm = viewModel(MealSlotKeys.DINNER)
+
+            vm.effects.test {
+                vm.onEvent(SearchEvent.QuickAdd(oats.id))
+                runCurrent()
+                assertIs<SearchEffect.Logged>(awaitItem())
+                vm.onEvent(SearchEvent.QuickAdd(oats.id))
+                runCurrent()
+                assertIs<SearchEffect.Logged>(awaitItem())
+
+                assertEquals(2, env.diary.entries(DAY, MealSlotKeys.DINNER).size)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun anUndoThatFailsIsReported() =
+        runTest {
+            val vm = viewModel(MealSlotKeys.DINNER)
+
+            vm.effects.test {
+                vm.onEvent(SearchEvent.UndoLogged("no-such-entry"))
+                runCurrent()
+
+                assertEquals(SearchEffect.UndoFailed, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 }

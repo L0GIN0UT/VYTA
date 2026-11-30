@@ -175,5 +175,5 @@
   <string name="search_quick_add_description">Записать в %1$s: %2$s, %3$s</string>
   <string name="search_snack_logged">Записано в %1$s · %2$s&#160;ккал</string>
   <string name="search_snack_logged_past">Записано в %1$s, %2$s · %3$s&#160;ккал</string>
-  <string name="search_snack_failed">Не получилось записать. Попробуйте ещё раз</string>
+  <string name="search_snack_failed">Не получилось записать. Попробуйте ещё раз.</string>
 </resources>

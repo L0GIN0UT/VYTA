@@ -177,11 +177,7 @@ class DiaryViewModel(
 
     private fun setCompleted(completed: Boolean) {
         val date = shownDate()
-        viewModelScope.launch {
-            if (actions.setCompleted(date, completed) is DomainResult.Failure) {
-                effectChannel.send(DiaryEffect.Failed(DiaryFailure.COMPLETE))
-            }
-        }
+        viewModelScope.launch { actions.setCompleted(date, completed) }
     }
 
     private fun repeatYesterday(slotKey: String) {

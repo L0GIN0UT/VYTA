@@ -157,7 +157,7 @@
   <string name="meal_edit_cancel">Отмена</string>
   <string name="meal_edit_menu_description">Действия</string>
   <string name="meal_edit_snack_deleted">Удалено: %1$s</string>
-  <string name="meal_edit_snack_failed">Не получилось. Попробуйте ещё раз</string>
+  <string name="meal_edit_snack_failed">Не получилось. Попробуйте ещё раз.</string>
   <string name="diary_quantity_grams">%1$s&#160;г</string>
   <string name="diary_quantity_units">%1$s&#160;%2$s</string>
   <!-- Day completion, menu, past days (flow v8) -->
@@ -184,7 +184,6 @@
   <string name="diary_menu_label">Действия дня</string>
   <string name="diary_menu_copy_day">Копировать день…</string>
   <string name="diary_snack_day_copied">Скопировано на %1$s</string>
-  <string name="diary_snack_failed_complete">Не удалось изменить отметку дня</string>
   <string name="diary_snack_failed_copy_day">Не удалось скопировать день</string>
   <!-- Copy a day or a meal to another date (flow v8) -->
   <string-array name="diary_months_nominative">

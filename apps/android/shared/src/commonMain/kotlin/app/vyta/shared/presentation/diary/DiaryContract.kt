@@ -71,7 +71,7 @@ sealed interface DiaryUndo {
     ) : DiaryUndo
 }
 
-enum class DiaryFailure { WATER, REPEAT, UNDO, COMPLETE }
+enum class DiaryFailure { WATER, REPEAT, UNDO }
 
 sealed interface DiaryEffect {
     /** Show "done" with an "Отменить" action that sends [DiaryEvent.Undo]. */

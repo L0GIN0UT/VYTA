@@ -278,13 +278,11 @@ class UndoWater(
         diary.undoLastWater(date)?.let { DomainResult.Success(it) } ?: notFound("water_entry", date.toString())
 }
 
+/** Marks the day complete or open again. A local write that has no failure the user could act on, so no result. */
 class SetDayCompleted(
     private val diary: DiaryRepository,
 ) {
-    suspend operator fun invoke(date: LocalDate, completed: Boolean): DomainResult<Unit> {
-        diary.setCompleted(date, completed)
-        return DomainResult.Success(Unit)
-    }
+    suspend operator fun invoke(date: LocalDate, completed: Boolean) = diary.setCompleted(date, completed)
 }
 
 class ObserveDay(

@@ -12,6 +12,7 @@ import app.vyta.shared.diary.AddDiaryEntry
 import app.vyta.shared.diary.AddEntryRequest
 import app.vyta.shared.diary.DefaultMealSlot
 import app.vyta.shared.diary.DeleteDiaryEntry
+import app.vyta.shared.diary.DiaryDay
 import app.vyta.shared.diary.EntryStatus
 import app.vyta.shared.diary.EntryTarget
 import app.vyta.shared.diary.LastPortion
@@ -160,6 +161,9 @@ sealed interface SearchEffect {
 
     data object LogFailed : SearchEffect
 
+    /** "Отменить" after a quick add did not go through: the entry is still in the diary. */
+    data object UndoFailed : SearchEffect
+
     data class OpenFood(
         val foodId: String,
     ) : SearchEffect
@@ -181,6 +185,7 @@ class SearchViewModel(
     private val chosenDate = MutableStateFlow(args.date ?: clock.today())
     private val queryFlow = MutableStateFlow("")
     private val tab = MutableStateFlow(SearchTab.ALL)
+    private val quickAdding = mutableSetOf<String>()
 
     /** What the search box shows: straight from the source, so typing is never rendered from a stale copy. */
     val query: StateFlow<String> = queryFlow.asStateFlow()
@@ -310,7 +315,7 @@ class SearchViewModel(
             }
 
             is SearchEvent.UndoLogged -> {
-                viewModelScope.launch { logging?.deleteEntry?.invoke(event.entryId) }
+                undoLogged(event.entryId)
             }
 
             is SearchEvent.OpenCatalogItem -> {
@@ -322,14 +327,25 @@ class SearchViewModel(
         }
     }
 
+    private fun undoLogged(entryId: String) {
+        val log = logging ?: return
+        viewModelScope.launch {
+            if (log.deleteEntry(entryId) is DomainResult.Failure) effectChannel.send(SearchEffect.UndoFailed)
+        }
+    }
+
     private fun quickAdd(foodId: String) {
         val log = logging ?: return
         val shown = state.value
         val last = shown.lastPortions[foodId] ?: return
+        // Added before launching, on the calling thread: a second tap on the same "+" sees the flag even before the
+        // first add has run, so one food is never logged twice by a double tap.
+        if (!quickAdding.add(foodId)) return
         viewModelScope.launch {
             val request = AddEntryRequest(shown.date, shown.slotKey, EntryTarget.OfFood(foodId), last.portion)
+            val result = log.addEntry(request)
             val effect =
-                when (val result = log.addEntry(request)) {
+                when (result) {
                     is DomainResult.Failure -> {
                         SearchEffect.LogFailed
                     }
@@ -345,10 +361,11 @@ class SearchViewModel(
                     }
                 }
             effectChannel.send(effect)
+            quickAdding.remove(foodId)
         }
     }
 
-    private fun app.vyta.shared.diary.DiaryDay.filledSlotKeys(): Set<String> =
+    private fun DiaryDay.filledSlotKeys(): Set<String> =
         entries.filter { it.status == EntryStatus.CONFIRMED }.mapTo(mutableSetOf()) { it.mealSlot }
 
     private fun CatalogSearchState.withoutLocal(items: List<FoodListItem>): CatalogSearchState {
