@@ -54,7 +54,8 @@ class VytaNavigator(
         date: LocalDate,
         slotKey: String,
         prefillName: String? = null,
-    ) = go(ManualFoodRoute(date.toString(), slotKey, prefillName))
+        foodId: String? = null,
+    ) = go(ManualFoodRoute(date.toString(), slotKey, prefillName, foodId))
 
     /**
      * After a manual food was saved: its card replaces the form, so back from the card does not return to a form

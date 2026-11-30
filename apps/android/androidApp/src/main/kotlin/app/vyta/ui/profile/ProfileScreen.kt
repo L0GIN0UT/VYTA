@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // small private composables, one per part of the screen
+
 package app.vyta.ui.profile
 
 import androidx.compose.foundation.background
@@ -82,6 +84,24 @@ fun ProfileScreen(
         SettingsCard(state, onEvent)
         SectionTitle(stringResource(R.string.profile_section_account))
         AccountCard(state.account, enabled = state.loaded, onEvent = onEvent)
+        SectionTitle(stringResource(R.string.profile_section_about))
+        AboutCard()
+    }
+}
+
+/** Credit that the licence of Open Food Facts data (ODbL) requires. */
+@Composable
+private fun AboutCard() {
+    ProfileCard {
+        Text(
+            text = stringResource(R.string.source_off_attribution),
+            style = MaterialTheme.typography.bodyMedium,
+            color = VytaTheme.colors.sec,
+            modifier =
+                Modifier
+                    .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M)
+                    .testTag(ProfileTags.ABOUT_ODBL),
+        )
     }
 }
 
@@ -113,6 +133,7 @@ internal fun ProfileCard(modifier: Modifier = Modifier, content: @Composable () 
 /** Test handles of the profile screen; node lookup by tag keeps tests independent of the Russian copy. */
 object ProfileTags {
     const val SCREEN = "profile_screen"
+    const val ABOUT_ODBL = "profile_about_odbl"
     const val PLAN_CARD = "profile_plan_card"
     const val NO_PLAN_CARD = "profile_no_plan_card"
     const val EDIT_GOAL = "profile_edit_goal"

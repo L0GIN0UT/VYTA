@@ -21,6 +21,8 @@ data class FoodListItem(
     val isFavorite: Boolean,
     /** A row of the shared catalog that is not saved on the phone yet (tapping it caches the food first). */
     val isCatalog: Boolean = false,
+    /** For a catalog row: the data come from Open Food Facts (otherwise from the VYTA catalog). */
+    val fromOpenFoodFacts: Boolean = false,
 )
 
 /**

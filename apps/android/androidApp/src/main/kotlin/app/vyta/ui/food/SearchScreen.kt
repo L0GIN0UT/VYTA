@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vyta.R
+import app.vyta.shared.catalog.CatalogSearchState
 import app.vyta.shared.food.FoodListItem
 import app.vyta.shared.food.ListedKind
 import app.vyta.shared.food.SearchTab
@@ -128,9 +130,17 @@ fun SearchScreen(
         SearchBar(state.query, onEvent, onBack, requestFocus)
         SearchTabs(state.tab) { onEvent(SearchEvent.TabSelected(it)) }
         when (val content = state.content) {
-            SearchContent.Loading -> LoadingSkeleton()
-            is SearchContent.Results -> ResultsList(content, state.query, onEvent, onOpenItem, onManual, onScan)
-            is SearchContent.Empty -> EmptyContent(content, onManual)
+            SearchContent.Loading -> {
+                if (state.catalog is CatalogSearchState.Loading) CatalogOnlyLoading() else LoadingSkeleton()
+            }
+
+            is SearchContent.Results -> {
+                ResultsList(content, state, onEvent, onOpenItem, onManual, onScan)
+            }
+
+            is SearchContent.Empty -> {
+                EmptyContent(content, state.catalog, onScan, onManual)
+            }
         }
     }
 }
@@ -311,7 +321,7 @@ private fun LoadingSkeleton() {
 @Composable
 private fun ResultsList(
     content: SearchContent.Results,
-    query: String,
+    state: SearchUiState,
     onEvent: (SearchEvent) -> Unit,
     onOpenItem: (String) -> Unit,
     onManual: (String?) -> Unit,
@@ -340,17 +350,24 @@ private fun ResultsList(
         itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
             ResultRow(item, rowShape(index, items.size), isLast = index == items.lastIndex, onOpenItem, onEvent)
         }
-        item(key = "not-found") {
-            NotFoundCard(
-                onScan = onScan,
-                onManual = { onManual(query.trim().ifEmpty { null }) },
-                modifier = Modifier.padding(top = VytaSpacing.M, bottom = VytaSpacing.L).navigationBarsPadding(),
-            )
+        catalogSection(state.catalog, onEvent)
+        val catalog = state.catalog
+        val catalogBusy =
+            catalog is CatalogSearchState.Loading ||
+                (catalog is CatalogSearchState.Results && catalog.items.isNotEmpty())
+        if (!catalogBusy) {
+            item(key = "not-found") {
+                NotFoundCard(
+                    onScan = onScan,
+                    onManual = { onManual(state.query.trim().ifEmpty { null }) },
+                    modifier = Modifier.padding(top = VytaSpacing.M, bottom = VytaSpacing.L).navigationBarsPadding(),
+                )
+            }
         }
     }
 }
 
-private fun rowShape(index: Int, count: Int): Shape {
+internal fun rowShape(index: Int, count: Int): Shape {
     val radius = VytaRadius.Card
     return when {
         count == 1 -> VytaShapes.Card
@@ -516,7 +533,12 @@ private fun NotFoundCard(
 }
 
 @Composable
-private fun EmptyContent(content: SearchContent.Empty, onManual: (String?) -> Unit) {
+private fun EmptyContent(
+    content: SearchContent.Empty,
+    catalog: CatalogSearchState,
+    onScan: () -> Unit,
+    onManual: (String?) -> Unit,
+) {
     val (title, body) =
         when (content) {
             is SearchContent.Empty.NoMatches -> {
@@ -531,11 +553,19 @@ private fun EmptyContent(content: SearchContent.Empty, onManual: (String?) -> Un
             }
         }
     Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = VytaSpacing.L).navigationBarsPadding(),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = VytaSpacing.L)
+                .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
     ) {
+        if (catalog is CatalogSearchState.Offline) OfflineHint()
         StatusBlock(title, body)
-        if (content is SearchContent.Empty.NoMatches) ManualEntryCard(onClick = { onManual(content.query.trim()) })
+        if (content is SearchContent.Empty.NoMatches) {
+            NotFoundCard(onScan = onScan, onManual = { onManual(content.query.trim()) })
+        }
     }
 }
 
@@ -566,44 +596,6 @@ private fun StatusBlock(title: String, body: String) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.sec, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun ManualEntryCard(onClick: () -> Unit) {
-    val colors = VytaTheme.colors
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(VytaShapes.Card)
-                .background(colors.surf)
-                .heightIn(min = RowMinHeight)
-                .clickable(role = Role.Button, onClick = onClick)
-                .testTag(FoodTags.SEARCH_MANUAL)
-                .padding(VytaSpacing.L),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
-    ) {
-        Box(
-            Modifier.size(VytaSpacing.MinTouchTarget).clip(CircleShape).background(colors.accentSoft),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_ph_plus), null, Modifier.size(IconSize), colors.accent)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.search_manual_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.ink,
-            )
-            Text(
-                stringResource(R.string.search_manual_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.sec,
-            )
-        }
-        Icon(painterResource(R.drawable.ic_ph_caret_right), null, Modifier.size(IconSize), colors.sec)
     }
 }
 

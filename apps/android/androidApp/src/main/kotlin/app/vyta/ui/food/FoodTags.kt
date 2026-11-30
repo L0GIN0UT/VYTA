@@ -14,6 +14,16 @@ object FoodTags {
     const val PRODUCT_UNAVAILABLE = "product_unavailable"
     const val MANUAL_SAVE = "manual_save"
     const val MANUAL_SCREEN = "manual_screen"
+    const val MANUAL_SHARE_SWITCH = "manual_share_switch"
+    const val SOURCE_CHIP = "source_chip"
+    const val OFF_ATTRIBUTION = "off_attribution"
+    const val SHARE_CARD = "share_card"
+    const val SHARE_STATUS = "share_status"
+    const val SHARE_ACTION = "share_action"
+    const val SHARE_EDIT = "share_edit"
+    const val SHARE_DIALOG = "share_dialog"
+    const val SEARCH_CATALOG = "search_catalog"
+    const val SEARCH_CATALOG_ROW = "search_catalog_row"
 
     fun tab(index: Int) = "search_tab_$index"
 

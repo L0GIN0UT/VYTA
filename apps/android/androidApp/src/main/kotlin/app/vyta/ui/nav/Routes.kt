@@ -84,6 +84,8 @@ data class ManualFoodRoute(
     val date: String,
     val slotKey: String,
     val prefillName: String? = null,
+    /** An existing food to edit; null creates a new one. */
+    val foodId: String? = null,
 )
 
 /** Features whose entry points exist in the UI before the feature does; they open a "Скоро" sheet. */

@@ -4,6 +4,7 @@ import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.codePointLength
 import app.vyta.shared.food.Food
 import app.vyta.shared.food.FoodListItem
+import app.vyta.shared.food.FoodSource
 import app.vyta.shared.food.ListedKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -125,4 +126,5 @@ private fun CatalogFoodDto.toItem() =
         kcalPer100 = per100.kcal,
         isFavorite = false,
         isCatalog = true,
+        fromOpenFoodFacts = source == FoodSource.OFF.dbValue,
     )

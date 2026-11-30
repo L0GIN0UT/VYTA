@@ -38,6 +38,10 @@ fun UserMessage.toText(resources: Resources): String =
         UserMessage.PasswordChanged -> {
             resources.getString(R.string.message_password_changed)
         }
+
+        UserMessage.ShareRequestSaved -> {
+            resources.getString(R.string.message_share_request_saved)
+        }
     }
 
 /** The action label of a message, or null when it has none. */
@@ -50,6 +54,7 @@ fun UserMessage.actionLabel(resources: Resources): String? =
         UserMessage.SendStarted,
         UserMessage.UndoFailed,
         UserMessage.PasswordChanged,
+        UserMessage.ShareRequestSaved,
         -> null
     }
 

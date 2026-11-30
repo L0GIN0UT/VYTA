@@ -179,4 +179,5 @@
   <string name="password_leave_abort">Прервать</string>
 
   <string name="message_password_changed">Пароль изменён. Другие устройства вышли из аккаунта.</string>
+  <string name="profile_section_about">О приложении</string>
 </resources>
