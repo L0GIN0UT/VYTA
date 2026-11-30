@@ -46,7 +46,8 @@ internal fun RestoringDataMode.title(): Int =
 @StringRes
 internal fun RestoringDataMode.body(): Int =
     when (this) {
-        RestoringDataMode.Loading, RestoringDataMode.Slow -> R.string.restoring_body_loading
+        RestoringDataMode.Loading -> R.string.restoring_body_loading
+        RestoringDataMode.Slow -> R.string.restoring_body_slow
         RestoringDataMode.Offline, RestoringDataMode.Failed -> R.string.restoring_body_lost
     }
 

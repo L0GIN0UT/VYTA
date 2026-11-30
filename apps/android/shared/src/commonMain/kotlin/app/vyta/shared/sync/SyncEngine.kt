@@ -98,7 +98,7 @@ class SyncEngine(
     private val appVersion: String,
     private val pullLimit: Int = PULL_LIMIT,
     private val maxPullPages: Int = MAX_PULL_PAGES_PER_RUN,
-    /** Re-runs the idempotent profile/plan backfill of the 4 -> 5 upgrade; see [SyncStateStore.PROFILE_BACKFILL_PENDING]. */
+    /** Re-runs the idempotent profile/plan backfill after the 4 -> 5 upgrade (PROFILE_BACKFILL_PENDING). */
     private val profileBackfill: suspend () -> Unit = {},
 ) {
     @Suppress("TooGenericExceptionCaught")

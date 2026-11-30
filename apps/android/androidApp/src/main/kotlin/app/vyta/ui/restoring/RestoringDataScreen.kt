@@ -1,10 +1,14 @@
 package app.vyta.ui.restoring
 
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -29,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -38,12 +44,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -55,6 +65,7 @@ import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.rememberVytaPulse
 
 private val BadgeSize = 56.dp
 private val BadgeIconSize = 30.dp
@@ -63,6 +74,7 @@ private const val BAR_FRACTION = 0.4f
 private const val BAR_START = -1f
 private const val BAR_END = 2.5f
 private const val BAR_MILLIS = 1600
+private const val FADE_MILLIS = 300
 
 /** Stateless: the first pull after sign-in on a phone without a plan. Texts and states follow the F4 mockups. */
 @Composable
@@ -73,7 +85,7 @@ fun RestoringDataScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = VytaTheme.colors
-    val inProgress = mode == RestoringDataMode.Loading || mode == RestoringDataMode.Slow
+    val title = stringResource(mode.title())
     Column(
         modifier =
             modifier
@@ -81,7 +93,8 @@ fun RestoringDataScreen(
                 .background(colors.bg)
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal),
-                ).testTag(RestoringDataTags.SCREEN),
+                ).testTag(RestoringDataTags.SCREEN)
+                .semantics { paneTitle = title },
     ) {
         Column(
             modifier =
@@ -94,55 +107,80 @@ fun RestoringDataScreen(
         ) {
             Badge(mode)
             Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+                // Polite live region: a change of state (loading -> failed) is announced without stealing focus.
                 Text(
-                    text = stringResource(mode.title()),
+                    text = title,
                     style = MaterialTheme.typography.headlineLarge,
                     color = colors.ink,
-                    modifier = Modifier.semantics { heading() },
+                    modifier =
+                        Modifier.semantics {
+                            heading()
+                            liveRegion = LiveRegionMode.Polite
+                        },
                 )
                 Text(
                     text = stringResource(mode.body()),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = colors.sec,
                 )
             }
-            if (inProgress) IndeterminateBar()
+            if (mode == RestoringDataMode.Loading || mode == RestoringDataMode.Slow) IndeterminateBar()
         }
         Actions(mode, onRetry, onContinue)
     }
 }
 
+/**
+ * The bottom dock is laid out in every state (so the content never jumps when the wait gets slow) but is invisible,
+ * disabled and absent from the accessibility tree while loading. Its live region announces the buttons appearing.
+ */
 @Composable
 private fun Actions(
     mode: RestoringDataMode,
     onRetry: () -> Unit,
     onContinue: () -> Unit,
 ) {
-    if (mode == RestoringDataMode.Loading) return
-    Column {
-        HorizontalDivider(color = VytaTheme.colors.dockLine)
+    val visible = mode != RestoringDataMode.Loading
+    val fade: AnimationSpec<Float> =
+        if (LocalReduceMotion.current) snap() else tween(FADE_MILLIS, easing = LinearOutSlowInEasing)
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, fade, label = "dock")
+    Column(modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         Column(
             modifier =
                 Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = VytaSpacing.Screen)
-                    .padding(top = VytaSpacing.M, bottom = VytaSpacing.L),
-            verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+                    .graphicsLayer { this.alpha = alpha }
+                    .then(if (visible) Modifier else Modifier.clearAndSetSemantics {}),
         ) {
-            if (mode == RestoringDataMode.Offline || mode == RestoringDataMode.Failed) {
-                VytaPrimaryButton(
-                    text = stringResource(R.string.restoring_retry),
-                    onClick = onRetry,
-                    size = VytaButtonSize.Large,
-                    modifier = Modifier.fillMaxWidth().testTag(RestoringDataTags.RETRY),
+            HorizontalDivider(color = VytaTheme.colors.dockLine)
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = VytaSpacing.Screen)
+                        .padding(top = VytaSpacing.M, bottom = VytaSpacing.L),
+                verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            ) {
+                if (mode == RestoringDataMode.Offline || mode == RestoringDataMode.Failed) {
+                    VytaPrimaryButton(
+                        text = stringResource(R.string.restoring_retry),
+                        onClick = onRetry,
+                        size = VytaButtonSize.Large,
+                        modifier = Modifier.fillMaxWidth().testTag(RestoringDataTags.RETRY),
+                    )
+                }
+                // Medium with a taller minimum: the label wraps at large font scales instead of being cut off.
+                VytaOutlineButton(
+                    text = stringResource(R.string.restoring_continue),
+                    onClick = onContinue,
+                    size = VytaButtonSize.Medium,
+                    enabled = visible,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = VytaSpacing.ButtonDock)
+                            .testTag(RestoringDataTags.CONTINUE),
                 )
             }
-            VytaOutlineButton(
-                text = stringResource(R.string.restoring_continue),
-                onClick = onContinue,
-                size = VytaButtonSize.Dock,
-                modifier = Modifier.fillMaxWidth().testTag(RestoringDataTags.CONTINUE),
-            )
         }
     }
 }
@@ -171,12 +209,15 @@ private fun Badge(mode: RestoringDataMode) {
     }
 }
 
-/** A bar sliding along the track; with animations removed it is a static, full-width soft bar. */
+/**
+ * A bar sliding along the track. With animations removed it is the same accent segment, centred and at rest, with the
+ * calm 0.7 alpha of [rememberVytaPulse] (which only pulses while animations are on).
+ */
 @Composable
 private fun IndeterminateBar() {
     val colors = VytaTheme.colors
-    val description = stringResource(R.string.restoring_title_loading)
     val reduced = LocalReduceMotion.current
+    val pulse = rememberVytaPulse()
     val position: State<Float> =
         if (reduced) {
             remember { mutableFloatStateOf(0f) }
@@ -185,7 +226,7 @@ private fun IndeterminateBar() {
                 initialValue = BAR_START,
                 targetValue = BAR_END,
                 animationSpec =
-                    infiniteRepeatable(tween(BAR_MILLIS, easing = LinearOutSlowInEasing), RepeatMode.Restart),
+                    infiniteRepeatable(tween(BAR_MILLIS, easing = FastOutSlowInEasing), RepeatMode.Restart),
                 label = "bar",
             )
         }
@@ -196,17 +237,26 @@ private fun IndeterminateBar() {
                 .height(BarHeight)
                 .clip(CircleShape)
                 .background(colors.track)
-                .semantics {
-                    contentDescription = description
-                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-                }.drawBehind {
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }
+                .drawBehind {
                     val radius = CornerRadius(size.height / 2)
+                    val barWidth = size.width * BAR_FRACTION
                     if (reduced) {
-                        drawRoundRect(colors.accentSoft, Offset.Zero, size, radius)
+                        val x = (size.width - barWidth) / 2
+                        drawRoundRect(
+                            colors.accent,
+                            Offset(x, 0f),
+                            Size(barWidth, size.height),
+                            radius,
+                            alpha = pulse.alpha(),
+                        )
                     } else {
-                        val barWidth = size.width * BAR_FRACTION
-                        val x = position.value * barWidth
-                        drawRoundRect(colors.accent, Offset(x, 0f), Size(barWidth, size.height), radius)
+                        drawRoundRect(
+                            colors.accent,
+                            Offset(position.value * barWidth, 0f),
+                            Size(barWidth, size.height),
+                            radius,
+                        )
                     }
                 },
     )

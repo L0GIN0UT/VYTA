@@ -1,4 +1,4 @@
-@file:Suppress("MagicNumber") // column positions of the SELECTs and bind indexes of the statements below
+@file:Suppress("MagicNumber", "TooManyFunctions") // column positions and one small helper per SELECT/INSERT below
 
 package app.vyta.shared.db
 
