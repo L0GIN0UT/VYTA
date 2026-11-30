@@ -352,10 +352,6 @@ SPECS: tuple[EntitySpec, ...] = (
         tombstones=False,
         key_kind="text",
     ),
-)
-
-SPECS = (
-    *SPECS,
     EntitySpec(
         name="profile",
         model=UserProfile,

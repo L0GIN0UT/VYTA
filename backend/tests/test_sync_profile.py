@@ -138,6 +138,8 @@ BAD_PROFILES: list[tuple[str, Any]] = [
     ("age_years", 101),
     ("age_years", 30.5),
     ("age_recorded_on", "not-a-date"),
+    ("age_recorded_on", "1999-12-31"),
+    ("age_recorded_on", "2999-01-01"),
     ("height_cm", 119.9),
     ("height_cm", 230.1),
     ("weight_kg", 29.9),
@@ -186,9 +188,9 @@ BAD_PLANS: list[tuple[str, dict[str, Any]]] = [
     ("bmr", {"bmr": 0.0}),
     ("bmr", {"bmr": 5000.1}),
     ("tdee", {"tdee": 0.0}),
-    ("tdee", {"tdee": 10000.1}),
+    ("tdee", {"tdee": 12000.1}),
     ("kcal_target", {"kcal_target": 999}),
-    ("kcal_target", {"kcal_target": 10001}),
+    ("kcal_target", {"kcal_target": 13501}),
     ("kcal_target", {"kcal_target": 2200.5}),
     ("protein_g", {"protein_g": -1}),
     ("protein_g", {"protein_g": 2001}),
@@ -199,6 +201,8 @@ BAD_PLANS: list[tuple[str, dict[str, Any]]] = [
     ("target_weight_kg", {"target_weight_kg": 300.1}),
     ("target_weight_kg", {"goal_type": "maintain", "rate_kg_week": 0.0}),
     ("valid_from", {"valid_from": "2026-13-01"}),
+    ("valid_from", {"valid_from": "1999-12-31"}),
+    ("valid_from", {"valid_from": "2999-01-01"}),
     ("id", {"id": "NOT-A-UUID"}),
     ("updated_at", {"updated_at": T0 - 1}),
 ]
@@ -215,6 +219,72 @@ async def test_goal_plan_bounds(
     assert (r["status"], r["code"]) == ("rejected", "validation_error")
     assert r["detail"] == detail
     assert await pull_all(api, alice_h) == []
+
+
+PLAN_EDGES: list[dict[str, Any]] = [
+    {"goal_type": "cut", "rate_kg_week": -1.5},
+    {"goal_type": "gain", "rate_kg_week": 1.0, "target_weight_kg": 90.0},
+    {"goal_type": "maintain", "rate_kg_week": 0.0, "target_weight_kg": None},
+    {"kcal_target": 1000},
+    {"kcal_target": 13500},
+    {"effective_rate_kg_week": 3.0},
+    {"effective_rate_kg_week": -3.0},
+    {"protein_g_kg": 5.0},
+    {"fat_g_kg": 5.0},
+    {"bmr": 5000.0},
+    {"tdee": 12000.0},
+    {"protein_g": 2000},
+    {"fat_g": 2000},
+    {"carb_g": 2000},
+    {"target_weight_kg": 30.0},
+    {"target_weight_kg": 300.0},
+    {"valid_from": "2000-01-01"},
+]
+
+
+@pytest.mark.parametrize("changes", PLAN_EDGES)
+async def test_goal_plan_caps_are_inclusive(
+    api: httpx.AsyncClient, alice_h: Headers, changes: dict[str, Any]
+) -> None:
+    payload = goal_plan(**changes)
+    [r] = await push_ok(api, alice_h, op("goal_plan", payload["valid_from"], payload))
+    assert r["status"] == "applied", r
+
+
+async def test_dates_a_little_ahead_are_accepted_and_far_ones_are_not(
+    api: httpx.AsyncClient, alice_h: Headers
+) -> None:
+    import datetime as dt
+
+    today = dt.datetime.now(dt.UTC).date()
+    near = (today + dt.timedelta(days=1)).isoformat()
+    far = (today + dt.timedelta(days=4)).isoformat()
+    [ok] = await push_ok(api, alice_h, goal_plan_op(goal_plan(valid_from=near)))
+    [bad] = await push_ok(api, alice_h, goal_plan_op(goal_plan(valid_from=far)))
+    assert ok["status"] == "applied"
+    assert (bad["status"], bad["code"], bad["detail"]) == (
+        "rejected",
+        "validation_error",
+        "valid_from",
+    )
+
+
+async def test_a_plan_id_already_used_on_another_day_is_rejected_not_a_500(
+    api: httpx.AsyncClient, alice_h: Headers
+) -> None:
+    shared = new_id()
+    [first] = await push_ok(api, alice_h, goal_plan_op(goal_plan(id=shared)))
+    [second] = await push_ok(
+        api, alice_h, goal_plan_op(goal_plan(valid_from="2026-03-02", id=shared))
+    )
+
+    assert first["status"] == "applied"
+    assert (second["status"], second["code"], second["detail"]) == (
+        "rejected",
+        "validation_error",
+        "id",
+    )
+    assert [c["entity_id"] for c in await pull_all(api, alice_h)] == [PLAN_DAY]
 
 
 async def test_non_finite_numbers_are_rejected(api: httpx.AsyncClient, alice_h: Headers) -> None:

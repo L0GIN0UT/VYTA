@@ -1,7 +1,16 @@
 import datetime as dt
 import uuid
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, Float, Integer, String
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    Float,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,11 +34,18 @@ MAX_RATE_KG_WEEK = 1.0
 # The rate actually achievable after the calorie floor is applied; never beyond +-3 kg/week.
 MAX_EFFECTIVE_RATE_KG_WEEK = 3.0
 MAX_G_PER_KG = 5.0
+# Largest legal body (300 kg, 230 cm, male, age 18): Mifflin-St Jeor gives 4352.5 kcal.
 MAX_BMR_KCAL = 5000.0
-MAX_TDEE_KCAL = 10000.0
+# The adaptive TDEE is capped at 2.5 x BMR (docs/product-spec.md 3.1): 2.5 x 4352.5 = 10881.25.
+MAX_TDEE_KCAL = 12000.0
 MIN_KCAL_TARGET = 1000
-MAX_KCAL_TARGET = 10000
+# TDEE cap plus the largest daily surplus of a gain plan: 12000 + 1.0 kg/week * 7700 / 7 = 13100.
+MAX_KCAL_TARGET = 13500
 MAX_MACRO_G = 2000
+# Plausibility window of calendar dates (a plan day, the day an age was recorded). The lower bound
+# is also a CHECK; the upper bound (today + skew) needs the clock, so only the payload has it.
+MIN_PLAUSIBLE_DATE = dt.date(2000, 1, 1)
+MAX_DATE_AHEAD_DAYS = 2
 
 
 def _in(values: tuple[str, ...]) -> str:
@@ -46,6 +62,7 @@ class UserProfile(SyncedColumns, Base):
         CheckConstraint(f"height_cm BETWEEN {MIN_HEIGHT_CM} AND {MAX_HEIGHT_CM}", name="height_cm"),
         CheckConstraint(f"weight_kg BETWEEN {MIN_WEIGHT_KG} AND {MAX_WEIGHT_KG}", name="weight_kg"),
         CheckConstraint(f"activity IN ({_in(ACTIVITIES)})", name="activity"),
+        CheckConstraint(f"age_recorded_on >= DATE '{MIN_PLAUSIBLE_DATE}'", name="age_recorded_on"),
     )
 
     user_id: Mapped[uuid.UUID] = user_fk()
@@ -98,6 +115,9 @@ class GoalPlan(SyncedColumns, Base):
         CheckConstraint(
             "created_at >= 0 AND updated_at >= created_at", name="updated_after_created"
         ),
+        CheckConstraint(f"valid_from >= DATE '{MIN_PLAUSIBLE_DATE}'", name="valid_from"),
+        # An id belongs to one day: a second day with the same id is a client bug, not a 500.
+        UniqueConstraint("user_id", "id"),
     )
 
     user_id: Mapped[uuid.UUID] = user_fk()

@@ -25,6 +25,7 @@ from app.models.food import MAX_GTIN_LENGTH, MAX_UNIT_GRAMS
 from app.models.goals import (
     MAX_AGE_YEARS,
     MAX_BMR_KCAL,
+    MAX_DATE_AHEAD_DAYS,
     MAX_EFFECTIVE_RATE_KG_WEEK,
     MAX_G_PER_KG,
     MAX_HEIGHT_CM,
@@ -36,6 +37,7 @@ from app.models.goals import (
     MIN_AGE_YEARS,
     MIN_HEIGHT_CM,
     MIN_KCAL_TARGET,
+    MIN_PLAUSIBLE_DATE,
     MIN_RATE_KG_WEEK,
     MIN_WEIGHT_KG,
 )
@@ -230,12 +232,23 @@ class WaterEntryPayload(TombstonePayload):
         return self
 
 
+def _plausible_date(value: dt.date) -> dt.date:
+    """2000-01-01 .. today + a little skew (UTC), so a wrong clock cannot plant far dates."""
+    latest = dt.datetime.now(dt.UTC).date() + dt.timedelta(days=MAX_DATE_AHEAD_DAYS)
+    if not MIN_PLAUSIBLE_DATE <= value <= latest:
+        raise ValueError("date out of range")
+    return value
+
+
+PlausibleDate = Annotated[dt.date, AfterValidator(_plausible_date)]
+
+
 class ProfilePayload(SyncPayload):
     """The singleton body profile (entity_id "self"); the key is not part of the payload."""
 
     sex: Literal["male", "female"]
     age_years: Annotated[int, Field(ge=MIN_AGE_YEARS, le=MAX_AGE_YEARS)]
-    age_recorded_on: dt.date
+    age_recorded_on: PlausibleDate
     height_cm: Annotated[float, Field(ge=MIN_HEIGHT_CM, le=MAX_HEIGHT_CM, allow_inf_nan=False)]
     weight_kg: Annotated[float, Field(ge=MIN_WEIGHT_KG, le=MAX_WEIGHT_KG, allow_inf_nan=False)]
     activity: Literal["sedentary", "light", "moderate", "high", "very_high"]
@@ -243,7 +256,7 @@ class ProfilePayload(SyncPayload):
 
 class GoalPlanPayload(SyncPayload):
     id: Uid
-    valid_from: dt.date
+    valid_from: PlausibleDate
     goal_type: Literal["cut", "maintain", "gain"]
     rate_kg_week: Annotated[
         float, Field(ge=MIN_RATE_KG_WEEK, le=MAX_RATE_KG_WEEK, allow_inf_nan=False)

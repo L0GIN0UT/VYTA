@@ -68,6 +68,7 @@ def upgrade() -> None:
         _check(
             t, "activity", "activity IN ('sedentary', 'light', 'moderate', 'high', 'very_high')"
         ),
+        _check(t, "age_recorded_on", "age_recorded_on >= DATE '2000-01-01'"),
         *_per_user_constraints(t),
         sa.PrimaryKeyConstraint("user_id", name=op.f(f"pk_{t}")),
     )
@@ -105,8 +106,8 @@ def upgrade() -> None:
         _check(t, "protein_g_kg", "protein_g_kg > 0 AND protein_g_kg <= 5.0"),
         _check(t, "fat_g_kg", "fat_g_kg > 0 AND fat_g_kg <= 5.0"),
         _check(t, "bmr", "bmr > 0 AND bmr <= 5000.0"),
-        _check(t, "tdee", "tdee > 0 AND tdee <= 10000.0"),
-        _check(t, "kcal_target", "kcal_target BETWEEN 1000 AND 10000"),
+        _check(t, "tdee", "tdee > 0 AND tdee <= 12000.0"),
+        _check(t, "kcal_target", "kcal_target BETWEEN 1000 AND 13500"),
         _check(t, "protein_g", "protein_g BETWEEN 0 AND 2000"),
         _check(t, "fat_g", "fat_g BETWEEN 0 AND 2000"),
         _check(t, "carb_g", "carb_g BETWEEN 0 AND 2000"),
@@ -117,6 +118,8 @@ def upgrade() -> None:
         ),
         _check(t, "maintain_no_target", "goal_type <> 'maintain' OR target_weight_kg IS NULL"),
         _check(t, "updated_after_created", "created_at >= 0 AND updated_at >= created_at"),
+        _check(t, "valid_from", "valid_from >= DATE '2000-01-01'"),
+        sa.UniqueConstraint("user_id", "id", name=op.f(f"uq_{t}_user_id_id")),
         *_per_user_constraints(t),
         sa.PrimaryKeyConstraint("user_id", "valid_from", name=op.f(f"pk_{t}")),
     )
