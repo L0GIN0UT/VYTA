@@ -12,11 +12,11 @@ import app.vyta.shared.diary.AddDiaryEntry
 import app.vyta.shared.diary.AddEntryRequest
 import app.vyta.shared.diary.DefaultMealSlot
 import app.vyta.shared.diary.DeleteDiaryEntry
-import app.vyta.shared.diary.DiaryDay
 import app.vyta.shared.diary.EntryStatus
 import app.vyta.shared.diary.EntryTarget
 import app.vyta.shared.diary.LastPortion
 import app.vyta.shared.diary.NextMealSlot
+import app.vyta.shared.diary.occupiedSlotKeys
 import app.vyta.shared.diary.ObserveDay
 import app.vyta.shared.diary.ObserveLastPortions
 import app.vyta.shared.food.FoodListItem
@@ -110,6 +110,11 @@ data class SearchUiState(
     val slots: List<SearchSlot> = emptyList(),
     /** What was eaten last, by food id: the recent rows show it and the "+" repeats it. */
     val lastPortions: Map<String, LastPortion> = emptyMap(),
+    /**
+     * False until the meal was settled from what the day holds: until then [slotKey] is only the time-of-day guess
+     * and the screen does not print it, so the chip never flickers from one meal to another.
+     */
+    val contextReady: Boolean = true,
 )
 
 sealed interface SearchEvent {
@@ -242,7 +247,7 @@ class SearchViewModel(
     private val context: Flow<Context> =
         chosenDate.flatMapLatest { date ->
             val slots = logging?.slots?.invoke() ?: flowOf(emptyList())
-            val filled = logging?.day?.invoke(date)?.map { it.filledSlotKeys() } ?: flowOf(emptySet())
+            val filled = logging?.day?.invoke(date)?.map { it.occupiedSlotKeys() } ?: flowOf(emptySet())
             combine(chosenSlot, slots, filled) { chosen, loggable, filledKeys ->
                 val minute = clock.minuteOfDay()
                 // An explicit meal wins; otherwise the next empty one by time (the plain time of day without slots).
@@ -271,7 +276,7 @@ class SearchViewModel(
             context,
             lastPortions,
         ) { base, ctx, portions ->
-            base.copy(slotKey = ctx.slotKey, date = ctx.date, slots = ctx.slots, lastPortions = portions)
+            base.copy(slotKey = ctx.slotKey, date = ctx.date, slots = ctx.slots, lastPortions = portions, contextReady = true)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -282,6 +287,7 @@ class SearchViewModel(
                 content = SearchContent.Loading,
                 date = args.date ?: clock.today(),
                 today = clock.today(),
+                contextReady = args.slotKey != null,
             ),
         )
 
@@ -364,9 +370,6 @@ class SearchViewModel(
             quickAdding.remove(foodId)
         }
     }
-
-    private fun DiaryDay.filledSlotKeys(): Set<String> =
-        entries.filter { it.status == EntryStatus.CONFIRMED }.mapTo(mutableSetOf()) { it.mealSlot }
 
     private fun CatalogSearchState.withoutLocal(items: List<FoodListItem>): CatalogSearchState {
         if (this !is CatalogSearchState.Results) return this

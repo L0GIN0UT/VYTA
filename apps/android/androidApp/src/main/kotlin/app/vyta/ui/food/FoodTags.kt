@@ -12,6 +12,7 @@ object FoodTags {
     const val SEARCH_LIST = "search_list"
     const val SEARCH_ROW = "search_row"
     const val SEARCH_MANUAL = "search_manual"
+    const val SEARCH_EVERYWHERE = "search_everywhere"
     const val PRODUCT_RECORD = "product_record"
     const val PRODUCT_QUANTITY = "product_quantity"
     const val PRODUCT_REMAINING = "product_remaining"

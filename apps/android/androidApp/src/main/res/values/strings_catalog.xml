@@ -48,6 +48,8 @@
   <string name="search_catalog_row_meta_brand">%1$s&#160;ккал на 100&#160;г · %2$s · %3$s</string>
   <string name="search_nothing_body_offline">На телефоне ничего нет. Каталог проверим, когда появится сеть.</string>
   <string name="search_nothing_body_paused">На телефоне ничего нет, а каталог не отвечает. Попробуйте позже или добавьте продукт сами.</string>
+  <string name="search_nothing_title_tab">Здесь ничего похожего</string>
+  <string name="search_everywhere">Искать везде</string>
   <string name="search_nothing_body_tab">Поищите среди всех продуктов.</string>
   <string name="search_nothing_body_idle">На телефоне ничего нет. Попробуйте другое название или добавьте продукт сами.</string>
 </resources>

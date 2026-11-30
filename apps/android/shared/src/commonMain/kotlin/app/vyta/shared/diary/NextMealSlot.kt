@@ -33,3 +33,9 @@ object NextMealSlot {
         return suggest(slots, day.meals.filterNot { it.isEmpty }.mapTo(mutableSetOf()) { it.slotKey }, minuteOfDay)
     }
 }
+
+/**
+ * The meals of the day that already hold something: confirmed entries or a photo draft (the status does not matter).
+ * The one "meal is not empty" rule of the search and the diary (see [DiaryDayView.forDay] callers).
+ */
+fun DiaryDay.occupiedSlotKeys(): Set<String> = entries.mapTo(mutableSetOf()) { it.mealSlot }

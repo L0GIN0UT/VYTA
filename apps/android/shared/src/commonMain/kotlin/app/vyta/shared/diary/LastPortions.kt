@@ -27,13 +27,14 @@ class ObserveLastPortions(
             buildMap {
                 for (entry in entries) {
                     val foodId = entry.foodId ?: continue
-                    put(foodId, lastPortionOf(entry))
+                    lastPortionOf(entry)?.let { put(foodId, it) }
                 }
             }
         }
 
-    private suspend fun lastPortionOf(entry: DiaryEntry): LastPortion {
-        val kcal = (entry.snapshot?.kcal ?: 0.0).roundToInt()
+    /** Null without a nutrient snapshot: a "+" row would promise "0 ккал" for a portion whose energy is unknown. */
+    private suspend fun lastPortionOf(entry: DiaryEntry): LastPortion? {
+        val kcal = entry.snapshot?.kcal?.roundToInt() ?: return null
         val unit = entry.unitId?.let { foods.unit(it) }
         return if (unit == null) {
             LastPortion(ItemQuantity.Mass(entry.grams), Portion.Grams(entry.grams), kcal, entry.date)

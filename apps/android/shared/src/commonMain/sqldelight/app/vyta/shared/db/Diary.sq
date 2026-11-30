@@ -69,6 +69,9 @@ WHERE f.deleted_at IS NULL
 ORDER BY r.last_used DESC
 LIMIT ?;
 
+-- The latest confirmed entry of each of the most recently eaten foods. The outer GROUP BY collapses entries of one food
+-- that share the same created_at (a copied day writes several at one instant): any one of them is a valid "last
+-- portion", and SQLite picks a single row per food.
 selectLastPortions:
 SELECT e.* FROM diary_entries e
 JOIN (

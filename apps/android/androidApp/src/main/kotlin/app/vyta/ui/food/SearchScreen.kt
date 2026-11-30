@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -89,6 +90,7 @@ import app.vyta.shared.food.SearchTab
 import app.vyta.shared.presentation.food.SearchContent
 import app.vyta.shared.presentation.food.SearchEvent
 import app.vyta.shared.presentation.food.SearchUiState
+import app.vyta.ui.components.FitRow
 import app.vyta.ui.components.VytaOutlineButton
 import app.vyta.ui.messages.VytaSnackbarHost
 import app.vyta.ui.theme.VytaRadius
@@ -110,6 +112,7 @@ private const val SKELETON_DELAY_MILLIS = 150L
 private const val SKELETON_ROWS = 4
 private const val QUOTED_QUERY_LIMIT = 40
 private const val SEPARATE_KCAL_FONT_SCALE = 1.5f
+private const val SIDE_BY_SIDE_MIN_WIDTH_DP = 400
 
 /**
  * Product search. Stateless: [state] comes from the ViewModel, every action goes out as an event or a callback.
@@ -176,7 +179,11 @@ private fun SearchBody(
                 ).imePadding(),
     ) {
         SearchBar(state.query, onEvent, onBack, requestFocus)
-        ContextChip(state, onContext)
+        if (state.contextReady) {
+            ContextChip(state, onContext)
+        } else {
+            Spacer(Modifier.height(VytaSpacing.MinTouchTarget + VytaSpacing.Xs))
+        }
         SearchTabs(state.tab) { onEvent(SearchEvent.TabSelected(it)) }
         when (val content = state.content) {
             SearchContent.Loading -> {
@@ -188,7 +195,9 @@ private fun SearchBody(
             }
 
             is SearchContent.Empty -> {
-                EmptyContent(content, state.catalog, state.tab, onScan, onManual)
+                EmptyContent(content, state.catalog, state.tab, onScan, onManual) {
+                    onEvent(SearchEvent.TabSelected(SearchTab.ALL))
+                }
             }
         }
     }
@@ -318,7 +327,7 @@ private fun SearchTabs(selected: SearchTab, onSelect: (SearchTab) -> Unit) {
             SearchTab.ALL to R.string.search_tab_all,
             SearchTab.RECENT to R.string.search_tab_recent,
             SearchTab.FAVORITES to R.string.search_tab_favorites,
-            SearchTab.RECIPES to R.string.search_tab_recipes,
+            // «Рецепты» returns when recipes can be created (roadmap); an empty tab only teaches a dead end.
         )
     val groupLabel = stringResource(R.string.search_tabs_label)
     Row(
@@ -448,12 +457,14 @@ private fun ResultsList(
             )
         }
         catalogSection(state.catalog, onEvent)
-        item(key = "not-found") {
-            NotFoundCard(
-                onScan = onScan,
-                onManual = { onManual(state.query.trim().ifEmpty { null }) },
-                modifier = Modifier.padding(top = VytaSpacing.M).animateItem(),
-            )
+        if (state.tab == SearchTab.ALL) {
+            item(key = "not-found") {
+                NotFoundCard(
+                    onScan = onScan,
+                    onManual = { onManual(state.query.trim().ifEmpty { null }) },
+                    modifier = Modifier.padding(top = VytaSpacing.M).animateItem(),
+                )
+            }
         }
         // The last row (or the "not in the base" card) never ends up under the navigation bar.
         item(key = "bottom-inset") { Spacer(Modifier.navigationBarsPadding()) }
@@ -484,10 +495,11 @@ private fun ResultRow(
     val colors = VytaTheme.colors
     val favoriteAction =
         stringResource(if (item.isFavorite) R.string.search_favorite_remove else R.string.search_favorite_add)
-    val brand =
+    // Null for a food without a brand: nothing is printed instead of "без бренда".
+    val brand: String? =
         when {
             item.kind == ListedKind.RECIPE -> stringResource(R.string.search_recipe)
-            else -> item.brand ?: stringResource(R.string.search_no_brand)
+            else -> item.brand
         }
     val canFavorite = item.kind == ListedKind.FOOD
     Column(Modifier.background(colors.surf, shape).clip(shape)) {
@@ -544,14 +556,16 @@ private fun ResultRow(
                 // its own line.
                 val separate = LocalDensity.current.fontScale >= SEPARATE_KCAL_FONT_SCALE
                 val brandText: @Composable (Modifier) -> Unit = {
-                    Text(
-                        brand,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.sec,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = it,
-                    )
+                    if (brand != null) {
+                        Text(
+                            brand,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.sec,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = it,
+                        )
+                    }
                 }
                 val kcalText = formatKcal(item.kcalPer100)
                 if (last != null) {
@@ -560,7 +574,7 @@ private fun ResultRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.sec,
                     )
-                } else if (separate) {
+                } else if (separate || brand == null) {
                     brandText(Modifier)
                     Text(
                         stringResource(R.string.search_row_kcal_line, kcalText),
@@ -648,19 +662,23 @@ private fun NotFoundCard(
                 color = colors.sec,
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-            SoftAccentButton(
-                text = stringResource(R.string.search_scan),
-                icon = R.drawable.ic_ph_barcode,
-                onClick = onScan,
-                modifier = Modifier.weight(1f),
-            )
+        val scan = stringResource(R.string.search_scan)
+        val manual = stringResource(R.string.search_manual_short)
+        // Side by side only when both labels fit on one line each and the screen is wide; never truncated.
+        val wide = LocalConfiguration.current.screenWidthDp >= SIDE_BY_SIDE_MIN_WIDTH_DP
+        val buttons: @Composable (Modifier) -> Unit = { m ->
+            SoftAccentButton(text = scan, icon = R.drawable.ic_ph_barcode, onClick = onScan, modifier = m)
             VytaOutlineButton(
-                text = stringResource(R.string.search_manual_short),
+                text = manual,
                 onClick = onManual,
                 leadingIcon = R.drawable.ic_ph_plus,
-                modifier = Modifier.weight(1f).testTag(FoodTags.SEARCH_MANUAL),
+                modifier = m.testTag(FoodTags.SEARCH_MANUAL),
             )
+        }
+        if (wide) {
+            FitRow(horizontalGap = VytaSpacing.S, verticalGap = VytaSpacing.S) { buttons(Modifier) }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) { buttons(Modifier.fillMaxWidth()) }
         }
     }
 }
@@ -672,13 +690,20 @@ private fun EmptyContent(
     tab: SearchTab,
     onScan: () -> Unit,
     onManual: (String?) -> Unit,
+    onEverywhere: () -> Unit,
 ) {
     val (title, body) =
         when (content) {
             is SearchContent.Empty.NoMatches -> {
                 val quoted =
                     content.query.take(QUOTED_QUERY_LIMIT) + if (content.query.length > QUOTED_QUERY_LIMIT) "…" else ""
-                stringResource(R.string.search_nothing_title, quoted) to noMatchesBody(catalog, tab, quoted)
+                val heading =
+                    if (tab == SearchTab.ALL) {
+                        stringResource(R.string.search_nothing_title, quoted)
+                    } else {
+                        stringResource(R.string.search_nothing_title_tab)
+                    }
+                heading to noMatchesBody(catalog, tab, quoted)
             }
 
             is SearchContent.Empty.NothingYet -> {
@@ -701,7 +726,14 @@ private fun EmptyContent(
             else -> Unit
         }
         StatusBlock(title, body)
-        if (content is SearchContent.Empty.NoMatches) {
+        if (content is SearchContent.Empty.NoMatches && tab != SearchTab.ALL) {
+            VytaOutlineButton(
+                text = stringResource(R.string.search_everywhere),
+                onClick = onEverywhere,
+                modifier = Modifier.fillMaxWidth().testTag(FoodTags.SEARCH_EVERYWHERE),
+            )
+        }
+        if (content is SearchContent.Empty.NoMatches && tab == SearchTab.ALL) {
             NotFoundCard(
                 onScan = onScan,
                 onManual = { onManual(content.query.trim()) },
