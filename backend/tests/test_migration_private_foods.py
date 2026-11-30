@@ -10,7 +10,7 @@ from sqlalchemy.pool import NullPool
 
 from tests.conftest import _alembic_config, alembic_downgrade, alembic_upgrade
 
-BEFORE = "0007"
+BEFORE = "0008"
 USER_A = "00000000-0000-7000-8000-00000000000a"
 USER_B = "00000000-0000-7000-8000-00000000000b"
 LAST_SEQ_A = 7
