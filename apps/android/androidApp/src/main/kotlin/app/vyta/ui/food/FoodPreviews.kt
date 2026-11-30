@@ -3,6 +3,8 @@
 package app.vyta.ui.food
 
 import androidx.compose.runtime.Composable
+import app.vyta.shared.diary.ItemQuantity
+import app.vyta.shared.diary.LastPortion
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.Portion
 import app.vyta.shared.food.FoodListItem
@@ -22,19 +24,17 @@ import app.vyta.shared.presentation.food.ManualUnit
 import app.vyta.shared.presentation.food.ProductCardError
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.food.SearchContent
+import app.vyta.shared.presentation.food.SearchSlot
 import app.vyta.shared.presentation.food.SearchUiState
 import app.vyta.shared.presentation.food.SharingState
 import app.vyta.shared.presentation.food.SlotOption
 import app.vyta.shared.presentation.food.UnitEditor
 import app.vyta.shared.presentation.food.UnitOption
-import app.vyta.shared.diary.ItemQuantity
-import app.vyta.shared.diary.LastPortion
-import app.vyta.shared.presentation.food.SearchSlot
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.minus
 import app.vyta.ui.preview.PhoneThemePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 
 private val buckwheat = Nutrients(343.0, 12.6, 3.3, 62.1, fiber = 10.3, sugar = 1.3, salt = 0.05)
 private val slots =

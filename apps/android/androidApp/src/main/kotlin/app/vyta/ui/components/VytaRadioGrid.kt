@@ -48,7 +48,12 @@ fun VytaRadioGrid(
         val widest =
             remember(labels, style, density) {
                 with(density) {
-                    labels.maxOfOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width.toDp() }
+                    labels.maxOfOrNull {
+                        measurer
+                            .measure(it, style, softWrap = false, maxLines = 1)
+                            .size.width
+                            .toDp()
+                    }
                         ?: 0.dp
                 }
             }

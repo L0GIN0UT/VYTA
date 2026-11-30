@@ -69,9 +69,9 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -97,13 +97,14 @@ private val FieldBorderWidth = 1.5.dp
 private val ButtonBorderWidth = 1.dp
 private val ErrorBorderWidth = 2.dp
 private val FormRowHeight = 80.dp
+
 /** Screen margins (2 x 16) plus the form row padding (2 x 16): the width a form row cannot use. */
 private val FormRowChrome = 64.dp
 
 /** Two 48 dp buttons and the gaps around the value. */
 private val StepperControlsWidth = 96.dp + 24.dp
 private val FormValueWidth = 128.dp
-private const val UnitScale = 0.78f
+private const val UNIT_SCALE = 0.78f
 private val FormValueSize = 32.sp
 
 /**
@@ -268,7 +269,12 @@ private fun rememberLabelWidth(label: String, enabled: Boolean): Dp {
     val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
     val density = LocalDensity.current
     return remember(label, style, density) {
-        with(density) { measurer.measure(label, style, softWrap = false, maxLines = 1).size.width.toDp() }
+        with(density) {
+            measurer
+                .measure(label, style, softWrap = false, maxLines = 1)
+                .size.width
+                .toDp()
+        }
     }
 }
 
@@ -401,7 +407,7 @@ private fun ValueField(
             Spacer(Modifier.width(HeroUnitGap))
             Text(
                 text = unit,
-                style = style.copy(fontSize = style.fontSize * UnitScale, fontWeight = FontWeight.Normal),
+                style = style.copy(fontSize = style.fontSize * UNIT_SCALE, fontWeight = FontWeight.Normal),
                 color = VytaTheme.colors.sec,
                 maxLines = 1,
                 softWrap = false,

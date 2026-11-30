@@ -23,6 +23,7 @@ style:
       - VytaPreviews
       - ScannerPreviews
       - PhonePreviews
+      - PhoneThemePreviews
       - MealEditSizes
     ignoreNamedArgument: true
   MaxLineLength:
@@ -35,6 +36,7 @@ style:
       - VytaPreviews
       - ScannerPreviews
       - PhonePreviews
+      - PhoneThemePreviews
       - MealEditSizes
 complexity:
   TooManyFunctions:

@@ -51,10 +51,9 @@ import app.vyta.R
 import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
-import app.vyta.shared.presentation.scanner.ScannerEvent
 import app.vyta.shared.presentation.scanner.ScanContext
+import app.vyta.shared.presentation.scanner.ScannerEvent
 import app.vyta.shared.presentation.scanner.ScannerSheet
-import app.vyta.ui.food.contextLabel
 import app.vyta.ui.components.VytaBottomSheet
 import app.vyta.ui.components.VytaOutlineButton
 import app.vyta.ui.components.VytaPrimaryButton
@@ -65,6 +64,7 @@ import app.vyta.ui.food.PortionFooter
 import app.vyta.ui.food.PortionHero
 import app.vyta.ui.food.PortionPicker
 import app.vyta.ui.food.SourceLine
+import app.vyta.ui.food.contextLabel
 import app.vyta.ui.food.formatAmount
 import app.vyta.ui.food.formatKcal
 import app.vyta.ui.food.textRes
@@ -107,7 +107,11 @@ fun ScannerSheetHost(
 
 /** The inside of a sheet; separate from the host so previews and screenshot tests can show it inline. */
 @Composable
-fun ScannerSheetContent(sheet: ScannerSheet, onEvent: (ScannerEvent) -> Unit, context: ScanContext? = null) {
+fun ScannerSheetContent(
+    sheet: ScannerSheet,
+    onEvent: (ScannerEvent) -> Unit,
+    context: ScanContext? = null,
+) {
     when (sheet) {
         ScannerSheet.None -> Unit
         is ScannerSheet.Looking -> LookingSheet(sheet, onEvent)
@@ -181,7 +185,11 @@ private fun NeedsReviewSheet(sheet: ScannerSheet.NeedsReview, onEvent: (ScannerE
 }
 
 @Composable
-private fun DeferredSheet(sheet: ScannerSheet.Deferred, onEvent: (ScannerEvent) -> Unit, context: ScanContext?) {
+private fun DeferredSheet(
+    sheet: ScannerSheet.Deferred,
+    onEvent: (ScannerEvent) -> Unit,
+    context: ScanContext?,
+) {
     val (title, body) =
         when (sheet.reason) {
             DeferReason.OFFLINE -> R.string.scanner_deferred_title to R.string.scanner_deferred_body

@@ -20,8 +20,8 @@ import app.vyta.shared.food.Nutrients
 import app.vyta.shared.format.DayProgress
 import app.vyta.shared.presentation.diary.DiarySyncBanner
 import app.vyta.shared.presentation.diary.DiaryUiState
-import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.PhoneThemePreviews
+import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate

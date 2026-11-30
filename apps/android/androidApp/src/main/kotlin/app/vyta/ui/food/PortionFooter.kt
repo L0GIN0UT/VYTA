@@ -8,8 +8,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import app.vyta.R
@@ -46,14 +46,16 @@ internal fun PortionFooter(
     ) {
         // At a very large font the pinned footer would eat the screen: the remainder moves into the button.
         val remaining = remainingText(state)
-        if (!compact) remaining?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = VytaTheme.colors.sec,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().testTag(FoodTags.PRODUCT_REMAINING),
-            )
+        if (!compact) {
+            remaining?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VytaTheme.colors.sec,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().testTag(FoodTags.PRODUCT_REMAINING),
+                )
+            }
         }
         VytaPrimaryButton(
             text =

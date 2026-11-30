@@ -67,7 +67,11 @@ internal fun contextLabel(state: SearchUiState): String =
 
 /** "Перекус · сегодня": the meal (generic while unknown) and the day a food is going to. */
 @Composable
-internal fun contextLabel(mealName: String?, date: LocalDate, today: LocalDate): String =
+internal fun contextLabel(
+    mealName: String?,
+    date: LocalDate,
+    today: LocalDate,
+): String =
     stringResource(
         R.string.search_context_chip,
         mealName ?: stringResource(R.string.diary_meal_generic),

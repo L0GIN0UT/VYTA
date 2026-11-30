@@ -72,7 +72,11 @@ internal fun trailingText(
     }
 
 @Composable
-internal fun spokenSummary(progress: DayProgress, pending: List<VytaPendingMeal>, isToday: Boolean = true): String {
+internal fun spokenSummary(
+    progress: DayProgress,
+    pending: List<VytaPendingMeal>,
+    isToday: Boolean = true,
+): String {
     val goalText = NumberFormat.integer(progress.goalKcal)
     val eaten = spokenKcal(progress.eatenKcal)
     val hasDraft = progress.draftKcal > 0
@@ -80,9 +84,12 @@ internal fun spokenSummary(progress: DayProgress, pending: List<VytaPendingMeal>
     val pendingSpoken = pending.joinToString(stringResource(R.string.day_progress_join)) { it.spoken }
     return when {
         !progress.hasGoal -> stringResource(R.string.day_progress_description_no_goal, eaten)
+
         // A past day is read as a fact, exactly as the screen shows it: "Съедено X из N, на Y меньше/сверх нормы".
         !isToday -> pastSummary(progress, eaten)
+
         progress.isOverGoal -> overSummary(progress, goalText, eaten, draft, hasDraft, pendingSpoken)
+
         else -> remainingSummary(progress, goalText, eaten, draft, hasDraft, pendingSpoken)
     }
 }

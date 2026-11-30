@@ -59,15 +59,39 @@ annotation class PhonePreviews
 @Preview(name = "360 100%", widthDp = 360, heightDp = 840)
 @Preview(name = "360 100% dark", widthDp = 360, heightDp = 840, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "360 130%", widthDp = 360, heightDp = 840, fontScale = 1.3f)
-@Preview(name = "360 130% dark", widthDp = 360, heightDp = 840, fontScale = 1.3f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(
+    name = "360 130% dark",
+    widthDp = 360,
+    heightDp = 840,
+    fontScale = 1.3f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Preview(name = "360 200%", widthDp = 360, heightDp = 840, fontScale = 2f)
-@Preview(name = "360 200% dark", widthDp = 360, heightDp = 840, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(
+    name = "360 200% dark",
+    widthDp = 360,
+    heightDp = 840,
+    fontScale = 2f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Preview(name = "412 100%", widthDp = 412, heightDp = 915)
 @Preview(name = "412 100% dark", widthDp = 412, heightDp = 915, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "412 130%", widthDp = 412, heightDp = 915, fontScale = 1.3f)
-@Preview(name = "412 130% dark", widthDp = 412, heightDp = 915, fontScale = 1.3f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(
+    name = "412 130% dark",
+    widthDp = 412,
+    heightDp = 915,
+    fontScale = 1.3f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Preview(name = "412 200%", widthDp = 412, heightDp = 915, fontScale = 2f)
-@Preview(name = "412 200% dark", widthDp = 412, heightDp = 915, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(
+    name = "412 200% dark",
+    widthDp = 412,
+    heightDp = 915,
+    fontScale = 2f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 annotation class PhoneThemePreviews
 
 /** Wraps a preview in the theme on the screen background, so components render as in the app. */

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import kotlinx.datetime.LocalDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,6 +31,7 @@ import app.vyta.ui.preview.PhonePreviews
 import app.vyta.ui.theme.VytaDarkColors
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.LocalDate
 
 private const val PREVIEW_CODE = "4607098765437"
 

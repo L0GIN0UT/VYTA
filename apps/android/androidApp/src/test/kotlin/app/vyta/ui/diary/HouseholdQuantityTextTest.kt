@@ -36,7 +36,7 @@ class HouseholdQuantityTextTest {
         val texts = textsOf(2.0 to "стаканчик", 5.5 to "упаковка", 0.5 to "стаканчик")
 
         assertEquals(
-            listOf("стаканчик${NBSP}×${NBSP}2", "упаковка${NBSP}×${NBSP}5,5", "стаканчик${NBSP}×${NBSP}0,5"),
+            listOf("стаканчик$NBSP×${NBSP}2", "упаковка$NBSP×${NBSP}5,5", "стаканчик$NBSP×${NBSP}0,5"),
             texts,
         )
         assertFalse(texts.any { it.first().isDigit() }, "the number is never glued to a declined word")

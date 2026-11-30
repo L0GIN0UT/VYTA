@@ -32,13 +32,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vyta.R
 import app.vyta.shared.common.AppClock
@@ -160,7 +160,10 @@ fun DiaryContent(
                 modifier = Modifier.padding(horizontal = VytaSpacing.Screen, vertical = VytaSpacing.S),
             )
             Box(modifier = Modifier.weight(1f)) {
-                DiaryList(state, day, listState, onEvent, navigation, minuteOfDay, useFab, onCalendar = { showCalendar = true })
+                DiaryList(state, day, listState, onEvent, navigation, minuteOfDay, useFab, onCalendar = {
+                    showCalendar =
+                        true
+                })
                 CompactSummaryHost(visible = summaryHidden && day != null) {
                     if (day != null) {
                         CompactSummary(

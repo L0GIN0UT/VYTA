@@ -42,6 +42,7 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val ValueBoxWidth = 104.dp
+
 /** Wide enough for "ккал" at 100 %; scaled with the font so every unit of the table has the same column. */
 private val UnitColumnWidth = 44.dp
 private val RowMinHeight = 52.dp
@@ -113,7 +114,11 @@ private fun UnitText(unit: String) {
         unit,
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
-        modifier = Modifier.width(UnitColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(start = VytaSpacing.S),
+        modifier =
+            Modifier
+                .width(
+                    UnitColumnWidth * LocalDensity.current.fontScale.coerceAtLeast(1f),
+                ).padding(start = VytaSpacing.S),
         maxLines = 1,
         softWrap = false,
     )

@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // the component is FitRow; the mode is its option
+
 package app.vyta.ui.components
 
 import androidx.compose.runtime.Composable
@@ -64,22 +66,32 @@ fun FitRow(
                 }
             }
         if (inline) {
-            layoutInline(measurables, natural, mode, constraints, hGap, verticalAlignment, equalHeight)
+            layoutInline(measurables, InlineSpec(natural, mode, hGap, verticalAlignment, equalHeight), constraints)
         } else {
             layoutStacked(measurables, natural, mode, constraints, vGap)
         }
     }
 }
 
+/** How the children of an inline [FitRow] are sized and placed. */
+private data class InlineSpec(
+    val natural: List<Int>,
+    val mode: FitRowMode,
+    val gap: Int,
+    val alignment: Alignment.Vertical,
+    val equalHeight: Boolean,
+)
+
 private fun MeasureScope.layoutInline(
     measurables: List<Measurable>,
-    natural: List<Int>,
-    mode: FitRowMode,
+    spec: InlineSpec,
     constraints: Constraints,
-    gap: Int,
-    alignment: Alignment.Vertical,
-    equalHeight: Boolean,
 ): MeasureResult {
+    val natural = spec.natural
+    val mode = spec.mode
+    val gap = spec.gap
+    val alignment = spec.alignment
+    val equalHeight = spec.equalHeight
     val widths =
         when (mode) {
             FitRowMode.Equal -> {

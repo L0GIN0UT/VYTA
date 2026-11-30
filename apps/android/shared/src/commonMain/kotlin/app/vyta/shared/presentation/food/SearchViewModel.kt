@@ -16,9 +16,9 @@ import app.vyta.shared.diary.EntryStatus
 import app.vyta.shared.diary.EntryTarget
 import app.vyta.shared.diary.LastPortion
 import app.vyta.shared.diary.NextMealSlot
-import app.vyta.shared.diary.occupiedSlotKeys
 import app.vyta.shared.diary.ObserveDay
 import app.vyta.shared.diary.ObserveLastPortions
+import app.vyta.shared.diary.occupiedSlotKeys
 import app.vyta.shared.food.FoodListItem
 import app.vyta.shared.food.Limits
 import app.vyta.shared.food.ObserveFoodSearch
@@ -276,7 +276,13 @@ class SearchViewModel(
             context,
             lastPortions,
         ) { base, ctx, portions ->
-            base.copy(slotKey = ctx.slotKey, date = ctx.date, slots = ctx.slots, lastPortions = portions, contextReady = true)
+            base.copy(
+                slotKey = ctx.slotKey,
+                date = ctx.date,
+                slots = ctx.slots,
+                lastPortions = portions,
+                contextReady = true,
+            )
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),

@@ -30,8 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -269,7 +269,11 @@ private fun DayBadge(day: LoggingDay) {
 }
 
 @Composable
-private fun BottomBar(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent) -> Unit, showError: Boolean) {
+private fun BottomBar(
+    state: ProductCardUiState.Ready,
+    onEvent: (ProductCardEvent) -> Unit,
+    showError: Boolean,
+) {
     val colors = VytaTheme.colors
     Column(Modifier.fillMaxWidth().background(colors.surf).reportsBottomObstruction()) {
         Column(

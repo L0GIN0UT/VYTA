@@ -58,8 +58,8 @@ import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaRadioGrid
 import app.vyta.ui.nav.CopyToRoute
 import app.vyta.ui.nav.VytaNavigator
-import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.PhoneThemePreviews
+import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.DateTimeUnit
@@ -396,7 +396,18 @@ private fun ctaText(state: CopyToUiState): String {
 
 @Suppress("MagicNumber") // sample data of the previews
 private fun previewState(day: Boolean, existing: Boolean, selfDay: Boolean = false): CopyToUiState {
-    val target = LocalDate(2026, 11, if (selfDay) 29 else if (existing) 28 else 30)
+    val target =
+        LocalDate(
+            2026,
+            11,
+            if (selfDay) {
+                29
+            } else if (existing) {
+                28
+            } else {
+                30
+            },
+        )
     val sourceKcal = if (day) 2090 else 420
     val slots =
         listOf(
