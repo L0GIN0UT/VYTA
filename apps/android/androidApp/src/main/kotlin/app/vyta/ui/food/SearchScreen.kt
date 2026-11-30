@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -332,13 +332,7 @@ private fun ResultsList(
     val items = content.items
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag(FoodTags.SEARCH_LIST),
-        // The last row (or the "not in the base" card) never ends up under the navigation bar.
-        contentPadding =
-            PaddingValues(
-                start = VytaSpacing.L,
-                end = VytaSpacing.L,
-                bottom = VytaSpacing.L + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            ),
+        contentPadding = PaddingValues(start = VytaSpacing.L, end = VytaSpacing.L, bottom = VytaSpacing.L),
     ) {
         if (content.suggestsRecent) {
             item(key = "heading") {
@@ -363,9 +357,11 @@ private fun ResultsList(
             NotFoundCard(
                 onScan = onScan,
                 onManual = { onManual(state.query.trim().ifEmpty { null }) },
-                modifier = Modifier.padding(top = VytaSpacing.M),
+                modifier = Modifier.padding(top = VytaSpacing.M).animateItem(),
             )
         }
+        // The last row (or the "not in the base" card) never ends up under the navigation bar.
+        item(key = "bottom-inset") { Spacer(Modifier.navigationBarsPadding()) }
     }
 }
 
@@ -596,8 +592,12 @@ private fun noMatchesBody(
             stringResource(R.string.search_nothing_body_paused)
         }
 
-        else -> {
+        catalog is CatalogSearchState.Results -> {
             stringResource(R.string.search_nothing_body, quoted)
+        }
+
+        else -> {
+            stringResource(R.string.search_nothing_body_idle)
         }
     }
 

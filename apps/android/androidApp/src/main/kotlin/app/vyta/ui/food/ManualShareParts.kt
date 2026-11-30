@@ -38,7 +38,7 @@ private val SWITCH_CARD_HEIGHT = 64.dp
 
 /**
  * "Предложить в общий каталог": off by default, so a new food stays private. One switch node (label and helper are
- * its description), 56 dp tall, the whole row is the touch target.
+ * its description), at least 64 dp tall, the whole row is the touch target.
  */
 @Composable
 internal fun ShareSwitch(
@@ -60,7 +60,7 @@ internal fun ShareSwitch(
                 .background(colors.surf)
                 .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
                 .semantics { stateDescription = if (checked) on else off }
-                .padding(start = VytaSpacing.L, end = VytaSpacing.M, top = VytaSpacing.M, bottom = VytaSpacing.S)
+                .padding(start = VytaSpacing.L, end = VytaSpacing.M, top = VytaSpacing.S, bottom = VytaSpacing.S)
                 .testTag(FoodTags.MANUAL_SHARE_SWITCH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),

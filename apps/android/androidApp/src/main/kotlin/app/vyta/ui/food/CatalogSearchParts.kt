@@ -67,18 +67,22 @@ internal fun LazyListScope.catalogSection(catalog: CatalogSearchState, onEvent: 
         }
 
         CatalogSearchState.Loading -> {
-            item(key = "catalog-heading") { CatalogHeading(R.string.search_catalog_heading_loading) }
-            item(key = "catalog-skeleton") { CatalogSkeleton() }
+            item(
+                key = "catalog-heading",
+            ) { CatalogHeading(R.string.search_catalog_heading_loading, Modifier.animateItem()) }
+            item(key = "catalog-skeleton") { CatalogSkeleton(Modifier.animateItem()) }
         }
 
         CatalogSearchState.Paused -> {
-            item(key = "catalog-heading") { CatalogHeading(R.string.search_catalog_heading) }
-            item(key = "catalog-paused") { PausedHint() }
+            item(key = "catalog-heading") { CatalogHeading(R.string.search_catalog_heading, Modifier.animateItem()) }
+            item(key = "catalog-paused") { PausedHint(Modifier.animateItem()) }
         }
 
         is CatalogSearchState.Results -> {
             if (catalog.items.isNotEmpty()) {
-                item(key = "catalog-heading") { CatalogHeading(R.string.search_catalog_heading) }
+                item(
+                    key = "catalog-heading",
+                ) { CatalogHeading(R.string.search_catalog_heading, Modifier.animateItem()) }
                 itemsIndexed(catalog.items, key = { _, item -> "catalog-" + item.id }) { index, item ->
                     CatalogRow(
                         item,
@@ -94,13 +98,13 @@ internal fun LazyListScope.catalogSection(catalog: CatalogSearchState, onEvent: 
 }
 
 @Composable
-private fun CatalogHeading(text: Int) {
+private fun CatalogHeading(text: Int, modifier: Modifier = Modifier) {
     Text(
         stringResource(text),
         style = MaterialTheme.typography.titleMedium,
         color = VytaTheme.colors.sec,
         modifier =
-            Modifier
+            modifier
                 .padding(top = VytaSpacing.L, bottom = VytaSpacing.S, start = VytaSpacing.Xs)
                 .semantics { heading() }
                 .testTag(FoodTags.SEARCH_CATALOG),
@@ -170,12 +174,12 @@ private fun CatalogRow(
  * ("Каталог · ищем…") carries the state for screen readers, so the bars themselves are silent.
  */
 @Composable
-private fun CatalogSkeleton() {
+private fun CatalogSkeleton(modifier: Modifier = Modifier) {
     val colors = VytaTheme.colors
     val pulse = rememberVytaPulse()
     Column(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .clip(VytaShapes.Card)
                 .background(colors.surf)

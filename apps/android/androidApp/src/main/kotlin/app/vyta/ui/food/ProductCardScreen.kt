@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -196,8 +195,10 @@ private fun ColumnScope.ReadyContent(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = VytaSpacing.L),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.L),
     ) {
-        Header(state)
-        state.source?.let { SourceChip(it, Modifier.offset(y = -VytaSpacing.S)) }
+        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+            Header(state)
+            state.source?.let { SourceChip(it) }
+        }
         PerHundredTiles(state.per100)
         PortionCard(state, onEvent)
         SlotPicker(state, onEvent)

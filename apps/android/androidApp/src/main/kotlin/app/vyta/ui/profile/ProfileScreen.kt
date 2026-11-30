@@ -112,11 +112,6 @@ private fun AboutCard() {
                 style = MaterialTheme.typography.bodySmall,
                 color = VytaTheme.colors.sec,
             )
-            Text(
-                text = stringResource(R.string.source_off_attribution),
-                style = MaterialTheme.typography.bodySmall,
-                color = VytaTheme.colors.sec,
-            )
         }
     }
 }
