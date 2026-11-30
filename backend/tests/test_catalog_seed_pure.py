@@ -1,5 +1,6 @@
 """Catalog seeding without a database: mapping file, USDA reader, sanity gate, OFF qualifying."""
 
+import dataclasses
 import zipfile
 from pathlib import Path
 
@@ -27,7 +28,7 @@ OAT_BRAN = "168872"  # SR Legacy's own values disagree with its energy
 
 def test_committed_mapping_is_valid_and_large() -> None:
     rows = load_mapping(DEFAULT_MAPPING)
-    assert len(rows) >= 1000
+    assert len(rows) >= 1300
     names = {r.name_ru for r in rows}
     assert {"Гречка отварная", "Куриная грудка запечённая"} <= names
     # every food has a household measure of its own or none; units are positive grams
@@ -84,14 +85,43 @@ def test_usda_values_are_converted_to_vyta_semantics() -> None:
     nutrients = read_usda_nutrients(USDA, {GRECHKA, "999"})
     assert set(nutrients) == {GRECHKA}  # unknown ids are simply absent
     per100 = nutrients[GRECHKA].per100()
-    # USDA carbs include fibre; VYTA stores carbs without it, and salt comes from sodium
-    raw = nutrients[GRECHKA]
-    assert raw.carbs_by_difference is not None and raw.fiber is not None
-    assert per100["carbs"] == pytest.approx(raw.carbs_by_difference - raw.fiber)
-    assert per100["fiber"] == raw.fiber
-    assert raw.sodium_mg is not None
-    assert per100["salt"] == pytest.approx(raw.sodium_mg / 1000 * 2.5)
+    # Hand-computed from the SR Legacy row (buckwheat groats, roasted, cooked):
+    # carbs 19.94 by difference - fibre 2.7 = 17.24; sodium 4 mg x 2.5 = 0.01 g salt; sugar 0.9
+    assert per100 == pytest.approx(
+        {
+            "kcal": 92.0,
+            "protein": 3.38,
+            "fat": 0.62,
+            "carbs": 17.24,
+            "fiber": 2.7,
+            "sugar": 0.9,
+            "salt": 0.01,
+        }
+    )
     assert nutrients[GRECHKA].rejection() is None
+
+
+def test_usda_specific_atwater_factors_are_read_and_applied() -> None:
+    raw = read_usda_nutrients(USDA, {GRECHKA})[GRECHKA]
+    assert raw.atwater == (3.37, 8.37, 3.78)
+    # 3.37 x 3.38 + 8.37 x 0.62 + 3.78 x 19.94 = 91.95 (the declared energy is 92)
+    assert raw.specific_kcal() == pytest.approx(91.95, abs=0.01)
+
+
+def test_energy_that_only_fits_the_foods_own_factors_is_accepted() -> None:
+    nutrients = read_usda_nutrients(USDA, {OAT_BRAN})[OAT_BRAN]
+    assert nutrients.rejection() == ENERGY_MISMATCH  # general factors: 366 kcal against 246
+    with_factors = dataclasses.replace(nutrients, atwater=(1.82, 8.37, 2.35))
+    assert with_factors.specific_kcal() == pytest.approx(245.94, abs=0.01)
+    assert with_factors.rejection() is None
+    absurd = dataclasses.replace(nutrients, kcal=600.0, atwater=(1.82, 8.37, 2.35))
+    assert absurd.rejection() == ENERGY_MISMATCH  # fits neither
+
+
+def test_sugar_never_exceeds_carbs() -> None:
+    raw = read_usda_nutrients(USDA, {GRECHKA})[GRECHKA]
+    odd = dataclasses.replace(raw, sugar=30.0)
+    assert odd.per100()["sugar"] == odd.per100()["carbs"]
 
 
 def test_usda_reads_a_zip_with_a_nested_folder(tmp_path: Path) -> None:
@@ -179,7 +209,8 @@ def test_off_jsonl_matches_csv(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     report = count_off_products(iter_off_products(path))
-    assert (report.scanned, report.qualifying) == (1, 1)
+    assert (report.scanned, report.qualifying) == (3, 1)
+    assert report.not_stored["bad_line"] == 2  # garbage and a non-object line
 
 
 def test_off_rejects_unknown_file_types(tmp_path: Path) -> None:

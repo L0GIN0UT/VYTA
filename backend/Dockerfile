@@ -17,7 +17,7 @@ COPY alembic.ini ./
 COPY --chmod=755 docker-entrypoint.sh ./
 COPY alembic ./alembic
 COPY app ./app
-COPY data ./data
+COPY data/catalog_seed ./data/catalog_seed
 # Owned by the app user so a fresh named volume mounted here is writable.
 RUN mkdir -p /var/lib/vyta/ledger && chown vyta:vyta /var/lib/vyta/ledger
 USER vyta

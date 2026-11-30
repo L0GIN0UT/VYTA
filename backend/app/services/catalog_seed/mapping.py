@@ -19,7 +19,8 @@ from app.models.recipe import MAX_NAME_LENGTH
 
 DEFAULT_MAPPING = Path(__file__).resolve().parents[3] / "data" / "catalog_seed" / "generic_ru.csv"
 COLUMNS = ("source", "source_id", "name_ru", "synonyms", "units")
-LIST_SEPARATOR = ";"
+LIST_SEPARATOR = ";"  # in the file
+STORED_SEPARATOR = "; "  # in foods.synonyms
 UNIT_SEPARATOR = "="
 MAX_UNITS_PER_FOOD = 8
 SOURCE_USDA = "usda"
@@ -45,6 +46,11 @@ class SeedRow:
     units: tuple[SeedUnit, ...]
 
     @property
+    def stored_synonyms(self) -> str | None:
+        """Exactly what foods.synonyms holds (its length is validated on this string)."""
+        return STORED_SEPARATOR.join(self.synonyms) or None
+
+    @property
     def external_id(self) -> str:
         return f"{self.source}:{self.source_id}"
 
@@ -58,7 +64,13 @@ def _parse_units(raw: str, line: int) -> tuple[SeedUnit, ...]:
         except ValueError:
             grams = math.nan
         name = name.strip()
-        if not sep or not name or not 0 < grams <= MAX_UNIT_GRAMS or len(name) > MAX_NAME_LENGTH:
+        if (
+            not sep
+            or not name
+            or not is_clean_text(name)
+            or not 0 < grams <= MAX_UNIT_GRAMS
+            or len(name) > MAX_NAME_LENGTH
+        ):
             raise MappingError(f"line {line}: bad unit {part!r}")
         units.append(SeedUnit(name, grams))
     if len(units) > MAX_UNITS_PER_FOOD or len({u.name for u in units}) != len(units):
@@ -79,9 +91,10 @@ def _parse_row(record: dict[str, str], line: int) -> SeedRow:
         raise MappingError(f"line {line}: bad name")
     if not all(is_clean_text(v) for v in (name, *synonyms)):
         raise MappingError(f"line {line}: forbidden characters")
-    if len(LIST_SEPARATOR.join(synonyms)) > MAX_SYNONYMS_LENGTH:
+    row = SeedRow(source, source_id, name, synonyms, _parse_units(record["units"], line))
+    if len(row.stored_synonyms or "") > MAX_SYNONYMS_LENGTH:
         raise MappingError(f"line {line}: synonyms are too long")
-    return SeedRow(source, source_id, name, synonyms, _parse_units(record["units"], line))
+    return row
 
 
 def load_mapping(path: Path = DEFAULT_MAPPING) -> list[SeedRow]:

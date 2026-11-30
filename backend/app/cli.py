@@ -6,6 +6,7 @@
     python -m app.cli revoke-all-sessions
     python -m app.cli import-generic --source usda --file FoodData_Central_sr_legacy_food_csv.zip
     python -m app.cli import-off --file en.openfoodfacts.org.products.csv.gz [--dry-run]
+    python -m app.cli import-staples --file en.openfoodfacts.org.products.csv.gz [--dry-run]
 
 The three before the imports are the post-restore steps (docs/ops/backup-restore.md); the imports
 seed the shared catalog (docs/ops/catalog-seed.md).
@@ -35,8 +36,10 @@ from app.services.catalog_seed.off_dump import OffDumpError
 from app.services.catalog_seed.runner import (
     format_generic,
     format_off,
+    format_staples,
     run_generic,
     run_off,
+    run_staples,
 )
 from app.services.catalog_seed.usda import UsdaFormatError
 from app.services.sync.epoch import bump_sync_epoch
@@ -113,11 +116,11 @@ async def _reapply(ledger: Path) -> tuple[int, int]:
     return out[0]
 
 
-async def _import_generic(files: list[Path], mapping: Path) -> str:
+async def _import_generic(files: list[Path], mapping: Path, *, prune: bool) -> str:
     out: list[str] = []
 
     async def work(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
-        out.append(format_generic(await run_generic(sessionmaker, files, mapping)))
+        out.append(format_generic(await run_generic(sessionmaker, files, mapping, prune=prune)))
 
     await _with_sessionmaker(work)
     return out[0]
@@ -130,6 +133,20 @@ async def _import_off(file: Path, *, dry_run: bool) -> str:
 
     async def work(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
         out.append(format_off(await run_off(sessionmaker, file), dry_run=False))
+
+    await _with_sessionmaker(work)
+    return out[0]
+
+
+async def _import_staples(file: Path, *, dry_run: bool, prune: bool) -> str:
+    if dry_run:
+        return format_staples(await run_staples(None, file), dry_run=True)
+    out: list[str] = []
+
+    async def work(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+        out.append(
+            format_staples(await run_staples(sessionmaker, file, prune=prune), dry_run=False)
+        )
 
     await _with_sessionmaker(work)
     return out[0]
@@ -150,6 +167,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "--file", type=Path, action="append", required=True, help="dataset .zip or directory"
     )
     generic.add_argument("--mapping", type=Path, default=DEFAULT_MAPPING)
+    generic.add_argument(
+        "--prune", action="store_true", help="hide imported foods that left the mapping"
+    )
+    staples = sub.add_parser(
+        "import-staples", help="medians of Russian staples (творог, кефир, ...) from an OFF export"
+    )
+    staples.add_argument("--file", type=Path, required=True)
+    staples.add_argument("--dry-run", action="store_true", help="only print the medians")
+    staples.add_argument("--prune", action="store_true", help="hide staples no longer produced")
     off = sub.add_parser("import-off", help="import Russian products from an OFF export")
     off.add_argument("--file", type=Path, required=True, help=".csv/.csv.gz/.jsonl/.jsonl.gz")
     off.add_argument("--dry-run", action="store_true", help="only count qualifying products")
@@ -170,7 +196,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _run(args: argparse.Namespace) -> int:
     if args.command == "import-generic":
-        print(asyncio.run(_import_generic(args.file, args.mapping)))
+        print(asyncio.run(_import_generic(args.file, args.mapping, prune=args.prune)))
+        return 0
+    if args.command == "import-staples":
+        print(asyncio.run(_import_staples(args.file, dry_run=args.dry_run, prune=args.prune)))
         return 0
     if args.command == "import-off":
         print(asyncio.run(_import_off(args.file, dry_run=args.dry_run)))

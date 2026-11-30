@@ -39,6 +39,9 @@ class ImportReport:
     protected: int = 0  # hidden / rejected / hand-fixed rows left alone
     missing: list[str] = field(default_factory=list)  # in the mapping, not in the dataset
     rejected: list[tuple[str, str]] = field(default_factory=list)  # (external_id, reason)
+    # In the database but no longer in the mapping (removed or renamed id); `--prune` hides them.
+    orphans: list[str] = field(default_factory=list)
+    pruned: int = 0
 
     @property
     def skipped(self) -> int:
@@ -53,7 +56,7 @@ def _values(row: SeedRow, nutrients: UsdaNutrients) -> dict[str, Any]:
     per100 = nutrients.per100()
     return {
         "name": row.name_ru,
-        "synonyms": "; ".join(row.synonyms) or None,
+        "synonyms": row.stored_synonyms,
         **{c: _round(per100[c]) for c in PER100_COLUMNS},
     }
 
@@ -128,6 +131,8 @@ async def import_generic(
     rows: Sequence[SeedRow],
     nutrients: dict[str, UsdaNutrients],
     now: datetime,
+    *,
+    prune: bool = False,
 ) -> ImportReport:
     """Upsert every mapped food that is present in `nutrients` and passes the sanity checks."""
     report = ImportReport()
@@ -144,9 +149,15 @@ async def import_generic(
             log.warning("seed_rejected", external_id=row.external_id, reason=reason)
             continue
         accepted.append((row, _values(row, found)))
-    for start in range(0, len(accepted), CHUNK_SIZE):
-        async with sessionmaker() as session, session.begin():
-            await _import_chunk(session, accepted[start : start + CHUNK_SIZE], now, report)
+    await upsert_rows(sessionmaker, accepted, now, report)
+    await find_orphans(
+        sessionmaker,
+        {row.external_id for row in rows},
+        {f"{row.source}:" for row in rows},
+        now,
+        prune,
+        report,
+    )
     log.info(
         "seed_generic_done",
         inserted=report.inserted,
@@ -154,5 +165,41 @@ async def import_generic(
         unchanged=report.unchanged,
         protected=report.protected,
         skipped=report.skipped,
+        orphans=len(report.orphans),
+        pruned=report.pruned,
     )
     return report
+
+
+async def upsert_rows(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    accepted: Sequence[tuple[SeedRow, dict[str, Any]]],
+    now: datetime,
+    report: ImportReport,
+) -> None:
+    """Write already checked rows in chunks, one short transaction each."""
+    for start in range(0, len(accepted), CHUNK_SIZE):
+        async with sessionmaker() as session, session.begin():
+            await _import_chunk(session, accepted[start : start + CHUNK_SIZE], now, report)
+
+
+async def find_orphans(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    mapped: set[str],
+    prefixes: set[str],
+    now: datetime,
+    prune: bool,
+    report: ImportReport,
+) -> None:
+    """Reference rows of the given id prefixes that the current input no longer has."""
+    async with sessionmaker() as session, session.begin():
+        stored = await session.scalars(select(Food).where(Food.source == FoodSource.REFERENCE))
+        for food in stored:
+            ext = food.external_id or ""
+            if not ext.startswith(tuple(prefixes)) or ext in mapped:
+                continue
+            report.orphans.append(ext)
+            if prune and food.status is FoodStatus.APPROVED and food.locked_at is None:
+                food.status = FoodStatus.HIDDEN
+                food.updated_at = max(food.updated_at + 1, to_ms(now))
+                report.pruned += 1

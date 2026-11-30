@@ -17,6 +17,9 @@ from typing import TextIO
 from app.services.catalog_seed.sanity import check_per100
 
 FOOD_NUTRIENT_FILE = "food_nutrient.csv"
+# Food-specific Atwater factors: conversion_factor ids per food, and the factors per id.
+CONVERSION_FACTOR_FILE = "food_nutrient_conversion_factor.csv"
+CALORIE_FACTOR_FILE = "food_calorie_conversion_factor.csv"
 # FoodData_Central nutrient ids (nutrient.csv). Energy: SR Legacy uses 1008, Foundation Foods
 # publishes Atwater energy (2047 general, 2048 specific factors) instead.
 KCAL_IDS = (1008, 2047, 2048)
@@ -32,7 +35,6 @@ SALT_PER_SODIUM = 2.5
 MG_PER_G = 1000.0
 # USDA reports carbohydrate "by difference", fibre included; VYTA stores carbs without fibre
 # (fibre is a separate field, as with Open Food Facts), so fibre is subtracted.
-SUGAR_ROUNDING_G = 0.5
 
 
 class UsdaFormatError(ValueError):
@@ -49,6 +51,18 @@ class UsdaNutrients:
     sugar: float | None
     sodium_mg: float | None
     alcohol_g: float | None
+    # (protein, fat, carbohydrate-by-difference) kcal/g of this food (USDA specific Atwater).
+    atwater: tuple[float, float, float] | None = None
+
+    def specific_kcal(self) -> float | None:
+        if self.atwater is None or None in (self.protein, self.fat, self.carbs_by_difference):
+            return None
+        pf, ff, cf = self.atwater
+        return (
+            pf * (self.protein or 0.0)
+            + ff * (self.fat or 0.0)
+            + cf * (self.carbs_by_difference or 0.0)
+        )
 
     def per100(self) -> dict[str, float | None]:
         """VYTA per-100 g values (carbs without fibre, sugar capped by carbs, salt from sodium)."""
@@ -57,7 +71,7 @@ class UsdaNutrients:
         if carbs is not None:
             carbs = max(0.0, carbs - (fiber or 0.0))
         sugar = self.sugar
-        if sugar is not None and carbs is not None and sugar > carbs + SUGAR_ROUNDING_G:
+        if sugar is not None and carbs is not None and sugar > carbs:
             sugar = carbs  # by-difference noise: the sub-total cannot exceed the total
         salt = None if self.sodium_mg is None else self.sodium_mg / MG_PER_G * SALT_PER_SODIUM
         return {
@@ -71,7 +85,9 @@ class UsdaNutrients:
         }
 
     def rejection(self) -> str | None:
-        return check_per100(self.per100(), alcohol_g=self.alcohol_g or 0.0)
+        return check_per100(
+            self.per100(), alcohol_g=self.alcohol_g or 0.0, specific_kcal=self.specific_kcal()
+        )
 
 
 @contextmanager
@@ -96,6 +112,28 @@ def _number(value: str) -> float | None:
     return number if number >= 0 else None
 
 
+def _read_atwater(path: Path, wanted: set[str]) -> dict[str, tuple[float, float, float]]:
+    """Specific factors of the wanted foods; empty when the dataset ships none."""
+    try:
+        with _open_member(path, CONVERSION_FACTOR_FILE) as handle:
+            ids = {
+                r["id"]: r["fdc_id"] for r in csv.DictReader(handle) if r.get("fdc_id") in wanted
+            }
+        with _open_member(path, CALORIE_FACTOR_FILE) as handle:
+            factors: dict[str, tuple[float, float, float]] = {}
+            for r in csv.DictReader(handle):
+                fdc_id = ids.get(r.get("food_nutrient_conversion_factor_id", ""))
+                values = [
+                    _number(r.get(k, ""))
+                    for k in ("protein_value", "fat_value", "carbohydrate_value")
+                ]
+                if fdc_id is not None and fdc_id not in factors and None not in values:
+                    factors[fdc_id] = (values[0] or 0.0, values[1] or 0.0, values[2] or 0.0)
+            return factors
+    except (UsdaFormatError, FileNotFoundError):
+        return {}
+
+
 def read_usda_nutrients(path: Path, wanted: Collection[str]) -> dict[str, UsdaNutrients]:
     """Nutrients of the wanted fdc_ids (ids with no energy row are absent from the result)."""
     wanted_ids = set(wanted)
@@ -114,6 +152,7 @@ def read_usda_nutrients(path: Path, wanted: Collection[str]) -> dict[str, UsdaNu
             if amount is None or not row["nutrient_id"].isdigit():
                 continue
             found.setdefault(fdc_id, {})[int(row["nutrient_id"])] = amount
+    atwater = _read_atwater(path, set(found))
     result: dict[str, UsdaNutrients] = {}
     for fdc_id, by_id in found.items():
         kcal = next((by_id[i] for i in KCAL_IDS if i in by_id), None)
@@ -128,5 +167,6 @@ def read_usda_nutrients(path: Path, wanted: Collection[str]) -> dict[str, UsdaNu
             sugar=next((by_id[i] for i in SUGARS_IDS if i in by_id), None),
             sodium_mg=by_id.get(SODIUM_MG_ID),
             alcohol_g=by_id.get(ALCOHOL_G_ID),
+            atwater=atwater.get(fdc_id),
         )
     return result

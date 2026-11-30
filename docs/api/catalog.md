@@ -103,6 +103,6 @@
 
 ## Наполнение каталога
 
-Каталог не пуст с первого дня: оператор импортирует «Базовые продукты» (`reference`, ~1,4 тыс. из USDA SR Legacy с русскими названиями и бытовыми мерами) и российские товары из выгрузки OFF (`off`, только полные и правдоподобные КБЖУ на 100 г). Команды `python -m app.cli import-generic` и `import-off`, проверки и отчёт — [ops/catalog-seed.md](../ops/catalog-seed.md); источники, лицензии и семантика значений — [ADR-0014](../adr/0014-catalog-seed-data-sources.md).
+Каталог не пуст с первого дня: оператор импортирует «Базовые продукты» (`reference`: ~1,4 тыс. из USDA SR Legacy с русскими названиями и мерами и 17 медиан OFF для русских продуктов — творог, кефир, бородинский хлеб и т. п., `external_id = offmedian:…`) и российские товары из выгрузки OFF (`off`, только полные и правдоподобные КБЖУ на 100 г). Команды `python -m app.cli import-generic` и `import-off`, проверки и отчёт — [ops/catalog-seed.md](../ops/catalog-seed.md); источники, лицензии и семантика значений — [ADR-0014](../adr/0014-catalog-seed-data-sources.md).
 
 Строки для «О приложении» (клиент): «Данные о питательной ценности: USDA FoodData Central (CC0 1.0)»; «Данные: Open Food Facts (ODbL 1.0), © участники Open Food Facts». Карточка продукта `reference` подписывается «Базовые продукты VYTA»; «О приложении» показывает «Open Food Facts (ODbL) · USDA FoodData Central (CC0)».

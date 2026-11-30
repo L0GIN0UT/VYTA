@@ -7,9 +7,17 @@ approved by it (complete, plausible kcal / protein / fat / carbs per 100 g, ener
 the macros) are stored; anything else is counted, not kept. Rows are keyed by GTIN-14, so the
 import is idempotent; moderator decisions (hidden / rejected / hand-fixed) are never overridden.
 Data: (c) Open Food Facts contributors, ODbL 1.0.
+
+Differences between the CSV and the API shape the cleaning cannot see: the CSV has no
+`product_quantity_unit` / `serving_quantity_unit` / `product_name_ru`, so a drink is recognised by
+its `categories_tags` (-> `per_100ml` flag, as for live lookups) and the name is `product_name`.
+A serving larger than the package is dropped (a data entry error). An existing row that is as new
+as the dump's (`off_last_modified`) is left alone; a quarantined (`pending`) row whose data now
+passes is promoted to `approved`.
 """
 
 import csv
+import dataclasses
 import gzip
 import json
 import uuid
@@ -28,7 +36,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.gtin import GtinError, display_gtin, parse_gtin
 from app.core.ids import uuid7
 from app.models import Food, FoodSource, FoodStatus
-from app.services.catalog.off_cleaning import CleanedProduct, clean_product
+from app.services.catalog.off_cleaning import (
+    UNIT_PACKAGE,
+    UNIT_SERVING,
+    CleanedProduct,
+    clean_product,
+)
 from app.services.catalog.store import to_ms
 from app.services.catalog_seed.units import sync_units
 
@@ -39,6 +52,19 @@ CHUNK_SIZE = 500
 PROGRESS_EVERY = 250_000
 CSV_FIELD_LIMIT = 1 << 26  # OFF has very long ingredient texts; the importer never reads them
 CSV_DELIMITER = "\t"
+MAX_JSONL_LINE = 4 * 1024 * 1024  # a product is a few KiB; anything bigger is garbage or hostile
+BAD_LINE = "bad_line"
+# categories_tags that mean "sold by volume": nutrition is per 100 ml.
+BEVERAGE_TAGS = frozenset(
+    {
+        "en:beverages",
+        "en:waters",
+        "en:milks",
+        "en:juices-and-nectars",
+        "en:fruit-juices",
+        "en:sodas",
+    }
+)
 # CSV columns that make up the product (everything else in the 200+ columns is ignored).
 _NUTRIMENT_COLUMNS = (
     "energy-kcal_100g",
@@ -56,14 +82,13 @@ _NUTRIMENT_COLUMNS = (
 )
 _PLAIN_COLUMNS = (
     "product_name",
-    "product_name_ru",
     "brands",
     "serving_quantity",
     "product_quantity",
     "last_modified_t",
 )
 _REQUIRED_COLUMNS = frozenset({"code", "countries_tags", *_NUTRIMENT_COLUMNS[:6]})
-_ROW_COLUMNS = ("code", "countries_tags", *_PLAIN_COLUMNS, *_NUTRIMENT_COLUMNS)
+_ROW_COLUMNS = ("code", "countries_tags", "categories_tags", *_PLAIN_COLUMNS, *_NUTRIMENT_COLUMNS)
 
 
 class OffDumpError(ValueError):
@@ -84,8 +109,8 @@ class OffImportReport:
 
 def _open_text(path: Path) -> TextIO:
     if path.suffix == ".gz":
-        return gzip.open(path, "rt", encoding="utf-8", newline="")
-    return path.open(encoding="utf-8", newline="")
+        return gzip.open(path, "rt", encoding="utf-8", errors="replace", newline="")
+    return path.open(encoding="utf-8", errors="replace", newline="")
 
 
 def _split_tags(value: str) -> list[str]:
@@ -111,6 +136,10 @@ def _csv_products(handle: TextIO) -> Iterator[dict[str, Any]]:
         for name in _PLAIN_COLUMNS:
             if name in index and row[index[name]]:
                 product[name] = row[index[name]]
+        if "categories_tags" in index and BEVERAGE_TAGS & set(
+            _split_tags(row[index["categories_tags"]])
+        ):
+            product["product_quantity_unit"] = "ml"
         product["nutriments"] = {
             name: row[index[name]]
             for name in _NUTRIMENT_COLUMNS
@@ -120,13 +149,18 @@ def _csv_products(handle: TextIO) -> Iterator[dict[str, Any]]:
 
 
 def _jsonl_products(handle: TextIO) -> Iterator[dict[str, Any]]:
-    for line in handle:
+    while line := handle.readline(MAX_JSONL_LINE + 1):
+        if len(line) > MAX_JSONL_LINE:
+            while line and not line.endswith("\n"):  # skip the rest of the oversized line
+                line = handle.readline(MAX_JSONL_LINE)
+            yield {BAD_LINE: True}
+            continue
         try:
             product = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
+            yield {BAD_LINE: True}
             continue
-        if isinstance(product, dict):
-            yield product
+        yield product if isinstance(product, dict) else {BAD_LINE: True}
 
 
 def iter_off_products(path: Path) -> Iterator[dict[str, Any]]:
@@ -148,6 +182,8 @@ def _countries(product: Mapping[str, Any]) -> set[str]:
 
 def qualify(product: Mapping[str, Any]) -> tuple[str, CleanedProduct] | str:
     """(gtin14, cleaned) of a product worth importing, else the reason it is not."""
+    if product.get(BAD_LINE):
+        return BAD_LINE
     if RUSSIA_TAG not in _countries(product):
         return "not_russia"
     code = product.get("code")
@@ -162,7 +198,16 @@ def qualify(product: Mapping[str, Any]) -> tuple[str, CleanedProduct] | str:
         return "incomplete_or_implausible"
     if not any(ch.isalpha() for ch in cleaned.name):
         return "no_name"
-    return gtin.gtin14, cleaned
+    return gtin.gtin14, _drop_oversized_serving(cleaned)
+
+
+def _drop_oversized_serving(cleaned: CleanedProduct) -> CleanedProduct:
+    by_name = {u.name: u.grams for u in cleaned.units}
+    serving, package = by_name.get(UNIT_SERVING), by_name.get(UNIT_PACKAGE)
+    if serving is None or package is None or serving <= package:
+        return cleaned
+    units = tuple(u for u in cleaned.units if u.name != UNIT_SERVING)
+    return dataclasses.replace(cleaned, units=units)
 
 
 def _values(cleaned: CleanedProduct, now: datetime) -> dict[str, Any]:
@@ -223,14 +268,20 @@ async def _write_chunk(
         elif food.status in (FoodStatus.HIDDEN, FoodStatus.REJECTED) or food.locked_at is not None:
             report.protected += 1
         else:
-            changed = food.status is not FoodStatus.APPROVED or any(
-                getattr(food, column) != value for column, value in values.items()
+            newer = (
+                food.status is not FoodStatus.APPROVED  # promotion of a quarantined row
+                or food.off_last_modified is None
+                or cleaned.off_last_modified is None
+                or cleaned.off_last_modified > food.off_last_modified
+            )
+            changed = newer and (
+                food.status is not FoodStatus.APPROVED
+                or any(getattr(food, column) != value for column, value in values.items())
             )
             if changed:
                 for column, value in values.items():
                     setattr(food, column, value)
                 food.status = FoodStatus.APPROVED
-                food.fetched_at = now
                 food.updated_at = max(food.updated_at + 1, now_ms)
                 report.updated += 1
             else:
@@ -244,7 +295,9 @@ def _tally(report: OffImportReport, verdict: tuple[str, CleanedProduct] | str) -
     """Count one scanned product; True when it qualifies."""
     report.scanned += 1
     if isinstance(verdict, str):
-        if verdict != "not_russia":
+        if verdict == BAD_LINE:
+            report.not_stored[verdict] += 1
+        elif verdict != "not_russia":
             report.russian += 1
             report.not_stored[verdict] += 1
         return False

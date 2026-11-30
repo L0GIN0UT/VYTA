@@ -4,7 +4,8 @@ Adds the `reference` source (curated generic foods imported offline from an open
 `synonyms` text that search matches next to name and brand, and `external_id`, the id in the source
 dataset that makes re-imports idempotent. The generated search_text / search_vector columns now
 include the synonyms, so both are dropped and recreated together with their GIN indexes (a
-generated column cannot be altered in place); Postgres rewrites the table once. Two CHECKs keep
+generated column cannot be altered in place) in a single ALTER TABLE, so Postgres rewrites the
+table once (adding `synonyms` and `external_id` is metadata-only). Two CHECKs keep
 reference rows unowned and unsynced and `external_id` exclusive to them.
 
 Operations: run with the API stopped if `foods` is large (the rewrite takes a table lock). Nothing
@@ -39,28 +40,16 @@ CHECKS = {
 }
 
 
-def _drop_search() -> None:
+def _rebuild_search(text_expr: str) -> None:
+    """Swap both generated columns in ONE ALTER TABLE: a single table rewrite, not two."""
     op.drop_index("ix_foods_search_vector", table_name="foods")
     op.drop_index("ix_foods_search_text_trgm", table_name="foods")
-    op.drop_column("foods", "search_vector")
-    op.drop_column("foods", "search_text")
-
-
-def _create_search(text_expr: str) -> None:
-    op.add_column(
-        "foods",
-        sa.Column(
-            "search_text", sa.String(), sa.Computed(text_expr, persisted=True), nullable=False
-        ),
-    )
-    op.add_column(
-        "foods",
-        sa.Column(
-            "search_vector",
-            sa.dialects.postgresql.TSVECTOR(),
-            sa.Computed(f"to_tsvector('russian'::regconfig, {text_expr})", persisted=True),
-            nullable=False,
-        ),
+    op.execute(
+        "ALTER TABLE foods "
+        "DROP COLUMN search_vector, DROP COLUMN search_text, "
+        f"ADD COLUMN search_text varchar GENERATED ALWAYS AS ({text_expr}) STORED NOT NULL, "
+        "ADD COLUMN search_vector tsvector GENERATED ALWAYS AS "
+        f"(to_tsvector('russian'::regconfig, {text_expr})) STORED NOT NULL"
     )
     op.create_index(
         "ix_foods_search_text_trgm",
@@ -78,8 +67,7 @@ def upgrade() -> None:
         op.execute("ALTER TYPE food_source ADD VALUE IF NOT EXISTS 'reference'")
     op.add_column("foods", sa.Column("synonyms", sa.String(length=400), nullable=True))
     op.add_column("foods", sa.Column("external_id", sa.String(length=64), nullable=True))
-    _drop_search()
-    _create_search(NEW_TEXT)
+    _rebuild_search(NEW_TEXT)
     op.create_index(
         "uq_foods_reference_external_id",
         "foods",
@@ -103,7 +91,6 @@ def downgrade() -> None:
     for name in CHECKS:
         op.drop_constraint(op.f(name), "foods", type_="check")
     op.drop_index("uq_foods_reference_external_id", table_name="foods")
-    _drop_search()
-    _create_search(OLD_TEXT)
+    _rebuild_search(OLD_TEXT)
     op.drop_column("foods", "external_id")
     op.drop_column("foods", "synonyms")
