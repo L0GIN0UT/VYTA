@@ -62,6 +62,9 @@ class PreviewScreenshotTest(
         val night = info.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val qualifiers =
             listOfNotNull(
+                // Russian, like the copy: plural forms ("15 минут") and 24 h clocks only render right in it. The
+                // language qualifier has to come before the size ones.
+                "ru",
                 if (info.widthDp >
                     0
                 ) {

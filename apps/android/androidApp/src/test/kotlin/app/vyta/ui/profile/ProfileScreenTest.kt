@@ -216,6 +216,48 @@ class ProfileScreenTest {
         compose.onNodeWithContentDescription(text(R.string.sync_syncing)).assertExists()
     }
 
+    // --- Sections ------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theNutritionRowsOpenTheirSheetsAndScreens() {
+        show()
+
+        compose.onNodeWithTag(ProfileTags.PROTEIN_ROW).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.WATER_ROW).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.MEALS_ROW).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.REMINDERS_ROW).performScrollTo().performClick()
+
+        assertEquals(
+            listOf(
+                ProfileEvent.EditProtein,
+                ProfileEvent.EditWater,
+                ProfileEvent.OpenMeals,
+                ProfileEvent.OpenReminders,
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun withoutAPlanTheProteinRowIsHiddenButWaterAndMealsStay() {
+        show(previewState().copy(plan = null))
+
+        compose.onAllNodesWithTag(ProfileTags.PROTEIN_ROW).assertCountEquals(0)
+        compose.onNodeWithTag(ProfileTags.WATER_ROW).assertExists()
+        compose.onNodeWithTag(ProfileTags.MEALS_ROW).assertExists()
+    }
+
+    @Test
+    fun exportAndAboutOpenAndDeletingTheAccountIsTheLastRowAfterSignOut() {
+        show()
+
+        compose.onNodeWithTag(ProfileTags.EXPORT).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.ABOUT).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.DELETE).performScrollTo().performClick()
+
+        assertEquals(listOf(ProfileEvent.OpenExport, ProfileEvent.OpenAbout, ProfileEvent.DeleteAccount), events)
+    }
+
     // --- Sign-out dialog ----------------------------------------------------------------------------------------
 
     @Test

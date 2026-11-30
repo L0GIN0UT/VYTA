@@ -21,6 +21,8 @@ style:
     ignoreAnnotated:
       - Preview
       - VytaPreviews
+      - VytaPhonePreviews
+      - VytaTallPreviews
       - ScannerPreviews
     ignoreNamedArgument: true
   MaxLineLength:
@@ -31,6 +33,8 @@ style:
     ignoreAnnotated:
       - Preview
       - VytaPreviews
+      - VytaPhonePreviews
+      - VytaTallPreviews
       - ScannerPreviews
 complexity:
   TooManyFunctions:
