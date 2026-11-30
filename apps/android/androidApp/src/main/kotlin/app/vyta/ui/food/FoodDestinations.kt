@@ -132,15 +132,19 @@ private fun ManualFoodDestination(entry: NavBackStackEntry, navigator: VytaNavig
 
 /** The scanner's draft values come in as text; without any of them the form starts from the name only. */
 private fun ManualFoodRoute.toArgs(): ManualFoodArgs {
-    val hasDraft =
-        listOfNotNull(
+    val draftFields =
+        listOf(
             prefillBrand,
             prefillGtin,
             prefillKcal,
             prefillProtein,
             prefillFat,
             prefillCarbs,
-        ).isNotEmpty()
+            prefillFiber,
+            prefillSugar,
+            prefillSalt,
+        )
+    val hasDraft = draftFields.any { it != null }
     val prefill =
         if (hasDraft || review) {
             ManualFoodPrefill(

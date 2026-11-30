@@ -419,7 +419,12 @@ class ScannerViewModel(
         val sheet = model.value.sheet
         val target = sheet.targetOrNull ?: return
         val (prefill, review) =
-            if (sheet is SheetModel.NeedsReview) sheet.prefill to true else ManualFoodPrefill(gtin = target.display) to false
+            if (sheet is SheetModel.NeedsReview) {
+                sheet.prefill to true
+            } else {
+                ManualFoodPrefill(gtin = target.display) to
+                    false
+            }
         // The sheet stays: it is dismissed when the user is back (DismissSheet), so the camera does not read behind
         // the form and the next code cannot be taken while the form is open.
         viewModelScope.launch {
@@ -443,7 +448,8 @@ class ScannerViewModel(
             offline = !online,
             cameraError = m.cameraError,
             cameraAttempt = m.cameraAttempt,
-            analyzing = m.access == CameraAccess.GRANTED && !m.cameraError && manual == null && m.sheet == SheetModel.None,
+            analyzing =
+                m.access == CameraAccess.GRANTED && !m.cameraError && manual == null && m.sheet == SheetModel.None,
         )
 
     private fun foundCard(

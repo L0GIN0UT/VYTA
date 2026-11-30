@@ -357,7 +357,11 @@ class ScannerViewModelTest : DbTest() {
                     awaitItem(),
                 )
             }
-            assertEquals(ScannerSheet.NotFound("4006381333931"), vm.sheet, "the sheet is dismissed when the screen is back")
+            assertEquals(
+                ScannerSheet.NotFound("4006381333931"),
+                vm.sheet,
+                "the sheet is dismissed when the screen is back",
+            )
             assertEquals(false, vm.state.value.analyzing, "nothing is read while the form is open")
 
             vm.onEvent(ScannerEvent.DismissSheet)

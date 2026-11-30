@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import app.vyta.R
@@ -90,6 +91,12 @@ fun ManualCodeScreen(
                 supportingText = stringResource(R.string.scanner_code_helper),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { if (state.canSubmit) onFind() }),
+                valueStyle =
+                    MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        // Tabular figures: the digits do not jitter while typing.
+                        fontFeatureSettings = "tnum",
+                    ),
                 modifier = Modifier.focusRequester(focus).testTag(ScannerTags.MANUAL_FIELD),
             )
         }

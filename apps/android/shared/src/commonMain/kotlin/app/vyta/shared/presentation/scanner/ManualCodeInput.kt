@@ -38,7 +38,8 @@ internal class ManualCodeInput(
         val code = ManualCode.sanitize(text)
         lengthErrorJob?.cancel()
         val check = ManualCode.check(code)
-        mutableState.value = ManualCodeState(code, if (check == ManualCodeCheck.BadChecksum) ManualCodeError.CHECKSUM else null)
+        mutableState.value =
+            ManualCodeState(code, if (check == ManualCodeCheck.BadChecksum) ManualCodeError.CHECKSUM else null)
         if (check == ManualCodeCheck.BadLength) lengthErrorJob = scope.launch { showLengthErrorLater(code) }
     }
 

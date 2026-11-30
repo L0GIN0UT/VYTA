@@ -48,7 +48,11 @@ private val LineHeight = 2.dp
 
 /** The frame the code goes into. Reports its position so the scrim and the decoder use exactly this area. */
 @Composable
-internal fun Viewfinder(modifier: Modifier, onBounds: (LayoutCoordinates) -> Unit) {
+internal fun Viewfinder(
+    modifier: Modifier,
+    cornerColor: Color,
+    onBounds: (LayoutCoordinates) -> Unit,
+) {
     val colors = VytaTheme.colors
     val description = stringResource(R.string.scanner_viewfinder)
     BoxWithConstraints(
@@ -68,7 +72,7 @@ internal fun Viewfinder(modifier: Modifier, onBounds: (LayoutCoordinates) -> Uni
                     .onGloballyPositioned(onBounds)
                     .semantics { contentDescription = description }
                     .testTag(ScannerTags.VIEWFINDER)
-                    .drawBehind { drawFrame(colors.ink, colors.accent) },
+                    .drawBehind { drawFrame(cornerColor, colors.accent) },
         )
     }
 }

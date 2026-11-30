@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.Portion
 import app.vyta.shared.food.Nutrients
@@ -200,8 +201,8 @@ class ScannerScreenTest {
         assertShown(ScannerTags.SHEET_FOUND)
         assertShown(FoodTags.SOURCE_CHIP)
 
-        tapInSheet(FoodTags.PRODUCT_RECORD)
-        tapInSheet(ScannerTags.SHEET_DETAILS)
+        tap(FoodTags.PRODUCT_RECORD)
+        tap(ScannerTags.SHEET_DETAILS)
 
         assertEquals(listOf(ScannerEvent.Card(ProductCardEvent.Save), ScannerEvent.OpenDetails), events)
     }
@@ -238,7 +239,7 @@ class ScannerScreenTest {
 
     @Test
     fun deferredLeadsWithScanningNextAndOffersManualEntry() {
-        show(granted(ScannerSheet.Deferred("4607098765437")))
+        show(granted(ScannerSheet.Deferred("4607098765437", DeferReason.OFFLINE)))
         assertShown(ScannerTags.SHEET_DEFERRED)
 
         tapInSheet(ScannerTags.SHEET_PRIMARY)

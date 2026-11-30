@@ -4,11 +4,13 @@ package app.vyta.ui.scanner
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.Portion
 import app.vyta.shared.food.Nutrients
@@ -27,6 +29,9 @@ import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaTheme
 
 private const val PREVIEW_CODE = "4607098765437"
+
+/** The mockups are 390 x 844: previews show the screen at that height. */
+private val PHONE_HEIGHT = 844.dp
 private val PreviewPer100 = Nutrients(66.0, 7.0, 2.0, 5.0)
 
 private fun previewCard(source: CardSource = CardSource.VYTA_CATALOG) =
@@ -63,7 +68,11 @@ private fun granted(sheet: ScannerSheet = ScannerSheet.None, offline: Boolean = 
 
 @Composable
 private fun Screen(state: ScannerUiState, torch: TorchUi = TorchUi()) {
-    VytaTheme { ScannerScreen(state, torch, onEvent = {}, actions = ScannerActions.None) }
+    VytaTheme {
+        Box(Modifier.fillMaxWidth().height(PHONE_HEIGHT)) {
+            ScannerScreen(state, torch, onEvent = {}, actions = ScannerActions.None)
+        }
+    }
 }
 
 /** A sheet shown inline over the dark camera, as it appears on the device. */
@@ -71,7 +80,10 @@ private fun Screen(state: ScannerUiState, torch: TorchUi = TorchUi()) {
 private fun SheetOverCamera(sheet: ScannerSheet) {
     VytaTheme {
         val colors = VytaTheme.colors
-        Box(Modifier.fillMaxSize().background(VytaDarkColors.bg), contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier.fillMaxWidth().height(PHONE_HEIGHT).background(VytaDarkColors.bg),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -118,7 +130,15 @@ private fun ScannerNeedsReviewPreview() = SheetOverCamera(ScannerSheet.NeedsRevi
 
 @VytaPreviews
 @Composable
-private fun ScannerDeferredPreview() = SheetOverCamera(ScannerSheet.Deferred(PREVIEW_CODE))
+private fun ScannerDeferredPreview() = SheetOverCamera(ScannerSheet.Deferred(PREVIEW_CODE, DeferReason.OFFLINE))
+
+@VytaPreviews
+@Composable
+private fun ScannerDeferredSoonPreview() = SheetOverCamera(ScannerSheet.Deferred(PREVIEW_CODE, DeferReason.RETRY_SOON))
+
+@VytaPreviews
+@Composable
+private fun ScannerDeferredOwnPreview() = SheetOverCamera(ScannerSheet.Deferred(PREVIEW_CODE, DeferReason.OWN_FOOD))
 
 @VytaPreviews
 @Composable

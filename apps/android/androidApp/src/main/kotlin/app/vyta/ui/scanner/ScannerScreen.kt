@@ -1,5 +1,8 @@
 package app.vyta.ui.scanner
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -62,6 +67,7 @@ import app.vyta.shared.presentation.scanner.ScannerUiState
 import app.vyta.shared.scanner.CameraAccess
 import app.vyta.shared.scanner.PixelRect
 import app.vyta.ui.components.VytaBanner
+import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaDarkColors
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -87,6 +93,8 @@ class ScannerActions(
 }
 
 private const val LARGE_TEXT_SCALE = 1.5f
+private const val HINT_SCRIM_ALPHA = 0.80f
+private const val CORNER_TINT_MILLIS = 200
 private const val CHROME_ALPHA = 0.16f
 
 /**
@@ -119,6 +127,19 @@ fun ScannerScreen(
     }
 }
 
+/** Which full-screen explanation replaces the camera, if any. */
+private fun ScannerUiState.status(): ScannerStatus? =
+    when {
+        access == CameraAccess.NO_CAMERA -> ScannerStatus.NO_CAMERA
+        access == CameraAccess.DENIED -> ScannerStatus.PERMISSION
+        access == CameraAccess.PERMANENTLY_DENIED -> ScannerStatus.PERMISSION_SETTINGS
+        cameraError -> ScannerStatus.CAMERA_ERROR
+        else -> null
+    }
+
+/** The always-dark camera layer is on screen (not an explanation, not the typed-code screen). */
+internal fun ScannerUiState.showsCameraLayer(): Boolean = manual == null && status() == null
+
 @Composable
 private fun ScannerBase(
     state: ScannerUiState,
@@ -128,14 +149,7 @@ private fun ScannerBase(
     camera: @Composable (Modifier) -> Unit,
 ) {
     val openManual = { onEvent(ScannerEvent.OpenManualCode) }
-    val status =
-        when {
-            state.access == CameraAccess.NO_CAMERA -> ScannerStatus.NO_CAMERA
-            state.access == CameraAccess.DENIED -> ScannerStatus.PERMISSION
-            state.access == CameraAccess.PERMANENTLY_DENIED -> ScannerStatus.PERMISSION_SETTINGS
-            state.cameraError -> ScannerStatus.CAMERA_ERROR
-            else -> null
-        }
+    val status = state.status()
     if (status == null) {
         CameraLayer(state, torch, onEvent, actions, camera)
     } else {
@@ -174,6 +188,13 @@ private fun CameraLayer(
         val colors = VytaTheme.colors
         var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
         var frame by remember { mutableStateOf<Rect?>(null) }
+        // The corners take the accent while a code is being answered: a quiet "got it" (still when animations are off).
+        val read = state.access == CameraAccess.GRANTED && !state.analyzing && !state.cameraError
+        val cornerColor by animateColorAsState(
+            if (read) colors.accent else colors.ink,
+            if (LocalReduceMotion.current) snap() else tween(CORNER_TINT_MILLIS),
+            label = "corners",
+        )
         Box(
             modifier =
                 Modifier
@@ -199,73 +220,25 @@ private fun CameraLayer(
                 }
                 Viewfinder(
                     modifier = Modifier.weight(1f),
+                    cornerColor = cornerColor,
                     onBounds = { coordinates ->
                         frame = root?.takeIf { it.isAttached }?.localBoundingBoxOf(coordinates)
                         actions.onViewfinder(coordinates.boundsInWindow().toPixelRect())
                     },
                 )
-                Hint()
-                ManualButton { onEvent(ScannerEvent.OpenManualCode) }
-                Box(Modifier.height(VytaSpacing.L))
+                // The hint sits on what the camera sees: a gradient to 80 % black keeps it readable on bright shelves.
+                val darken = MaterialTheme.colorScheme.scrim.copy(alpha = HINT_SCRIM_ALPHA)
+                Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, darken)))) {
+                    Hint()
+                    ManualButton { onEvent(ScannerEvent.OpenManualCode) }
+                    Box(Modifier.height(VytaSpacing.L))
+                }
             }
         }
     }
 }
 
 private fun Rect.toPixelRect() = PixelRect(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
-
-@Composable
-private fun TopRow(torch: TorchUi, actions: ScannerActions) {
-    val colors = VytaTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = VytaSpacing.M, end = VytaSpacing.M, top = VytaSpacing.L),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        ChromeButton(R.drawable.ic_ph_x, stringResource(R.string.scanner_close), actions.onClose, ScannerTags.CLOSE)
-        Text(
-            stringResource(R.string.scanner_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = colors.ink,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (torch.available) {
-            ChromeButton(
-                icon = R.drawable.ic_ph_flashlight,
-                description = stringResource(if (torch.on) R.string.scanner_torch_off else R.string.scanner_torch_on),
-                onClick = actions.onTorch,
-                tag = ScannerTags.TORCH,
-            )
-        } else {
-            // Keeps the title centred.
-            Box(Modifier.size(VytaSpacing.MinTouchTarget))
-        }
-    }
-}
-
-/** A round 48 dp button on the camera picture: translucent white, readable on any image. */
-@Composable
-private fun ChromeButton(
-    icon: Int,
-    description: String,
-    onClick: () -> Unit,
-    tag: String,
-) {
-    val colors = VytaTheme.colors
-    Box(
-        modifier =
-            Modifier
-                .size(VytaSpacing.MinTouchTarget)
-                .clip(CircleShape)
-                .background(colors.ink.copy(alpha = CHROME_ALPHA))
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = description }
-                .testTag(tag),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = colors.ink, modifier = Modifier.size(24.dp))
-    }
-}
 
 @Composable
 private fun Hint() {

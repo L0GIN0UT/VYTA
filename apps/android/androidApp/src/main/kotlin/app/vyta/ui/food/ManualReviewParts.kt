@@ -15,9 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.ui.components.vytaDashedBorder
@@ -40,7 +37,6 @@ internal fun ReviewNote(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .vytaDashedBorder(colors.hatch, VytaShapes.Card)
                 .padding(horizontal = VytaSpacing.L, vertical = 14.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite }
                 .testTag(FoodTags.REVIEW_NOTE),
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         verticalAlignment = Alignment.Top,

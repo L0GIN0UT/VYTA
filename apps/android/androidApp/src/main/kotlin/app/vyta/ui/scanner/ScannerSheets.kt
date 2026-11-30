@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.vyta.R
+import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ProductCardEvent
@@ -72,6 +75,7 @@ private val ChipHeight = 32.dp
 private val ChipIconSize = 18.dp
 private val ProgressHeight = 6.dp
 private const val NAME_MAX_LINES = 3
+private const val FOUND_SHEET_MAX_SHARE = 0.65f
 private const val LOOKING_MILLIS = 900
 private const val LOOKING_BLOCK = 0.4f
 private const val SECONDS_PER_MINUTE = 60
@@ -143,7 +147,7 @@ private fun NotFoundSheet(sheet: ScannerSheet.NotFound, onEvent: (ScannerEvent) 
     MessageSheet(
         tag = ScannerTags.SHEET_NOT_FOUND,
         icon = R.drawable.ic_ph_barcode,
-        dashedIcon = true,
+        tile = TileStyle.Dashed,
         title = stringResource(R.string.scanner_not_found_title),
         code = sheet.code,
         body = stringResource(R.string.scanner_not_found_body),
@@ -157,6 +161,7 @@ private fun NeedsReviewSheet(sheet: ScannerSheet.NeedsReview, onEvent: (ScannerE
     MessageSheet(
         tag = ScannerTags.SHEET_REVIEW,
         icon = R.drawable.ic_ph_info,
+        tile = TileStyle.Dashed,
         title = stringResource(R.string.scanner_review_title),
         code = sheet.code,
         body = stringResource(R.string.scanner_review_body),
@@ -172,12 +177,19 @@ private fun NeedsReviewSheet(sheet: ScannerSheet.NeedsReview, onEvent: (ScannerE
 
 @Composable
 private fun DeferredSheet(sheet: ScannerSheet.Deferred, onEvent: (ScannerEvent) -> Unit) {
+    val (title, body) =
+        when (sheet.reason) {
+            DeferReason.OFFLINE -> R.string.scanner_deferred_title to R.string.scanner_deferred_body
+            DeferReason.RETRY_SOON -> R.string.scanner_deferred_soon_title to R.string.scanner_deferred_soon_body
+            DeferReason.OWN_FOOD -> R.string.scanner_deferred_own_title to R.string.scanner_deferred_own_body
+        }
     MessageSheet(
         tag = ScannerTags.SHEET_DEFERRED,
         icon = R.drawable.ic_ph_cloud_arrow_up,
-        title = stringResource(R.string.scanner_deferred_title),
+        tile = TileStyle.Neutral,
+        title = stringResource(title),
         code = sheet.code,
-        body = stringResource(R.string.scanner_deferred_body),
+        body = stringResource(body),
         primary = scanNext(onEvent, ScannerTags.SHEET_PRIMARY),
         secondary = enterManually(onEvent, ScannerTags.SHEET_SECONDARY),
     )
@@ -188,7 +200,7 @@ private fun NotAProductSheet(onEvent: (ScannerEvent) -> Unit) {
     MessageSheet(
         tag = ScannerTags.SHEET_NOT_PRODUCT,
         icon = R.drawable.ic_ph_barcode,
-        dashedIcon = true,
+        tile = TileStyle.Dashed,
         title = stringResource(R.string.scanner_not_product_title),
         code = null,
         body = stringResource(R.string.scanner_not_product_body),
@@ -240,6 +252,7 @@ private fun FailedSheet(sheet: ScannerSheet.Failed, onEvent: (ScannerEvent) -> U
     MessageSheet(
         tag = ScannerTags.SHEET_FAILED,
         icon = R.drawable.ic_ph_warning_circle,
+        tile = TileStyle.Error,
         title = stringResource(R.string.scanner_failed_title),
         code = sheet.code,
         body = stringResource(R.string.scanner_failed_body),
@@ -278,7 +291,7 @@ private fun MessageSheet(
     body: String,
     primary: SheetAction?,
     secondary: SheetAction?,
-    dashedIcon: Boolean = false,
+    tile: TileStyle = TileStyle.Accent,
     busy: Boolean = false,
 ) {
     val colors = VytaTheme.colors
@@ -295,7 +308,7 @@ private fun MessageSheet(
             horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconTile(icon, dashedIcon)
+            IconTile(icon, tile)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     title,
@@ -368,41 +381,44 @@ private fun LookingBar(description: String) {
     }
 }
 
+/** How the icon tile of a sheet looks: accent for progress, dashed for "not a thing", plain for waiting, error. */
+internal enum class TileStyle { Accent, Dashed, Neutral, Error }
+
 @Composable
 private fun IconTile(
     @DrawableRes icon: Int,
-    dashed: Boolean,
+    style: TileStyle,
 ) {
     val colors = VytaTheme.colors
+    val look =
+        when (style) {
+            TileStyle.Accent -> Modifier.background(colors.accentSoft)
+            TileStyle.Dashed -> Modifier.vytaDashedBorder(colors.hatch, VytaShapes.Button)
+            TileStyle.Neutral, TileStyle.Error -> Modifier.background(colors.surf2)
+        }
+    val tint =
+        when (style) {
+            TileStyle.Accent -> colors.accentText
+            TileStyle.Dashed, TileStyle.Neutral -> colors.sec
+            TileStyle.Error -> colors.error
+        }
     Box(
-        modifier =
-            Modifier
-                .size(TileSize)
-                .clip(VytaShapes.Button)
-                .then(
-                    if (dashed) {
-                        Modifier.vytaDashedBorder(colors.hatch, VytaShapes.Button)
-                    } else {
-                        Modifier.background(colors.accentSoft)
-                    },
-                ),
+        modifier = Modifier.size(TileSize).clip(VytaShapes.Button).then(look),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            tint = if (dashed) colors.sec else colors.accentText,
-            modifier = Modifier.size(TileIconSize),
-        )
+        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(TileIconSize))
     }
 }
 
+/** "Код 4607…": a screen reader spells the number digit by digit, not as a huge quantity. */
 @Composable
 private fun CodeLine(code: String) {
+    val spoken = stringResource(R.string.scanner_code, code.toList().joinToString(" "))
     Text(
         stringResource(R.string.scanner_code, code),
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
+        modifier = Modifier.semantics { contentDescription = spoken },
     )
 }
 
@@ -415,39 +431,47 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
     val colors = VytaTheme.colors
     val card = sheet.card
     val onCard: (ProductCardEvent) -> Unit = { onEvent(ScannerEvent.Card(it)) }
+    // At most ~65 % of the screen, so the camera stays visible behind; the amount and meal scroll, the button stays.
+    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FOUND_SHEET_MAX_SHARE
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .heightIn(max = maxHeight)
                 .padding(start = VytaSpacing.L, end = VytaSpacing.L, top = VytaSpacing.M, bottom = VytaSpacing.Xl)
                 .testTag(ScannerTags.SHEET_FOUND),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         ) {
-            card.source?.let { SourceBadge(it) }
-            CodeLine(sheet.code)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                card.name,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                color = colors.ink,
-                maxLines = NAME_MAX_LINES,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
-            )
-            card.brand?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.sec) }
-        }
-        PortionCard(card, onCard)
-        SlotPicker(card, onCard)
-        card.error?.let {
-            Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium, color = colors.error)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                card.source?.let { SourceBadge(it) }
+                CodeLine(sheet.code)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    card.name,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = colors.ink,
+                    maxLines = NAME_MAX_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                card.brand?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.sec) }
+            }
+            // On the light sheet the card's own colour would vanish into it: it takes the screen colour there.
+            PortionCard(card, onCard, containerColor = if (colors.isDark) colors.surf else colors.bg)
+            SlotPicker(card, onCard)
+            card.error?.let {
+                Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium, color = colors.error)
+            }
         }
         FoundActions(card, onEvent)
     }
@@ -489,6 +513,7 @@ private fun SourceBadge(source: CardSource) {
                 .heightIn(min = ChipHeight)
                 .clip(VytaShapes.Control)
                 .background(colors.surf2)
+                .border(1.dp, colors.dockLine, VytaShapes.Control)
                 .padding(start = 10.dp, end = VytaSpacing.M)
                 .semantics(mergeDescendants = true) {
                     contentDescription = label

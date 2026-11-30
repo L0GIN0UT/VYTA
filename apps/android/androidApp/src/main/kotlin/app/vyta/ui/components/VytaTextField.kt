@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -99,6 +100,8 @@ fun VytaTextField(
     maxLines: Int = 1,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    /** The style of the typed value; the body text by default. */
+    valueStyle: TextStyle = MaterialTheme.typography.bodyLarge,
 ) {
     val colors = VytaTheme.colors
     val focused by interactionSource.collectIsFocusedAsState()
@@ -132,7 +135,7 @@ fun VytaTextField(
             singleLine = maxLines == 1,
             maxLines = maxLines,
             readOnly = readOnly,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) colors.ink else colors.sec),
+            textStyle = valueStyle.copy(color = if (enabled) colors.ink else colors.sec),
             cursorBrush = SolidColor(colors.accent),
             visualTransformation = if (masked) PasswordVisualTransformation() else visualTransformation,
             keyboardOptions = options,

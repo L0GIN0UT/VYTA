@@ -69,8 +69,8 @@ flowchart TB
     Start -- "SignedIn, план есть" --> M["MainGraph"]
 
     M --> T["Вкладки: Diary, Progress, Profile<br/>(saveState и restoreState)"]
-    M --> P["Поверх вкладок: MealEdit, Search,<br/>ProductCard, ManualFood"]
-    M --> S["Лист «Скоро»: сканер, фото,<br/>вес, прогресс, админка"]
+    M --> P["Поверх вкладок: MealEdit, Search,<br/>ProductCard, ManualFood, Scanner"]
+    M --> S["Лист «Скоро»: фото,<br/>вес, прогресс, админка"]
     M -- "Профиль: цель" --> E["OnboardingGraph(EDIT_GOAL)<br/>поверх Main, граф не меняется"]
 
     O -- "сохранён первый план" --> M

@@ -24,6 +24,7 @@ sealed interface ManualCodeCheck {
 /** Typing a code by hand: the rules are the camera's, through the same parser. */
 object ManualCode {
     const val MAX_DIGITS = 14
+
     /** The code lengths a product code can have (EAN-8, UPC-A, EAN-13, GTIN-14). */
     val VALID_LENGTHS: Set<Int> = setOf(8, 12, 13, 14)
 
