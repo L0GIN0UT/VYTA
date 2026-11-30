@@ -81,7 +81,8 @@ internal object PulledRowValidator {
         validDate(row.date) &&
             LocalDate.parse(row.date) >= GoalsLimits.MIN_DATE &&
             row.weightKg.isInRange(BodyProfile.MIN_WEIGHT_KG, BodyProfile.MAX_WEIGHT_KG) &&
-            row.updatedAt >= row.createdAt
+            row.updatedAt >= row.createdAt &&
+            (row.deletedAt == null || row.deletedAt == row.updatedAt)
 
     fun mealSlot(row: MealSlotPayload): Boolean =
         validKey(row.key) && isValidName(row.name, Limits.MAX_MEAL_SLOT_NAME_LENGTH) &&

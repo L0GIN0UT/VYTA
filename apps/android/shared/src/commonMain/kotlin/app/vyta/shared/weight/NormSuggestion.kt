@@ -33,6 +33,10 @@ data class NormSuggestion(
     val effectiveFrom: LocalDate,
     val previousKcal: Int,
     val proposedKcal: Int,
+    /** Macro grams of the proposed norm: the plan's per-kg settings times the trend weight (rounded to 0.1 kg). */
+    val proteinG: Int,
+    val fatG: Int,
+    val carbG: Int,
     val tdeeNew: Double,
     val tdeeObserved: Double,
     /** BMR recomputed from [trendWeightKg] and the current age. */
@@ -41,6 +45,11 @@ data class NormSuggestion(
     val windowStart: LocalDate,
     val windowEnd: LocalDate,
     val reasons: List<NormReason>,
+    /**
+     * Calorie-floor warnings, [PlanWarning.CarbsNegative] (protein and fat alone exceed the norm) and
+     * [PlanWarning.RateTooAggressive] (the plan's pace is above the safe share of the trend weight). Any warning
+     * makes [requiresConfirmation] true.
+     */
     val warnings: List<PlanWarning>,
     /** True when auto-accept must stay off for this proposal (floor hit, BMR bound beat the limit, big move). */
     val requiresConfirmation: Boolean,

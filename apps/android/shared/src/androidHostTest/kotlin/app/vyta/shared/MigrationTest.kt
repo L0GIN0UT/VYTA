@@ -5,6 +5,7 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.vyta.shared.common.MutableClock
 import app.vyta.shared.common.UuidV7Generator
+import app.vyta.shared.db.OutboxEntity
 import app.vyta.shared.db.ProfileOutboxBackfill
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.db.clampPendingOutboxPayloads
@@ -523,6 +524,21 @@ class MigrationTest {
         assertTrue(runCatching { db.outboxQueries.insertOp("op-4", "nope", "x", "upsert", "{}", 4L) }.isFailure)
         assertTrue("outbox_entity_idx" in driver.indexes())
         assertEquals(emptyList(), db.weightQueries.selectLive().executeAsList())
+        driver.close()
+    }
+
+    @Test
+    fun afterTheFullMigrationChainTheOutboxAcceptsEveryEntityOfTheCode() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, VytaDatabase.Schema.version)
+        val outbox = VytaDatabase(driver).outboxQueries
+
+        OutboxEntity.entries.forEachIndexed { i, entity ->
+            outbox.insertOp("op-$i", entity.dbValue, "id-$i", "upsert", "{}", i.toLong())
+        }
+
+        assertEquals(OutboxEntity.entries.size, outbox.selectAll(100).executeAsList().size)
         driver.close()
     }
 

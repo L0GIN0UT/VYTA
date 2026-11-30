@@ -69,6 +69,18 @@ sealed interface InsufficientReason {
         val found: Int,
         val required: Int,
     ) : InsufficientReason
+
+    /** The first weigh-in is too recent for the EMA to have settled: [availableDays] of history before the window. */
+    data class TrendWarmingUp(
+        val availableDays: Int,
+        val requiredDays: Int,
+    ) : InsufficientReason
+
+    /** The in-window weigh-ins span only [spanDays] days. */
+    data class WeighInSpanTooShort(
+        val spanDays: Int,
+        val requiredDays: Int,
+    ) : InsufficientReason
 }
 
 sealed interface TdeeResult {

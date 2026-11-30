@@ -6,6 +6,8 @@ import app.vyta.shared.goals.AdaptiveTdee
 import app.vyta.shared.goals.Bmr
 import app.vyta.shared.goals.GoalsConfig
 import app.vyta.shared.goals.InsufficientReason
+import app.vyta.shared.goals.MacroSplit
+import app.vyta.shared.goals.PlanCalculator
 import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavedPlan
@@ -30,7 +32,14 @@ const val NORM_REVIEW_INTERVAL_DAYS = 7
  * - Due once [NORM_REVIEW_INTERVAL_DAYS] days passed since the latest of the plan's start and the last dismissal.
  * - The window ends YESTERDAY: today's diary is still being filled in and would pull the average down.
  * - BMR is recomputed from the trend weight at the window end and today's age.
- * - The plan's `tdee` is the previous TDEE; its `kcalTarget`, pace and below-floor confirmation are kept.
+ * - The plan's `tdee` is the previous TDEE; its `kcalTarget` and pace are kept. The plan's `belowFloorConfirmed` is
+ *   NOT inherited: a proposal never goes below the calorie floor on its own (UI note: "keep below the floor" is an
+ *   explicit choice per proposal).
+ * - The trend must have warmed up (first-ever weigh-in at least [GoalsConfig.trendWarmUpDays] before the window) and
+ *   the in-window weigh-ins must span [GoalsConfig.minWeighInSpanDays] days, otherwise the answer is
+ *   [NormSuggestionState.Insufficient].
+ * - Macro grams come from [MacroSplit] (the same function as the initial plan) for the proposed kcal and the trend
+ *   weight; a negative-carbs situation and a pace above the safe share of the weight are surfaced as warnings.
  * - A result equal to the current target (to 10 kcal) is [NormSuggestionState.Unchanged]: the plan, and with it
  *   the stored TDEE, stays as it is.
  */
@@ -67,6 +76,7 @@ class SuggestNorm(
             WeightTrend.compute(weighIns, config.trendAlpha).lastOrNull()?.trendKg
                 ?: return NormSuggestionState.Insufficient(InsufficientReason.TooFewWeighIns(0, config.minWeighIns))
 
+        val firstWeighIn = entries.first().date
         val bmr = Bmr.mifflinStJeor(profile.sex, profile.ageOn(today), profile.heightCm, trendKg)
         val result =
             AdaptiveTdee.recompute(
@@ -78,13 +88,46 @@ class SuggestNorm(
                 sex = profile.sex,
                 rateKgPerWeek = plan.rateKgPerWeek,
                 previousTargetKcal = plan.kcalTarget,
-                allowBelowFloor = plan.belowFloorConfirmed,
+                allowBelowFloor = false,
                 config = config,
             )
         return when (result) {
-            is TdeeResult.Insufficient -> NormSuggestionState.Insufficient(result.reason)
-            is TdeeResult.Invalid -> NormSuggestionState.Invalid
-            is TdeeResult.Updated -> proposal(result, plan, today, windowStart to windowEnd, bmr, trendKg)
+            is TdeeResult.Insufficient -> {
+                NormSuggestionState.Insufficient(result.reason)
+            }
+
+            is TdeeResult.Invalid -> {
+                NormSuggestionState.Invalid
+            }
+
+            is TdeeResult.Updated -> {
+                dataQualityGap(entries, firstWeighIn, windowStart)?.let { NormSuggestionState.Insufficient(it) }
+                    ?: proposal(result, plan, today, windowStart to windowEnd, bmr, trendKg)
+            }
+        }
+    }
+
+    /** Warm-up of the EMA and span of the in-window weigh-ins; null when the data is good enough. */
+    private fun dataQualityGap(
+        entries: List<WeightEntry>,
+        firstWeighIn: LocalDate,
+        windowStart: LocalDate,
+    ): InsufficientReason? {
+        val warmUpDays = windowStart.toEpochDays() - firstWeighIn.toEpochDays()
+        val inWindow = entries.filter { it.date >= windowStart }.map { it.date.toEpochDays() }
+        val spanDays = if (inWindow.isEmpty()) 0 else inWindow.max() - inWindow.min()
+        return when {
+            warmUpDays < config.trendWarmUpDays -> {
+                InsufficientReason.TrendWarmingUp(maxOf(0L, warmUpDays).toInt(), config.trendWarmUpDays)
+            }
+
+            spanDays < config.minWeighInSpanDays -> {
+                InsufficientReason.WeighInSpanTooShort(spanDays.toInt(), config.minWeighInSpanDays)
+            }
+
+            else -> {
+                null
+            }
         }
     }
 
@@ -100,6 +143,9 @@ class SuggestNorm(
         if (result.proposedTargetKcal == plan.kcalTarget) {
             NormSuggestionState.Unchanged
         } else {
+            val split = MacroSplit.of(result.proposedTargetKcal, roundToStep(trendKg), plan.macros, config)
+            val extraWarnings =
+                listOfNotNull(split.warning, PlanCalculator.rateWarning(trendKg, plan.rateKgPerWeek, config))
             NormSuggestionState.Proposal(
                 NormSuggestion(
                     basedOnPlanId = plan.id,
@@ -107,6 +153,9 @@ class SuggestNorm(
                     effectiveFrom = today,
                     previousKcal = plan.kcalTarget,
                     proposedKcal = result.proposedTargetKcal,
+                    proteinG = split.proteinG,
+                    fatG = split.fatG,
+                    carbG = split.carbG,
                     tdeeNew = result.tdeeNew,
                     tdeeObserved = result.tdeeObserved,
                     bmr = bmr,
@@ -114,8 +163,8 @@ class SuggestNorm(
                     windowStart = window.first,
                     windowEnd = window.second,
                     reasons = reasonsOf(result, plan),
-                    warnings = result.warnings,
-                    requiresConfirmation = result.requiresConfirmation,
+                    warnings = result.warnings + extraWarnings,
+                    requiresConfirmation = result.requiresConfirmation || extraWarnings.isNotEmpty(),
                 ),
             )
         }

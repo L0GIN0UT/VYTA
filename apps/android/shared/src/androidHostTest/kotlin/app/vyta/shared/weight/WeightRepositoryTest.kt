@@ -68,13 +68,18 @@ class WeightRepositoryTest : WeightDbTest() {
         }
 
     @Test
-    fun writingTheSameWeightAgainChangesNothingAndQueuesNothing() =
+    fun confirmingTheSameWeightAgainStillQueuesAnOpWithANewerUpdatedAt() =
         runTest {
             val first = logWeight(TODAY, 82.4).successOrFail()
             env.clock.millis += 60_000
 
-            assertEquals(first, logWeight(TODAY, 82.4).successOrFail())
-            assertEquals(1, weightOps().size)
+            val again = logWeight(TODAY, 82.4).successOrFail()
+
+            // An explicit save must be able to beat a concurrent remote delete, so it is a real write.
+            assertEquals(first.createdAt, again.createdAt)
+            assertTrue(again.updatedAt > first.updatedAt)
+            assertEquals(2, weightOps().size)
+            assertEquals(again.updatedAt, payloadOf(1).updatedAt)
         }
 
     @Test

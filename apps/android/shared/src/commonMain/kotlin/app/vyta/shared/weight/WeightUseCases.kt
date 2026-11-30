@@ -18,10 +18,13 @@ object WeightField {
 
 /** Weigh-in step in kg (spec 3.4: "кг с шагом 0.1"). */
 private const val WEIGHT_STEP_KG = 0.1
-private const val STEPS_PER_KG = 10.0
+private const val STEPS_PER_KG = 1.0 / WEIGHT_STEP_KG
 private const val HALF = 0.5
 
-/** Nearest 0.1 kg, ties up (82.25 -> 82.3), so the stored value is what the UI shows. */
+/**
+ * Nearest 0.1 kg, half rounded up on the binary value of [kg]: 82.25 is exact in binary and gives 82.3, while 82.35
+ * is stored as 82.3499... and gives 82.3. The stored value is what the UI shows.
+ */
 internal fun roundToStep(kg: Double): Double = floor(kg * STEPS_PER_KG + HALF) / STEPS_PER_KG
 
 /**

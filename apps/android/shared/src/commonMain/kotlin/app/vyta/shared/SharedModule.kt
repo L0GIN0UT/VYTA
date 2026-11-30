@@ -122,8 +122,8 @@ val sharedModule =
         single<ProfileRepository> { SqlDelightProfileRepository(get(), get(), get(DbDispatcher)) }
         factory { SavePlan(get(), get(), get()) }
         single<WeightRepository> { SqlDelightWeightRepository(get(), get(), get(), get(DbDispatcher)) }
-        single<IntakeHistory> { SqlDelightIntakeHistory(get(), get(DbDispatcher)) }
-        single<NormReviewStore> { SqlDelightNormReviewStore(get(), get(DbDispatcher)) }
+        single<IntakeHistory> { SqlDelightIntakeHistory(get(), get(DbDispatcher), get()) }
+        single<NormReviewStore> { SqlDelightNormReviewStore(get(), get(DbDispatcher), get()) }
         factory { LogWeight(get(), get()) }
         factory { DeleteWeight(get()) }
         factory { ObserveWeights(get()) }

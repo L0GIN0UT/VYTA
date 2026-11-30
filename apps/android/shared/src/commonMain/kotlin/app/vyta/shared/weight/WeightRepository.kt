@@ -29,7 +29,8 @@ interface WeightRepository {
 
     /**
      * Stores the weigh-in of [date] (replacing that day's earlier one, reviving a deleted day) and queues one outbox
-     * op, both in one transaction. Writing the weight the day already has is a no-op and queues nothing.
+     * op, both in one transaction. Saving the weight the day already has is still a write: it bumps `updatedAt` and
+     * queues an op, so a weigh-in the user just confirmed cannot lose to a concurrent remote delete.
      * `updatedAt` is strictly greater than the stored one even if the clock went back; `createdAt` of the day's
      * first weigh-in is kept.
      */
@@ -69,21 +70,17 @@ class SqlDelightWeightRepository(
             database.transactionWithResult {
                 val key = date.toString()
                 val existing = queries.selectAnyByDate(key).executeAsOneOrNull()
-                if (existing != null && existing.deleted_at == null && existing.weight_kg == weightKg) {
-                    existing.toDomain()
-                } else {
-                    val now = clock.nowMillis()
-                    val row =
-                        Weight_entries(
-                            date = key,
-                            weight_kg = weightKg,
-                            created_at = existing?.created_at ?: now,
-                            updated_at = nextUpdatedAt(now, existing?.updated_at),
-                            deleted_at = null,
-                        )
-                    store(row, OutboxOp.UPSERT)
-                    row.toDomain()
-                }
+                val now = clock.nowMillis()
+                val row =
+                    Weight_entries(
+                        date = key,
+                        weight_kg = weightKg,
+                        created_at = existing?.created_at ?: now,
+                        updated_at = nextUpdatedAt(now, existing?.updated_at),
+                        deleted_at = null,
+                    )
+                store(row, OutboxOp.UPSERT)
+                row.toDomain()
             }
         }
 

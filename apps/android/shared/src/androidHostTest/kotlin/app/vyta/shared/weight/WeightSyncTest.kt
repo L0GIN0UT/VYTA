@@ -151,6 +151,7 @@ class WeightSyncTest : WeightDbTest() {
                     payload(5, date = "2026-02-30"),
                     payload(5, date = "10.03.2026"),
                     WeightEntryPayload(WEIGH_DAY, 80.0, createdAt = 9, updatedAt = 5),
+                    WeightEntryPayload(WEIGH_DAY, 80.0, createdAt = 1, updatedAt = 5, deletedAt = 4),
                 )
             bad.forEach { assertFalse(PulledRowValidator.weightEntry(it), "should be rejected: $it") }
             assertTrue(PulledRowValidator.weightEntry(payload(5, kg = 30.0)))

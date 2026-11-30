@@ -35,6 +35,19 @@ interface ProfileRepository {
      * strictly greater than the stored one, even if the clock went back. Returns the plan as stored.
      */
     suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan
+
+    /**
+     * [save], but only if the plan in force on `plan.validFrom` is still the one the caller based the change on
+     * (`id == basedOnPlanId` and `updatedAt == basedOnPlanUpdatedAt`); the check and the write share one
+     * transaction, so a concurrent plan edit cannot slip in between. Null (nothing written) when the plan changed or
+     * is gone.
+     */
+    suspend fun saveIfCurrent(
+        profile: UserProfile,
+        plan: SavedPlan,
+        basedOnPlanId: String,
+        basedOnPlanUpdatedAt: Long,
+    ): SavedPlan?
 }
 
 class SqlDelightProfileRepository(
@@ -64,45 +77,63 @@ class SqlDelightProfileRepository(
         withContext(dispatcher) { queries.selectPlans().executeAsList().map { it.toDomain() } }
 
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan =
+        withContext(dispatcher) { database.transactionWithResult { write(profile, plan) } }
+
+    override suspend fun saveIfCurrent(
+        profile: UserProfile,
+        plan: SavedPlan,
+        basedOnPlanId: String,
+        basedOnPlanUpdatedAt: Long,
+    ): SavedPlan? =
         withContext(dispatcher) {
             database.transactionWithResult {
-                val existing = queries.selectPlanByValidFrom(plan.validFrom.toString()).executeAsOneOrNull()
-                // The row keeps its identity; updatedAt is monotonic per row (server last-write-wins relies on it).
-                val stored =
-                    existing?.let {
-                        plan.copy(
-                            id = it.id,
-                            createdAt = it.created_at,
-                            updatedAt = nextUpdatedAt(plan.updatedAt, it.updated_at),
-                        )
-                    } ?: plan
-                val storedProfile =
-                    profile.copy(
-                        updatedAt =
-                            nextUpdatedAt(
-                                profile.updatedAt,
-                                queries.selectProfile().executeAsOneOrNull()?.updated_at,
-                            ),
-                    )
-                queries.upsertPlan(stored.toRow())
-                queries.upsertProfile(storedProfile.toRow())
-                outbox.enqueue(
-                    OutboxEntity.PROFILE,
-                    PROFILE_ENTITY_ID,
-                    OutboxOp.UPSERT,
-                    ProfilePayload.serializer(),
-                    storedProfile.toPayload(),
-                )
-                outbox.enqueue(
-                    OutboxEntity.GOAL_PLAN,
-                    stored.validFrom.toString(),
-                    OutboxOp.UPSERT,
-                    GoalPlanPayload.serializer(),
-                    stored.toPayload(),
-                )
-                stored
+                val current = queries.selectPlanFor(plan.validFrom.toString()).executeAsOneOrNull()
+                if (current?.id == basedOnPlanId && current.updated_at == basedOnPlanUpdatedAt) {
+                    write(profile, plan)
+                } else {
+                    null
+                }
             }
         }
+
+    /** Must run inside a transaction. */
+    private fun write(profile: UserProfile, plan: SavedPlan): SavedPlan {
+        val existing = queries.selectPlanByValidFrom(plan.validFrom.toString()).executeAsOneOrNull()
+        // The row keeps its identity; updatedAt is monotonic per row (server last-write-wins relies on it).
+        val stored =
+            existing?.let {
+                plan.copy(
+                    id = it.id,
+                    createdAt = it.created_at,
+                    updatedAt = nextUpdatedAt(plan.updatedAt, it.updated_at),
+                )
+            } ?: plan
+        val storedProfile =
+            profile.copy(
+                updatedAt =
+                    nextUpdatedAt(
+                        profile.updatedAt,
+                        queries.selectProfile().executeAsOneOrNull()?.updated_at,
+                    ),
+            )
+        queries.upsertPlan(stored.toRow())
+        queries.upsertProfile(storedProfile.toRow())
+        outbox.enqueue(
+            OutboxEntity.PROFILE,
+            PROFILE_ENTITY_ID,
+            OutboxOp.UPSERT,
+            ProfilePayload.serializer(),
+            storedProfile.toPayload(),
+        )
+        outbox.enqueue(
+            OutboxEntity.GOAL_PLAN,
+            stored.validFrom.toString(),
+            OutboxOp.UPSERT,
+            GoalPlanPayload.serializer(),
+            stored.toPayload(),
+        )
+        return stored
+    }
 }
 
 private fun User_profile.toDomain() =
