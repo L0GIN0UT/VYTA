@@ -1,5 +1,6 @@
 package app.vyta.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -9,7 +10,11 @@ import app.vyta.shared.format.NumberFormat
 
 // Text selection for the day hero: label, figure, trailing footer text and the spoken summary.
 
-internal fun heroLabel(progress: DayProgress, isToday: Boolean): Int =
+internal fun heroLabel(
+    progress: DayProgress,
+    isToday: Boolean,
+    @StringRes remainingLabel: Int = R.string.day_progress_remaining_label,
+): Int =
     when {
         !progress.hasGoal -> {
             if (isToday) R.string.day_progress_no_goal_label else R.string.day_progress_no_goal_label_past
@@ -25,7 +30,7 @@ internal fun heroLabel(progress: DayProgress, isToday: Boolean): Int =
         }
 
         else -> {
-            R.string.day_progress_remaining_label
+            remainingLabel
         }
     }
 
@@ -67,7 +72,7 @@ internal fun trailingText(
     }
 
 @Composable
-internal fun spokenSummary(progress: DayProgress, pending: List<VytaPendingMeal>): String {
+internal fun spokenSummary(progress: DayProgress, pending: List<VytaPendingMeal>, isToday: Boolean = true): String {
     val goalText = NumberFormat.integer(progress.goalKcal)
     val eaten = spokenKcal(progress.eatenKcal)
     val hasDraft = progress.draftKcal > 0
@@ -75,8 +80,20 @@ internal fun spokenSummary(progress: DayProgress, pending: List<VytaPendingMeal>
     val pendingSpoken = pending.joinToString(stringResource(R.string.day_progress_join)) { it.spoken }
     return when {
         !progress.hasGoal -> stringResource(R.string.day_progress_description_no_goal, eaten)
+        // A past day is read as a fact, exactly as the screen shows it: "Съедено X из N, на Y меньше/сверх нормы".
+        !isToday -> pastSummary(progress, eaten)
         progress.isOverGoal -> overSummary(progress, goalText, eaten, draft, hasDraft, pendingSpoken)
         else -> remainingSummary(progress, goalText, eaten, draft, hasDraft, pendingSpoken)
+    }
+}
+
+@Composable
+private fun pastSummary(progress: DayProgress, eaten: String): String {
+    val goal = spokenKcalGenitive(progress.goalKcal)
+    return if (progress.isOverGoal) {
+        stringResource(R.string.day_progress_description_past_over, eaten, goal, spokenKcal(progress.overKcal))
+    } else {
+        stringResource(R.string.day_progress_description_past_under, eaten, goal, spokenKcal(progress.remainingKcal))
     }
 }
 

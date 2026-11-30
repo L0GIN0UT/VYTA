@@ -1,5 +1,6 @@
 package app.vyta.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +88,7 @@ data class VytaPendingMeal(
  * The whole hero is one TalkBack node with a full spoken summary.
  *
  * @param isToday false for past days: labels drop "сегодня".
+ * @param remainingLabel the label while something is left ("Осталось на завтра" for tomorrow).
  * @param pending a meal still being recognized, or null.
  * @param caption optional trailing footer text when there is nothing else to say ("день только начался").
  */
@@ -97,17 +99,18 @@ fun VytaDayProgress(
     isToday: Boolean = true,
     pending: List<VytaPendingMeal> = emptyList(),
     caption: String? = null,
+    @StringRes remainingLabel: Int = R.string.day_progress_remaining_label,
 ) {
     val colors = VytaTheme.colors
     val goalText = NumberFormat.integer(progress.goalKcal)
     val hasDraft = progress.draftKcal > 0
-    val spoken = spokenSummary(progress, pending)
+    val spoken = spokenSummary(progress, pending, isToday)
     Column(
         modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
         verticalArrangement = Arrangement.spacedBy(HeroGap),
     ) {
         Text(
-            text = stringResource(heroLabel(progress, isToday)),
+            text = stringResource(heroLabel(progress, isToday, remainingLabel)),
             style = MaterialTheme.typography.bodyMedium,
             color = colors.sec,
         )

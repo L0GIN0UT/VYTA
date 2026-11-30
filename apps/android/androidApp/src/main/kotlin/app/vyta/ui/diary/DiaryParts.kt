@@ -376,6 +376,12 @@ internal fun SummaryCard(
             progress = day.progress,
             isToday = !day.isPast,
             pending = pending,
+            remainingLabel =
+                if (day.isToday) {
+                    R.string.day_progress_remaining_label
+                } else {
+                    R.string.day_progress_remaining_label_tomorrow
+                },
         )
         day.plan?.let { plan ->
             VytaMacroRow(
