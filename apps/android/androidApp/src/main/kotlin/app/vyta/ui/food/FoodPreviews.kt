@@ -27,6 +27,12 @@ import app.vyta.shared.presentation.food.SharingState
 import app.vyta.shared.presentation.food.SlotOption
 import app.vyta.shared.presentation.food.UnitEditor
 import app.vyta.shared.presentation.food.UnitOption
+import app.vyta.shared.diary.ItemQuantity
+import app.vyta.shared.diary.LastPortion
+import app.vyta.shared.presentation.food.SearchSlot
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
+import app.vyta.ui.preview.PhoneThemePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
 
@@ -59,9 +65,17 @@ private fun searchState(
     content: SearchContent,
     query: String = "греч",
     tab: SearchTab = SearchTab.ALL,
-) = SearchUiState(query, tab, MealSlotKeys.DINNER, content, date = PREVIEW_DAY, today = PREVIEW_DAY)
+) = SearchUiState(
+    query,
+    tab,
+    MealSlotKeys.DINNER,
+    content,
+    date = PREVIEW_DAY,
+    today = PREVIEW_DAY,
+    slots = slots.map { SearchSlot(it.key, it.name) },
+)
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun SearchResultsPreview() {
     VytaTheme {
@@ -77,7 +91,7 @@ private fun SearchResultsPreview() {
     }
 }
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun SearchRecentPreview() {
     VytaTheme {
@@ -93,7 +107,53 @@ private fun SearchRecentPreview() {
     }
 }
 
-@VytaPreviews
+/** Recent foods with the last portion and the one-tap "+" (one of them from yesterday, one in units). */
+@PhoneThemePreviews
+@Composable
+private fun SearchQuickAddPreview() {
+    val last =
+        mapOf(
+            "1" to LastPortion(ItemQuantity.Mass(150.0), Portion.Grams(150.0), 515, PREVIEW_DAY),
+            "2" to
+                LastPortion(
+                    ItemQuantity.Household("u", "стаканчик", 2.0, 125.0),
+                    Portion.OfUnit("u", 2.0),
+                    275,
+                    PREVIEW_DAY.minus(1, DateTimeUnit.DAY),
+                ),
+        )
+    VytaTheme {
+        SearchScreen(
+            searchState(SearchContent.Results(results.take(3), suggestsRecent = true), query = "")
+                .copy(lastPortions = last),
+            onEvent = {},
+            onBack = {},
+            onOpenItem = {},
+            onManual = {},
+            onScan = {},
+            requestFocus = false,
+        )
+    }
+}
+
+/** A tab with nothing similar: says so and offers searching everywhere; no "add your own" card. */
+@PhoneThemePreviews
+@Composable
+private fun SearchEmptyTabPreview() {
+    VytaTheme {
+        SearchScreen(
+            searchState(SearchContent.Empty.NoMatches("борщ"), query = "борщ", tab = SearchTab.FAVORITES),
+            onEvent = {},
+            onBack = {},
+            onOpenItem = {},
+            onManual = {},
+            onScan = {},
+            requestFocus = false,
+        )
+    }
+}
+
+@PhoneThemePreviews
 @Composable
 private fun SearchNoMatchesPreview() {
     VytaTheme {
@@ -109,7 +169,7 @@ private fun SearchNoMatchesPreview() {
     }
 }
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun SearchFavoritesEmptyPreview() {
     VytaTheme {
