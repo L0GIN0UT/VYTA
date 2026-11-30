@@ -15,7 +15,7 @@ flowchart TB
     subgraph Client["Android-клиент (KMP)"]
         direction TB
         UI["androidApp: Compose MP UI, Material 3"]
-        Cam["CameraX + ML Kit Barcode"]
+        Cam["CameraX + zxing-cpp"]
         WM["WorkManager: sync, photo polling"]
         subgraph Shared["shared (commonMain)"]
             Dom["Domain: goals, TDEE, nutrition, GS1 parser"]
@@ -64,7 +64,7 @@ flowchart TB
 | Domain | Чистый Kotlin (commonMain) | Расчёт норм, адаптивный TDEE, суммирование КБЖУ, разбор GS1, правила рецептов |
 | Data | SQLDelight, Ktor Client, kotlinx.serialization | Локальная БД, outbox, синк, API |
 | DI | Koin | Связывание модулей |
-| Platform (androidMain) | CameraX, ML Kit Barcode Scanning, WorkManager, локальные уведомления | Камера, фоновые задачи |
+| Platform (androidMain) | CameraX, zxing-cpp (декодер штрихкодов), WorkManager, локальные уведомления | Камера, фоновые задачи |
 
 Принципы:
 
@@ -73,7 +73,7 @@ flowchart TB
 - UI-состояние ViewModel типизировано и не содержит строк: русский текст собирается из ресурсов в `androidApp`. Корневой граф навигации выбирает `AppStartViewModel` (Loading / Auth / Onboarding / Main), экраны сами графы не переключают.
 - Скриншот-тесты (Roborazzi) и Compose UI-тесты (Robolectric) входят в `testDebugUnitTest`; эталоны скриншотов записывает и проверяет Linux-CI.
 - Секреты (сессия с refresh-токеном) — шифруются Tink AEAD (AES-256-GCM) и хранятся в DataStore; ключевой набор обёрнут ключом Android Keystore. Данные авторизации исключены из бэкапа и переноса на новое устройство.
-- ML Kit Barcode Scanning используется в «bundled»-варианте (модель внутри APK), чтобы не зависеть от Google Play Services. *Проверить на этапе каркаса: размер APK и работу на устройстве без GMS.*
+- Штрихкоды читает zxing-cpp (Apache-2.0) поверх CameraX, офлайн и без Google Play Services ([ADR-0012](adr/0012-barcode-decoder-zxing-cpp.md)). Исходные строки «Честного знака» не покидают анализатор кадров: наружу выходит только GTIN. *Проверить на реальном устройстве без GMS.*
 
 ## 3. Backend (FastAPI)
 
@@ -323,6 +323,6 @@ sequenceDiagram
 ## 13. Решения, требующие проверки
 
 - Модель VLM и квантизация — после получения характеристик сервера (бенчмарк).
-- ML Kit bundled без GMS — проверить на реальном устройстве.
+- Чтение штрихкодов (zxing-cpp) на реальных упаковках и на устройстве без GMS — проверить вручную перед релизом APK.
 - Лимиты и условия Open Food Facts API — значения в конфигурации консервативные и не сверены с актуальной документацией OFF (ADR-0010); проверить перед релизом.
 - Формат DataMatrix «Честного знака» на разных категориях товаров — собрать образцы.

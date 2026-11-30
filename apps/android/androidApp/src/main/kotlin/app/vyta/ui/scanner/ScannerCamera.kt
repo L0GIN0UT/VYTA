@@ -18,11 +18,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -38,6 +43,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
 
 /** What the camera needs to know from the screen; the host reports back through the callbacks. */
 @Suppress("LongParameterList") // one flat description of what the screen wants from the camera
@@ -94,29 +100,29 @@ class CameraXScannerHost : ScannerCameraHost {
             runCamera(context, lifecycleOwner, previewView, analyzer, executor, camera, current.value) { current.value }
         }
         DisposableEffect(Unit) { onDispose { executor.shutdown() } }
+        // The crop follows both the frame and the preview: either may be laid out after the other, or move.
+        var viewInWindow by remember { mutableStateOf<Rect?>(null) }
+        LaunchedEffect(Unit) {
+            snapshotFlow { current.value.viewfinderInWindow.value to viewInWindow }.collect { (frame, view) ->
+                geometry.set(if (frame == null || view == null) null else viewfinderGeometry(frame, view))
+            }
+        }
         AndroidView(
             factory = { previewView },
-            modifier =
-                modifier.onGloballyPositioned { coordinates ->
-                    val origin = coordinates.positionInWindow()
-                    geometry.set(
-                        current.value.viewfinderInWindow.value?.let { frame ->
-                            ViewfinderGeometry(
-                                frame =
-                                    PixelRect(
-                                        frame.left - origin.x.toInt(),
-                                        frame.top - origin.y.toInt(),
-                                        frame.right - origin.x.toInt(),
-                                        frame.bottom - origin.y.toInt(),
-                                    ),
-                                viewWidth = coordinates.size.width,
-                                viewHeight = coordinates.size.height,
-                            )
-                        },
-                    )
-                },
+            modifier = modifier.onGloballyPositioned { viewInWindow = it.boundsInWindow() },
         )
     }
+}
+
+/** The frame relative to the preview view, both given in window pixels. */
+private fun viewfinderGeometry(frame: PixelRect, view: Rect): ViewfinderGeometry {
+    val left = view.left.roundToInt()
+    val top = view.top.roundToInt()
+    return ViewfinderGeometry(
+        frame = PixelRect(frame.left - left, frame.top - top, frame.right - left, frame.bottom - top),
+        viewWidth = view.width.roundToInt(),
+        viewHeight = view.height.roundToInt(),
+    )
 }
 
 @Suppress("LongParameterList") // the pieces of one camera binding

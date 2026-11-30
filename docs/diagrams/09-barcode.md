@@ -1,12 +1,12 @@
 # 09. Штрихкоды и «Честный знак»
 
-Разбор кода — полностью офлайн, чистая функция `BarcodeParser.parse(raw, format)` в `shared/commonMain/barcode` (срез 4.5a, есть). Серверная часть поиска продукта (каталог, Open Food Facts, поиск по названию) — срез 4.5b, PR A (есть). Камера, распознавание символов и экраны клиента — следующие PR среза 4.5b, планируются.
+Разбор кода — полностью офлайн, чистая функция `BarcodeParser.parse(raw, format)` в `shared/commonMain/barcode` (срез 4.5a, есть). Серверная часть поиска продукта (каталог, Open Food Facts, поиск по названию) — срез 4.5b, PR A (есть). Клиентский слой каталога и поиск по коду (PR B) и камера со сканером (PR C, [ADR-0012](../adr/0012-barcode-decoder-zxing-cpp.md)) есть.
 
 ## Разбор кода (есть, 4.5a)
 
 ```mermaid
 flowchart TD
-    Scan["Скан камерой: строка + символика<br/>(CameraX + ML Kit, планируется 4.5b)"] --> Chars{"только печатные символы и GS?"}
+    Scan["Скан камерой: строка + символика<br/>(CameraX + zxing-cpp, офлайн)"] --> Chars{"только печатные символы и GS?"}
     Chars -- "нет" --> Bad["Invalid ILLEGAL_CHARACTER"]
     Chars -- "да" --> Aim["Снять AIM-префикс, если есть<br/>]E0 ]E3 ]E4 ]C1 ]d1 ]d2 ]Q3"]
     Aim --> Route{"символика"}
@@ -34,9 +34,28 @@ flowchart TD
 - Флаги `hasSerial` и `hasCryptoKey` говорят только о том, что поля были в коде; их значения парсер не выдаёт.
 - Фикстуры тестов не содержат реальных серийных номеров.
 
+## Камера и анализатор кадров (есть, 4.5b PR C)
+
+```mermaid
+flowchart TD
+    Cam["CameraX: Preview + ImageAnalysis<br/>около 1280x720, только последний кадр"] --> Crop["Обрезка по рамке видоискателя<br/>(ViewfinderCrop)"]
+    Crop --> Dec["zxing-cpp: EAN-13/8, UPC-A/E,<br/>DataMatrix, Code 128, QR"]
+    Dec --> Proc["ScanFrameProcessor (shared)<br/>BarcodeParser: строка → GTIN-14"]
+    Proc --> Raw["Исходная строка здесь и остаётся:<br/>не логируется, не хранится, дальше не передаётся"]
+    Proc -- "верный код" --> Stop["Product: чтение останавливается"]
+    Proc -- "купон, книга, внутримагазинный" --> NotProd["NotAProduct: чтение останавливается"]
+    Proc -- "ссылка в QR: два совпадающих чтения подряд" --> NotProd
+    Proc -- "неверная контрольная цифра" --> Cam
+    Stop --> Lookup["ScannerViewModel → LookupBarcode(gtin14)"]
+    Lookup --> Sheet["Лист: найден, не найден, ищем,<br/>проверить цифры, отложен, пауза, не продукт"]
+    Sheet -- "«Сканировать дальше»" --> Cam
+```
+
+Анализатор всегда закрывает кадр (`finally`). Включается и выключается экраном: пока открыт лист, камера кадры не читает.
+
 ## Поиск продукта по GTIN (4.5b)
 
-Клиентская цепочка (локальный кэш, сеть, ручной ввод — планируется) и серверная часть (есть, [api/catalog.md](../api/catalog.md), [ADR-0010](../adr/0010-catalog-open-food-facts.md)).
+Клиентская цепочка (`LookupBarcode`: свой продукт, кэш каталога, сеть, отложенный код; есть) и серверная часть (есть, [api/catalog.md](../api/catalog.md), [ADR-0010](../adr/0010-catalog-open-food-facts.md)).
 
 ```mermaid
 flowchart TD
