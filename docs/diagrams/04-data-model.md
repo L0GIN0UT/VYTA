@@ -271,7 +271,7 @@ erDiagram
         float8 fat_g_kg "больше 0, до 5"
         float8 bmr
         float8 tdee
-        int kcal_target "1000..10000"
+        int kcal_target "1000..13500"
         int protein_g "0..2000"
         int fat_g "0..2000"
         int carb_g "0..2000"
@@ -460,7 +460,7 @@ erDiagram
         text value
     }
     sync_state {
-        text key PK "pull_cursor, initial_pull_complete, app_version, pull_skipped, not_before, last_success_at"
+        text key PK "pull_cursor, initial_pull_complete, app_version, pull_skipped, not_before, last_success_at, last_failure, profile_backfill_pending"
         text value
     }
     outbox {
@@ -479,4 +479,4 @@ erDiagram
 
 - `app_meta` хранит id владельца локальных данных. При входе под другим пользователем `LocalDataGuard` стирает пользовательские таблицы, outbox и `sync_state` (схема и `app_meta` остаются), а также профиль и планы целей, и заново создаёт 4 слота приёмов пищи. При выходе (`onLogout`) стираются всё синхронизируемое, outbox и `sync_state`, и профиль с планами целей (остаются владелец и `not_before`); метка `wipe_pending` в `app_meta` переживает сбой стирания и повторяет его при запуске. При первом входе на свежей установке (владельца ещё нет) те же 4 слота создаются, если их нет.
 - Индекс `outbox (entity, entity_id, status)` нужен синку: поиск ожидающей op по строке при pull.
-- `sync_state`: курсор pull, флаг первичной загрузки, версия приложения (для возврата `parked` и `dead` после обновления), флаг пропущенных при pull строк, пауза `not_before` после `Retry-After` и время последнего успешного прогона `last_success_at` (для индикатора синка в профиле).
+- `sync_state`: курсор pull, флаг первичной загрузки, версия приложения (для возврата `parked` и `dead` после обновления), флаг пропущенных при pull строк, пауза `not_before` после `Retry-After`, время последнего успешного прогона `last_success_at` (для индикатора синка в профиле), `last_failure` (класс ошибки последнего неудачного прогона; снимается успехом; по нему экран «Загружаем ваши данные» предлагает продолжить) и `profile_backfill_pending` (метка: колбэк обновления не смог поставить профиль и планы в очередь, движок повторит). Сброс курсора и повторная загрузка после обновления снимают и `initial_pull_complete`.
