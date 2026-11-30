@@ -59,7 +59,7 @@ internal object FoodRowSpec : RowSpec<FoodPayload> {
                 created_at = row.createdAt,
                 updated_at = row.updatedAt,
                 deleted_at = null,
-                share_requested = if (row.shareRequested) 1L else 0L,
+                share_requested = if (row.shareRequested == true) 1L else 0L,
                 origin = FoodOrigin.LOCAL.dbValue,
                 cached_at = null,
                 catalog_etag = null,

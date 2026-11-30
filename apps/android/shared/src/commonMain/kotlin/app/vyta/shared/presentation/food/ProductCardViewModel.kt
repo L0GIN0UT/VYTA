@@ -264,14 +264,21 @@ class ProductCardViewModel(
         reload()
     }
 
+    private var loadVersion = 0
+
     private fun reload() {
-        viewModelScope.launch {
-            loaded.value =
-                when (val result = loadItem(args.itemId)) {
-                    is DomainResult.Success -> Loaded.Found(result.value)
-                    is DomainResult.Failure -> missingOrImpossible(result.error)
-                }
-        }
+        viewModelScope.launch { load() }
+    }
+
+    /** Reads the item; of two reads in flight only the one started last is shown. A failure is shown, not hidden. */
+    private suspend fun load() {
+        val version = ++loadVersion
+        val next =
+            when (val result = loadItem(args.itemId)) {
+                is DomainResult.Success -> Loaded.Found(result.value)
+                is DomainResult.Failure -> missingOrImpossible(result.error)
+            }
+        if (version == loadVersion) loaded.value = next
     }
 
     val state: StateFlow<ProductCardUiState> =
@@ -297,17 +304,29 @@ class ProductCardViewModel(
     fun onEvent(event: ProductCardEvent) {
         when (event) {
             is ProductCardEvent.Step -> changeAmount { amounts, current -> stepped(amounts, current, event.direction) }
+
             is ProductCardEvent.QuantityChanged -> changeAmount { amounts, _ -> typed(amounts, event.value) }
+
             is ProductCardEvent.UnitSelected -> input.update { it.copy(unitId = event.unitId, quantity = null) }
+
             is ProductCardEvent.SlotSelected -> input.update { it.copy(slotKey = event.slotKey) }
+
             ProductCardEvent.ToggleDetails -> input.update { it.copy(detailsToggled = !it.detailsToggled) }
+
             ProductCardEvent.ToggleFavorite -> toggleFavoriteOfFood()
+
             ProductCardEvent.Save -> save()
+
             ProductCardEvent.OfferToCatalog -> input.update { it.copy(sharingDialog = SharingDialog.CONSENT_OFFER) }
+
             ProductCardEvent.WithdrawFromCatalog -> withdrawRequested()
+
             ProductCardEvent.ConfirmSharingDialog -> confirmSharing()
+
             ProductCardEvent.DismissSharingDialog -> input.update { it.copy(sharingDialog = null) }
-            ProductCardEvent.Refresh -> reload()
+
+            // The first read is already under way; only a card that has been shown reads again.
+            ProductCardEvent.Refresh -> if (loaded.value != Loaded.Loading) reload()
         }
     }
 
@@ -335,10 +354,7 @@ class ProductCardViewModel(
             when (use(food.id, offer)) {
                 is DomainResult.Success -> {
                     // The card shows the status the save derived, not the one it was opened with.
-                    when (val reloaded = loadItem(food.id)) {
-                        is DomainResult.Success -> loaded.value = Loaded.Found(reloaded.value)
-                        is DomainResult.Failure -> Unit
-                    }
+                    load()
                     if (offer) messages.post(UserMessage.ShareRequestSaved)
                 }
 
@@ -505,7 +521,7 @@ class ProductCardViewModel(
 }
 
 /** The user's own food (not a cached copy of someone else's). */
-private fun Food.isOwn(): Boolean = origin == FoodOrigin.LOCAL && source == FoodSource.USER
+private fun Food.isOwn(): Boolean = isUserMade
 
 private fun Food.cardSource(): CardSource =
     when {

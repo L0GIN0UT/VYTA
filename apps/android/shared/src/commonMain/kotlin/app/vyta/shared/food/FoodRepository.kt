@@ -18,10 +18,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
+@Suppress("TooManyFunctions") // one small operation each
 interface FoodRepository {
     /**
      * Inserts or updates [food] and replaces its household units with [units], in one transaction with the
@@ -29,6 +28,12 @@ interface FoodRepository {
      * a tombstoned unit id is never revived.
      */
     suspend fun save(food: Food, units: List<FoodUnit>)
+
+    /**
+     * Offers a rejected [food] again: the request flag is withdrawn and raised in one transaction, so both changes
+     * reach the server in order (it only reviews a food on a new request). [food] already holds the final state.
+     */
+    suspend fun resubmit(food: Food)
 
     suspend fun get(id: String): Food?
 
@@ -72,7 +77,6 @@ fun normalizeSearchText(text: String): String = text.trim().lowercase().replace(
 /** `^` is the LIKE escape character (a backslash is mangled by the SQLDelight parser). */
 private fun escapeLike(text: String): String = text.replace("^", "^^").replace("%", "^%").replace("_", "^_")
 
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 internal data class FoodPayload(
     val id: String,
@@ -84,9 +88,12 @@ internal data class FoodPayload(
     val status: String,
     val createdAt: Long,
     val updatedAt: Long,
-    /** Always sent, also when false (the server keeps the stored flag for a missing one). */
-    @EncodeDefault(EncodeDefault.Mode.ALWAYS)
-    val shareRequested: Boolean = false,
+    /**
+     * Sent only by a save that changed it (true or false); absent otherwise, which the server reads as "keep the stored
+     * flag". An edit made from an older state therefore cannot silently undo a withdrawal done on another phone.
+     * A pulled row always carries the stored value.
+     */
+    val shareRequested: Boolean? = null,
 )
 
 @Serializable
@@ -124,6 +131,15 @@ class SqlDelightFoodRepository(
         }
     }
 
+    override suspend fun resubmit(food: Food) {
+        withContext(dispatcher) {
+            database.transaction {
+                writeFood(food.copy(status = FoodStatus.PRIVATE, shareRequested = false))
+                writeFood(food)
+            }
+        }
+    }
+
     private fun writeFood(food: Food) {
         require(food.origin == FoodOrigin.LOCAL) { "cached catalog foods are never saved through the outbox path" }
         val existing = queries.selectFoodAnyById(food.id).executeAsOneOrNull()
@@ -136,7 +152,22 @@ class SqlDelightFoodRepository(
                     updated_at = nextUpdatedAt(maxOf(clock.nowMillis(), row.updated_at), existing?.updated_at),
                 )
             queries.upsertFood(written)
-            outbox.enqueue(OutboxEntity.FOOD, food.id, OutboxOp.UPSERT, FoodPayload.serializer(), written.toPayload())
+            // The flag goes out only when this save changed it.
+            val sendShare =
+                if (existing ==
+                    null
+                ) {
+                    written.share_requested != 0L
+                } else {
+                    existing.share_requested != written.share_requested
+                }
+            outbox.enqueue(
+                OutboxEntity.FOOD,
+                food.id,
+                OutboxOp.UPSERT,
+                FoodPayload.serializer(),
+                written.toPayload(sendShare = sendShare),
+            )
         }
     }
 
@@ -196,7 +227,7 @@ class SqlDelightFoodRepository(
 
     override fun observeHasUnsentChanges(foodId: String): Flow<Boolean> =
         database.outboxQueries
-            .countPendingFor(OutboxEntity.FOOD.dbValue, foodId)
+            .countUnsentFor(OutboxEntity.FOOD.dbValue, foodId)
             .asFlow()
             .mapToOne(dispatcher)
             .map { it > 0L }
@@ -263,7 +294,8 @@ private fun Food.toRow() =
         gtin14 = Gtin.gtin14OrNull(gtin),
     )
 
-private fun Foods.toPayload() =
+/** A pulled row always has the flag; an outgoing one only when [sendShare]. */
+internal fun Foods.toPayload(sendShare: Boolean = true) =
     FoodPayload(
         id,
         gtin,
@@ -274,7 +306,7 @@ private fun Foods.toPayload() =
         status,
         created_at,
         updated_at,
-        share_requested != 0L,
+        (share_requested != 0L).takeIf { sendShare },
     )
 
 internal fun Foods.toDomain() =

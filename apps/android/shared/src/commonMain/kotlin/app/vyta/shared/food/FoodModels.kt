@@ -65,9 +65,11 @@ data class Food(
     /** `ETag` of the last by-GTIN answer for a cached food, used to revalidate cheaply. */
     val catalogEtag: String? = null,
 ) {
-    /** True for foods the user may edit in place and that go through sync. */
-    fun isOwnedBy(owner: String?): Boolean =
-        origin == FoodOrigin.LOCAL && source == FoodSource.USER && createdBy == owner
+    /** A food the user made (not a cached catalog copy): the only kind that is edited in place and synced. */
+    val isUserMade: Boolean get() = origin == FoodOrigin.LOCAL && source == FoodSource.USER
+
+    /** [isUserMade] and belonging to [owner] (foods made before the first sign-in have no owner yet). */
+    fun isOwnedBy(owner: String?): Boolean = isUserMade && createdBy == owner
 }
 
 /** Household measure of a food: "1 piece = 55 g". */

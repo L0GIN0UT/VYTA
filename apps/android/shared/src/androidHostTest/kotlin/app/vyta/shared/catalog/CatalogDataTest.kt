@@ -40,7 +40,7 @@ class CatalogDataTest : DbTest() {
     private val pending = SqlDelightPendingLookupStore(env.database, env.clock, Dispatchers.Unconfined)
     private val api = FakeCatalogApi()
 
-    private fun lookup(scope: TestScope) = LookupBarcode(catalog, api, pending, env.clock, scope)
+    private fun lookup(scope: TestScope) = LookupBarcode(catalog, api, pending, env.clock, scope, env.guard)
 
     private fun found(food: CatalogFoodDto = dto(), etag: String? = "W/\"1\"") =
         CatalogResult.Success(GtinAnswer.Found(food, etag))
@@ -50,7 +50,7 @@ class CatalogDataTest : DbTest() {
     @Test
     fun cachingStoresAReadOnlyCopyWithUnitsAndNeverQueuesAnOutboxOp() =
         runTest {
-            val stored = catalog.cache(dto(), "W/\"1\"")
+            val stored = catalog.store(dto(), "W/\"1\"")
             assertEquals(FoodOrigin.CATALOG, stored.origin)
             assertEquals("W/\"1\"", stored.catalogEtag)
             assertEquals(env.clock.nowMillis(), stored.cachedAt)
@@ -63,8 +63,8 @@ class CatalogDataTest : DbTest() {
     @Test
     fun cachingAgainReplacesTheUnitsAndKeepsOneRow() =
         runTest {
-            catalog.cache(dto(), "W/\"1\"")
-            catalog.cache(dto(units = listOf(CatalogUnitDto("cu-2", "упаковка", 500.0))), "W/\"2\"")
+            catalog.store(dto(), "W/\"1\"")
+            catalog.store(dto(units = listOf(CatalogUnitDto("cu-2", "упаковка", 500.0))), "W/\"2\"")
             assertEquals(listOf("упаковка"), env.foods.units("cat-1").map { it.name })
             assertEquals("W/\"2\"", catalog.cachedByGtin14(CODE)?.catalogEtag)
             assertEquals(
@@ -79,7 +79,7 @@ class CatalogDataTest : DbTest() {
     fun aCachedFoodNeverReplacesTheUsersOwnFoodWithTheSameId() =
         runTest {
             val mine = food("Моя")
-            val kept = catalog.cache(dto(id = mine.id, gtin = null), null)
+            val kept = catalog.store(dto(id = mine.id, gtin = null), null)
             assertEquals(FoodOrigin.LOCAL, kept.origin)
             assertEquals("Моя", env.foods.get(mine.id)?.name)
             assertNull(
@@ -93,7 +93,7 @@ class CatalogDataTest : DbTest() {
     @Test
     fun cachedFoodsOfOtherAuthorsAreNeverAdoptedOnLogin() =
         runTest {
-            catalog.cache(dto(source = "user"), null)
+            catalog.store(dto(source = "user"), null)
             env.guard.onLogin("user-1")
             assertNull(
                 env.database.foodQueries
@@ -106,7 +106,7 @@ class CatalogDataTest : DbTest() {
     @Test
     fun editingACachedFoodMakesAPrivateUserCopyAndLeavesTheCacheAlone() =
         runTest {
-            catalog.cache(dto(), null)
+            catalog.store(dto(), null)
             env.guard.onLogin("user-1")
             val saved = env.saveFood(ManualFoodInput(id = "cat-1", name = "Мой йогурт", per100 = OATS)).successOrFail()
             assertNotEquals("cat-1", saved.food.id)
@@ -120,7 +120,7 @@ class CatalogDataTest : DbTest() {
     @Test
     fun signOutWipesTheCacheAndThePendingLookups() =
         runTest {
-            catalog.cache(dto(), null)
+            catalog.store(dto(), null)
             pending.defer(CODE)
             env.guard.onLogin("user-1")
             env.guard.onLogout()
@@ -143,12 +143,12 @@ class CatalogDataTest : DbTest() {
     @Test
     fun pruneDropsOnlyOldUnreferencedCacheRows() =
         runTest {
-            catalog.cache(dto(id = "old"), null)
-            catalog.cache(dto(id = "used", gtin = null), null)
-            catalog.cache(dto(id = "orphan-unit", gtin = null), null)
+            catalog.store(dto(id = "old"), null)
+            catalog.store(dto(id = "used", gtin = null), null)
+            catalog.store(dto(id = "orphan-unit", gtin = null), null)
             env.database.recipeQueries.upsertRecipeItem(Recipe_items("ri", "r", "used", 10.0, 1, null))
             env.clock.millis += 100
-            catalog.cache(dto(id = "fresh", gtin = null), null)
+            catalog.store(dto(id = "fresh", gtin = null), null)
             val left = catalog.prune(env.clock.nowMillis() - 50)
             assertEquals(2L, left) // "used" (referenced) and "fresh" (recent)
             assertNull(env.foods.get("old"))
@@ -174,10 +174,12 @@ class CatalogDataTest : DbTest() {
                     ),
                 )
             }
-            val cached = HydrateCatalogFoods(catalog, api)()
+            val cached = HydrateCatalogFoods(catalog, api, env.clock, env.guard)()
             assertEquals(listOf(100, 100, 5), api.idsCalls.map { it.size })
             assertEquals(204, cached)
             assertNull(env.foods.get("f-007")) // missing stays missing; nothing is deleted or invented
+            assertEquals(emptyList(), catalog.missingReferencedFoodIds(10)) // asked again only after the backoff
+            env.clock.millis += HydrateCatalogFoods.MISSING_BACKOFF_MILLIS + 1
             assertEquals(listOf("f-007"), catalog.missingReferencedFoodIds(10))
         }
 
@@ -186,7 +188,7 @@ class CatalogDataTest : DbTest() {
         runTest {
             env.database.recipeQueries.upsertRecipeItem(Recipe_items("ri", "r", "x", 1.0, 1, null))
             api.idsAnswer = { CatalogResult.Failure(CatalogError.Network) }
-            assertEquals(0, HydrateCatalogFoods(catalog, api)())
+            assertEquals(0, HydrateCatalogFoods(catalog, api, env.clock, env.guard)())
         }
 
     // ---- pending lookups ----
@@ -236,9 +238,9 @@ class CatalogDataTest : DbTest() {
     @Test
     fun aCachedFoodAnswersOfflineAndIsRevalidatedInTheBackgroundWithItsEtag() =
         runTest {
-            catalog.cache(dto(), "W/\"1\"")
+            catalog.store(dto(), "W/\"1\"")
             api.gtinAnswers += CatalogResult.Success(GtinAnswer.NotModified)
-            env.clock.millis += 5_000
+            env.clock.millis += 61_000
             val result = assertIs<BarcodeLookup.Found>(lookup(this)(CODE))
             assertEquals(FoundVia.CACHE, result.via)
             advanceUntilIdle()
@@ -249,7 +251,7 @@ class CatalogDataTest : DbTest() {
     @Test
     fun aFailedRevalidationKeepsTheCachedFood() =
         runTest {
-            catalog.cache(dto(), "W/\"1\"")
+            catalog.store(dto(), "W/\"1\"")
             lookup(this)(CODE)
             advanceUntilIdle()
             assertEquals("cat-1", catalog.cachedByGtin14(CODE)?.id)
@@ -324,7 +326,7 @@ class CatalogDataTest : DbTest() {
             lookup(CODE)
             env.clock.millis += 61_000
             api.gtinAnswers += found()
-            assertEquals(1, ResolvePendingLookups(pending, lookup)())
+            assertEquals(1, ResolvePendingLookups(pending, lookup, catalog)())
             assertEquals(0L, pending.count())
             assertEquals("cat-1", catalog.cachedByGtin14(CODE)?.id)
         }
@@ -338,7 +340,7 @@ class CatalogDataTest : DbTest() {
             lookup("04006381333931")
             env.clock.millis += 61_000
             api.gtinAnswers += CatalogResult.Failure(CatalogError.RateLimited(120))
-            assertEquals(0, ResolvePendingLookups(pending, lookup)())
+            assertEquals(0, ResolvePendingLookups(pending, lookup, catalog)())
             assertEquals(1, api.gtinCalls.size - 2) // the run stopped after the first 429
             assertEquals(listOf(CODE), pending.due(10).map { it.gtin14 }) // the first one tried backs off
         }
@@ -371,7 +373,7 @@ class CatalogDataTest : DbTest() {
             env.foods.save(mine.copy(status = FoodStatus.HIDDEN, shareRequested = true), emptyList())
             val set = SetCatalogSharing(env.foods, env.guard)
             assertEquals(FoodStatus.HIDDEN, set(mine.id, false).successOrFail().status)
-            catalog.cache(dto(source = "user"), null)
+            catalog.store(dto(source = "user"), null, owner = "user-1")
             assertIs<app.vyta.shared.common.DomainResult.Failure>(set("cat-1", true))
             assertEquals(FoodSource.USER, env.foods.get(mine.id)?.source)
         }

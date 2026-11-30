@@ -12,10 +12,20 @@ val catalogModule =
         single<CatalogApi> { KtorCatalogApi(get<HttpClient>(), get<ApiConfig>()) }
         single<CatalogRepository> { SqlDelightCatalogRepository(get(), get(), get(DbDispatcher)) }
         single<PendingLookupStore> { SqlDelightPendingLookupStore(get(), get(), get(DbDispatcher)) }
-        single { RemoteFoodSearch(get(), get(), get()) }
-        single { LookupBarcode(get(), get(), get(), get(), get(AppScope)) }
-        factory { ResolvePendingLookups(get(), get()) }
-        factory { HydrateCatalogFoods(get(), get()) }
+        single { RemoteFoodSearch(get(), get(), get(), get()) }
+        single {
+            // The background loop is looked up lazily: it needs this very lookup (through the retry of codes).
+            LookupBarcode(get(), get(), get(), get(), get(AppScope), get()) { get<CatalogBackground>().nudge() }
+        }
+        factory { ResolvePendingLookups(get(), get(), get()) }
+        factory { HydrateCatalogFoods(get(), get(), get(), get()) }
         factory { PruneCatalogCache(get(), get()) }
-        single { CatalogBackground(get(), get(), get(), get(AppScope)) }
+        single {
+            val lookup = get<LookupBarcode>()
+            val search = get<RemoteFoodSearch>()
+            CatalogBackground(get(), get(), get(), get(), get(), get(), get(AppScope)) {
+                lookup.clear()
+                search.clear()
+            }
+        }
     }

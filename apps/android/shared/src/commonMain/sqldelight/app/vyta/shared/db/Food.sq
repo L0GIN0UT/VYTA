@@ -64,8 +64,9 @@ SELECT * FROM foods WHERE id = ? AND deleted_at IS NULL;
 selectOwnByGtin14:
 SELECT * FROM foods WHERE gtin14 = ? AND origin = 'local' AND deleted_at IS NULL ORDER BY updated_at DESC, id LIMIT 1;
 
+-- A retired cache row (hidden: the catalog no longer has the food) is not offered for a code any more.
 selectCatalogByGtin14:
-SELECT * FROM foods WHERE gtin14 = ? AND origin = 'catalog' ORDER BY cached_at DESC, id LIMIT 1;
+SELECT * FROM foods WHERE gtin14 = ? AND origin = 'catalog' AND status = 'approved' ORDER BY cached_at DESC, id LIMIT 1;
 
 -- Ids referenced by diary entries and recipe items that have no food row (cached or own) yet.
 selectMissingReferencedFoodIds:
@@ -75,16 +76,42 @@ SELECT food_id FROM (
     SELECT food_id FROM recipe_items WHERE deleted_at IS NULL
 )
 WHERE food_id NOT IN (SELECT id FROM foods)
+    AND food_id NOT IN (SELECT food_id FROM catalog_missing WHERE missing_until > :now)
 ORDER BY food_id
 LIMIT :limit;
 
--- Cache rows not used for a while (origin catalog only) and not referenced by a diary entry or recipe item.
+-- Cache rows not used for a while (origin catalog only) and not referenced by a diary entry, recipe item or favorite.
+-- Their units go first, by the same predicate: units of foods that have not arrived yet (pulled before their food)
+-- are not touched.
+deleteUnitsOfPrunedCache:
+DELETE FROM food_units WHERE food_id IN (
+    SELECT id FROM foods
+    WHERE origin = 'catalog' AND cached_at < :olderThan
+        AND id NOT IN (SELECT food_id FROM diary_entries WHERE food_id IS NOT NULL)
+        AND id NOT IN (SELECT food_id FROM recipe_items)
+        AND id NOT IN (SELECT food_id FROM favorites WHERE deleted_at IS NULL)
+);
+
 pruneCatalogCache:
 DELETE FROM foods
 WHERE origin = 'catalog' AND cached_at < :olderThan
     AND id NOT IN (SELECT food_id FROM diary_entries WHERE food_id IS NOT NULL)
     AND id NOT IN (SELECT food_id FROM recipe_items)
     AND id NOT IN (SELECT food_id FROM favorites WHERE deleted_at IS NULL);
+
+isCatalogFoodReferenced:
+SELECT EXISTS (
+    SELECT 1 FROM diary_entries WHERE food_id = :id
+    UNION ALL SELECT 1 FROM recipe_items WHERE food_id = :id
+    UNION ALL SELECT 1 FROM favorites WHERE food_id = :id AND deleted_at IS NULL
+);
+
+-- The catalog no longer has this food: it stays for the entries and recipes that use it, but is not found any more.
+hideCatalogFood:
+UPDATE foods SET status = 'hidden' WHERE id = ? AND origin = 'catalog';
+
+deleteCatalogFood:
+DELETE FROM foods WHERE id = ? AND origin = 'catalog';
 
 selectCatalogEtag:
 SELECT catalog_etag FROM foods WHERE id = ? AND origin = 'catalog';
@@ -133,9 +160,6 @@ UPDATE foods SET cached_at = :at WHERE id = :id AND origin = 'catalog';
 -- Units of a cached food are replaced as a whole by the next catalog answer.
 deleteUnitsOfFood:
 DELETE FROM food_units WHERE food_id = ?;
-
-deleteOrphanUnits:
-DELETE FROM food_units WHERE food_id NOT IN (SELECT id FROM foods);
 
 countCatalogFoods:
 SELECT count(*) FROM foods WHERE origin = 'catalog';

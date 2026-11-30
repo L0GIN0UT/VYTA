@@ -4,6 +4,7 @@ package app.vyta.shared.presentation.food
 
 import app.vyta.shared.catalog.CatalogFoodDto
 import app.vyta.shared.catalog.SqlDelightCatalogRepository
+import app.vyta.shared.catalog.store
 import app.vyta.shared.diary.DbTest
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.ObserveDay
@@ -36,6 +37,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** The sharing status and actions of an own food, the source line, and the confirmations (ADR-0013). */
@@ -140,7 +142,10 @@ class ProductCardSharingTest : DbTest() {
     fun takingAnApprovedFoodBackAsksToConfirmAndHiddenOffersNoAction() =
         runTest {
             val id = food("Борщ").id
-            env.foods.save(env.foods.get(id)!!.copy(status = FoodStatus.APPROVED, shareRequested = true), emptyList())
+            env.foods.save(
+                assertNotNull(env.foods.get(id)).copy(status = FoodStatus.APPROVED, shareRequested = true),
+                emptyList(),
+            )
             val vm = viewModel(id)
             assertEquals(ShareAction.REMOVE_FROM_CATALOG, vm.ready().sharing?.action)
 
@@ -150,7 +155,10 @@ class ProductCardSharingTest : DbTest() {
             vm.onEvent(ProductCardEvent.ConfirmSharingDialog)
             assertEquals(FoodStatus.PRIVATE, env.foods.get(id)?.status)
 
-            env.foods.save(env.foods.get(id)!!.copy(status = FoodStatus.HIDDEN, shareRequested = true), emptyList())
+            env.foods.save(
+                assertNotNull(env.foods.get(id)).copy(status = FoodStatus.HIDDEN, shareRequested = true),
+                emptyList(),
+            )
             val hidden = viewModel(id).ready().sharing
             assertNull(hidden?.action)
             assertEquals(false, hidden?.canEdit)
@@ -165,8 +173,8 @@ class ProductCardSharingTest : DbTest() {
         runTest {
             val catalog = SqlDelightCatalogRepository(env.database, env.clock, Dispatchers.Unconfined)
             val per100 = Nutrients(100.0, 5.0, 3.0, 15.0)
-            catalog.cache(CatalogFoodDto("off-1", null, "Йогурт", null, per100, "off", "approved", false, 1, 2), null)
-            catalog.cache(CatalogFoodDto("adm-1", null, "Хлеб", null, per100, "admin", "approved", false, 1, 2), null)
+            catalog.store(CatalogFoodDto("off-1", null, "Йогурт", null, per100, "off", "approved", false, 1, 2), null)
+            catalog.store(CatalogFoodDto("adm-1", null, "Хлеб", null, per100, "admin", "approved", false, 1, 2), null)
 
             val off = viewModel("off-1").ready()
             assertEquals(CardSource.OPEN_FOOD_FACTS, off.source)

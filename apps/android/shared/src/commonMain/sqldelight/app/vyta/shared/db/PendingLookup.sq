@@ -1,7 +1,7 @@
 -- Barcodes scanned while the catalog was unreachable (offline, 503): retried when the network is back.
 -- The code is a plain GTIN-14 (public product code), never a raw marking code. Local only, never synced.
 CREATE TABLE pending_lookups (
-    gtin14 TEXT PRIMARY KEY NOT NULL CHECK (length(gtin14) = 14),
+    gtin14 TEXT PRIMARY KEY NOT NULL CHECK (length(gtin14) = 14 AND gtin14 NOT GLOB '*[^0-9]*'),
     created_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     next_attempt_at INTEGER NOT NULL
@@ -9,11 +9,28 @@ CREATE TABLE pending_lookups (
 
 CREATE INDEX pending_lookups_due_idx ON pending_lookups (next_attempt_at);
 
+-- Referenced catalog foods the server did not return ("missing"): asked for again only after missing_until, so a
+-- permanently missing id never blocks the others. Local only; wiped on sign-out.
+CREATE TABLE catalog_missing (
+    food_id TEXT PRIMARY KEY NOT NULL,
+    missing_until INTEGER NOT NULL
+);
+
+markCatalogMissing:
+INSERT OR REPLACE INTO catalog_missing (food_id, missing_until) VALUES (?, ?);
+
+forgetCatalogMissing:
+DELETE FROM catalog_missing WHERE food_id = ?;
+
 insertPendingLookup:
 INSERT OR IGNORE INTO pending_lookups (gtin14, created_at, attempts, next_attempt_at) VALUES (?, ?, 0, ?);
 
 selectDuePendingLookups:
 SELECT * FROM pending_lookups WHERE next_attempt_at <= :now ORDER BY created_at, gtin14 LIMIT :limit;
+
+-- When the next deferred code is due; null without any.
+nextPendingLookupDue:
+SELECT MIN(next_attempt_at) FROM pending_lookups;
 
 selectAllPendingLookups:
 SELECT * FROM pending_lookups ORDER BY created_at, gtin14;

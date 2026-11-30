@@ -14,6 +14,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
@@ -99,7 +100,7 @@ class KtorCatalogApi(
         call(
             build = {
                 method = HttpMethod.Get
-                url(config.url("/v1/foods/by-gtin/$gtin14"))
+                url(config.url("/v1/foods/by-gtin/${gtin14.encodeURLPathPart()}"))
                 if (etag != null) header(HttpHeaders.IfNoneMatch, etag)
             },
             onSuccess = { response -> decodeGtin(response) },
@@ -142,7 +143,8 @@ class KtorCatalogApi(
         val root = VytaJson.parseToJsonElement(response.bodyAsText()).jsonObject
         return when (val result = root["result"]?.jsonPrimitive?.content) {
             RESULT_FOUND -> {
-                val food = VytaJson.decodeFromJsonElement(CatalogFoodDto.serializer(), root.getValue("food"))
+                val body = root["food"] ?: throw SerializationException("found without a food")
+                val food = VytaJson.decodeFromJsonElement(CatalogFoodDto.serializer(), body)
                 GtinAnswer.Found(food, response.headers[HttpHeaders.ETag])
             }
 
@@ -185,7 +187,8 @@ class KtorCatalogApi(
 }
 
 private fun HttpResponse.toError(nowMillis: Long): CatalogError {
-    val retryAfter = parseRetryAfter(headers[HttpHeaders.RetryAfter], nowMillis)
+    // A huge (or hostile) Retry-After must not park requests for days.
+    val retryAfter = parseRetryAfter(headers[HttpHeaders.RetryAfter], nowMillis)?.coerceAtMost(MAX_RETRY_AFTER_SECONDS)
     return when (status.value) {
         HttpStatusCode.Unauthorized.value -> CatalogError.Unauthorized
         HttpStatusCode.TooManyRequests.value -> CatalogError.RateLimited(retryAfter)

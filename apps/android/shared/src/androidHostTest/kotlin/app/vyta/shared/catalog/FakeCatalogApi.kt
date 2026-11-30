@@ -1,5 +1,8 @@
 package app.vyta.shared.catalog
 
+import app.vyta.shared.food.Food
+import kotlin.test.assertNotNull
+
 internal class FakeCatalogApi : CatalogApi {
     var gtinAnswers = ArrayDeque<CatalogResult<GtinAnswer>>()
     var idsAnswer: (List<String>) -> CatalogResult<FoodsByIdsDto> = { CatalogResult.Success(FoodsByIdsDto()) }
@@ -28,3 +31,10 @@ internal class FakeCatalogApi : CatalogApi {
         return searchAnswer(query)
     }
 }
+
+/** Caches a catalog answer as the signed-out test user (owner null) and returns the stored food. */
+internal suspend fun CatalogRepository.store(
+    food: CatalogFoodDto,
+    etag: String?,
+    owner: String? = null,
+): Food = assertNotNull(cache(food, etag, owner))

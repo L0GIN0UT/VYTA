@@ -30,8 +30,17 @@ object PendingLookupPolicy {
 }
 
 interface PendingLookupStore {
-    /** Remembers [gtin14] (idempotent), dropping expired rows and the oldest ones beyond the cap. */
+    /**
+     * Remembers [gtin14] (idempotent), dropping expired rows and the oldest ones beyond the cap. The code is due at
+     * once: the first retry happens as soon as the network is back (or the background loop next looks).
+     */
     suspend fun defer(gtin14: String)
+
+    /** When the next deferred code is due (epoch ms); null when none is waiting. */
+    suspend fun nextDueAt(): Long?
+
+    /** Puts a code off by [delayMillis] without counting an attempt (the session is not ready, say). */
+    suspend fun postpone(gtin14: String, delayMillis: Long)
 
     suspend fun due(limit: Int): List<PendingLookup>
 
@@ -58,8 +67,20 @@ class SqlDelightPendingLookupStore(
             database.transaction {
                 val now = clock.nowMillis()
                 queries.deleteExpiredPendingLookups(now - PendingLookupPolicy.TTL_MILLIS)
-                queries.insertPendingLookup(gtin14, now, now + PendingLookupPolicy.BASE_DELAY_MILLIS)
+                queries.insertPendingLookup(gtin14, now, now)
                 queries.deleteOldestPendingLookupsBeyond(PendingLookupPolicy.MAX_ROWS.toLong())
+            }
+        }
+    }
+
+    override suspend fun nextDueAt(): Long? =
+        withContext(dispatcher) { queries.nextPendingLookupDue().executeAsOne().MIN }
+
+    override suspend fun postpone(gtin14: String, delayMillis: Long) {
+        withContext(dispatcher) {
+            database.transaction {
+                val row = queries.selectPendingLookup(gtin14).executeAsOneOrNull() ?: return@transaction
+                queries.reschedulePendingLookup(row.attempts, clock.nowMillis() + delayMillis, gtin14)
             }
         }
     }

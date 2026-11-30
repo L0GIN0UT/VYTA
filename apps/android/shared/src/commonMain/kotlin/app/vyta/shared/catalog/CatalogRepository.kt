@@ -4,6 +4,7 @@ import app.vyta.shared.barcode.Gtin
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.db.Food_units
 import app.vyta.shared.db.Foods
+import app.vyta.shared.db.OWNER_KEY
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.food.Food
 import app.vyta.shared.food.FoodOrigin
@@ -26,9 +27,21 @@ interface CatalogRepository {
 
     /**
      * Stores or refreshes the cached copy together with its household units. A row of the user's own (local) food
-     * with the same id is kept untouched and returned instead.
+     * with the same id is kept untouched and returned instead. Returns null, storing nothing, for a food the caller
+     * owns (own foods arrive by sync only) and when the signed-in owner is no longer [ownerAtStart]: the answer then
+     * belongs to a request of someone else's session.
      */
-    suspend fun cache(food: CatalogFoodDto, etag: String?): Food
+    suspend fun cache(
+        food: CatalogFoodDto,
+        etag: String?,
+        ownerAtStart: String?,
+    ): Food?
+
+    /** The catalog no longer has [foodId]: drop the copy, or hide it from lookup and search if still referenced. */
+    suspend fun retire(foodId: String)
+
+    /** The catalog did not return these referenced foods: not asked for again before [untilMillis]. */
+    suspend fun markMissing(foodIds: List<String>, untilMillis: Long)
 
     /** Marks a cached food as just confirmed (a `304` answer). */
     suspend fun touch(foodId: String)
@@ -53,11 +66,18 @@ class SqlDelightCatalogRepository(
     override suspend fun cachedByGtin14(gtin14: String): Food? =
         withContext(dispatcher) { queries.selectCatalogByGtin14(gtin14).executeAsOneOrNull()?.toDomain() }
 
-    override suspend fun cache(food: CatalogFoodDto, etag: String?): Food =
+    override suspend fun cache(
+        food: CatalogFoodDto,
+        etag: String?,
+        ownerAtStart: String?,
+    ): Food? =
         withContext(dispatcher) {
             database.transactionWithResult {
                 val existing = queries.selectFoodAnyById(food.id).executeAsOneOrNull()
-                if (existing != null && FoodOrigin.fromDb(existing.origin) == FoodOrigin.LOCAL) {
+                val owner = database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull()
+                if (food.owned || owner != ownerAtStart) {
+                    null
+                } else if (existing != null && FoodOrigin.fromDb(existing.origin) == FoodOrigin.LOCAL) {
                     existing.toDomain()
                 } else {
                     val row = food.toCachedRow(clock.nowMillis(), etag)
@@ -66,23 +86,47 @@ class SqlDelightCatalogRepository(
                     food.units.forEach { unit ->
                         queries.upsertUnit(Food_units(unit.id, food.id, unit.name, unit.grams, food.updatedAt, null))
                     }
+                    database.pendingLookupQueries.forgetCatalogMissing(food.id)
                     row.toDomain()
                 }
             }
         }
+
+    override suspend fun retire(foodId: String) {
+        withContext(dispatcher) {
+            database.transaction {
+                if (queries.isCatalogFoodReferenced(foodId).executeAsOne()) {
+                    queries.hideCatalogFood(foodId)
+                } else {
+                    queries.deleteUnitsOfFood(foodId)
+                    queries.deleteCatalogFood(foodId)
+                }
+            }
+        }
+    }
+
+    override suspend fun markMissing(foodIds: List<String>, untilMillis: Long) {
+        withContext(dispatcher) {
+            database.transaction {
+                foodIds.forEach { database.pendingLookupQueries.markCatalogMissing(it, untilMillis) }
+            }
+        }
+    }
 
     override suspend fun touch(foodId: String) {
         withContext(dispatcher) { queries.touchCatalogFood(clock.nowMillis(), foodId) }
     }
 
     override suspend fun missingReferencedFoodIds(limit: Int): List<String> =
-        withContext(dispatcher) { queries.selectMissingReferencedFoodIds(limit.toLong()).executeAsList() }
+        withContext(
+            dispatcher,
+        ) { queries.selectMissingReferencedFoodIds(clock.nowMillis(), limit.toLong()).executeAsList() }
 
     override suspend fun prune(olderThanMillis: Long): Long =
         withContext(dispatcher) {
             database.transactionWithResult {
+                queries.deleteUnitsOfPrunedCache(olderThanMillis)
                 queries.pruneCatalogCache(olderThanMillis)
-                queries.deleteOrphanUnits()
                 queries.countCatalogFoods().executeAsOne()
             }
         }

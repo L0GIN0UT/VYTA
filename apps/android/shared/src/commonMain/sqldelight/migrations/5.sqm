@@ -4,7 +4,8 @@
 --    zero-padded gtin14 (backfilled here in SQL, same rule as the server: 8..14 digits, left-padded to 14).
 --  * Policy A, as on the server: an own food that was still pending was never reviewed, so it becomes private; approved,
 --    rejected and hidden ones keep their status and count as shared.
---  * pending_lookups: scans waiting for the network.
+--  * pending_lookups: scans waiting for the network; catalog_missing: referenced foods the catalog did not return,
+--    not asked for again until missing_until.
 -- SQLite cannot alter a CHECK, so foods is rebuilt. Foreign keys are off in this app (references between synced rows
 -- are soft), so DROP TABLE is safe. The changed foods keep updated_at: the server derives the same state itself.
 
@@ -63,10 +64,15 @@ CREATE INDEX foods_gtin_idx ON foods (gtin);
 CREATE INDEX foods_gtin14_idx ON foods (gtin14);
 
 CREATE TABLE pending_lookups (
-    gtin14 TEXT PRIMARY KEY NOT NULL CHECK (length(gtin14) = 14),
+    gtin14 TEXT PRIMARY KEY NOT NULL CHECK (length(gtin14) = 14 AND gtin14 NOT GLOB '*[^0-9]*'),
     created_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     next_attempt_at INTEGER NOT NULL
 );
 
 CREATE INDEX pending_lookups_due_idx ON pending_lookups (next_attempt_at);
+
+CREATE TABLE catalog_missing (
+    food_id TEXT PRIMARY KEY NOT NULL,
+    missing_until INTEGER NOT NULL
+);

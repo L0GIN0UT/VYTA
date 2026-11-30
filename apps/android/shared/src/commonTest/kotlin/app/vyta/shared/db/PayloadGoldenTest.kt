@@ -37,9 +37,21 @@ class PayloadGoldenTest {
         assertEquals(
             """{"id":"f1","name":"Овсянка",""" +
                 """"per100":{"kcal":370.0,"protein":13.0,"fat":7.0,"carbs":60.0,"fiber":10.0},""" +
-                """"source":"user","status":"pending","created_at":1,"updated_at":2,"share_requested":false}""",
+                """"source":"user","status":"pending","created_at":1,"updated_at":2}""",
             VytaJson.encodeToString(FoodPayload.serializer(), payload),
         )
+    }
+
+    @Test
+    fun foodShareFlagIsSentOnlyWhenItWasSet() {
+        fun encoded(flag: Boolean?) =
+            VytaJson.encodeToString(
+                FoodPayload.serializer(),
+                FoodPayload("f1", null, "Каша", null, Nutrients(100.0, 5.0, 3.0, 15.0), "user", "pending", 1, 2, flag),
+            )
+        assertEquals(true, encoded(true).endsWith(""","updated_at":2,"share_requested":true}"""))
+        assertEquals(true, encoded(false).endsWith(""","updated_at":2,"share_requested":false}"""))
+        assertEquals(false, encoded(null).contains("share_requested"))
     }
 
     @Test

@@ -30,6 +30,9 @@ DELETE FROM foods;
 wipePendingLookups:
 DELETE FROM pending_lookups;
 
+wipeCatalogMissing:
+DELETE FROM catalog_missing;
+
 wipeMealSlots:
 DELETE FROM meal_slots;
 

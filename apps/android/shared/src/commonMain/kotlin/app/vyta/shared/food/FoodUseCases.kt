@@ -204,10 +204,12 @@ class SetCatalogSharing(
         } else {
             if (share && food.status == FoodStatus.REJECTED) {
                 // A rejected food keeps its request flag; offering it again goes through "withdrawn" so that the
-                // server (which only reviews on a new request) sees the flag change.
-                apply(food, share = false)
+                // server (which only reviews on a new request) sees the flag change, both in one transaction.
+                foods.resubmit(food.copy(status = FoodStatus.PENDING, shareRequested = true))
+                DomainResult.Success(foods.get(foodId) ?: food)
+            } else {
+                DomainResult.Success(apply(food, share))
             }
-            DomainResult.Success(apply(foods.get(foodId) ?: food, share))
         }
     }
 }

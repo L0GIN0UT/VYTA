@@ -5,6 +5,8 @@ import app.vyta.shared.AppBootstrap
 import app.vyta.shared.DbDispatcher
 import app.vyta.shared.DefaultDispatcher
 import app.vyta.shared.auth.ApiConfig
+import app.vyta.shared.auth.AuthRepository
+import app.vyta.shared.auth.SessionState
 import app.vyta.shared.catalog.CatalogBackground
 import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.db.ProfileOutboxBackfill
@@ -13,6 +15,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
@@ -74,7 +77,10 @@ val syncModule =
                 { get<SyncEngine>().requeueAfterUpgrade() },
             ) {
                 get<SyncLifecycle>().start()
-                get<CatalogBackground>().start(get<NetworkMonitor>().isOnline)
+                get<CatalogBackground>().start(
+                    get<NetworkMonitor>().isOnline,
+                    get<AuthRepository>().currentUser.map { it is SessionState.SignedIn },
+                )
             }
         }
     }

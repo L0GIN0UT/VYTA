@@ -60,7 +60,7 @@ class SearchCatalogTest : DbTest() {
                 env.clock,
                 ObserveFoodSearch(env.foods, env.recipes, env.computeRecipePer100),
                 ToggleFavorite(env.foods),
-                RemoteFoodSearch(api, catalog, env.clock),
+                RemoteFoodSearch(api, catalog, env.clock, env.guard),
                 online,
             )
         backgroundScope.launch { vm.state.collect {} }
@@ -151,6 +151,46 @@ class SearchCatalogTest : DbTest() {
             type(vm, "каша манная 2")
             assertIs<CatalogSearchState.Results>(vm.state.value.catalog)
             assertEquals(2, api.searchCalls.size)
+        }
+
+    @Test
+    fun fastTypingAsksTheCatalogOnlyOnceForTheFinalText() =
+        runTest {
+            answer(dto("cat-1", "Каша манная"))
+            val vm = viewModel()
+            for (text in listOf("ка", "каш", "каша", "каша м")) {
+                vm.onEvent(SearchEvent.QueryChanged(text))
+                advanceTimeBy(100)
+                runCurrent()
+            }
+            advanceTimeBy(SearchViewModel.REMOTE_DEBOUNCE_MILLIS + 1)
+            runCurrent()
+
+            assertEquals(listOf("каша м"), api.searchCalls)
+        }
+
+    @Test
+    fun aPausedSearchTriesAgainByItselfWhenThePauseIsOver() =
+        runTest {
+            var calls = 0
+            api.searchAnswer = {
+                calls++
+                if (calls == 1) {
+                    CatalogResult.Failure(CatalogError.RateLimited(2))
+                } else {
+                    CatalogResult.Success(FoodSearchDto(listOf(dto("cat-1", "Каша манная")), null))
+                }
+            }
+            val vm = viewModel()
+            type(vm, "каша")
+            assertEquals(CatalogSearchState.Paused, vm.state.value.catalog)
+
+            env.clock.millis += 2_000
+            advanceTimeBy(2_001)
+            runCurrent()
+
+            assertIs<CatalogSearchState.Results>(vm.state.value.catalog)
+            assertEquals(2, calls)
         }
 
     @Test

@@ -125,6 +125,31 @@ class CatalogContractTest {
         }
 
     @Test
+    fun aHugeRetryAfterIsClampedToSixHours() =
+        runTest {
+            val headers = headersOf(HttpHeaders.RetryAfter, "99999999")
+            assertEquals(
+                CatalogError.RateLimited(MAX_RETRY_AFTER_SECONDS),
+                failure(api(HttpStatusCode.TooManyRequests, headers = headers).byGtin(GTIN)),
+            )
+            assertEquals(6L * 60 * 60, MAX_RETRY_AFTER_SECONDS)
+        }
+
+    @Test
+    fun aFoundAnswerWithoutAFoodIsAProtocolErrorNotANetworkOne() =
+        runTest {
+            assertIs<CatalogError.Protocol>(failure(api(body = """{"result":"found"}""").byGtin(GTIN)))
+        }
+
+    @Test
+    fun theCodeIsEncodedInThePath() =
+        runTest {
+            var path: String? = null
+            api(body = fixture("by-gtin-found.json")) { path = it.url.encodedPath }.byGtin("04601 000/..")
+            assertEquals("/v1/foods/by-gtin/04601%20000%2F..", path)
+        }
+
+    @Test
     fun statusesMapToTheDocumentedOutcomes() =
         runTest {
             assertEquals(GtinAnswer.NotModified, success(api(HttpStatusCode.NotModified).byGtin(GTIN, "x")))

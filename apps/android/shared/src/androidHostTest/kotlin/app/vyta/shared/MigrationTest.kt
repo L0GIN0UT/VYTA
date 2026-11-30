@@ -34,6 +34,7 @@ class MigrationTest {
             "user_profile",
             "goal_plans",
             "pending_lookups",
+            "catalog_missing",
         )
 
     private fun JdbcSqliteDriver.tables(): Set<String> =

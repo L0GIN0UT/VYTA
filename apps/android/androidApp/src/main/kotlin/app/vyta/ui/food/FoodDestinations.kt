@@ -6,7 +6,10 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -87,8 +90,9 @@ private fun ProductCardDestination(entry: NavBackStackEntry, navigator: VytaNavi
         }
     }
     // Back from "Изменить продукт": the card shows the edited values.
+    var firstResume by remember { mutableStateOf(true) }
     LifecycleResumeEffect(viewModel) {
-        viewModel.onEvent(ProductCardEvent.Refresh)
+        if (firstResume) firstResume = false else viewModel.onEvent(ProductCardEvent.Refresh)
         onPauseOrDispose {}
     }
     ProductCardScreen(
