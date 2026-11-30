@@ -15,6 +15,7 @@ import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.Recipe
 import app.vyta.shared.food.RecipeRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -111,6 +112,12 @@ class AddDiaryEntry(
                 diary.insert(listOf(entry))
                 entry
             }
+
+    /**
+     * Whether [date] was marked complete. Logging into a closed day keeps it closed, so callers use this to say
+     * "итог дня обновлён" instead of the usual confirmation.
+     */
+    suspend fun isDayClosed(date: LocalDate): Boolean = diary.observeDay(date).first().completed
 
     private suspend fun per100(target: EntryTarget): DomainResult<Nutrients> =
         when (target) {

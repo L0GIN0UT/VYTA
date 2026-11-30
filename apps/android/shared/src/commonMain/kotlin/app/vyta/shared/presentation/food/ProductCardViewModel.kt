@@ -404,7 +404,9 @@ class ProductCardViewModel(
             }
         when (val result = addEntry(AddEntryRequest(args.date, slotKey, target, portion))) {
             is DomainResult.Success -> {
-                messages.post(UserMessage.EntryLogged(result.value.id, slotKey, preview.kcalRounded))
+                messages.post(
+                    UserMessage.EntryLogged(result.value.id, slotKey, preview.kcalRounded, addEntry.isDayClosed(args.date)),
+                )
                 effectChannel.send(ProductCardEffect.Logged)
             }
 

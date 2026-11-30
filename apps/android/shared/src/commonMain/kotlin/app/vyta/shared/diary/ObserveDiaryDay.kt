@@ -50,7 +50,7 @@ class ObserveDiaryDay(
     /** One build of one day: owns the lookup cache so each food is read once. */
     private inner class DayBuilder(
         private val snapshot: Snapshot,
-        today: LocalDate,
+        private val today: LocalDate,
     ) {
         private val day = snapshot.day
         private val isToday = day.date == today
@@ -73,6 +73,8 @@ class ObserveDiaryDay(
                 weekAverage = if (progress.isOverGoal) weekAverage(day.date) else null,
                 proteinLeftG = proteinLeft(plan, eaten, progress),
                 details = DetailSums(day.totals.fiber, day.totals.sugar, day.totals.salt),
+                isPast = day.date < today,
+                completed = day.completed,
             )
         }
 

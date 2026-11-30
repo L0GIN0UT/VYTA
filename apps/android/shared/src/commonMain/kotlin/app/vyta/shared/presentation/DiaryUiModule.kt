@@ -29,7 +29,7 @@ val diaryUiModule =
         factory { RemoveWater(get()) }
         factory { UndoMealEdit(get(), get(), get()) }
         single { DiaryHandoff() }
-        factory { DiaryActions(get(), get(), get(), get(), get()) }
+        factory { DiaryActions(get(), get(), get(), get(), get(), get()) }
         factory {
             // "Send now" asks the scheduler like every other trigger: one path to the engine, no second caller.
             val scheduler = get<SyncScheduler>()

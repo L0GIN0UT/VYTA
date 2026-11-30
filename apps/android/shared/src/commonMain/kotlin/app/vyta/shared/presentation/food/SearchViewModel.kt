@@ -5,11 +5,23 @@ import androidx.lifecycle.viewModelScope
 import app.vyta.shared.catalog.CatalogSearchState
 import app.vyta.shared.catalog.RemoteFoodSearch
 import app.vyta.shared.common.AppClock
+import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.minuteOfDay
+import app.vyta.shared.common.today
+import app.vyta.shared.diary.AddDiaryEntry
+import app.vyta.shared.diary.AddEntryRequest
 import app.vyta.shared.diary.DefaultMealSlot
+import app.vyta.shared.diary.DeleteDiaryEntry
+import app.vyta.shared.diary.EntryStatus
+import app.vyta.shared.diary.EntryTarget
+import app.vyta.shared.diary.LastPortion
+import app.vyta.shared.diary.NextMealSlot
+import app.vyta.shared.diary.ObserveDay
+import app.vyta.shared.diary.ObserveLastPortions
 import app.vyta.shared.food.FoodListItem
 import app.vyta.shared.food.Limits
 import app.vyta.shared.food.ObserveFoodSearch
+import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.food.SearchTab
 import app.vyta.shared.food.ToggleFavorite
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,10 +44,31 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import kotlin.math.roundToInt
 
-/** Navigation argument of the search screen; [slotKey] is null when it was opened without a meal in mind. */
+/**
+ * Navigation argument of the search screen; [slotKey] is null when it was opened without a meal in mind (the next
+ * empty meal by time is then offered), [date] null means today.
+ */
 data class SearchArgs(
     val slotKey: String?,
+    val date: LocalDate? = null,
+)
+
+/** What the search needs to log a food without opening its card; without it the search only finds. */
+class SearchLogging(
+    val slots: ObserveLoggableSlots,
+    val day: ObserveDay,
+    val lastPortions: ObserveLastPortions,
+    val addEntry: AddDiaryEntry,
+    val deleteEntry: DeleteDiaryEntry,
+)
+
+/** One meal of the "Куда записываем" sheet. */
+data class SearchSlot(
+    val key: String,
+    val name: String,
 )
 
 sealed interface SearchContent {
@@ -69,6 +102,13 @@ data class SearchUiState(
     val content: SearchContent,
     /** The shared-catalog section under the local rows; [CatalogSearchState.Idle] when the catalog is not asked. */
     val catalog: CatalogSearchState = CatalogSearchState.Idle,
+    /** The day the food is logged into ("Обед · сегодня"). */
+    val date: LocalDate,
+    val today: LocalDate,
+    /** The meals of the context sheet, in the user's order. */
+    val slots: List<SearchSlot> = emptyList(),
+    /** What was eaten last, by food id: the recent rows show it and the "+" repeats it. */
+    val lastPortions: Map<String, LastPortion> = emptyMap(),
 )
 
 sealed interface SearchEvent {
@@ -86,6 +126,22 @@ sealed interface SearchEvent {
         val foodId: String,
     ) : SearchEvent
 
+    /** The "Куда записываем" sheet: a meal and/or a day was picked (null keeps the current one). */
+    data class ContextChanged(
+        val slotKey: String? = null,
+        val date: LocalDate? = null,
+    ) : SearchEvent
+
+    /** The "+" of a recent row: logs the last portion of [foodId] into the current meal and day at once. */
+    data class QuickAdd(
+        val foodId: String,
+    ) : SearchEvent
+
+    /** "Отменить" of the snackbar after [QuickAdd]. */
+    data class UndoLogged(
+        val entryId: String,
+    ) : SearchEvent
+
     /** A row of the catalog section was tapped: the food is cached first, then [SearchEffect.OpenFood] follows. */
     data class OpenCatalogItem(
         val foodId: String,
@@ -93,6 +149,17 @@ sealed interface SearchEvent {
 }
 
 sealed interface SearchEffect {
+    /** A quick add went through; the screen says so and offers to take it back. */
+    data class Logged(
+        val entryId: String,
+        val slotKey: String,
+        val date: LocalDate,
+        val kcal: Int,
+        val dayClosed: Boolean,
+    ) : SearchEffect
+
+    data object LogFailed : SearchEffect
+
     data class OpenFood(
         val foodId: String,
     ) : SearchEffect
@@ -100,15 +167,17 @@ sealed interface SearchEffect {
 
 class SearchViewModel(
     args: SearchArgs,
-    clock: AppClock,
+    private val clock: AppClock,
     observeSearch: ObserveFoodSearch,
     private val toggleFavorite: ToggleFavorite,
     /** Null leaves the search local-only. */
     private val remote: RemoteFoodSearch? = null,
     /** Network state; the catalog is not asked while offline (the screen says so quietly). */
     online: Flow<Boolean> = flowOf(true),
+    private val logging: SearchLogging? = null,
 ) : ViewModel() {
-    private val slotKey = args.slotKey ?: DefaultMealSlot.forMinuteOfDay(clock.minuteOfDay())
+    private val chosenSlot = MutableStateFlow(args.slotKey)
+    private val chosenDate = MutableStateFlow(args.date ?: clock.today())
     private val queryFlow = MutableStateFlow("")
     private val tab = MutableStateFlow(SearchTab.ALL)
 
@@ -156,14 +225,58 @@ class SearchViewModel(
                 observeSearch(text, selected).map { items -> Triple(text, selected, items) }
             }
 
+    /** Meal, day and the meals of the sheet, settled together so the screen never shows a meal of another day. */
+    private data class Context(
+        val slotKey: String,
+        val date: LocalDate,
+        val slots: List<SearchSlot>,
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val context: Flow<Context> =
+        chosenDate.flatMapLatest { date ->
+            val slots = logging?.slots?.invoke() ?: flowOf(emptyList())
+            val filled = logging?.day?.invoke(date)?.map { it.filledSlotKeys() } ?: flowOf(emptySet())
+            combine(chosenSlot, slots, filled) { chosen, loggable, filledKeys ->
+                val minute = clock.minuteOfDay()
+                // An explicit meal wins; otherwise the next empty one by time (the plain time of day without slots).
+                val key = chosen ?: NextMealSlot.suggest(loggable, filledKeys, minute)
+                Context(key, date, loggable.map { SearchSlot(it.key, it.name) })
+            }
+        }
+
+    private val lastPortions: Flow<Map<String, LastPortion>> =
+        logging?.lastPortions?.invoke() ?: flowOf(emptyMap())
+
     val state: StateFlow<SearchUiState> =
-        combine(queryFlow, tab, local, catalog) { typed, selected, (text, shown, items), remoteState ->
-            val section = remoteState.withoutLocal(items)
-            SearchUiState(typed, selected, slotKey, contentOf(text, shown, items, section), section)
+        combine(
+            combine(queryFlow, tab, local, catalog) { typed, selected, (text, shown, items), remoteState ->
+                val section = remoteState.withoutLocal(items)
+                SearchUiState(
+                    query = typed,
+                    tab = selected,
+                    slotKey = "",
+                    content = contentOf(text, shown, items, section),
+                    catalog = section,
+                    date = clock.today(),
+                    today = clock.today(),
+                )
+            },
+            context,
+            lastPortions,
+        ) { base, ctx, portions ->
+            base.copy(slotKey = ctx.slotKey, date = ctx.date, slots = ctx.slots, lastPortions = portions)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            SearchUiState("", SearchTab.ALL, slotKey, SearchContent.Loading),
+            SearchUiState(
+                query = "",
+                tab = SearchTab.ALL,
+                slotKey = args.slotKey ?: DefaultMealSlot.forMinuteOfDay(clock.minuteOfDay()),
+                content = SearchContent.Loading,
+                date = args.date ?: clock.today(),
+                today = clock.today(),
+            ),
         )
 
     fun onEvent(event: SearchEvent) {
@@ -186,6 +299,19 @@ class SearchViewModel(
                 viewModelScope.launch { toggleFavorite(event.foodId) }
             }
 
+            is SearchEvent.ContextChanged -> {
+                event.slotKey?.let { chosenSlot.value = it }
+                event.date?.let { chosenDate.value = it }
+            }
+
+            is SearchEvent.QuickAdd -> {
+                quickAdd(event.foodId)
+            }
+
+            is SearchEvent.UndoLogged -> {
+                viewModelScope.launch { logging?.deleteEntry?.invoke(event.entryId) }
+            }
+
             is SearchEvent.OpenCatalogItem -> {
                 viewModelScope.launch {
                     // An id of an older result list opens nothing; the list refreshes by itself.
@@ -194,6 +320,35 @@ class SearchViewModel(
             }
         }
     }
+
+    private fun quickAdd(foodId: String) {
+        val log = logging ?: return
+        val shown = state.value
+        val last = shown.lastPortions[foodId] ?: return
+        viewModelScope.launch {
+            val request = AddEntryRequest(shown.date, shown.slotKey, EntryTarget.OfFood(foodId), last.portion)
+            val effect =
+                when (val result = log.addEntry(request)) {
+                    is DomainResult.Failure -> {
+                        SearchEffect.LogFailed
+                    }
+
+                    is DomainResult.Success -> {
+                        SearchEffect.Logged(
+                            entryId = result.value.id,
+                            slotKey = shown.slotKey,
+                            date = shown.date,
+                            kcal = (result.value.snapshot?.kcal ?: 0.0).roundToInt(),
+                            dayClosed = log.addEntry.isDayClosed(shown.date),
+                        )
+                    }
+                }
+            effectChannel.send(effect)
+        }
+    }
+
+    private fun app.vyta.shared.diary.DiaryDay.filledSlotKeys(): Set<String> =
+        entries.filter { it.status == EntryStatus.CONFIRMED }.mapTo(mutableSetOf()) { it.mealSlot }
 
     private fun CatalogSearchState.withoutLocal(items: List<FoodListItem>): CatalogSearchState {
         if (this !is CatalogSearchState.Results) return this

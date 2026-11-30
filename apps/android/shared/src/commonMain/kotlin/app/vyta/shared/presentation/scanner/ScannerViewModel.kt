@@ -394,7 +394,14 @@ class ScannerViewModel(
             val request = AddEntryRequest(args.date, slotKey, EntryTarget.OfFood(item.id), portion)
             when (val result = addEntry(request)) {
                 is DomainResult.Success -> {
-                    messages.post(UserMessage.EntryLogged(result.value.id, slotKey, preview.kcalRounded))
+                    messages.post(
+                        UserMessage.EntryLogged(
+                            result.value.id,
+                            slotKey,
+                            preview.kcalRounded,
+                            addEntry.isDayClosed(args.date),
+                        ),
+                    )
                     effectChannel.send(ScannerEffect.Logged)
                 }
 

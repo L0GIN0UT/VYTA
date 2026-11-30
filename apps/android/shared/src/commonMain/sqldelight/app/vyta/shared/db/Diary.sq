@@ -69,6 +69,20 @@ WHERE f.deleted_at IS NULL
 ORDER BY r.last_used DESC
 LIMIT ?;
 
+selectLastPortions:
+SELECT e.* FROM diary_entries e
+JOIN (
+    SELECT food_id, MAX(created_at) AS last_used
+    FROM diary_entries
+    WHERE food_id IS NOT NULL AND deleted_at IS NULL AND status = 'confirmed'
+    GROUP BY food_id
+    ORDER BY last_used DESC
+    LIMIT :limit
+) r ON r.food_id = e.food_id AND r.last_used = e.created_at
+WHERE e.deleted_at IS NULL AND e.status = 'confirmed'
+GROUP BY e.food_id
+ORDER BY e.created_at DESC;
+
 upsertDay:
 INSERT OR REPLACE INTO diary_days VALUES ?;
 

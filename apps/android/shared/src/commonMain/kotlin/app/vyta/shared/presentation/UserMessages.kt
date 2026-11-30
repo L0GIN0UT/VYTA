@@ -15,6 +15,8 @@ sealed interface UserMessage {
         val entryId: String,
         val slotKey: String,
         val kcal: Int,
+        /** The day was already closed: it stays closed and the notice says its total was updated. */
+        val dayClosed: Boolean = false,
     ) : UserMessage
 
     data object EntryDeleted : UserMessage

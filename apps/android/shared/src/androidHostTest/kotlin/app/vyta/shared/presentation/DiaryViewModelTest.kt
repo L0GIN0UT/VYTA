@@ -11,6 +11,7 @@ import app.vyta.shared.diary.ObserveDiaryDay
 import app.vyta.shared.diary.RemoveDiaryEntry
 import app.vyta.shared.diary.RemoveWater
 import app.vyta.shared.diary.RestoreDiaryEntry
+import app.vyta.shared.diary.SetDayCompleted
 import app.vyta.shared.diary.successOrFail
 import app.vyta.shared.goals.ObservePlanFor
 import app.vyta.shared.presentation.diary.DiaryActions
@@ -116,6 +117,7 @@ class DiaryViewModelTest : DbTest() {
                         DeleteDiaryEntry(env.diary),
                         env.updateEntry,
                     ),
+                    SetDayCompleted(env.diary),
                 ),
             sync =
                 DiarySync(
@@ -253,6 +255,76 @@ class DiaryViewModelTest : DbTest() {
                 vm.onEvent(DiaryEvent.Undo(repeated))
                 assertEquals(0, env.diary.entries(DAY, MealSlotKeys.DINNER).size)
                 assertEquals(1, env.diary.entries(YESTERDAY, MealSlotKeys.DINNER).size, "yesterday is untouched")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun closingAndReopeningADayFlipsItsCompletedFlag() =
+        runTest {
+            add(food().id, 200.0, DAY, MealSlotKeys.DINNER)
+            val vm = viewModel()
+            val latest = active(vm)
+            assertTrue(latest().day?.completed == false)
+
+            vm.onEvent(DiaryEvent.CloseDay)
+            assertTrue(latest().day?.completed == true)
+            assertEquals(1, outboxOf("diary_day").size, "closing is synced like any other change")
+
+            vm.onEvent(DiaryEvent.ReopenDay)
+            assertTrue(latest().day?.completed == false)
+        }
+
+    @Test
+    fun addingToAClosedDayKeepsItClosed() =
+        runTest {
+            val vm = viewModel()
+            val latest = active(vm)
+            vm.onEvent(DiaryEvent.CloseDay)
+
+            add(food().id, 100.0, DAY, MealSlotKeys.SNACK)
+
+            assertTrue(latest().day?.completed == true)
+            assertTrue(latest().day?.hasConfirmedEntries == true)
+        }
+
+    @Test
+    fun copyingTheDayPutsEveryMealIntoItsOwnSlotOfTheTargetAndCanBeUndone() =
+        runTest {
+            val oats = food()
+            add(oats.id, 100.0, DAY, MealSlotKeys.BREAKFAST)
+            add(oats.id, 150.0, DAY, MealSlotKeys.DINNER)
+            val target = LocalDate(2026, 3, 11)
+            val vm = viewModel()
+            vm.loaded()
+
+            vm.effects.test {
+                vm.onEvent(DiaryEvent.CopyDay(target))
+
+                val effect = assertIs<DiaryEffect.Undoable>(awaitItem())
+                val copied = assertIs<DiaryUndo.DayCopied>(effect.undo)
+                assertEquals(target, copied.date)
+                assertEquals(2, copied.entryIds.size)
+                assertEquals(1, env.diary.entries(target, MealSlotKeys.BREAKFAST).size)
+                assertEquals(1, env.diary.entries(target, MealSlotKeys.DINNER).size)
+
+                vm.onEvent(DiaryEvent.Undo(copied))
+                assertEquals(0, env.diary.entries(target).size)
+                assertEquals(2, env.diary.entries(DAY).size, "the source day is untouched")
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun copyingADayWithNothingLoggedSaysThereIsNothingToCopy() =
+        runTest {
+            val vm = viewModel()
+            vm.loaded()
+
+            vm.effects.test {
+                vm.onEvent(DiaryEvent.CopyDay(LocalDate(2026, 3, 11)))
+
+                assertEquals(DiaryEffect.NothingToRepeat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }

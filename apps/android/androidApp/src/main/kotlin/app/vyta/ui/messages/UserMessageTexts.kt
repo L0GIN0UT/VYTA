@@ -13,7 +13,9 @@ import app.vyta.shared.presentation.UserMessage
  */
 fun UserMessage.toText(resources: Resources): String =
     when (this) {
-        is UserMessage.EntryLogged -> {
+        is UserMessage.EntryLogged -> if (dayClosed) {
+            resources.getString(R.string.message_entry_logged_closed_day)
+        } else {
             val kcalText = resources.getString(R.string.message_kcal, NumberFormat.integer(kcal))
             val headline = slotKey.loggedHeadline(resources)
             resources.getString(R.string.message_entry_logged, headline, kcalText)

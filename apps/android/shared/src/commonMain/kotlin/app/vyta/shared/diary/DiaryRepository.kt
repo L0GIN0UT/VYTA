@@ -19,6 +19,7 @@ import app.vyta.shared.food.Nutrients
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
@@ -63,6 +64,9 @@ interface DiaryRepository {
 
     /** Emits again whenever entries, water entries or the completed flag of [date] change. */
     fun observeDay(date: LocalDate): Flow<DiaryDay>
+
+    /** The latest confirmed entry of each of the [limit] most recently eaten foods, newest first. */
+    fun observeLastPortions(limit: Int): Flow<List<DiaryEntry>>
 }
 
 /** Outcome of removing one specific water entry. */
@@ -259,6 +263,13 @@ class SqlDelightDiaryRepository(
             }
         }
     }
+
+    override fun observeLastPortions(limit: Int): Flow<List<DiaryEntry>> =
+        queries
+            .selectLastPortions(limit.toLong())
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows -> rows.map { it.toDomain() } }
 
     override fun observeDay(date: LocalDate): Flow<DiaryDay> =
         combine(
