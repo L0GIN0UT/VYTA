@@ -2,6 +2,7 @@ package app.vyta.shared.food
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOne
 import app.vyta.shared.barcode.Gtin
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.nextUpdatedAt
@@ -46,6 +47,9 @@ interface FoodRepository {
     fun observeRecent(limit: Int = DEFAULT_RECENT_LIMIT): Flow<List<Food>>
 
     fun observeFavoriteIds(): Flow<Set<String>>
+
+    /** True while changes of the food wait in the outbox (they are sent when the network allows). */
+    fun observeHasUnsentChanges(foodId: String): Flow<Boolean>
 
     /** Favorite foods ordered by name; a favorite whose food is gone is skipped. */
     fun observeFavorites(): Flow<List<Food>>
@@ -189,6 +193,13 @@ class SqlDelightFoodRepository(
             .asFlow()
             .mapToList(dispatcher)
             .map { rows -> rows.map { it.toDomain() } }
+
+    override fun observeHasUnsentChanges(foodId: String): Flow<Boolean> =
+        database.outboxQueries
+            .countPendingFor(OutboxEntity.FOOD.dbValue, foodId)
+            .asFlow()
+            .mapToOne(dispatcher)
+            .map { it > 0L }
 
     override fun observeFavoriteIds(): Flow<Set<String>> =
         queries

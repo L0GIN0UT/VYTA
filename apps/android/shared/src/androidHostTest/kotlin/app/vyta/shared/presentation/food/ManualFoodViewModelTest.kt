@@ -4,9 +4,13 @@ package app.vyta.shared.presentation.food
 
 import app.cash.turbine.test
 import app.vyta.shared.diary.DbTest
+import app.vyta.shared.diary.successOrFail
 import app.vyta.shared.food.FoodSource
 import app.vyta.shared.food.FoodStatus
+import app.vyta.shared.food.LoadCardItem
+import app.vyta.shared.food.ManualFoodInput
 import app.vyta.shared.food.Nutrients
+import app.vyta.shared.food.UnitInput
 import app.vyta.shared.settings.InMemorySettingsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -464,5 +468,49 @@ class ManualFoodViewModelTest : DbTest() {
             assertEquals(false, vm.state.value.consentOpen)
             assertEquals("Хлебцы", vm.form.value.name)
             assertTrue(env.outbox().none { it.entity == "food" })
+        }
+
+    @Test
+    fun editingFillsTheFormFromTheFoodAndKeepsItsMeasuresAndTheConsent() =
+        runTest {
+            env.guard.onLogin("user-1")
+            val saved =
+                env
+                    .saveFood(
+                        ManualFoodInput(
+                            name = "Хлебцы",
+                            brand = "Лавка",
+                            per100 = Nutrients(335.0, 11.5, 2.8, 66.0, fiber = 7.0),
+                            units = listOf(UnitInput(name = "ломтик", grams = 30.0)),
+                            shareRequested = true,
+                        ),
+                    ).successOrFail()
+                    .food
+            val vm =
+                ManualFoodViewModel(
+                    ManualFoodArgs(null, saved.id),
+                    env.saveFood,
+                    settings,
+                    LoadCardItem(env.foods, env.recipes, env.computeRecipePer100),
+                )
+            backgroundScope.launch { vm.state.collect {} }
+            runCurrent()
+
+            val form = vm.form.value
+            assertEquals("Хлебцы", form.name)
+            assertEquals("11,5", form.protein)
+            assertEquals("335", form.kcal)
+            assertEquals("7", form.fiber)
+            assertEquals("", form.sugar)
+            assertEquals(true, vm.state.value.shareRequested)
+
+            vm.effects.test {
+                vm.type(ManualFoodField.NAME, "Хлебцы цельные")
+                vm.onEvent(ManualFoodEvent.Save)
+                assertEquals(saved.id, (awaitItem() as ManualFoodEffect.Saved).foodId) // edited in place, no consent
+            }
+            val unitsAfter = env.foods.units(saved.id)
+            assertEquals(listOf("ломтик"), unitsAfter.map { it.name })
+            assertEquals(FoodStatus.PENDING, env.foods.get(saved.id)?.status)
         }
 }

@@ -13,6 +13,7 @@ import app.vyta.shared.food.ManualFoodInput
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.SetCatalogSharing
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -389,5 +390,33 @@ class CatalogDataTest : DbTest() {
             val same = env.saveFood(ManualFoodInput(id = own.id, name = "Личный 2", per100 = OATS)).successOrFail()
             assertEquals(FoodStatus.PRIVATE, same.food.status)
             assertEquals(CatalogSharing.deriveStatus(null, false, false), FoodStatus.PRIVATE)
+        }
+
+    @Test
+    fun offeringARejectedFoodAgainGoesThroughWithdrawnSoTheServerSeesTheFlagChange() =
+        runTest {
+            env.guard.onLogin("user-1")
+            val mine = food("Борщ")
+            env.foods.save(mine.copy(status = FoodStatus.REJECTED, shareRequested = true), emptyList())
+            val before = env.outbox().size
+
+            val result = SetCatalogSharing(env.foods, env.guard)(mine.id, true).successOrFail()
+
+            assertEquals(FoodStatus.PENDING, result.status)
+            val sent = env.outbox().drop(before).map { it.payload }
+            assertEquals(2, sent.size)
+            assertTrue(sent[0].contains("\"share_requested\":false"))
+            assertTrue(sent[1].contains("\"share_requested\":true"))
+        }
+
+    @Test
+    fun theUnsentFlagFollowsTheOutbox() =
+        runTest {
+            val mine = food("Борщ")
+            assertEquals(true, env.foods.observeHasUnsentChanges(mine.id).first()) // the save is still queued
+            env.database.outboxQueries.selectAll(10).executeAsList().forEach {
+                env.database.outboxQueries.deleteByOpId(it.op_id)
+            }
+            assertEquals(false, env.foods.observeHasUnsentChanges(mine.id).first())
         }
 }

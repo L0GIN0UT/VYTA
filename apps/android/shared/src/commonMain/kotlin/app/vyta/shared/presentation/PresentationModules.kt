@@ -7,6 +7,7 @@ import app.vyta.shared.account.KtorAccountPasswordApi
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.catalog.RemoteFoodSearch
+import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.LoadCardItem
 import app.vyta.shared.food.ObserveDayBudget
 import app.vyta.shared.food.ObserveFavoriteIds
@@ -71,11 +72,13 @@ val foodUiModule =
             SearchViewModel(params.get(), get(), get(), get(), get<RemoteFoodSearch>(), get<NetworkMonitor>().isOnline)
         }
         viewModel { params ->
+            val foods = get<FoodRepository>()
             ProductCardViewModel(
                 params.get(),
                 get(),
                 get(),
                 get(),
+                foods::observeHasUnsentChanges,
                 get(),
                 get(),
                 get(),
@@ -85,7 +88,7 @@ val foodUiModule =
                 get<SetCatalogSharing>(),
             )
         }
-        viewModel { params -> ManualFoodViewModel(params.get(), get(), get()) }
+        viewModel { params -> ManualFoodViewModel(params.get(), get(), get(), get()) }
     }
 val profileUiModule =
     module {

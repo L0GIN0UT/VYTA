@@ -2,7 +2,6 @@
 
 package app.vyta.shared.presentation.food
 
-import app.cash.turbine.test
 import app.vyta.shared.catalog.CatalogFoodDto
 import app.vyta.shared.catalog.SqlDelightCatalogRepository
 import app.vyta.shared.diary.DbTest
@@ -19,6 +18,7 @@ import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.food.SetCatalogSharing
 import app.vyta.shared.food.ToggleFavorite
 import app.vyta.shared.goals.ObservePlanFor
+import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.settings.InMemorySettingsStore
 import app.vyta.shared.sync.SyncLogger
@@ -61,6 +61,7 @@ class ProductCardSharingTest : DbTest() {
                 env.clock,
                 LoadCardItem(env.foods, env.recipes, env.computeRecipePer100),
                 ObserveFavoriteIds(env.foods),
+                env.foods::observeHasUnsentChanges,
                 ObserveLoggableSlots(env.slots),
                 ObserveDayBudget(ObservePlanFor(env.profiles), ObserveDay(env.diary)),
                 InMemorySettingsStore(),
@@ -98,13 +99,18 @@ class ProductCardSharingTest : DbTest() {
             assertNull(vm.ready().sharingDialog)
             assertEquals(FoodStatus.PRIVATE, env.foods.get(mine.id)?.status)
 
-            vm.effects.test {
-                vm.onEvent(ProductCardEvent.OfferToCatalog)
-                vm.onEvent(ProductCardEvent.ConfirmSharingDialog)
-                assertEquals(ProductCardEffect.SharingChanged(offered = true), awaitItem())
-            }
+            val received = mutableListOf<UserMessage>()
+            backgroundScope.launch { messages.messages.collect { received += it } }
+            vm.onEvent(ProductCardEvent.OfferToCatalog)
+            vm.onEvent(ProductCardEvent.ConfirmSharingDialog)
+            runCurrent()
+            assertEquals(listOf<UserMessage>(UserMessage.ShareRequestSaved), received)
             assertEquals(FoodStatus.PENDING, env.foods.get(mine.id)?.status)
-            assertEquals(SharingState(FoodStatus.PENDING, ShareAction.WITHDRAW_REQUEST), vm.ready().sharing)
+            // The request has not been sent yet: the card says so.
+            assertEquals(
+                SharingState(FoodStatus.PENDING, ShareAction.WITHDRAW_REQUEST, queued = true),
+                vm.ready().sharing,
+            )
             assertNull(vm.ready().sharingDialog)
         }
 
@@ -131,7 +137,7 @@ class ProductCardSharingTest : DbTest() {
         }
 
     @Test
-    fun takingAnApprovedFoodBackAsksToConfirmAndRejectedOrHiddenOfferNoAction() =
+    fun takingAnApprovedFoodBackAsksToConfirmAndHiddenOffersNoAction() =
         runTest {
             val id = food("Борщ").id
             env.foods.save(env.foods.get(id)!!.copy(status = FoodStatus.APPROVED, shareRequested = true), emptyList())
@@ -144,10 +150,14 @@ class ProductCardSharingTest : DbTest() {
             vm.onEvent(ProductCardEvent.ConfirmSharingDialog)
             assertEquals(FoodStatus.PRIVATE, env.foods.get(id)?.status)
 
-            for (status in listOf(FoodStatus.REJECTED, FoodStatus.HIDDEN)) {
-                env.foods.save(env.foods.get(id)!!.copy(status = status, shareRequested = true), emptyList())
-                assertNull(viewModel(id).ready().sharing?.action)
-            }
+            env.foods.save(env.foods.get(id)!!.copy(status = FoodStatus.HIDDEN, shareRequested = true), emptyList())
+            val hidden = viewModel(id).ready().sharing
+            assertNull(hidden?.action)
+            assertEquals(false, hidden?.canEdit)
+            env.foods.save(env.foods.get(id)!!.copy(status = FoodStatus.REJECTED, shareRequested = true), emptyList())
+            val rejected = viewModel(id).ready().sharing
+            assertEquals(ShareAction.OFFER, rejected?.action) // offering again is allowed
+            assertEquals(true, rejected?.canEdit)
         }
 
     @Test

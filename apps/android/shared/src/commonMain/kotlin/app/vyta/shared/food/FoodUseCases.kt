@@ -190,16 +190,24 @@ class SetCatalogSharing(
     private val foods: FoodRepository,
     private val guard: LocalDataGuard,
 ) {
+    private suspend fun apply(food: Food, share: Boolean): Food {
+        val status = CatalogSharing.deriveStatus(StoredShare(food.status, food.shareRequested), false, share)
+        val updated = food.copy(status = status, shareRequested = share)
+        foods.save(updated, foods.units(food.id))
+        return foods.get(food.id) ?: updated
+    }
+
     suspend operator fun invoke(foodId: String, share: Boolean): DomainResult<Food> {
         val food = foods.get(foodId)
         return if (food == null || !food.isOwnedBy(guard.ownerUserId())) {
             notFound("food", foodId)
         } else {
-            val status =
-                CatalogSharing.deriveStatus(StoredShare(food.status, food.shareRequested), false, share)
-            val updated = food.copy(status = status, shareRequested = share)
-            foods.save(updated, foods.units(foodId))
-            DomainResult.Success(foods.get(foodId) ?: updated)
+            if (share && food.status == FoodStatus.REJECTED) {
+                // A rejected food keeps its request flag; offering it again goes through "withdrawn" so that the
+                // server (which only reviews on a new request) sees the flag change.
+                apply(food, share = false)
+            }
+            DomainResult.Success(apply(foods.get(foodId) ?: food, share))
         }
     }
 }
