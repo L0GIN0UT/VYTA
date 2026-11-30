@@ -29,7 +29,7 @@ val diaryUiModule =
         factory { RemoveDiaryEntry(get()) }
         factory { RestoreDiaryEntry(get(), get(), get()) }
         factory { RemoveWater(get()) }
-        factory { UndoMealEdit(get(), get(), get()) }
+        factory { UndoMealEdit(get(), get()) }
         single { DiaryHandoff() }
         factory { DiaryActions(get(), get(), get(), get(), get(), get()) }
         factory {
@@ -37,7 +37,7 @@ val diaryUiModule =
             val scheduler = get<SyncScheduler>()
             DiarySync(status = get(), retry = get(), sendNow = { scheduler.requestSync() })
         }
-        factory { MealEditActions(get(), get(), get(), get()) }
+        factory { MealEditActions(get(), get(), get()) }
         viewModelOf(::DiaryViewModel)
         viewModel { (args: CopyToArgs) -> CopyToViewModel(args, get(), get(), get(), get(), get()) }
         // Arguments come from the typed route: the day and the meal slot being edited.

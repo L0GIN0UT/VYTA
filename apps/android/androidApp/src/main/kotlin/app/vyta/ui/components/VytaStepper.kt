@@ -96,6 +96,7 @@ private val CompactIconSize = 20.dp
 private val HeroUnitGap = 6.dp
 private val FieldBorderWidth = 1.5.dp
 private val ButtonBorderWidth = 1.dp
+private val ErrorBorderWidth = 2.dp
 private val FormRowHeight = 80.dp
 private val FormValueWidth = 104.dp
 private val FormValueMinSize = 16.sp
@@ -131,6 +132,8 @@ data class VytaStepperTyping(
  * @param showLabel Compact only: a form row on `surf` (80 dp) with the label printed on the left (15 sp / 600) and the
  * value at 32 sp / 800 with a 14 sp secondary unit, as in the onboarding mockups. Off keeps the bordered list-row
  * field.
+ * @param error Compact only: the value is outside what is accepted and its border turns to the error colour; the
+ * caller also says why in text, so the state is never colour alone.
  */
 @Composable
 @Suppress("CyclomaticComplexMethod")
@@ -149,6 +152,7 @@ fun VytaStepper(
     canIncrement: Boolean = true,
     typing: VytaStepperTyping? = null,
     showLabel: Boolean = false,
+    error: Boolean = false,
 ) {
     val hero = size == VytaStepperSize.Hero
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -200,7 +204,7 @@ fun VytaStepper(
             }
 
             else -> {
-                CompactValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
+                CompactValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }), error)
             }
         }
         StepperButton(
@@ -348,13 +352,18 @@ private fun CompactValue(
     valueText: String,
     unit: String,
     modifier: Modifier,
+    error: Boolean = false,
 ) {
     val colors = VytaTheme.colors
     Box(
         modifier =
             modifier
                 .heightIn(min = VytaSpacing.ButtonMedium)
-                .border(FieldBorderWidth, colors.line, VytaShapes.Control),
+                .border(
+                    if (error) ErrorBorderWidth else FieldBorderWidth,
+                    if (error) colors.error else colors.line,
+                    VytaShapes.Control,
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Text(

@@ -22,6 +22,7 @@ style:
       - Preview
       - VytaPreviews
       - ScannerPreviews
+      - MealEditSizes
     ignoreNamedArgument: true
   MaxLineLength:
     active: true
@@ -32,6 +33,7 @@ style:
       - Preview
       - VytaPreviews
       - ScannerPreviews
+      - MealEditSizes
 complexity:
   TooManyFunctions:
     excludes:
