@@ -1,5 +1,6 @@
 package app.vyta.ui.settings
 
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,9 +34,17 @@ import app.vyta.ui.theme.VytaTheme
  * sheet draws the one scrim of the design. [content] gets `dismiss`, which slides the sheet away before leaving.
  */
 @Composable
-fun SheetHost(onDismiss: () -> Unit, content: @Composable (dismiss: () -> Unit) -> Unit) {
+fun SheetHost(
+    onDismiss: () -> Unit,
+    secure: Boolean = false,
+    content: @Composable (dismiss: () -> Unit) -> Unit,
+) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-    SideEffect { window?.setDimAmount(0f) }
+    SideEffect {
+        window?.setDimAmount(0f)
+        // A sheet that takes a password is its own window: the activity's flag does not cover it.
+        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
     VytaBottomSheet(onDismiss = onDismiss) { dismiss ->
         Column(
             modifier =
@@ -92,8 +101,14 @@ fun SpacedRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
  */
 @Composable
 internal fun SheetPreviewFrame(content: @Composable () -> Unit) {
+    // The colours are read INSIDE the theme: outside it they would always be the light ones, also in the dark preview.
+    VytaTheme { SheetPreviewBody(content) }
+}
+
+@Composable
+private fun SheetPreviewBody(content: @Composable () -> Unit) {
     val colors = VytaTheme.colors
-    VytaTheme {
+    run {
         Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
             Box(modifier = Modifier.fillMaxSize().background(colors.ink.copy(alpha = PREVIEW_SCRIM_ALPHA)))
             Column(

@@ -251,7 +251,7 @@ private fun Handle(row: MealSlotRow, onEvent: (MealSlotsEvent) -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_ph_dots_six_vertical),
+                painter = painterResource(R.drawable.ic_ph_caret_up_down),
                 contentDescription = stringResource(R.string.meals_handle_description, row.name),
                 tint = VytaTheme.colors.sec,
                 modifier = Modifier.size(IconSize),

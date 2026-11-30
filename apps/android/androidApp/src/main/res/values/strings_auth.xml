@@ -27,7 +27,7 @@
   <string name="login_forgot">Забыли пароль?</string>
   <string name="login_submit">Войти</string>
   <string name="login_busy">Входим…</string>
-  <string name="login_no_account">Нет аккаунта? Нужно приглашение</string>
+  <string name="login_no_account">Нет аккаунта? Вход по приглашению</string>
   <string name="login_error_credentials_inline">Неверная почта или пароль. Проверьте и попробуйте ещё раз.</string>
   <string name="login_eye_hint">Нажмите на глаз, чтобы увидеть пароль</string>
   <string name="login_error_disabled_title">Аккаунт отключён</string>
@@ -37,10 +37,10 @@
   <string name="login_network_body">Проверьте интернет и попробуйте ещё раз. Почта и пароль остались в полях.</string>
   <string name="login_limited_title">Слишком много попыток</string>
   <plurals name="login_limited_minutes">
-    <item quantity="one">Подождите около %1$d минуты и попробуйте снова. Пароль можно проверить значком глаза.</item>
-    <item quantity="few">Подождите около %1$d минут и попробуйте снова. Пароль можно проверить значком глаза.</item>
-    <item quantity="many">Подождите около %1$d минут и попробуйте снова. Пароль можно проверить значком глаза.</item>
-    <item quantity="other">Подождите около %1$d минуты и попробуйте снова. Пароль можно проверить значком глаза.</item>
+    <item quantity="one">Подождите около %1$d минуты и попробуйте снова.</item>
+    <item quantity="few">Подождите около %1$d минут и попробуйте снова.</item>
+    <item quantity="many">Подождите около %1$d минут и попробуйте снова.</item>
+    <item quantity="other">Подождите около %1$d минуты и попробуйте снова.</item>
   </plurals>
   <plurals name="login_limited_reason">
     <item quantity="one">Войти можно примерно через %1$d минуту</item>

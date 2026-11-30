@@ -22,6 +22,7 @@ import app.vyta.MainActivity
 import app.vyta.R
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.reminders.DecideReminder
+import app.vyta.shared.reminders.KeepRemindersInSync
 import app.vyta.shared.reminders.ReminderDecision
 import app.vyta.shared.reminders.ReminderId
 import app.vyta.shared.reminders.ReminderScheduler
@@ -53,6 +54,9 @@ class WorkManagerReminderScheduler(
     }
 }
 
+/** Unique work name of one fire time: a duplicate enqueue of the same fire is ignored, never replaces a running job. */
+internal fun workName(id: ReminderId, fireAtMillis: Long) = "${id.key}@$fireAtMillis"
+
 private fun enqueue(
     work: WorkManager,
     clock: AppClock,
@@ -60,10 +64,10 @@ private fun enqueue(
     minuteOfDay: Int,
 ) {
     val now = clock.nowMillis()
-    val delay = ReminderClock.nextFireMillis(now, minuteOfDay, clock.timeZone()) - now
+    val fireAt = ReminderClock.nextFireMillis(now, minuteOfDay, clock.timeZone())
     val request =
         OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .setInitialDelay(fireAt - now, TimeUnit.MILLISECONDS)
             .setInputData(
                 Data
                     .Builder()
@@ -72,25 +76,37 @@ private fun enqueue(
                     .build(),
             ).addTag(WORK_TAG)
             .build()
-    work.enqueueUniqueWork(id.key, ExistingWorkPolicy.REPLACE, request)
+    // KEEP, never REPLACE: the worker chains from inside its own run, and REPLACE would cancel the job that is
+    // running (or a newer one that reschedule() just put in place). reschedule() cancels by tag first.
+    work.enqueueUniqueWork(workName(id, fireAt), ExistingWorkPolicy.KEEP, request)
 }
 
-/** Decides at fire time whether to nudge (nothing logged yet), posts the notification and chains tomorrow's job. */
+/**
+ * Decides at fire time whether to nudge (nothing logged yet), posts the notification and chains tomorrow's job, but
+ * only while the reminder is still switched on at this time: an off, hidden or moved reminder ends its chain here.
+ */
 class ReminderWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params),
     KoinComponent {
     private val decide: DecideReminder by inject()
+    private val keeper: KeepRemindersInSync by inject()
     private val clock: AppClock by inject()
 
     override suspend fun doWork(): Result {
         val id = inputData.getString(KEY_ID)?.let(ReminderId::parse) ?: return Result.failure()
         val minute = inputData.getInt(KEY_MINUTE, -1).takeIf { it >= 0 } ?: return Result.failure()
-        val decision = decide(id)
-        if (decision is ReminderDecision.Remind) notify(applicationContext, decision)
-        // Tomorrow's job is chained even when this one was skipped: the reminder stays on until switched off.
-        enqueue(WorkManager.getInstance(applicationContext), clock, id, minute)
+        try {
+            val decision = decide(id)
+            if (decision is ReminderDecision.Remind) notify(applicationContext, decision)
+        } finally {
+            // Tomorrow's job is chained even when this one was skipped or failed: the reminder stays on until
+            // switched off, and one bad day must not silence it for good.
+            if (keeper.isStillScheduled(id, minute)) {
+                enqueue(WorkManager.getInstance(applicationContext), clock, id, minute)
+            }
+        }
         return Result.success()
     }
 }
@@ -129,7 +145,9 @@ private fun notify(context: Context, decision: ReminderDecision.Remind) {
         }
 
         is ReminderId.Meal -> {
-            title = decision.mealName.orEmpty()
+            title =
+                decision.mealName?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.reminder_meal_fallback_title)
             text = context.getString(R.string.reminder_meal_text)
         }
     }
@@ -141,6 +159,17 @@ private fun notify(context: Context, decision: ReminderDecision.Remind) {
             .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
-    NotificationManagerCompat.from(context).notify(decision.id.key.hashCode(), notification)
+            // Lock screen: a meal name is private; the public version says only that it is a reminder.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat
+                    .Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_ph_fork_knife_fill)
+                    .setContentTitle(context.getString(R.string.reminder_public_title))
+                    .build(),
+            ).build()
+    // The reminder key is the notification tag: unique by construction, unlike a hash of it used as the id.
+    NotificationManagerCompat.from(context).notify(decision.id.key, NOTIFICATION_ID, notification)
 }
+
+private const val NOTIFICATION_ID = 1

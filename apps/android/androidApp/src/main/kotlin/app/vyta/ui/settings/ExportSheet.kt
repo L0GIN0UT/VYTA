@@ -2,6 +2,7 @@
 
 package app.vyta.ui.settings
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -10,8 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -19,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vyta.R
+import app.vyta.account.CacheExportFiles
 import app.vyta.shared.account.ExportFile
 import app.vyta.shared.account.ExportFormat
 import app.vyta.shared.presentation.profile.AccountDataProblem
@@ -30,9 +32,15 @@ import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.profile.ResumedEffects
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
+import java.io.IOException
 
 object ExportTags {
     const val JSON = "export_json"
@@ -47,12 +55,13 @@ fun ExportSheetRoot(onDismiss: () -> Unit) {
     val viewModel = koinViewModel<ExportViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val exports = koinInject<CacheExportFiles>()
+    val scope = rememberCoroutineScope()
     SheetHost(onDismiss = onDismiss) { dismiss ->
-        LaunchedEffect(viewModel) {
-            viewModel.effects.collect { effect ->
-                if (effect is ExportEffect.Share) {
-                    share(context, effect.files)
-                    dismiss()
+        ResumedEffects(viewModel.effects) { effect ->
+            if (effect is ExportEffect.Share) {
+                scope.launch {
+                    if (share(context, exports, effect.files)) dismiss() else viewModel.onEvent(ExportEvent.ShareFailed)
                 }
             }
         }
@@ -133,13 +142,28 @@ fun ExportSheetContent(
     )
 }
 
-/** Writes the files to the cache and offers them to the system share sheet; nothing is uploaded anywhere. */
-private fun share(context: Context, files: List<ExportFile>) {
-    val directory = File(context.cacheDir, "exports").apply { mkdirs() }
+/**
+ * Writes the files to the cache (off the main thread: an export can be megabytes) and offers them to the system
+ * share sheet; nothing is uploaded anywhere. Older exports are removed first. False when the files could not be
+ * written or no app can take them, so the sheet shows the failure instead of closing as if it had worked.
+ */
+private suspend fun share(
+    context: Context,
+    exports: CacheExportFiles,
+    files: List<ExportFile>,
+): Boolean {
     val uris =
-        files.map { file ->
-            val target = File(directory, file.name).apply { writeBytes(file.bytes) }
-            FileProvider.getUriForFile(context, "${context.packageName}.exports", target)
+        try {
+            withContext(Dispatchers.IO) {
+                exports.clearAll()
+                exports.directory.mkdirs()
+                files.map { file ->
+                    val target = File(exports.directory, file.name).apply { writeBytes(file.bytes) }
+                    FileProvider.getUriForFile(context, "${context.packageName}.exports", target)
+                }
+            }
+        } catch (_: IOException) {
+            return false
         }
     val single = uris.size == 1
     val intent =
@@ -154,7 +178,12 @@ private fun share(context: Context, files: List<ExportFile>) {
     intent.clipData =
         ClipData.newRawUri(null, uris.first()).also { clip -> uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) } }
     val chooser = Intent.createChooser(intent, context.getString(R.string.export_share_title))
-    context.startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return try {
+        context.startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }
 }
 
 @VytaPreviews

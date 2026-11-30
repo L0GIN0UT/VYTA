@@ -55,7 +55,7 @@ object DeleteTags {
 fun DeleteAccountSheetRoot(onDismiss: () -> Unit, onExport: () -> Unit) {
     val viewModel = koinViewModel<DeleteAccountViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    SheetHost(onDismiss = onDismiss) { dismiss ->
+    SheetHost(onDismiss = onDismiss, secure = true) { dismiss ->
         DeleteAccountContent(
             state = state,
             onEvent = viewModel::onEvent,

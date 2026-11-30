@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -146,6 +147,7 @@ private fun LoadingRow() {
 @Composable
 private fun GoalCard(plan: PlanSummary, onEvent: (ProfileEvent) -> Unit) {
     val colors = VytaTheme.colors
+    val editDescription = stringResource(R.string.profile_goal_edit_description)
     Column(
         modifier = Modifier.padding(VytaSpacing.L).testTag(ProfileTags.PLAN_CARD),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
@@ -171,6 +173,7 @@ private fun GoalCard(plan: PlanSummary, onEvent: (ProfileEvent) -> Unit) {
                         .clip(VytaShapes.Button)
                         .background(colors.accentSoft)
                         .clickable(role = Role.Button, onClick = { onEvent(ProfileEvent.EditGoal) })
+                        .semantics { contentDescription = editDescription }
                         .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M)
                         .testTag(ProfileTags.EDIT_GOAL),
             )
@@ -269,7 +272,7 @@ private fun WeightLine(plan: PlanSummary, onOpenProgress: () -> Unit) {
                 Modifier
                     .heightIn(min = VytaSpacing.MinTouchTarget)
                     .clickable(role = Role.Button, onClick = onOpenProgress)
-                    .padding(horizontal = VytaSpacing.S, vertical = VytaSpacing.M)
+                    .padding(end = VytaSpacing.S, top = VytaSpacing.M, bottom = VytaSpacing.M)
                     .testTag(ProfileTags.PROGRESS_LINK),
         )
     }
@@ -532,7 +535,7 @@ internal fun DataSection(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit)
             hint = stringResource(R.string.profile_photo_consent_hint),
             soon = true,
             icon = R.drawable.ic_ph_camera,
-            onClick = {},
+            onClick = { onEvent(ProfileEvent.PhotoConsentSoon) },
             modifier = Modifier.testTag(ProfileTags.PHOTO_SOON),
         )
         Divider()

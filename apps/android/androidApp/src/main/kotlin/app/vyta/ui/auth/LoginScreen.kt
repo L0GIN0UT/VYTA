@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -48,6 +49,7 @@ fun LoginScreen(
 ) {
     var passwordShown by rememberSaveable { mutableStateOf(false) }
     val locked = state.lockSecondsLeft > 0
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     SecureWindowEffect()
     val submit = { onEvent(LoginEvent.Submit) }
     AuthFrame(
@@ -59,7 +61,8 @@ fun LoginScreen(
                 onClick = submit,
                 enabled = !locked,
                 busyLabel = if (state.busy) stringResource(R.string.login_busy) else null,
-                showReason = true,
+                // The lockout banner above already says how long: no second caption in the dock.
+                showReason = false,
                 disabledReason =
                     if (locked) {
                         // Minute-level on purpose: the spoken state must not change every second.
@@ -73,7 +76,8 @@ fun LoginScreen(
                     },
                 modifier = Modifier.fillMaxWidth().testTag(AuthTags.LOGIN_SUBMIT),
             )
-            VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
+            // At large fonts the link would eat a third of the dock: it moves into the scrolling content.
+            if (!largeFont) VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
         },
     ) {
         AuthHeader(title = stringResource(R.string.login_title), subtitle = stringResource(R.string.login_subtitle))
@@ -136,6 +140,7 @@ fun LoginScreen(
             inline = true,
             modifier = Modifier.testTag(AuthTags.LOGIN_FORGOT),
         )
+        if (largeFont) VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
     }
 }
 
@@ -195,6 +200,7 @@ private fun limitedText(seconds: Int): String {
 private fun minutesLeft(seconds: Int): Int = ((seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE).coerceAtLeast(1)
 
 private const val SECONDS_PER_MINUTE = 60
+private const val LARGE_FONT_SCALE = 1.5f
 
 @Composable
 internal fun emailErrorText(error: EmailError?): String? =

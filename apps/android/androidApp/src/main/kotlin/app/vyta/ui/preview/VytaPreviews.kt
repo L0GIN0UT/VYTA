@@ -46,6 +46,12 @@ private const val MID_FONT_SCALE = 1.3f
     heightDp = SMALL_PHONE_HEIGHT_DP,
     fontScale = LARGE_FONT_SCALE,
 )
+@Preview(
+    name = "S360 dark",
+    widthDp = SMALL_PHONE_WIDTH_DP,
+    heightDp = SMALL_PHONE_HEIGHT_DP,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Preview(name = "L412 f1.0", widthDp = BIG_PHONE_WIDTH_DP, heightDp = BIG_PHONE_HEIGHT_DP)
 @Preview(name = "L412 f1.3", widthDp = BIG_PHONE_WIDTH_DP, heightDp = BIG_PHONE_HEIGHT_DP, fontScale = MID_FONT_SCALE)
 @Preview(name = "L412 f2.0", widthDp = BIG_PHONE_WIDTH_DP, heightDp = BIG_PHONE_HEIGHT_DP, fontScale = LARGE_FONT_SCALE)

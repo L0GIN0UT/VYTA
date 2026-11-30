@@ -1,6 +1,8 @@
 package app.vyta
 
+import app.vyta.account.CacheExportFiles
 import app.vyta.reminders.WorkManagerReminderScheduler
+import app.vyta.shared.account.ExportFiles
 import app.vyta.shared.androidSharedModule
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.authModule
@@ -23,6 +25,8 @@ val appModule =
         // Name and code: a rebuild with the same name but a new code is also an upgrade.
         single(AppVersionName) { "${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}" }
         single<ReminderScheduler> { WorkManagerReminderScheduler(androidContext(), get()) }
+        single { CacheExportFiles(androidContext().cacheDir) }
+        single<ExportFiles> { get<CacheExportFiles>() }
     }
 
 /** The camera scanner's platform part: the live camera with zxing-cpp. Tests replace it with a fake. */

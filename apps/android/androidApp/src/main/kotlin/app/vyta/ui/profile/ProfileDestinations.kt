@@ -53,7 +53,12 @@ fun NavGraphBuilder.profileDestinations(navigator: VytaNavigator) {
     composable<EditGoalRoute> { EditGoalRoot(onBack = navigator::back, onAbout = { navigator.open(EditAboutRoute) }) }
     composable<EditAboutRoute> { EditAboutRoot(onBack = navigator::back) }
     composable<MealsSettingsRoute> { MealsSettingsRoot(onBack = navigator::back) }
-    composable<RemindersRoute> { RemindersRoot(onBack = navigator::back) }
+    composable<RemindersRoute> {
+        RemindersRoot(
+            onBack = navigator::back,
+            onPhotoSoon = { navigator.openComingSoon(ComingSoonFeature.PHOTO) },
+        )
+    }
     composable<AboutAppRoute> { AboutAppRoot(onBack = navigator::back) }
     dialog<ProteinSheetRoute>(dialogProperties = SheetDialog) { ProteinSheetRoot(onDismiss = navigator::back) }
     dialog<WaterSheetRoute>(dialogProperties = SheetDialog) { WaterSheetRoot(onDismiss = navigator::back) }
@@ -76,6 +81,7 @@ private fun ProfileRoot(navigator: VytaNavigator) {
             ProfileEffect.EditGoal -> currentNavigator.open(EditGoalRoute)
             ProfileEffect.EditProtein -> currentNavigator.open(ProteinSheetRoute)
             ProfileEffect.EditWater -> currentNavigator.open(WaterSheetRoute)
+            ProfileEffect.PhotoSoon -> currentNavigator.openComingSoon(ComingSoonFeature.PHOTO)
             ProfileEffect.Meals -> currentNavigator.open(MealsSettingsRoute)
             ProfileEffect.Reminders -> currentNavigator.open(RemindersRoute)
             ProfileEffect.Export -> currentNavigator.open(ExportSheetRoute)

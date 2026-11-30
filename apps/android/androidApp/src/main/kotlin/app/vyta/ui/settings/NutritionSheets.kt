@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -36,6 +35,7 @@ import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.profile.ResumedEffects
 import app.vyta.ui.profile.formatDayMonth
 import app.vyta.ui.profile.formatWeight
 import app.vyta.ui.theme.VytaShapes
@@ -60,9 +60,7 @@ fun ProteinSheetRoot(onDismiss: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onDismiss)
     SheetHost(onDismiss = onDismiss) { dismiss ->
-        LaunchedEffect(viewModel) {
-            viewModel.effects.collect { if (it == SheetEffect.Close) dismiss() }
-        }
+        ResumedEffects(viewModel.effects) { if (it == SheetEffect.Close) dismiss() }
         ProteinSheetContent(state, viewModel::onEvent, onCancel = { close() })
     }
 }
@@ -157,9 +155,7 @@ fun WaterSheetRoot(onDismiss: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onDismiss)
     SheetHost(onDismiss = onDismiss) { dismiss ->
-        LaunchedEffect(viewModel) {
-            viewModel.effects.collect { if (it == SheetEffect.Close) dismiss() }
-        }
+        ResumedEffects(viewModel.effects) { if (it == SheetEffect.Close) dismiss() }
         WaterSheetContent(state, viewModel::onEvent, onCancel = { close() })
     }
 }

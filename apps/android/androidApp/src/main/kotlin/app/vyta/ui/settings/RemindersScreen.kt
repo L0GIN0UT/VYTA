@@ -27,7 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +69,7 @@ object RemindersTags {
     const val SCREEN = "reminders_screen"
     const val DENIED = "reminders_denied"
     const val OPEN_SETTINGS = "reminders_open_settings"
+    const val PHOTO_SOON = "reminders_photo_soon"
 
     fun switch(id: ReminderId) = "reminders_switch_${id.key}"
 
@@ -77,15 +81,22 @@ private const val MINUTES_PER_HOUR = 60
 private const val ALPHA_OFF = 0.45f
 
 @Composable
-fun RemindersRoot(onBack: () -> Unit) {
+fun RemindersRoot(onBack: () -> Unit, onPhotoSoon: () -> Unit) {
     val viewModel = koinViewModel<RemindersViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val onEvent = rememberUpdatedState(viewModel::onEvent)
     // Android 13+ asks the first time a reminder is switched on; before that the answer is "allowed".
+    // The switch the user tapped is kept across the system dialog and applied on "Allow": otherwise the first tap
+    // would only ask and the user would have to tap again.
+    var pendingSwitch by rememberSaveable { mutableStateOf<String?>(null) }
     val launcher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-            onEvent.value(RemindersEvent.NotificationsPermission(it))
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            onEvent.value(RemindersEvent.NotificationsPermission(granted))
+            val key = pendingSwitch
+            pendingSwitch = null
+            val id = key?.let(ReminderId::parse)
+            if (granted && id != null) onEvent.value(RemindersEvent.SetEnabled(id, true))
         }
     // The user may switch notifications on in the phone settings and come back: the banner follows.
     val owner = LocalLifecycleOwner.current
@@ -106,12 +117,14 @@ fun RemindersRoot(onBack: () -> Unit) {
             val switchOn = event is RemindersEvent.SetEnabled && event.enabled
             if (switchOn && !canPostNotifications(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 markAsked(context)
+                pendingSwitch = (event as RemindersEvent.SetEnabled).id.key
                 launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 viewModel.onEvent(event)
             }
         },
         onBack = onBack,
+        onPhotoSoon = onPhotoSoon,
         onOpenSettings = {
             context.startActivity(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -143,6 +156,7 @@ fun RemindersScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onPhotoSoon: () -> Unit = {},
 ) {
     SettingsFrame(
         title = stringResource(R.string.reminders_title),
@@ -184,7 +198,8 @@ fun RemindersScreen(
                 title = stringResource(R.string.reminders_photo_title),
                 hint = stringResource(R.string.reminders_photo_hint),
                 soon = true,
-                onClick = {},
+                onClick = onPhotoSoon,
+                modifier = Modifier.testTag(RemindersTags.PHOTO_SOON),
             )
         }
     }

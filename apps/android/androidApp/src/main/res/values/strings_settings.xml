@@ -89,10 +89,10 @@
   <string name="sync_row_refresh">Проверить отправку</string>
   <string name="sync_ago_now">только что</string>
   <plurals name="sync_ago_minutes">
-    <item quantity="one">%1$d&#160;минуту назад</item>
-    <item quantity="few">%1$d&#160;минуты назад</item>
-    <item quantity="many">%1$d&#160;минут назад</item>
-    <item quantity="other">%1$d&#160;минуты назад</item>
+    <item quantity="one">%1$d&#160;мин назад</item>
+    <item quantity="few">%1$d&#160;мин назад</item>
+    <item quantity="many">%1$d&#160;мин назад</item>
+    <item quantity="other">%1$d&#160;мин назад</item>
   </plurals>
   <plurals name="sync_ago_hours">
     <item quantity="one">%1$d&#160;час назад</item>
@@ -150,14 +150,14 @@
   <string name="edit_goal_hint_estimate_undated">Сейчас %1$s&#160;кг. До цели %2$s&#160;кг.</string>
   <string name="edit_goal_hint_wrong_cut">Цель должна быть меньше %1$s&#160;кг</string>
   <string name="edit_goal_hint_wrong_gain">Цель должна быть больше %1$s&#160;кг</string>
-  <string name="edit_goal_pace_label">Темп в неделю</string>
+  <string name="edit_goal_pace_label">Темп, кг в неделю</string>
   <string name="edit_goal_pace_cut">−%1$s · %2$s</string>
   <string name="edit_goal_pace_gain">+%1$s · %2$s</string>
   <string name="edit_goal_pace_current">сейчас</string>
   <string name="edit_goal_pace_kcal">%1$s&#160;ккал</string>
   <string name="edit_goal_pace_kcal_date">%1$s&#160;ккал · %2$s</string>
   <string name="edit_goal_pace_minimum">это минимум для вашего тела</string>
-  <string name="edit_goal_dates_note">Дата примерная: вес меняется неравномерно. Через 2&#160;недели уточним норму по вашему весу и дневнику.</string>
+  <string name="edit_goal_dates_note">Дату пересчитываем раз в неделю, норму — через 2&#160;недели.</string>
   <string name="edit_goal_note_floor">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела. Поэтому при %2$s цель займёт чуть дольше: %3$s.</string>
   <string name="edit_goal_note_floor_undated">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела.</string>
   <string name="edit_goal_note_fast_gain">Это быстрее, чем обычно растёт мышечная масса: заметная часть прироста будет жиром.</string>
@@ -218,7 +218,7 @@
 
   <!-- Meals settings -->
   <string name="meals_title">Приёмы пищи</string>
-  <string name="meals_hint_default">Нажмите на название, чтобы переименовать. Изменения сохраняются сразу.</string>
+  <string name="meals_hint_default">Стрелки у приёма — переместить выше или ниже, название — переименовать. Изменения сохраняются сразу.</string>
   <string name="meals_hint_rename">Название — до 30 символов.</string>
   <string name="meals_hidden_tag">скрыт</string>
   <string name="meals_add">Добавить приём пищи</string>
@@ -249,6 +249,8 @@
   <string name="reminders_photo_hint">сообщим, когда блюдо распознано</string>
   <string name="reminders_time_description">%1$s, время напоминания %2$s</string>
   <string name="reminders_channel">Напоминания</string>
+  <string name="reminder_meal_fallback_title">Приём пищи</string>
+  <string name="reminder_public_title">VYTA — напоминание</string>
   <string name="reminder_meal_text">Запишите, что съели.</string>
   <string name="reminder_weigh_title">Взвешивание</string>
   <string name="reminder_weigh_text">Запишите вес, чтобы график был точнее.</string>
@@ -256,7 +258,7 @@
   <!-- Export -->
   <string name="export_title">Экспорт данных</string>
   <string name="export_json_title">JSON — все данные</string>
-  <string name="export_json_hint">дневник, цели, рецепты и ваши продукты</string>
+  <string name="export_json_hint">дневник, цели, рецепты, ваши продукты и вес из профиля</string>
   <string name="export_csv_title">CSV — таблицы</string>
   <string name="export_csv_hint">дневник и вода, откроются в Excel и Google Таблицах</string>
   <string name="export_share_note">Файл откроется в меню «Поделиться» — выберите, куда его сохранить.</string>
