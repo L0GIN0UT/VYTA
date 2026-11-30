@@ -114,7 +114,6 @@ class DiaryViewModelTest : DbTest() {
                     DeleteDiaryEntry(env.diary),
                     UndoMealEdit(
                         RestoreDiaryEntry(env.diary, env.ids, env.clock),
-                        DeleteDiaryEntry(env.diary),
                         env.updateEntry,
                     ),
                     SetDayCompleted(env.diary),
