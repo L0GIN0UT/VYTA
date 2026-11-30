@@ -46,6 +46,7 @@ import app.vyta.ui.components.VytaRadioChip
 import app.vyta.ui.components.VytaRadioGrid
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.diary.amountText
+import app.vyta.ui.diary.householdQuantityText
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.DateTimeUnit
@@ -88,11 +89,7 @@ internal fun lastPortionMeta(last: LastPortion, today: LocalDate): String {
             }
 
             is ItemQuantity.Household -> {
-                stringResource(
-                    R.string.diary_quantity_units,
-                    amountText(q.quantity),
-                    q.unitName,
-                )
+                householdQuantityText(q.quantity, q.unitName)
             }
         }
     val whenText =
@@ -123,11 +120,7 @@ internal fun quickAddDescription(
             }
 
             is ItemQuantity.Household -> {
-                stringResource(
-                    R.string.diary_quantity_units,
-                    amountText(q.quantity),
-                    q.unitName,
-                )
+                householdQuantityText(q.quantity, q.unitName)
             }
         }
     return stringResource(R.string.search_quick_add_description, meal, item.name, quantity)

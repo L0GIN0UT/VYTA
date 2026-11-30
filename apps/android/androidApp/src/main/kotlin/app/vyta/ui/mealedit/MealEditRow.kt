@@ -362,7 +362,8 @@ private fun QuantityStepper(
     val value = row.invalidValue ?: stored
     val unit =
         if (quantity is ItemQuantity.Household) {
-            quantity.unitName
+            // The number is followed by "× стаканчик", which reads right for 1, 2, 5 and 0,5 alike.
+            stringResource(R.string.meal_edit_unit_times, quantity.unitName)
         } else {
             stringResource(
                 R.string.meal_edit_unit_grams,

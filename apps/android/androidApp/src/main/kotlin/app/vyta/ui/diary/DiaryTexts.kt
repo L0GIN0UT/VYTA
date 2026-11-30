@@ -98,10 +98,23 @@ internal fun itemText(item: DiaryItem): String {
         }
 
         is ItemQuantity.Household -> {
-            stringResource(R.string.diary_item_units, name, amountText(quantity.quantity), quantity.unitName)
+            stringResource(R.string.diary_item_units, name, householdQuantityText(quantity.quantity, quantity.unitName))
         }
     }
 }
+
+/**
+ * A counted portion without declining the unit's name (the name is the user's own word, "стаканчик", "упаковка"):
+ * exactly one reads "1 стаканчик", anything else puts the count after a multiplication sign, "стаканчик × 2,5", which
+ * is correct for every number in Russian.
+ */
+@Composable
+internal fun householdQuantityText(quantity: Double, unitName: String): String =
+    if (abs(quantity - 1.0) < WHOLE_TOLERANCE) {
+        stringResource(R.string.diary_quantity_units, "1", unitName)
+    } else {
+        stringResource(R.string.diary_quantity_units_times, unitName, amountText(quantity))
+    }
 
 /** A line of a meal card: the name left, the quantity ("250 г", "1 шт") right. */
 @Composable
@@ -114,11 +127,7 @@ internal fun itemLine(item: DiaryItem): VytaMealLine {
             }
 
             is ItemQuantity.Household -> {
-                stringResource(
-                    R.string.diary_quantity_units,
-                    amountText(q.quantity),
-                    q.unitName,
-                )
+                householdQuantityText(q.quantity, q.unitName)
             }
         }
     return VytaMealLine(name, quantity)

@@ -78,7 +78,7 @@
   <string name="diary_meal_kcal">ккал</string>
   <string name="diary_item_unknown">Продукт</string>
   <string name="diary_item_grams">%1$s %2$s г</string>
-  <string name="diary_item_units">%1$s %2$s %3$s</string>
+  <string name="diary_item_units">%1$s %2$s</string>
 
   <!-- Photo drafts (static until the photo feature lands) -->
   <string name="diary_draft_processing">Распознаём фото…</string>
@@ -160,6 +160,8 @@
   <string name="meal_edit_snack_failed">Не получилось. Попробуйте ещё раз.</string>
   <string name="diary_quantity_grams">%1$s&#160;г</string>
   <string name="diary_quantity_units">%1$s&#160;%2$s</string>
+  <string name="diary_quantity_units_times">%1$s&#160;×&#160;%2$s</string>
+  <string name="meal_edit_unit_times">×&#160;%1$s</string>
   <!-- Day completion, menu, past days (flow v8) -->
   <plurals name="diary_banner_failed">
     <item quantity="one">Не отправлено:&#160;%1$d</item>
