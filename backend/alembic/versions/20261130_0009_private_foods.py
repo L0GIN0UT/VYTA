@@ -6,9 +6,15 @@ pull delivers the change; approved / rejected / hidden user foods keep their sta
 share_requested = true. Four CHECKs keep the pair (status, share_requested) consistent and the
 moderation-queue index excludes private rows.
 
-Downgrade is lossy by design: the enum has no 'private' again, so private foods are turned into
-'hidden' (author-visible only, not in the moderation queue; with a new server_seq) rather than
-'pending', which would expose them to moderators. share_requested is dropped.
+Operations: run it with the API stopped (the bump assumes nobody pushes meanwhile; it also takes
+a SHARE ROW EXCLUSIVE lock on user_sync_state). The CHECKs are added validated; on a very large
+foods table add them NOT VALID and VALIDATE CONSTRAINT later instead. Deploy the server before the
+client: an old client sends no share_requested, which the server reads as "keep" (new foods stay
+private).
+
+Downgrade is refused while private foods exist: the old enum has no 'private', and turning them
+into 'pending' or 'hidden' would hand them to moderators (hidden user foods with a request flag
+are shown to admins). Delete or publish the private foods first. share_requested is dropped.
 
 Revision ID: 0009
 Revises: 0008
@@ -68,6 +74,13 @@ WHERE s.user_id = m.created_by
 """
 
 
+LEFTOVER_PENDING = """
+UPDATE foods
+SET status = 'private', share_requested = false
+WHERE source = 'user' AND status = 'pending' AND NOT share_requested
+"""
+
+
 def upgrade() -> None:
     # A new enum value cannot be used in the transaction that adds it.
     with op.get_context().autocommit_block():
@@ -81,6 +94,7 @@ def upgrade() -> None:
         "UPDATE foods SET share_requested = true "
         "WHERE source = 'user' AND status IN ('approved', 'rejected', 'hidden')"
     )
+    op.execute("LOCK TABLE user_sync_state IN SHARE ROW EXCLUSIVE MODE")
     op.execute(
         BUMP_TEMPLATE.format(
             where="source = 'user' AND status = 'pending'",
@@ -88,6 +102,8 @@ def upgrade() -> None:
             extra="share_requested = false,",
         )
     )
+    # Rows the bump could not reach (no sync counter row): still never reviewed, so private.
+    op.execute(LEFTOVER_PENDING)
     for name, condition in CHECKS.items():
         op.create_check_constraint(op.f(name), "foods", condition)
     op.drop_index(QUEUE_INDEX, table_name="foods")
@@ -101,9 +117,16 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    if (
+        op.get_bind()
+        .execute(sa.text("SELECT EXISTS (SELECT 1 FROM foods WHERE status = 'private')"))
+        .scalar_one()
+    ):
+        raise RuntimeError(
+            "0009 cannot be downgraded while private foods exist: delete or publish them first"
+        )
     for name in CHECKS:
         op.drop_constraint(op.f(name), "foods", type_="check")
-    op.execute(BUMP_TEMPLATE.format(where="status = 'private'", target="hidden", extra=""))
     # Objects that mention the status column block the enum swap: drop and recreate them.
     op.drop_index(QUEUE_INDEX, table_name="foods")
     op.drop_constraint(op.f(PLAUSIBLE_CK), "foods", type_="check")

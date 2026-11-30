@@ -13,6 +13,7 @@ from tests.conftest import _alembic_config, alembic_downgrade, alembic_upgrade
 BEFORE = "0008"
 USER_A = "00000000-0000-7000-8000-00000000000a"
 USER_B = "00000000-0000-7000-8000-00000000000b"
+USER_C = "00000000-0000-7000-8000-00000000000c"  # no sync counter row
 LAST_SEQ_A = 7
 LAST_SEQ_B = 2
 
@@ -24,6 +25,7 @@ USER_FOODS = [
     ("04", USER_A, "rejected", 6),
     ("05", USER_A, "hidden", 7),
     ("06", USER_B, "pending", 2),
+    ("07", USER_C, "pending", 1),
 ]
 
 
@@ -45,6 +47,10 @@ async def _seed(engine: AsyncEngine) -> None:
                 text("INSERT INTO user_sync_state (user_id, last_seq) VALUES (:i, :s)"),
                 {"i": user_id, "s": last_seq},
             )
+        await conn.execute(
+            text("INSERT INTO users (id, email, password_hash) VALUES (:i, 'c@example.com', 'x')"),
+            {"i": USER_C},
+        )
         insert = (
             "INSERT INTO foods (id, name, kcal, protein, fat, carbs, source, status, created_by, "
             "created_at, updated_at, server_seq, last_op_id) VALUES (:id, 'f', 1, 0, 0, 0, "
@@ -95,6 +101,8 @@ async def test_policy_a_sequence_bump_and_round_trip(clean_db: str) -> None:
         assert foods["01"][:2] == ("private", False)
         assert foods["03"][:2] == ("private", False)
         assert foods["06"][:2] == ("private", False)
+        # A pending food of an author without a counter row: still never reviewed, so private.
+        assert foods["07"] == ("private", False, 1)
         assert foods["02"][:2] == ("approved", True)
         assert foods["04"][:2] == ("rejected", True)
         assert foods["05"][:2] == ("hidden", True)
@@ -103,7 +111,10 @@ async def test_policy_a_sequence_bump_and_round_trip(clean_db: str) -> None:
         assert (foods["01"][2], foods["03"][2]) == (LAST_SEQ_A + 1, LAST_SEQ_A + 2)
         assert foods["06"][2] == LAST_SEQ_B + 1
         assert (foods["02"][2], foods["04"][2], foods["05"][2]) == (2, 6, 7)  # untouched
-        assert await _last_seqs(engine) == {"a": LAST_SEQ_A + 2, "b": LAST_SEQ_B + 1}
+        assert await _last_seqs(engine) == {
+            "a": LAST_SEQ_A + 2,
+            "b": LAST_SEQ_B + 1,
+        }  # c has no counter
 
         # The CHECKs are in force and the queue index excludes private rows.
         async with engine.connect() as conn:
@@ -129,12 +140,12 @@ async def test_policy_a_sequence_bump_and_round_trip(clean_db: str) -> None:
         } <= names
         assert "'private'" in index
 
+        # Downgrade is refused while private foods exist (it would expose them to moderators).
+        with pytest.raises(RuntimeError):
+            await alembic_downgrade(BEFORE)
+        async with engine.begin() as conn:
+            await conn.execute(text("DELETE FROM foods WHERE status = 'private'"))
         await alembic_downgrade(BEFORE)
-        async with engine.connect() as conn:
-            rows = await conn.execute(text("SELECT right(id::text, 2), status::text FROM foods"))
-            after_down = {r[0]: r[1] for r in rows}
-        assert after_down["01"] == "hidden"  # lossy by design: never exposed to moderators
-        assert after_down["02"] == "approved"
         enum_values = await _enum_values(engine)
         assert enum_values == ["pending", "approved", "rejected", "hidden"]
         async with engine.connect() as conn:
@@ -147,7 +158,7 @@ async def test_policy_a_sequence_bump_and_round_trip(clean_db: str) -> None:
             assert column.scalar_one() == 0
 
         await alembic_upgrade()
-        assert (await _foods(engine))["01"][:2] == ("hidden", True)
+        assert (await _foods(engine))["02"][:2] == ("approved", True)
         assert await _enum_values(engine) == [
             "pending",
             "approved",

@@ -13,9 +13,44 @@
         "per100": {"kcal": 370.0, "protein": 13.0, "fat": 7.0, "carbs": 60.0, "fiber": 10.0, "sugar": 1.0, "salt": 0.01},
         "source": "admin",
         "status": "approved",
-        "share_requested": false,
         "created_at": 1764000000000,
         "updated_at": 1764000000000
+      }
+    },
+    {
+      "op_id": "019ab697-e810-7b10-8c10-a10000000018",
+      "entity": "food",
+      "entity_id": "019ab697-e801-7a10-8a10-5f0000000001",
+      "op_type": "upsert",
+      "payload": {
+        "id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "gtin": "4601234567893",
+        "name": "Овсянка",
+        "brand": "Мистраль",
+        "per100": {"kcal": 370.0, "protein": 13.0, "fat": 7.0, "carbs": 60.0, "fiber": 10.0, "sugar": 1.0, "salt": 0.01},
+        "source": "admin",
+        "status": "approved",
+        "share_requested": true,
+        "created_at": 1764000000000,
+        "updated_at": 1764000000001
+      }
+    },
+    {
+      "op_id": "019ab697-e810-7b10-8c10-a10000000019",
+      "entity": "food",
+      "entity_id": "019ab697-e801-7a10-8a10-5f0000000001",
+      "op_type": "upsert",
+      "payload": {
+        "id": "019ab697-e801-7a10-8a10-5f0000000001",
+        "gtin": "4601234567893",
+        "name": "Овсянка",
+        "brand": "Мистраль",
+        "per100": {"kcal": 370.0, "protein": 13.0, "fat": 7.0, "carbs": 60.0, "fiber": 10.0, "sugar": 1.0, "salt": 0.01},
+        "source": "admin",
+        "status": "approved",
+        "share_requested": false,
+        "created_at": 1764000000000,
+        "updated_at": 1764000000002
       }
     },
     {

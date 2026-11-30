@@ -221,6 +221,24 @@ async def test_admin_never_lists_private_foods(
     assert resp.status_code == 422
 
 
+async def test_admin_does_not_see_a_hidden_food_whose_author_withdrew_the_request(
+    capi: httpx.AsyncClient, catalog_app: FastAPI, alice_c: H, admin_c: H
+) -> None:
+    alice = await user_id_of(catalog_app, "alice@example.com")
+    shown = await insert_food(catalog_app, owner=alice, status=FoodStatus.HIDDEN, name="Скрытый")
+    withdrawn = await insert_food(
+        catalog_app, owner=alice, status=FoodStatus.HIDDEN, name="Отозванный"
+    )
+    async with catalog_app.state.engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE foods SET share_requested = true WHERE id = :i"), {"i": shown}
+        )
+    queue = (await capi.get("/v1/admin/foods", params={"status": "hidden"}, headers=admin_c)).json()
+    assert [i["id"] for i in queue["items"]] == [str(shown)]
+    assert (await capi.get(f"/v1/admin/foods/{shown}", headers=admin_c)).status_code == 200
+    assert (await capi.get(f"/v1/admin/foods/{withdrawn}", headers=admin_c)).status_code == 404
+
+
 async def test_admin_get_and_decisions_on_private_food_are_404(
     capi: httpx.AsyncClient, catalog_app: FastAPI, alice_c: H, admin_c: H
 ) -> None:

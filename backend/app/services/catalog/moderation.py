@@ -23,6 +23,7 @@ from app.core.text import strip_unsafe
 from app.models import Food, FoodSource, FoodStatus, LookupOutcome
 from app.models.recipe import MAX_NAME_LENGTH
 from app.services.catalog.store import record_lookup, to_ms
+from app.services.catalog.visibility import is_unseen_by_admin
 from app.services.sync.nutrients import violation
 from app.services.sync.seq import allocate_seq, lock_sync_state
 
@@ -68,7 +69,7 @@ async def _load(
         raise ModerationConflict
     # Private foods are invisible to admins (ADR-0013). Checked after the version: a food the
     # moderator reviewed and the author then withdrew has a newer `updated_at` (409, see above).
-    if food.status is FoodStatus.PRIVATE:
+    if is_unseen_by_admin(food):
         raise FoodNotFound
     return food
 
