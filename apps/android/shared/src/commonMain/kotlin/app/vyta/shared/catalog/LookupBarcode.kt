@@ -208,6 +208,20 @@ class LookupBarcode(
         job.start()
     }
 
+    private suspend fun refresh(
+        answer: GtinAnswer.Found,
+        cached: Food,
+        owner: String?,
+    ) {
+        if (answer.food.owned) {
+            requestPull() // an own food comes by sync, never through the cache
+            return
+        }
+        // The code now belongs to another food: the old copy must not keep answering for it.
+        if (answer.food.id != cached.id) catalog.retire(cached.id)
+        catalog.cache(answer.food, answer.etag, owner)
+    }
+
     private suspend fun revalidate(gtin14: String, cached: Food) {
         val owner = guard.ownerUserId()
         when (val response = api.byGtin(gtin14, cached.catalogEtag)) {
@@ -218,9 +232,7 @@ class LookupBarcode(
                     }
 
                     is GtinAnswer.Found -> {
-                        // The code now belongs to another food: the old copy must not keep answering for it.
-                        if (answer.food.id != cached.id) catalog.retire(cached.id)
-                        catalog.cache(answer.food, answer.etag, owner)
+                        refresh(answer, cached, owner)
                     }
 
                     // The catalog no longer has it (withdrawn or hidden): the copy goes, or stays only for the

@@ -69,8 +69,9 @@ class ResolvePendingLookups(
             }
 
             RemoteLookup.OwnFoodNotSynced -> {
-                // The pull was asked for; no attempt is counted, and the code is looked at again later.
-                pending.postpone(row.gtin14, BASE_REST_MILLIS)
+                // The pull was asked for. The normal backoff (and the attempt limit) applies, so a food that never
+                // arrives cannot make the queue ask the catalog every minute for a week.
+                pending.failed(row.gtin14, null)
                 Step()
             }
 
@@ -191,7 +192,13 @@ class CatalogBackground(
     fun start(online: Flow<Boolean>, signedIn: Flow<Boolean>): Job =
         scope.launch {
             launch { runSafely { prune() } }
-            launch { signedIn.distinctUntilChanged().filter { !it }.collect { onSignedOut() } }
+            launch {
+                signedIn.distinctUntilChanged().filter { !it }.collect {
+                    // The next account must not inherit this one's pause.
+                    pausedUntil = 0L
+                    onSignedOut()
+                }
+            }
             combine(
                 online.distinctUntilChanged(),
                 signedIn.distinctUntilChanged(),

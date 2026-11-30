@@ -263,7 +263,7 @@ class CatalogReviewFixesTest : DbTest() {
     // ---- L5: an own food scanned before sync asks for a pull and counts no attempt ----
 
     @Test
-    fun anOwnFoodNotSyncedYetAsksForAPullAndCountsNoAttempt() =
+    fun anOwnFoodNotSyncedYetAsksForAPullAndFollowsTheNormalBackoff() =
         runTest {
             var pulls = 0
             val lookup = LookupBarcode(catalog, api, pending, env.clock, this, env.guard, requestPull = { pulls++ })
@@ -275,12 +275,14 @@ class CatalogReviewFixesTest : DbTest() {
             ResolvePendingLookups(pending, lookup, catalog)()
 
             assertEquals(2, pulls)
-            assertEquals(
-                listOf(0),
-                env.database.pendingLookupQueries.selectAllPendingLookups().executeAsList().map {
-                    it.attempts.toInt()
-                },
-            )
+            // The normal backoff applies: one attempt counted and the next try a minute later (ten at most).
+            val row =
+                env.database.pendingLookupQueries
+                    .selectAllPendingLookups()
+                    .executeAsList()
+                    .single()
+            assertEquals(1, row.attempts.toInt())
+            assertEquals(env.clock.nowMillis() + PendingLookupPolicy.BASE_DELAY_MILLIS, row.next_attempt_at)
         }
 
     // ---- L8: a code that now belongs to another food retires the old copy ----

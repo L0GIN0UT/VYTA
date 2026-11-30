@@ -10,6 +10,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -238,5 +239,44 @@ class CatalogBackgroundTest : DbTest() {
             api.gtinAnswers += CatalogResult.Success(GtinAnswer.NotFound)
             pass(20_000)
             assertEquals(0L, pending.count()) // the loop looked again after the failed read
+        }
+
+    @Test
+    fun theNextAccountDoesNotInheritThePauseOfTheLastOne() =
+        runTest {
+            online.value = true
+            val (_, loop) = background()
+            pending.defer(CODE, null)
+            loop.nudge()
+            api.gtinAnswers += CatalogResult.Failure(CatalogError.RateLimited(3_600))
+            runCurrent()
+            assertEquals(1, api.gtinCalls.size) // now resting for an hour
+
+            signedIn.value = false
+            runCurrent()
+            signedIn.value = true
+            runCurrent()
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.NotFound)
+            pending.resolved(CODE) // the sign-out wipe emptied the queue; the new account scans the code afresh
+            pending.defer(CODE, null)
+            loop.nudge()
+            pass(2_000)
+
+            assertEquals(2, api.gtinCalls.size) // asked at once, no hour of waiting
+        }
+
+    @Test
+    fun anOwnFoodFoundWhileRevalidatingAsksForAPullInsteadOfCachingIt() =
+        runTest {
+            var pulls = 0
+            val lookup = LookupBarcode(catalog, api, pending, env.clock, this, env.guard, requestPull = { pulls++ })
+            catalog.store(yogurt(), "W/\"1\"")
+            env.clock.millis += 61_000
+            api.gtinAnswers += CatalogResult.Success(GtinAnswer.Found(yogurt().copy(owned = true), "W/\"2\""))
+
+            lookup(CODE)
+            advanceUntilIdle()
+
+            assertEquals(1, pulls)
         }
 }
