@@ -1,5 +1,6 @@
 """Sync of the profile (singleton) and goal plans (keyed by valid_from)."""
 
+import datetime as dt
 from typing import Any
 
 import httpx
@@ -254,8 +255,6 @@ async def test_goal_plan_caps_are_inclusive(
 async def test_dates_a_little_ahead_are_accepted_and_far_ones_are_not(
     api: httpx.AsyncClient, alice_h: Headers
 ) -> None:
-    import datetime as dt
-
     today = dt.datetime.now(dt.UTC).date()
     near = (today + dt.timedelta(days=1)).isoformat()
     far = (today + dt.timedelta(days=4)).isoformat()

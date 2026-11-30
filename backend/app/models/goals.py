@@ -39,7 +39,8 @@ MAX_BMR_KCAL = 5000.0
 # The adaptive TDEE is capped at 2.5 x BMR (docs/product-spec.md 3.1): 2.5 x 4352.5 = 10881.25.
 MAX_TDEE_KCAL = 12000.0
 MIN_KCAL_TARGET = 1000
-# TDEE cap plus the largest daily surplus of a gain plan: 12000 + 1.0 kg/week * 7700 / 7 = 13100.
+# TDEE cap plus the largest daily surplus of a gain plan: 12000 + 1.0 kg/week * 7700 / 7 = 13100,
+# rounded up to 13500 (3 % headroom for target rounding and a faster pace in a later version).
 MAX_KCAL_TARGET = 13500
 MAX_MACRO_G = 2000
 # Plausibility window of calendar dates (a plan day, the day an age was recorded). The lower bound
