@@ -69,6 +69,7 @@ class PreviewScreenshotTest(
                 } else {
                     null
                 },
+                if (info.heightDp > 0) "h${info.heightDp}dp" else null,
                 if (night) "night" else "notnight",
             )
         RuntimeEnvironment.setQualifiers("+" + qualifiers.joinToString("-"))

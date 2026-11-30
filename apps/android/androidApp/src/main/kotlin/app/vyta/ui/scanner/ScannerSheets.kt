@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +47,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.catalog.DeferReason
@@ -76,6 +79,11 @@ private val ChipIconSize = 18.dp
 private val ProgressHeight = 6.dp
 private const val NAME_MAX_LINES = 3
 private const val FOUND_SHEET_MAX_SHARE = 0.65f
+private const val FOUND_SHEET_ROOMY_SHARE = 0.9f
+private const val SHORT_SCREEN_DP = 640
+private const val LARGE_TEXT = 1.5f
+private val FOUND_HEADER = 112.dp
+private val FOUND_MIN_BODY = 280.dp
 private const val LOOKING_MILLIS = 900
 private const val LOOKING_BLOCK = 0.4f
 private const val SECONDS_PER_MINUTE = 60
@@ -183,6 +191,8 @@ private fun DeferredSheet(sheet: ScannerSheet.Deferred, onEvent: (ScannerEvent) 
             DeferReason.RETRY_SOON -> R.string.scanner_deferred_soon_title to R.string.scanner_deferred_soon_body
             DeferReason.OWN_FOOD -> R.string.scanner_deferred_own_title to R.string.scanner_deferred_own_body
         }
+    // The product already exists (it is the user's own): typing it in again would only make a duplicate.
+    val canTypeIn = sheet.reason != DeferReason.OWN_FOOD
     MessageSheet(
         tag = ScannerTags.SHEET_DEFERRED,
         icon = R.drawable.ic_ph_cloud_arrow_up,
@@ -191,7 +201,7 @@ private fun DeferredSheet(sheet: ScannerSheet.Deferred, onEvent: (ScannerEvent) 
         code = sheet.code,
         body = stringResource(body),
         primary = scanNext(onEvent, ScannerTags.SHEET_PRIMARY),
-        secondary = enterManually(onEvent, ScannerTags.SHEET_SECONDARY),
+        secondary = if (canTypeIn) enterManually(onEvent, ScannerTags.SHEET_SECONDARY) else null,
     )
 }
 
@@ -402,8 +412,21 @@ private fun IconTile(
             TileStyle.Dashed, TileStyle.Neutral -> colors.sec
             TileStyle.Error -> colors.error
         }
+    val edge =
+        if (style == TileStyle.Neutral ||
+            style == TileStyle.Error
+        ) {
+            Modifier.border(1.dp, colors.dockLine, VytaShapes.Button)
+        } else {
+            Modifier
+        }
     Box(
-        modifier = Modifier.size(TileSize).clip(VytaShapes.Button).then(look),
+        modifier =
+            Modifier
+                .size(TileSize)
+                .clip(VytaShapes.Button)
+                .then(look)
+                .then(edge),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(TileIconSize))
@@ -431,8 +454,8 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
     val colors = VytaTheme.colors
     val card = sheet.card
     val onCard: (ProductCardEvent) -> Unit = { onEvent(ScannerEvent.Card(it)) }
-    // At most ~65 % of the screen, so the camera stays visible behind; the amount and meal scroll, the button stays.
-    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FOUND_SHEET_MAX_SHARE
+    val maxHeight = foundSheetMaxHeight()
+    val scroll = rememberScrollState()
     Column(
         modifier =
             Modifier
@@ -443,7 +466,7 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
         Column(
-            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         ) {
             FlowRow(
@@ -473,8 +496,23 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
                 Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium, color = colors.error)
             }
         }
+        // A hairline above the pinned button tells that more of the sheet is hidden behind it.
+        if (scroll.canScrollForward) HorizontalDivider(color = colors.dockLine)
         FoundActions(card, onEvent)
     }
+}
+
+/**
+ * The found sheet takes at most about 65 % of the screen, so the camera stays visible, but never less than its header
+ * plus room for the amount; on a short screen or at large text it may take 90 %.
+ */
+@Composable
+private fun foundSheetMaxHeight(): Dp {
+    val screen = LocalConfiguration.current.screenHeightDp.dp
+    val roomy =
+        LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP || LocalDensity.current.fontScale >= LARGE_TEXT
+    val share = if (roomy) FOUND_SHEET_ROOMY_SHARE else FOUND_SHEET_MAX_SHARE
+    return maxOf(screen * share, FOUND_HEADER + FOUND_MIN_BODY)
 }
 
 @Composable

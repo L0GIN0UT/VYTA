@@ -53,8 +53,8 @@ class PreferencesSettingsStore(
         dataStore.edit { it[detailedKey] = enabled }
     }
 
-    override suspend fun setCameraDeniedWithoutRationale(asked: Boolean) {
-        dataStore.edit { it[cameraDeniedKey] = asked }
+    override suspend fun setCameraDeniedWithoutRationale(deniedWithoutRationale: Boolean) {
+        dataStore.edit { it[cameraDeniedKey] = deniedWithoutRationale }
     }
 }
 

@@ -107,8 +107,9 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
             }
 
             is ScannerEffect.OpenManualFood -> {
-                leftForForm = true
-                navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)
+                // Only a form that really opened takes the sheet down on return; an ignored call leaves it as is.
+                val opened = navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)
+                if (opened) leftForForm = true
             }
         }
     }

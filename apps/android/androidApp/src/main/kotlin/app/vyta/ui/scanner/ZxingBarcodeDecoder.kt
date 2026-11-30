@@ -1,5 +1,6 @@
 package app.vyta.ui.scanner
 
+import android.util.Log
 import androidx.camera.core.ImageProxy
 import app.vyta.shared.barcode.Symbology
 import app.vyta.shared.scanner.BarcodeDecoder
@@ -28,8 +29,10 @@ class ZxingBarcodeDecoder : BarcodeDecoder<ImageProxy> {
         )
 
     override fun decode(frame: ImageProxy): List<DecodedBarcode> =
-        reader.read(frame).mapNotNull { result ->
-            result.text?.let { DecodedBarcode(it, result.format.toSymbology()) }
+        guardedDecode(::logDecodeFailure) {
+            reader.read(frame).mapNotNull { result ->
+                result.text?.let { DecodedBarcode(it, result.format.toSymbology()) }
+            }
         }
 
     private fun Format.toSymbology(): Symbology =
@@ -44,7 +47,12 @@ class ZxingBarcodeDecoder : BarcodeDecoder<ImageProxy> {
             else -> Symbology.OTHER
         }
 
+    private fun logDecodeFailure(errorClass: String) {
+        Log.w(TAG, "decode failed: $errorClass")
+    }
+
     private companion object {
+        const val TAG = "ZxingBarcodeDecoder"
         val SUPPORTED_FORMATS =
             setOf(
                 Format.EAN_13,
@@ -60,3 +68,22 @@ class ZxingBarcodeDecoder : BarcodeDecoder<ImageProxy> {
         const val MAX_SYMBOLS = 4
     }
 }
+
+/**
+ * Runs a decode and returns nothing when the native reader fails (it signals a bad frame or a broken state with an
+ * unchecked exception): an exception on the analysis thread would end the app, and the next frame is a fresh chance.
+ * Only the class name of the failure is reported; the message could carry what was read.
+ */
+internal inline fun guardedDecode(report: (String) -> Unit, decode: () -> List<DecodedBarcode>): List<DecodedBarcode> =
+    try {
+        decode()
+    } catch (e: IllegalStateException) {
+        report(e::class.java.simpleName)
+        emptyList()
+    } catch (e: IllegalArgumentException) {
+        report(e::class.java.simpleName)
+        emptyList()
+    } catch (e: UnsatisfiedLinkError) {
+        report(e::class.java.simpleName)
+        emptyList()
+    }

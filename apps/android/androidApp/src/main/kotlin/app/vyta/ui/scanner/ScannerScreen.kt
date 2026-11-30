@@ -94,6 +94,9 @@ class ScannerActions(
 
 private const val LARGE_TEXT_SCALE = 1.5f
 private const val HINT_SCRIM_ALPHA = 0.80f
+
+/** The gradient is at full strength from here down, so the subtitle sits on at least 80 % black. */
+private const val HINT_RAMP_END = 0.25f
 private const val CORNER_TINT_MILLIS = 200
 private const val CHROME_ALPHA = 0.16f
 
@@ -228,7 +231,15 @@ private fun CameraLayer(
                 )
                 // The hint sits on what the camera sees: a gradient to 80 % black keeps it readable on bright shelves.
                 val darken = MaterialTheme.colorScheme.scrim.copy(alpha = HINT_SCRIM_ALPHA)
-                Column(Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, darken)))) {
+                Column(
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            HINT_RAMP_END to darken,
+                            1f to darken,
+                        ),
+                    ),
+                ) {
                     Hint()
                     ManualButton { onEvent(ScannerEvent.OpenManualCode) }
                     Box(Modifier.height(VytaSpacing.L))

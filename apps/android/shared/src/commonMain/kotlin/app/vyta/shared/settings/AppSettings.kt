@@ -13,8 +13,9 @@ data class AppSettings(
     /** Show fibre, sugar and salt next to the macros everywhere, not only on the product card. */
     val alwaysShowDetailedNutrients: Boolean = false,
     /**
-     * The system camera dialog was shown at least once. Android reports "never asked" and "refused for good" the
-     * same way, so the scanner needs this to know when only the app settings can help.
+     * The last camera request ended refused with no rationale (set from the permission result, cleared on a grant).
+     * Android reports "never asked", "refused for good" and a dismissed dialog the same way, so the scanner only
+     * trusts it once more before sending the user to the app settings.
      */
     val cameraDeniedWithoutRationale: Boolean = false,
 )
@@ -26,7 +27,7 @@ interface SettingsStore {
 
     suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean)
 
-    suspend fun setCameraDeniedWithoutRationale(asked: Boolean)
+    suspend fun setCameraDeniedWithoutRationale(deniedWithoutRationale: Boolean)
 }
 
 /** Non-persistent store for tests and previews. */
@@ -41,6 +42,6 @@ class InMemorySettingsStore(
     override suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean) =
         state.update { it.copy(alwaysShowDetailedNutrients = enabled) }
 
-    override suspend fun setCameraDeniedWithoutRationale(asked: Boolean) =
-        state.update { it.copy(cameraDeniedWithoutRationale = asked) }
+    override suspend fun setCameraDeniedWithoutRationale(deniedWithoutRationale: Boolean) =
+        state.update { it.copy(cameraDeniedWithoutRationale = deniedWithoutRationale) }
 }

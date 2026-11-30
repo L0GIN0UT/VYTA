@@ -166,6 +166,30 @@ class BarcodeAnalyzerTest {
     }
 
     @Test
+    fun theGuardTurnsAReaderFailureIntoNoCodesAndReportsOnlyTheClassName() {
+        val reported = mutableListOf<String>()
+
+        val codes = guardedDecode(reported::add) { throw IllegalStateException("4006381333931 could not be read") }
+
+        assertTrue(codes.isEmpty())
+        assertEquals(listOf("IllegalStateException"), reported)
+    }
+
+    @Test
+    fun aGuardedDecoderNeverEndsTheAnalysisThread() {
+        val failing = BarcodeDecoder<ImageProxy> { guardedDecode({}) { throw IllegalArgumentException("bad frame") } }
+        val analyzer =
+            BarcodeAnalyzer(ScanFrameProcessor(failing), geometry, { outcomes += it }, { it() }, now = { 0L })
+                .also { it.setEnabled(true) }
+        val image = FakeImage()
+
+        analyzer.analyze(image)
+
+        assertEquals(1, image.closed)
+        assertTrue(outcomes.isEmpty())
+    }
+
+    @Test
     fun theFrameIsCroppedToTheViewfinderBeforeDecoding() {
         geometry.set(ViewfinderGeometry(PixelRect(160, 90, 480, 270), viewWidth = 640, viewHeight = 360))
         val analyzer = analyzer(ScriptedDecoder(mutableListOf())).also { it.setEnabled(true) }

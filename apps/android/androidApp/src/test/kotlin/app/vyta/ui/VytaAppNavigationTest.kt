@@ -18,6 +18,7 @@ import app.vyta.R
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.app.AppDestination
+import app.vyta.shared.presentation.food.ManualFoodPrefill
 import app.vyta.shared.sync.SyncLogger
 import app.vyta.ui.diary.DiaryTags
 import app.vyta.ui.food.FoodTags
@@ -217,6 +218,20 @@ class VytaAppNavigationTest {
 
         assertTagShown(FoodTags.SEARCH_FIELD)
         assertNotShown(R.string.coming_soon_photo)
+    }
+
+    @Test
+    fun aDraftFormOpensOnceAndAnIgnoredSecondCallSaysSo() {
+        start(AppDestination.Main)
+        val results = mutableListOf<Boolean>()
+
+        compose.runOnIdle {
+            val draft = ManualFoodPrefill(gtin = "4006381333931")
+            results += navigator.openManualFood(date, "lunch", draft, review = false)
+            results += navigator.openManualFood(date, "lunch", draft, review = false)
+        }
+
+        assertEquals(listOf(true, false), results)
     }
 
     @Test

@@ -58,28 +58,40 @@ class VytaNavigator(
         foodId: String? = null,
     ) = go(ManualFoodRoute(date.toString(), slotKey, prefillName, foodId))
 
-    /** The manual form started from a scanner draft ([review]: its values are unconfirmed). */
+    /**
+     * The manual form started from a scanner draft ([review]: its values are unconfirmed). Returns whether the form
+     * was opened: a call while the screen is not resumed is ignored, like every other one.
+     */
     fun openManualFood(
         date: LocalDate,
         slotKey: String,
         prefill: ManualFoodPrefill,
         review: Boolean,
-    ) = go(
-        ManualFoodRoute(
-            date = date.toString(),
-            slotKey = slotKey,
-            prefillName = prefill.name.ifEmpty { null },
-            prefillBrand = prefill.brand.ifEmpty { null },
-            prefillGtin = prefill.gtin.ifEmpty { null },
-            prefillKcal = prefill.kcal.ifEmpty { null },
-            prefillProtein = prefill.protein.ifEmpty { null },
-            prefillFat = prefill.fat.ifEmpty { null },
-            prefillCarbs = prefill.carbs.ifEmpty { null },
-            prefillFiber = prefill.fiber.ifEmpty { null },
-            prefillSugar = prefill.sugar.ifEmpty { null },
-            prefillSalt = prefill.salt.ifEmpty { null },
-            review = review,
-        ),
+    ): Boolean {
+        if (!isResumed) return false
+        controller.navigate(draftRoute(date, slotKey, prefill, review))
+        return true
+    }
+
+    private fun draftRoute(
+        date: LocalDate,
+        slotKey: String,
+        prefill: ManualFoodPrefill,
+        review: Boolean,
+    ) = ManualFoodRoute(
+        date = date.toString(),
+        slotKey = slotKey,
+        prefillName = prefill.name.ifEmpty { null },
+        prefillBrand = prefill.brand.ifEmpty { null },
+        prefillGtin = prefill.gtin.ifEmpty { null },
+        prefillKcal = prefill.kcal.ifEmpty { null },
+        prefillProtein = prefill.protein.ifEmpty { null },
+        prefillFat = prefill.fat.ifEmpty { null },
+        prefillCarbs = prefill.carbs.ifEmpty { null },
+        prefillFiber = prefill.fiber.ifEmpty { null },
+        prefillSugar = prefill.sugar.ifEmpty { null },
+        prefillSalt = prefill.salt.ifEmpty { null },
+        review = review,
     )
 
     /** The camera scanner for [date]; [slotKey] is the meal the user came from (null: by the time of day). */

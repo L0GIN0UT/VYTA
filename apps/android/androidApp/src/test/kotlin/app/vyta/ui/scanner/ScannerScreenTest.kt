@@ -249,6 +249,17 @@ class ScannerScreenTest {
     }
 
     @Test
+    fun anOwnFoodNotYetSyncedOnlyOffersScanningOn() {
+        show(granted(ScannerSheet.Deferred("4607098765437", DeferReason.OWN_FOOD)))
+        assertShown(ScannerTags.SHEET_DEFERRED)
+        assertAbsent(ScannerTags.SHEET_SECONDARY)
+
+        tapInSheet(ScannerTags.SHEET_PRIMARY)
+
+        assertEquals(listOf<ScannerEvent>(ScannerEvent.DismissSheet), events)
+    }
+
+    @Test
     fun aCodeThatIsNoProductScansAgainOrTypesTheCode() {
         show(granted(ScannerSheet.NotAProduct))
         assertShown(ScannerTags.SHEET_NOT_PRODUCT)

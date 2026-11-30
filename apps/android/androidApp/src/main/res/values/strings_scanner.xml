@@ -37,8 +37,8 @@
   <string name="scanner_deferred_title">Найдём, когда появится сеть</string>
   <string name="scanner_deferred_soon_title">Скоро найдём</string>
   <string name="scanner_deferred_soon_body">Код сохранён. Проверим его через минуту и покажем результат в «Недавних».</string>
-  <string name="scanner_deferred_own_title">Это ваш продукт — подгружаем его с других устройств</string>
-  <string name="scanner_deferred_own_body">Код сохранён. Продукт появится в «Недавних», как только данные загрузятся.</string>
+  <string name="scanner_deferred_own_title">Это ваш продукт</string>
+  <string name="scanner_deferred_own_body">Подгружаем его с других устройств — он появится в «Недавних», как только загрузится.</string>
   <string name="scanner_deferred_body">Код сохранён. Проверим его, когда появится связь, и покажем результат в «Недавних».</string>
 
   <!-- Not a product -->
