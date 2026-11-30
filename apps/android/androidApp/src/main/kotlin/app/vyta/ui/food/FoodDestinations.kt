@@ -77,7 +77,9 @@ private fun ProductCardDestination(entry: NavBackStackEntry, navigator: VytaNavi
             }
 
             // The share status is shown by the card itself; the offline reminder comes with the sharing screens.
-            is ProductCardEffect.SharingChanged -> Unit
+            is ProductCardEffect.SharingChanged -> {
+                Unit
+            }
         }
     }
     ProductCardScreen(state = state, onEvent = viewModel::onEvent, onBack = navigator::back)
