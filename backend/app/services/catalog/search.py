@@ -16,7 +16,7 @@ from sqlalchemy import ColumnElement, case, func, literal, literal_column, or_, 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import InvalidCursor
-from app.models import Food
+from app.models import Food, FoodSource
 from app.services.catalog.visibility import visible_to
 
 # Shared with the generated column foods.search_text: lower-case, e-diaeresis folded to e.
@@ -26,6 +26,9 @@ YO, YE = "ё", "е"
 WORD_SIMILARITY_THRESHOLD = 0.35
 # The user's own foods come first among equals: a boost of half the maximum similarity.
 OWN_BOOST = 0.5
+# Curated generic foods ("Гречка отварная") rank above store products ("Гречка Бренд ядрица") for a
+# generic query, but below the user's own foods and any clearly better text match (ADR-0014).
+REFERENCE_BOOST = 0.3
 SEARCH_MAX_TOTAL = 200
 CURSOR_VERSION = 1
 _RUSSIAN: ColumnElement[str] = literal_column("'russian'::regconfig")
@@ -75,7 +78,8 @@ async def search_foods(
     tsquery = func.plainto_tsquery(_RUSSIAN, query)
     similarity = func.word_similarity(literal(query), Food.search_text)
     own_boost = case((Food.created_by == user_id, OWN_BOOST), else_=0.0)
-    score = func.ts_rank(Food.search_vector, tsquery) + similarity + own_boost
+    reference_boost = case((Food.source == FoodSource.REFERENCE, REFERENCE_BOOST), else_=0.0)
+    score = func.ts_rank(Food.search_vector, tsquery) + similarity + own_boost + reference_boost
     await session.execute(
         text("SELECT set_config('pg_trgm.word_similarity_threshold', :t, true)"),
         {"t": str(WORD_SIMILARITY_THRESHOLD)},

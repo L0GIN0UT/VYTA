@@ -61,7 +61,7 @@ class FoodDto(BaseModel):
     name: str
     brand: str | None
     per100: Per100
-    source: Literal["off", "user", "admin"]
+    source: Literal["off", "user", "admin", "reference"]
     status: Literal["private", "pending", "approved", "rejected", "hidden"]
     owned: bool
     created_at: int
