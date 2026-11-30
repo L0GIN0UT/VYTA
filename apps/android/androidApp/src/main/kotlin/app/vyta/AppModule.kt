@@ -29,4 +29,5 @@ val scannerModule =
 
 /** Every production module, in override order; the single source for the app and the graph test. */
 fun appModules(): List<Module> =
-    listOf(sharedModule, androidSharedModule, authModule, syncModule, catalogModule, appModule, scannerModule) + presentationModules()
+    listOf(sharedModule, androidSharedModule, authModule, syncModule, catalogModule, appModule, scannerModule) +
+        presentationModules()

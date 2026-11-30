@@ -134,7 +134,11 @@ internal fun buildPortionCard(
  * The meal a portion is logged into: the wanted one, or the one that fits the time of day when none was chosen or
  * it is hidden or removed, so the row always has a choice.
  */
-internal fun effectiveSlot(wanted: String?, slots: List<MealSlot>, clock: AppClock): String {
+internal fun effectiveSlot(
+    wanted: String?,
+    slots: List<MealSlot>,
+    clock: AppClock,
+): String {
     val keys = slots.map { it.key }
     val byTime = DefaultMealSlot.forMinuteOfDay(clock.minuteOfDay())
     return listOfNotNull(wanted, byTime).firstOrNull { it in keys } ?: keys.firstOrNull() ?: wanted ?: byTime

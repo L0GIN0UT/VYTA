@@ -92,7 +92,8 @@ class ScanFrameProcessor<in F>(
         }
         // The fingerprint stays in memory only for the next frame; it is a hash, not the text.
         val fingerprint = junk.text.hashCode()
-        val repeated = previous != null && previous.fingerprint == fingerprint && now - previous.at <= JUNK_WINDOW_MILLIS
+        val repeated =
+            previous != null && previous.fingerprint == fingerprint && now - previous.at <= JUNK_WINDOW_MILLIS
         pending = Sighting(fingerprint, now)
         return if (repeated) ScanOutcome.NotAProduct(null) else null
     }

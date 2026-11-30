@@ -40,6 +40,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** What the camera needs to know from the screen; the host reports back through the callbacks. */
+@Suppress("LongParameterList") // one flat description of what the screen wants from the camera
 class CameraSession(
     /** Codes are read only while this is true (a sheet or another screen on top: false). */
     val analyzing: Boolean,

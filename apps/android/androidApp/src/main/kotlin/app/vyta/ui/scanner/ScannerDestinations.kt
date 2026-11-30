@@ -72,16 +72,22 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
     BackHandler(enabled = state.manual != null) { onEvent(ScannerEvent.CloseManualCode) }
     CollectEffects(viewModel.effects) { effect ->
         when (effect) {
-            ScannerEffect.ScanSucceeded -> view.scanSuccessHaptic()
+            ScannerEffect.ScanSucceeded -> {
+                view.scanSuccessHaptic()
+            }
 
             ScannerEffect.Logged -> {
                 view.confirmHaptic()
                 navigator.backToDiary()
             }
 
-            is ScannerEffect.OpenCard -> navigator.openProduct(effect.foodId, date, effect.slotKey)
+            is ScannerEffect.OpenCard -> {
+                navigator.openProduct(effect.foodId, date, effect.slotKey)
+            }
 
-            is ScannerEffect.OpenManualFood -> navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)
+            is ScannerEffect.OpenManualFood -> {
+                navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)
+            }
         }
     }
     val session =
@@ -125,7 +131,9 @@ private fun rememberCameraPermission(access: CameraAccess, onEvent: (ScannerEven
     val context = LocalContext.current
     val activity = context.findActivity()
     val latest = rememberUpdatedState(onEvent)
-    fun rationale() = activity?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } == true
+
+    fun rationale() =
+        activity?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } == true
     val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             latest.value(ScannerEvent.PermissionResult(granted, rationale()))
@@ -148,7 +156,8 @@ private fun rememberCameraPermission(access: CameraAccess, onEvent: (ScannerEven
 private fun Context.cameraStatus(shouldShowRationale: Boolean): ScannerEvent.CameraStatus =
     ScannerEvent.CameraStatus(
         hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
-        granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+        granted =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
         shouldShowRationale = shouldShowRationale,
     )
 

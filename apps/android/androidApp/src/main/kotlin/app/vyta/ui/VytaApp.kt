@@ -51,12 +51,12 @@ import app.vyta.ui.nav.VytaBottomBar
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.nav.WelcomeRoute
 import app.vyta.ui.nav.comingSoonDestination
-import app.vyta.ui.scanner.scannerDestinations
 import app.vyta.ui.onboarding.onboardingDestinations
 import app.vyta.ui.profile.profileDestinations
 import app.vyta.ui.progress.progressDestinations
 import app.vyta.ui.restoring.RestoringDataScreen
 import app.vyta.ui.restoring.toMode
+import app.vyta.ui.scanner.scannerDestinations
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.coroutines.flow.Flow
 

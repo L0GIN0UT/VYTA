@@ -47,7 +47,12 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScannerViewModelTest : DbTest() {
-    private val messages = UserMessages(object : SyncLogger { override fun warn(message: String) = Unit })
+    private val messages =
+        UserMessages(
+            object : SyncLogger {
+                override fun warn(message: String) = Unit
+            },
+        )
     private val settings = InMemorySettingsStore()
     private val online = MutableStateFlow(true)
     private val lookups = mutableListOf<String>()
@@ -66,7 +71,10 @@ class ScannerViewModelTest : DbTest() {
             ScannerViewModel(
                 ScannerArgs(DAY, slot),
                 env.clock,
-                { code -> lookups += code; answer(code) },
+                { code ->
+                    lookups += code
+                    answer(code)
+                },
                 LoadCardItem(env.foods, env.recipes, env.computeRecipePer100),
                 ObserveFavoriteIds(env.foods),
                 ObserveLoggableSlots(env.slots),
@@ -284,7 +292,14 @@ class ScannerViewModelTest : DbTest() {
             vm.effects.test {
                 skipItems(1) // the haptic of the read
                 vm.onEvent(ScannerEvent.EnterFoodManually)
-                assertEquals(ScannerEffect.OpenManualFood(ManualFoodPrefill(gtin = "4006381333931"), review = false, slotKey = MealSlotKeys.LUNCH), awaitItem())
+                assertEquals(
+                    ScannerEffect.OpenManualFood(
+                        ManualFoodPrefill(gtin = "4006381333931"),
+                        review = false,
+                        slotKey = MealSlotKeys.LUNCH,
+                    ),
+                    awaitItem(),
+                )
             }
             assertEquals(ScannerSheet.None, vm.sheet, "coming back the scanner is ready for the next code")
         }
@@ -292,7 +307,11 @@ class ScannerViewModelTest : DbTest() {
     @Test
     fun needsReviewPrefillsTheFormAndAsksForAReview() =
         runTest {
-            val draft = NeedsReviewDto("04006381333931", PrefillDto("Хлебцы", "Лавка ржи", PrefillPer100Dto(kcal = 310.0, protein = 11.5)))
+            val draft =
+                NeedsReviewDto(
+                    "04006381333931",
+                    PrefillDto("Хлебцы", "Лавка ржи", PrefillPer100Dto(kcal = 310.0, protein = 11.5)),
+                )
             answer = { BarcodeLookup.NeedsReview(draft) }
             val vm = viewModel()
             vm.onEvent(ScannerEvent.Scanned(product))
@@ -412,7 +431,11 @@ class ScannerViewModelTest : DbTest() {
             vm.onEvent(ScannerEvent.ManualCodeChanged("4006 3813-33932"))
 
             assertEquals(ManualCodeState("4006381333932", ManualCodeError.CHECKSUM), vm.state.value.manual)
-            assertEquals(false, vm.state.value.manual?.canSubmit)
+            assertEquals(
+                false,
+                vm.state.value.manual
+                    ?.canSubmit,
+            )
         }
 
     @Test
@@ -421,14 +444,26 @@ class ScannerViewModelTest : DbTest() {
             val vm = viewModel()
             vm.onEvent(ScannerEvent.OpenManualCode)
             vm.onEvent(ScannerEvent.ManualCodeChanged("46070987654"))
-            assertEquals(null, vm.state.value.manual?.error)
+            assertEquals(
+                null,
+                vm.state.value.manual
+                    ?.error,
+            )
 
             advanceTimeBy(1_100)
-            assertEquals(ManualCodeError.LENGTH, vm.state.value.manual?.error)
+            assertEquals(
+                ManualCodeError.LENGTH,
+                vm.state.value.manual
+                    ?.error,
+            )
 
             // Typing on clears it and restarts the wait.
             vm.onEvent(ScannerEvent.ManualCodeChanged("4607098"))
-            assertEquals(null, vm.state.value.manual?.error)
+            assertEquals(
+                null,
+                vm.state.value.manual
+                    ?.error,
+            )
         }
 
     @Test

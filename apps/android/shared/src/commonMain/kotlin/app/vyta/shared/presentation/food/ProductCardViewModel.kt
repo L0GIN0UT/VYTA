@@ -275,32 +275,54 @@ class ProductCardViewModel(
 
     fun onEvent(event: ProductCardEvent) {
         when (event) {
-            is ProductCardEvent.Step -> changeAmount { item, current -> current.stepped(item, event.direction) }
+            is ProductCardEvent.Step -> {
+                changeAmount { item, current -> current.stepped(item, event.direction) }
+            }
 
-            is ProductCardEvent.QuantityChanged -> changeAmount { item, current -> current.typed(item, event.value) }
+            is ProductCardEvent.QuantityChanged -> {
+                changeAmount { item, current -> current.typed(item, event.value) }
+            }
 
-            is ProductCardEvent.UnitSelected -> input.update { it.copy(portion = it.portion.withUnit(event.unitId)) }
+            is ProductCardEvent.UnitSelected -> {
+                input.update { it.copy(portion = it.portion.withUnit(event.unitId)) }
+            }
 
             is ProductCardEvent.SlotSelected -> {
                 input.update { it.copy(portion = it.portion.copy(slotKey = event.slotKey)) }
             }
 
-            ProductCardEvent.ToggleDetails -> input.update { it.copy(detailsToggled = !it.detailsToggled) }
+            ProductCardEvent.ToggleDetails -> {
+                input.update { it.copy(detailsToggled = !it.detailsToggled) }
+            }
 
-            ProductCardEvent.ToggleFavorite -> toggleFavoriteOfFood()
+            ProductCardEvent.ToggleFavorite -> {
+                toggleFavoriteOfFood()
+            }
 
-            ProductCardEvent.Save -> save()
+            ProductCardEvent.Save -> {
+                save()
+            }
 
-            ProductCardEvent.OfferToCatalog -> input.update { it.copy(sharingDialog = SharingDialog.CONSENT_OFFER) }
+            ProductCardEvent.OfferToCatalog -> {
+                input.update { it.copy(sharingDialog = SharingDialog.CONSENT_OFFER) }
+            }
 
-            ProductCardEvent.WithdrawFromCatalog -> withdrawRequested()
+            ProductCardEvent.WithdrawFromCatalog -> {
+                withdrawRequested()
+            }
 
-            ProductCardEvent.ConfirmSharingDialog -> confirmSharing()
+            ProductCardEvent.ConfirmSharingDialog -> {
+                confirmSharing()
+            }
 
-            ProductCardEvent.DismissSharingDialog -> input.update { it.copy(sharingDialog = null) }
+            ProductCardEvent.DismissSharingDialog -> {
+                input.update { it.copy(sharingDialog = null) }
+            }
 
             // The first read is already under way; only a card that has been shown reads again.
-            ProductCardEvent.Refresh -> if (loaded.value != Loaded.Loading) reload()
+            ProductCardEvent.Refresh -> {
+                if (loaded.value != Loaded.Loading) reload()
+            }
         }
     }
 

@@ -86,17 +86,8 @@ class ScannerActions(
     }
 }
 
-private const val SCRIM_ALPHA = 0.62f
 private const val LARGE_TEXT_SCALE = 1.5f
 private const val CHROME_ALPHA = 0.16f
-private val FrameMaxHeight = 200.dp
-private val FrameMinAreaHeight = 160.dp
-private val FrameInset = 45.dp
-private val FrameCorner = 24.dp
-private val CornerArm = 40.dp
-private val CornerStroke = 4.dp
-private val LineInset = 20.dp
-private val LineHeight = 2.dp
 
 /**
  * The scanner: the camera with a viewfinder, or the screen that explains why there is none; the answer for a read
@@ -152,8 +143,14 @@ private fun ScannerBase(
             status = status,
             onPrimary =
                 when (status) {
-                    ScannerStatus.PERMISSION -> actions.onAllowCamera
-                    ScannerStatus.PERMISSION_SETTINGS -> actions.onOpenSettings
+                    ScannerStatus.PERMISSION -> {
+                        actions.onAllowCamera
+                    }
+
+                    ScannerStatus.PERMISSION_SETTINGS -> {
+                        actions.onOpenSettings
+                    }
+
                     else -> {
                         { onEvent(ScannerEvent.RetryCamera) }
                     }
@@ -191,7 +188,13 @@ private fun CameraLayer(
                 if (state.offline) {
                     VytaBanner(
                         text = stringResource(R.string.scanner_offline),
-                        modifier = Modifier.padding(start = VytaSpacing.L, end = VytaSpacing.L, top = VytaSpacing.M).testTag(ScannerTags.OFFLINE),
+                        modifier =
+                            Modifier
+                                .padding(
+                                    start = VytaSpacing.L,
+                                    end = VytaSpacing.L,
+                                    top = VytaSpacing.M,
+                                ).testTag(ScannerTags.OFFLINE),
                     )
                 }
                 Viewfinder(
@@ -242,7 +245,12 @@ private fun TopRow(torch: TorchUi, actions: ScannerActions) {
 
 /** A round 48 dp button on the camera picture: translucent white, readable on any image. */
 @Composable
-private fun ChromeButton(icon: Int, description: String, onClick: () -> Unit, tag: String) {
+private fun ChromeButton(
+    icon: Int,
+    description: String,
+    onClick: () -> Unit,
+    tag: String,
+) {
     val colors = VytaTheme.colors
     Box(
         modifier =
@@ -256,71 +264,6 @@ private fun ChromeButton(icon: Int, description: String, onClick: () -> Unit, ta
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = colors.ink, modifier = Modifier.size(24.dp))
-    }
-}
-
-/** The frame the code goes into. Reports its position so the scrim and the decoder use exactly this area. */
-@Composable
-private fun Viewfinder(modifier: Modifier, onBounds: (LayoutCoordinates) -> Unit) {
-    val colors = VytaTheme.colors
-    val description = stringResource(R.string.scanner_viewfinder)
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().heightIn(min = FrameMinAreaHeight).padding(horizontal = FrameInset, vertical = VytaSpacing.S),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(minOf(FrameMaxHeight, maxHeight))
-                    .onGloballyPositioned(onBounds)
-                    .semantics { contentDescription = description }
-                    .testTag(ScannerTags.VIEWFINDER)
-                    .drawBehind { drawFrame(colors.ink, colors.accent) },
-        )
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFrame(corner: Color, line: Color) {
-    val radius = FrameCorner.toPx()
-    val arm = CornerArm.toPx()
-    val stroke = CornerStroke.toPx()
-    val half = stroke / 2
-    val w = size.width
-    val h = size.height
-    val style = Stroke(width = stroke, cap = StrokeCap.Butt)
-    listOf(
-        Triple(Offset(half, half), 1f, 1f),
-        Triple(Offset(w - half, half), -1f, 1f),
-        Triple(Offset(half, h - half), 1f, -1f),
-        Triple(Offset(w - half, h - half), -1f, -1f),
-    ).forEach { (c, dx, dy) ->
-        val path =
-            Path().apply {
-                moveTo(c.x + dx * arm, c.y)
-                lineTo(c.x + dx * radius, c.y)
-                quadraticTo(c.x, c.y, c.x, c.y + dy * radius)
-                lineTo(c.x, c.y + dy * arm)
-            }
-        drawPath(path, corner, style = style)
-    }
-    val inset = LineInset.toPx()
-    drawRoundRect(
-        color = line,
-        topLeft = Offset(inset, h / 2 - LineHeight.toPx() / 2),
-        size = Size(w - 2 * inset, LineHeight.toPx()),
-        cornerRadius = CornerRadius(LineHeight.toPx() / 2),
-    )
-}
-
-/** Darkens everything but the frame, so the eye (and the decoder's crop) goes to the right place. */
-@Composable
-private fun ViewfinderScrim(frame: Rect) {
-    val scrim = MaterialTheme.colorScheme.scrim.copy(alpha = SCRIM_ALPHA)
-    val radius = FrameCorner
-    Canvas(Modifier.fillMaxSize()) {
-        val hole = Path().apply { addRoundRect(RoundRect(frame, CornerRadius(radius.toPx()))) }
-        clipPath(hole, clipOp = ClipOp.Difference) { drawRect(scrim) }
     }
 }
 
@@ -368,7 +311,12 @@ private fun ManualButton(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_ph_keyboard), contentDescription = null, tint = colors.ink, modifier = Modifier.size(24.dp))
+        Icon(
+            painterResource(R.drawable.ic_ph_keyboard),
+            contentDescription = null,
+            tint = colors.ink,
+            modifier = Modifier.size(24.dp),
+        )
         Text(
             stringResource(R.string.scanner_manual),
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -377,5 +325,3 @@ private fun ManualButton(onClick: () -> Unit) {
         )
     }
 }
-
-internal val CameraBackdropColor: Color get() = VytaDarkColors.bg

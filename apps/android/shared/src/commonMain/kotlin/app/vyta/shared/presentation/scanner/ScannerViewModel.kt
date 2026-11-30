@@ -148,21 +148,44 @@ class ScannerViewModel(
 
     fun onEvent(event: ScannerEvent) {
         when (event) {
-            is ScannerEvent.CameraStatus -> onCameraStatus(event)
+            is ScannerEvent.CameraStatus -> {
+                onCameraStatus(event)
+            }
 
-            ScannerEvent.PermissionRequested -> onPermissionRequested()
+            ScannerEvent.PermissionRequested -> {
+                onPermissionRequested()
+            }
 
-            is ScannerEvent.PermissionResult -> onPermissionResult(event)
+            is ScannerEvent.PermissionResult -> {
+                onPermissionResult(event)
+            }
 
-            ScannerEvent.CameraFailed -> model.update { it.copy(cameraError = true) }
+            ScannerEvent.CameraFailed -> {
+                model.update { it.copy(cameraError = true) }
+            }
 
-            ScannerEvent.RetryCamera -> model.update { it.copy(cameraError = false, cameraAttempt = it.cameraAttempt + 1) }
+            ScannerEvent.RetryCamera -> {
+                model.update {
+                    it.copy(
+                        cameraError = false,
+                        cameraAttempt = it.cameraAttempt + 1,
+                    )
+                }
+            }
 
-            is ScannerEvent.Scanned -> onScanned(event.outcome, fromCamera = true)
+            is ScannerEvent.Scanned -> {
+                onScanned(event.outcome, fromCamera = true)
+            }
 
-            ScannerEvent.DismissSheet -> dismissSheet()
+            else -> {
+                onSheetOrManualEvent(event)
+            }
+        }
+    }
 
-            ScannerEvent.CancelLookup -> dismissSheet()
+    private fun onSheetOrManualEvent(event: ScannerEvent) {
+        when (event) {
+            ScannerEvent.DismissSheet, ScannerEvent.CancelLookup -> dismissSheet()
 
             ScannerEvent.RetryLookup -> retryLookup()
 
@@ -179,6 +202,9 @@ class ScannerViewModel(
             ScannerEvent.OpenDetails -> openDetails()
 
             ScannerEvent.EnterFoodManually -> enterFoodManually()
+
+            // The camera and permission events are handled by [onEvent].
+            else -> Unit
         }
     }
 
@@ -226,13 +252,22 @@ class ScannerViewModel(
     private fun startLookup(target: Target) {
         lookupJob?.cancel()
         countdownJob?.cancel()
-        model.update { it.copy(sheet = SheetModel.Looking(target, visible = false), portion = PortionInput(), error = null) }
+        model.update {
+            it.copy(
+                sheet = SheetModel.Looking(target, visible = false),
+                portion = PortionInput(),
+                error = null,
+            )
+        }
         lookupJob =
             viewModelScope.launch {
                 val reveal =
                     launch {
                         delay(LOOKING_SHEET_DELAY_MILLIS)
-                        model.update { m -> (m.sheet as? SheetModel.Looking)?.let { m.copy(sheet = it.copy(visible = true)) } ?: m }
+                        model.update { m ->
+                            (m.sheet as? SheetModel.Looking)?.let { m.copy(sheet = it.copy(visible = true)) }
+                                ?: m
+                        }
                     }
                 val answer = lookup(target.gtin14)
                 reveal.cancel()
@@ -243,12 +278,32 @@ class ScannerViewModel(
     private suspend fun show(target: Target, answer: BarcodeLookup) {
         val sheet =
             when (answer) {
-                is BarcodeLookup.Found -> foundSheet(target, answer)
-                is BarcodeLookup.NeedsReview -> SheetModel.NeedsReview(target, answer.draft.toManualFoodPrefill(target.display))
-                BarcodeLookup.NotFound -> SheetModel.NotFound(target)
-                BarcodeLookup.Deferred -> SheetModel.Deferred(target)
-                is BarcodeLookup.RateLimited -> SheetModel.RateLimited(target, pauseSeconds(answer.retryAfterSeconds))
-                BarcodeLookup.Failed -> SheetModel.Failed(target)
+                is BarcodeLookup.Found -> {
+                    foundSheet(target, answer)
+                }
+
+                is BarcodeLookup.NeedsReview -> {
+                    SheetModel.NeedsReview(
+                        target,
+                        answer.draft.toManualFoodPrefill(target.display),
+                    )
+                }
+
+                BarcodeLookup.NotFound -> {
+                    SheetModel.NotFound(target)
+                }
+
+                BarcodeLookup.Deferred -> {
+                    SheetModel.Deferred(target)
+                }
+
+                is BarcodeLookup.RateLimited -> {
+                    SheetModel.RateLimited(target, pauseSeconds(answer.retryAfterSeconds))
+                }
+
+                BarcodeLookup.Failed -> {
+                    SheetModel.Failed(target)
+                }
             }
         model.update { it.copy(sheet = sheet) }
         if (sheet is SheetModel.RateLimited) startCountdown()
@@ -261,7 +316,9 @@ class ScannerViewModel(
                 SheetModel.Found(target, loaded.value, source)
             }
 
-            is DomainResult.Failure -> SheetModel.Failed(target)
+            is DomainResult.Failure -> {
+                SheetModel.Failed(target)
+            }
         }
 
     private fun pauseSeconds(retryAfter: Long?): Int =
@@ -275,7 +332,18 @@ class ScannerViewModel(
                     delay(MILLIS_PER_SECOND)
                     val left = (model.value.sheet as? SheetModel.RateLimited)?.secondsLeft ?: return@launch
                     if (left <= 0) return@launch
-                    model.update { m -> (m.sheet as? SheetModel.RateLimited)?.let { m.copy(sheet = it.copy(secondsLeft = left - 1)) } ?: m }
+                    model.update { m ->
+                        (m.sheet as? SheetModel.RateLimited)?.let {
+                            m.copy(
+                                sheet =
+                                    it.copy(
+                                        secondsLeft =
+                                            left - 1,
+                                    ),
+                            )
+                        }
+                            ?: m
+                    }
                 }
             }
     }
@@ -308,13 +376,35 @@ class ScannerViewModel(
         val code = ManualCode.sanitize(text)
         lengthErrorJob?.cancel()
         val check = ManualCode.check(code)
-        model.update { it.copy(manual = ManualCodeState(code, error = if (check == ManualCodeCheck.BadChecksum) ManualCodeError.CHECKSUM else null)) }
+        model.update {
+            it.copy(
+                manual =
+                    ManualCodeState(
+                        code,
+                        error =
+                            if (check ==
+                                ManualCodeCheck.BadChecksum
+                            ) {
+                                ManualCodeError.CHECKSUM
+                            } else {
+                                null
+                            },
+                    ),
+            )
+        }
         // "Нужно 8, 12, 13 или 14 цифр" only once the typing paused: halfway through a code it would just nag.
         if (check == ManualCodeCheck.BadLength) {
             lengthErrorJob =
                 viewModelScope.launch {
                     delay(LENGTH_ERROR_DELAY_MILLIS)
-                    model.update { m -> m.manual?.takeIf { it.code == code }?.let { m.copy(manual = it.copy(error = ManualCodeError.LENGTH)) } ?: m }
+                    model.update { m ->
+                        m.manual?.takeIf { it.code == code }?.let {
+                            m.copy(
+                                manual = it.copy(error = ManualCodeError.LENGTH),
+                            )
+                        }
+                            ?: m
+                    }
                 }
         }
     }
@@ -332,18 +422,38 @@ class ScannerViewModel(
     private fun onCardEvent(event: ProductCardEvent) {
         val item = foundItem() ?: return
         when (event) {
-            is ProductCardEvent.Step -> model.update { it.copy(portion = it.portion.stepped(item, event.direction)) }
+            is ProductCardEvent.Step -> {
+                model.update { it.copy(portion = it.portion.stepped(item, event.direction)) }
+            }
 
-            is ProductCardEvent.QuantityChanged -> model.update { it.copy(portion = it.portion.typed(item, event.value)) }
+            is ProductCardEvent.QuantityChanged -> {
+                model.update {
+                    it.copy(
+                        portion = it.portion.typed(item, event.value),
+                    )
+                }
+            }
 
-            is ProductCardEvent.UnitSelected -> model.update { it.copy(portion = it.portion.withUnit(event.unitId)) }
+            is ProductCardEvent.UnitSelected -> {
+                model.update { it.copy(portion = it.portion.withUnit(event.unitId)) }
+            }
 
-            is ProductCardEvent.SlotSelected -> model.update { it.copy(portion = it.portion.copy(slotKey = event.slotKey)) }
+            is ProductCardEvent.SlotSelected -> {
+                model.update {
+                    it.copy(
+                        portion = it.portion.copy(slotKey = event.slotKey),
+                    )
+                }
+            }
 
-            ProductCardEvent.Save -> save(item)
+            ProductCardEvent.Save -> {
+                save(item)
+            }
 
             // The sheet has no favorites, details or sharing; the full card (Подробнее) does.
-            else -> Unit
+            else -> {
+                Unit
+            }
         }
     }
 
@@ -366,7 +476,9 @@ class ScannerViewModel(
                     effectChannel.send(ScannerEffect.Logged)
                 }
 
-                is DomainResult.Failure -> model.update { it.copy(saving = false, error = result.error.toCardError()) }
+                is DomainResult.Failure -> {
+                    model.update { it.copy(saving = false, error = result.error.toCardError()) }
+                }
             }
         }
     }
@@ -401,7 +513,11 @@ class ScannerViewModel(
 
     // ---- state ----
 
-    private fun render(m: Model, context: PortionContext, online: Boolean): ScannerUiState {
+    private fun render(
+        m: Model,
+        context: PortionContext,
+        online: Boolean,
+    ): ScannerUiState {
         val sheet = m.sheet
         return ScannerUiState(
             access = m.access,
@@ -410,34 +526,74 @@ class ScannerViewModel(
             offline = !online,
             cameraError = m.cameraError,
             cameraAttempt = m.cameraAttempt,
-            analyzing = m.access == CameraAccess.GRANTED && !m.cameraError && m.manual == null && sheet == SheetModel.None,
+            analyzing =
+                m.access == CameraAccess.GRANTED && !m.cameraError && m.manual == null && sheet == SheetModel.None,
         )
     }
 
-    private fun sheetState(sheet: SheetModel, m: Model, context: PortionContext): ScannerSheet =
+    private fun sheetState(
+        sheet: SheetModel,
+        m: Model,
+        context: PortionContext,
+    ): ScannerSheet =
         when (sheet) {
-            SheetModel.None -> ScannerSheet.None
-            is SheetModel.Looking -> if (sheet.visible) ScannerSheet.Looking(sheet.target.display) else ScannerSheet.None
-            is SheetModel.Found -> ScannerSheet.Found(sheet.target.display, foundCard(sheet, m, context))
-            is SheetModel.NotFound -> ScannerSheet.NotFound(sheet.target.display)
-            is SheetModel.NeedsReview -> ScannerSheet.NeedsReview(sheet.target.display)
-            is SheetModel.Deferred -> ScannerSheet.Deferred(sheet.target.display)
-            SheetModel.NotAProduct -> ScannerSheet.NotAProduct
-            is SheetModel.RateLimited -> ScannerSheet.RateLimited(sheet.target.display, sheet.secondsLeft)
-            is SheetModel.Failed -> ScannerSheet.Failed(sheet.target.display)
+            SheetModel.None -> {
+                ScannerSheet.None
+            }
+
+            is SheetModel.Looking -> {
+                if (sheet.visible) {
+                    ScannerSheet.Looking(
+                        sheet.target.display,
+                    )
+                } else {
+                    ScannerSheet.None
+                }
+            }
+
+            is SheetModel.Found -> {
+                ScannerSheet.Found(sheet.target.display, foundCard(sheet, m, context))
+            }
+
+            is SheetModel.NotFound -> {
+                ScannerSheet.NotFound(sheet.target.display)
+            }
+
+            is SheetModel.NeedsReview -> {
+                ScannerSheet.NeedsReview(sheet.target.display)
+            }
+
+            is SheetModel.Deferred -> {
+                ScannerSheet.Deferred(sheet.target.display)
+            }
+
+            SheetModel.NotAProduct -> {
+                ScannerSheet.NotAProduct
+            }
+
+            is SheetModel.RateLimited -> {
+                ScannerSheet.RateLimited(sheet.target.display, sheet.secondsLeft)
+            }
+
+            is SheetModel.Failed -> {
+                ScannerSheet.Failed(sheet.target.display)
+            }
         }
 
-    private fun foundCard(sheet: SheetModel.Found, m: Model, context: PortionContext) =
-        buildPortionCard(
-            item = sheet.item,
-            input = m.portion,
-            context = context,
-            wantedSlot = args.slotKey,
-            clock = clock,
-            detailsExpanded = false,
-            saving = m.saving,
-            error = m.error,
-        ).copy(source = sheet.source)
+    private fun foundCard(
+        sheet: SheetModel.Found,
+        m: Model,
+        context: PortionContext,
+    ) = buildPortionCard(
+        item = sheet.item,
+        input = m.portion,
+        context = context,
+        wantedSlot = args.slotKey,
+        clock = clock,
+        detailsExpanded = false,
+        saving = m.saving,
+        error = m.error,
+    ).copy(source = sheet.source)
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L

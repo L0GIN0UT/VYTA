@@ -47,7 +47,13 @@ object ManualCode {
             }
 
             is BarcodeResult.Invalid -> {
-                if (result.reason == InvalidReason.BAD_LENGTH) ManualCodeCheck.BadLength else ManualCodeCheck.BadChecksum
+                if (result.reason ==
+                    InvalidReason.BAD_LENGTH
+                ) {
+                    ManualCodeCheck.BadLength
+                } else {
+                    ManualCodeCheck.BadChecksum
+                }
             }
         }
 }

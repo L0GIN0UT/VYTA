@@ -260,7 +260,17 @@ class ManualFoodViewModel(
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            ManualFoodUiState(formFlow.value, emptyMap(), null, false, emptyList(), null, null, false, review = args.review),
+            ManualFoodUiState(
+                formFlow.value,
+                emptyMap(),
+                null,
+                false,
+                emptyList(),
+                null,
+                null,
+                false,
+                review = args.review,
+            ),
         )
 
     fun onEvent(event: ManualFoodEvent) {

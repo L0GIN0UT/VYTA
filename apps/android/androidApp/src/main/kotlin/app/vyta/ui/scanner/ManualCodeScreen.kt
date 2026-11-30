@@ -62,8 +62,9 @@ fun ManualCodeScreen(
             modifier
                 .fillMaxSize()
                 .background(colors.bg)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .imePadding()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                ).imePadding()
                 .testTag(ScannerTags.MANUAL_SCREEN),
     ) {
         VytaTopBar(onBack = onBack, backDescription = stringResource(R.string.scanner_code_back))

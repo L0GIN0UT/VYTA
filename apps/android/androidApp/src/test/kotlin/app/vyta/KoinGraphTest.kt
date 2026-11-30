@@ -18,6 +18,8 @@ import app.vyta.shared.presentation.food.SearchArgs
 import app.vyta.shared.presentation.food.SearchViewModel
 import app.vyta.shared.presentation.onboarding.OnboardingFlowMode
 import app.vyta.shared.presentation.onboarding.OnboardingViewModel
+import app.vyta.shared.presentation.scanner.ScannerArgs
+import app.vyta.shared.presentation.scanner.ScannerViewModel
 import app.vyta.shared.settings.InMemorySettingsStore
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.AppScope
@@ -58,6 +60,7 @@ class KoinGraphTest {
             SearchViewModel::class to { parametersOf(SearchArgs(null)) },
             ProductCardViewModel::class to { parametersOf(ProductCardArgs("food", LocalDate(2026, 3, 10), "lunch")) },
             ManualFoodViewModel::class to { parametersOf(ManualFoodArgs(null)) },
+            ScannerViewModel::class to { parametersOf(ScannerArgs(LocalDate(2026, 3, 10), null)) },
             OnboardingViewModel::class to { parametersOf(OnboardingFlowMode.FIRST_RUN, SavedStateHandle()) },
         )
 

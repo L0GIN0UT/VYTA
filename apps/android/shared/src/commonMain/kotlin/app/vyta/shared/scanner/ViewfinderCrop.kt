@@ -47,8 +47,8 @@ object ViewfinderCrop {
         frame: PixelRect,
     ): PixelRect {
         val whole = PixelRect(0, 0, imageWidth, imageHeight)
-        if (imageWidth <= 0 || imageHeight <= 0 || viewWidth <= 0 || viewHeight <= 0) return whole
-        if (frame.width <= 0 || frame.height <= 0) return whole
+        val sizes = listOf(imageWidth, imageHeight, viewWidth, viewHeight, frame.width, frame.height)
+        if (sizes.any { it <= 0 }) return whole
         val sideways = rotationDegrees == QUARTER || rotationDegrees == THREE_QUARTERS
         val uprightWidth = if (sideways) imageHeight else imageWidth
         val uprightHeight = if (sideways) imageWidth else imageHeight
@@ -57,37 +57,46 @@ object ViewfinderCrop {
         val offsetY = (viewHeight - uprightHeight * scale) / 2
         val marginX = frame.width * MARGIN
         val marginY = frame.height * MARGIN
-        val left = (frame.left - marginX - offsetX) / scale
-        val top = (frame.top - marginY - offsetY) / scale
-        val right = (frame.right + marginX - offsetX) / scale
-        val bottom = (frame.bottom + marginY - offsetY) / scale
-        val rect = toSensor(left, top, right, bottom, rotationDegrees, imageWidth, imageHeight)
-        return clamp(rect, imageWidth, imageHeight) ?: whole
+        val upright =
+            Sides(
+                left = (frame.left - marginX - offsetX) / scale,
+                top = (frame.top - marginY - offsetY) / scale,
+                right = (frame.right + marginX - offsetX) / scale,
+                bottom = (frame.bottom + marginY - offsetY) / scale,
+            )
+        return clamp(toSensor(upright, rotationDegrees, imageWidth, imageHeight), imageWidth, imageHeight) ?: whole
     }
 
+    private class Sides(
+        val left: Double,
+        val top: Double,
+        val right: Double,
+        val bottom: Double,
+    )
+
     /** Maps an upright rectangle back to the delivered image (inverse of the rotation that makes it upright). */
-    @Suppress("LongParameterList") // the four sides and the image size
     private fun toSensor(
-        left: Double,
-        top: Double,
-        right: Double,
-        bottom: Double,
+        s: Sides,
         rotation: Int,
         width: Int,
         height: Int,
-    ): DoubleArray =
+    ): Sides =
         when (rotation) {
-            QUARTER -> doubleArrayOf(top, height - right, bottom, height - left)
-            HALF_TURN -> doubleArrayOf(width - right, height - bottom, width - left, height - top)
-            THREE_QUARTERS -> doubleArrayOf(width - bottom, left, width - top, right)
-            else -> doubleArrayOf(left, top, right, bottom)
+            QUARTER -> Sides(s.top, height - s.right, s.bottom, height - s.left)
+            HALF_TURN -> Sides(width - s.right, height - s.bottom, width - s.left, height - s.top)
+            THREE_QUARTERS -> Sides(width - s.bottom, s.left, width - s.top, s.right)
+            else -> s
         }
 
-    private fun clamp(sides: DoubleArray, width: Int, height: Int): PixelRect? {
-        val left = max(0, floor(sides[0]).toInt())
-        val top = max(0, floor(sides[1]).toInt())
-        val right = min(width, ceil(sides[2]).toInt())
-        val bottom = min(height, ceil(sides[3]).toInt())
+    private fun clamp(
+        sides: Sides,
+        width: Int,
+        height: Int,
+    ): PixelRect? {
+        val left = max(0, floor(sides.left).toInt())
+        val top = max(0, floor(sides.top).toInt())
+        val right = min(width, ceil(sides.right).toInt())
+        val bottom = min(height, ceil(sides.bottom).toInt())
         return PixelRect(left, top, right, bottom).takeIf { it.width > 0 && it.height > 0 }
     }
 }

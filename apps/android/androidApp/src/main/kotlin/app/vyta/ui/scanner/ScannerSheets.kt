@@ -3,20 +3,30 @@
 package app.vyta.ui.scanner
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,8 +36,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.CardSource
+import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.scanner.ScannerEvent
 import app.vyta.shared.presentation.scanner.ScannerSheet
@@ -48,10 +61,10 @@ import app.vyta.ui.food.PortionCard
 import app.vyta.ui.food.SlotPicker
 import app.vyta.ui.food.recordButtonText
 import app.vyta.ui.food.textRes
+import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
-import app.vyta.shared.presentation.food.ProductCardEvent
 
 private val TileSize = 56.dp
 private val TileIconSize = 28.dp
@@ -59,14 +72,24 @@ private val ChipHeight = 32.dp
 private val ChipIconSize = 18.dp
 private val ProgressHeight = 6.dp
 private const val NAME_MAX_LINES = 3
+private const val LOOKING_MILLIS = 900
+private const val LOOKING_BLOCK = 0.4f
 private const val SECONDS_PER_MINUTE = 60
 
 /** The answer for a read code, as a sheet over the scanner. Stateless: everything comes from [sheet]. */
 @Composable
-fun ScannerSheetHost(sheet: ScannerSheet, onEvent: (ScannerEvent) -> Unit, modifier: Modifier = Modifier) {
+fun ScannerSheetHost(
+    sheet: ScannerSheet,
+    onEvent: (ScannerEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     if (sheet == ScannerSheet.None) return
     VytaBottomSheet(
-        onDismiss = { onEvent(if (sheet is ScannerSheet.Looking) ScannerEvent.CancelLookup else ScannerEvent.DismissSheet) },
+        onDismiss = {
+            onEvent(
+                if (sheet is ScannerSheet.Looking) ScannerEvent.CancelLookup else ScannerEvent.DismissSheet,
+            )
+        },
         modifier = modifier.testTag(ScannerTags.SHEET),
     ) {
         ScannerSheetContent(sheet, onEvent)
@@ -106,7 +129,10 @@ private fun LookingSheet(sheet: ScannerSheet.Looking, onEvent: (ScannerEvent) ->
         code = sheet.code,
         body = stringResource(R.string.scanner_looking_body),
         primary = null,
-        secondary = SheetAction(stringResource(R.string.scanner_cancel), ScannerTags.SHEET_SECONDARY, { onEvent(ScannerEvent.CancelLookup) }),
+        secondary =
+            SheetAction(stringResource(R.string.scanner_cancel), ScannerTags.SHEET_SECONDARY, {
+                onEvent(ScannerEvent.CancelLookup)
+            }),
         busy = true,
     )
 }
@@ -265,7 +291,10 @@ private fun MessageSheet(
                 .testTag(tag),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconTile(icon, dashedIcon)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
@@ -278,13 +307,7 @@ private fun MessageSheet(
             }
         }
         if (busy) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().heightIn(min = ProgressHeight).clip(VytaShapes.Chip).semantics {
-                    contentDescription = title
-                },
-                color = colors.accent,
-                trackColor = colors.track,
-            )
+            LookingBar(title)
         }
         Text(body, style = MaterialTheme.typography.bodyLarge, color = colors.sec)
         primary?.let {
@@ -296,8 +319,60 @@ private fun MessageSheet(
     }
 }
 
+/**
+ * "Ищем…": a block sliding along a track, as in the mockup. With animations off it stands still, so the bar is
+ * still there but nothing moves. A progress bar for screen readers, named like the sheet.
+ */
 @Composable
-private fun IconTile(@DrawableRes icon: Int, dashed: Boolean) {
+private fun LookingBar(description: String) {
+    val colors = VytaTheme.colors
+    val reduceMotion = LocalReduceMotion.current
+    val phase =
+        if (reduceMotion) {
+            0f
+        } else {
+            val transition = rememberInfiniteTransition(label = "looking")
+            transition
+                .animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            tween(LOOKING_MILLIS, easing = FastOutSlowInEasing),
+                            RepeatMode.Reverse,
+                        ),
+                    label = "slide",
+                ).value
+        }
+    BoxWithConstraints(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(ProgressHeight)
+                .clip(VytaShapes.Chip)
+                .background(colors.track)
+                .semantics {
+                    contentDescription = description
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
+    ) {
+        val block = maxWidth * LOOKING_BLOCK
+        Box(
+            Modifier
+                .offset(x = (maxWidth - block) * phase)
+                .width(block)
+                .fillMaxHeight()
+                .clip(VytaShapes.Chip)
+                .background(colors.accent),
+        )
+    }
+}
+
+@Composable
+private fun IconTile(
+    @DrawableRes icon: Int,
+    dashed: Boolean,
+) {
     val colors = VytaTheme.colors
     Box(
         modifier =
@@ -371,7 +446,9 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
         }
         PortionCard(card, onCard)
         SlotPicker(card, onCard)
-        card.error?.let { Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium, color = colors.error) }
+        card.error?.let {
+            Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium, color = colors.error)
+        }
         FoundActions(card, onEvent)
     }
 }
@@ -419,7 +496,12 @@ private fun SourceBadge(source: CardSource) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = colors.sec, modifier = Modifier.size(ChipIconSize))
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = colors.sec,
+            modifier = Modifier.size(ChipIconSize),
+        )
         Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.ink)
     }
 }

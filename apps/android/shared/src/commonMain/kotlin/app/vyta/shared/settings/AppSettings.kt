@@ -41,5 +41,6 @@ class InMemorySettingsStore(
     override suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean) =
         state.update { it.copy(alwaysShowDetailedNutrients = enabled) }
 
-    override suspend fun setCameraPermissionAsked(asked: Boolean) = state.update { it.copy(cameraPermissionAsked = asked) }
+    override suspend fun setCameraPermissionAsked(asked: Boolean) =
+        state.update { it.copy(cameraPermissionAsked = asked) }
 }

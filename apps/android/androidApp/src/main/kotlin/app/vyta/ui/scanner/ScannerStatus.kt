@@ -135,7 +135,7 @@ private class StatusContent(
 
 private fun ScannerStatus.content(): StatusContent =
     when (this) {
-        ScannerStatus.PERMISSION ->
+        ScannerStatus.PERMISSION -> {
             StatusContent(
                 ScannerTags.STATUS_PERMISSION,
                 R.drawable.ic_ph_camera,
@@ -143,8 +143,9 @@ private fun ScannerStatus.content(): StatusContent =
                 R.string.scanner_permission_body,
                 R.string.scanner_permission_allow,
             )
+        }
 
-        ScannerStatus.PERMISSION_SETTINGS ->
+        ScannerStatus.PERMISSION_SETTINGS -> {
             StatusContent(
                 ScannerTags.STATUS_SETTINGS,
                 R.drawable.ic_ph_camera,
@@ -152,8 +153,9 @@ private fun ScannerStatus.content(): StatusContent =
                 R.string.scanner_settings_body,
                 R.string.scanner_settings_open,
             )
+        }
 
-        ScannerStatus.NO_CAMERA ->
+        ScannerStatus.NO_CAMERA -> {
             StatusContent(
                 ScannerTags.STATUS_NO_CAMERA,
                 R.drawable.ic_ph_camera,
@@ -161,8 +163,9 @@ private fun ScannerStatus.content(): StatusContent =
                 R.string.scanner_no_camera_body,
                 R.string.scanner_manual,
             )
+        }
 
-        ScannerStatus.CAMERA_ERROR ->
+        ScannerStatus.CAMERA_ERROR -> {
             StatusContent(
                 ScannerTags.STATUS_CAMERA_ERROR,
                 R.drawable.ic_ph_warning_circle,
@@ -170,11 +173,15 @@ private fun ScannerStatus.content(): StatusContent =
                 R.string.scanner_camera_error_body,
                 R.string.scanner_retry,
             )
+        }
     }
 
 /** A round badge inside four viewfinder corners: "the camera" as one picture. */
 @Composable
-private fun CornerBadge(@DrawableRes icon: Int, isError: Boolean) {
+private fun CornerBadge(
+    @DrawableRes icon: Int,
+    isError: Boolean,
+) {
     val colors = VytaTheme.colors
     val cornerColor = if (isError) colors.sec else colors.accentText
     Box(modifier = Modifier.size(CornersSize), contentAlignment = Alignment.Center) {
@@ -224,7 +231,11 @@ private fun DrawScope.drawCorners(color: Color) {
 
 /** The close (✕) button of the scanner screens: 48 dp, on the screen background. */
 @Composable
-internal fun ScannerCloseButton(onClose: () -> Unit, modifier: Modifier = Modifier, tint: Color = VytaTheme.colors.ink) {
+internal fun ScannerCloseButton(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = VytaTheme.colors.ink,
+) {
     val description = stringResource(R.string.scanner_status_close)
     Box(
         modifier =
@@ -236,6 +247,11 @@ internal fun ScannerCloseButton(onClose: () -> Unit, modifier: Modifier = Modifi
                 .testTag(ScannerTags.CLOSE),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_ph_x), contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+        Icon(
+            painterResource(R.drawable.ic_ph_x),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
