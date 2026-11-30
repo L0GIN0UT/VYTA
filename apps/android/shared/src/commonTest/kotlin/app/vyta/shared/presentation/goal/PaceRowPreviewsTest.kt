@@ -15,6 +15,7 @@ import kotlin.test.assertTrue
 class PaceRowPreviewsTest {
     private val today = LocalDate(2026, 11, 29)
 
+    @Suppress("LongParameterList") // a test builder with defaults
     private fun body(
         sex: Sex = Sex.MALE,
         heightCm: Double = 180.0,

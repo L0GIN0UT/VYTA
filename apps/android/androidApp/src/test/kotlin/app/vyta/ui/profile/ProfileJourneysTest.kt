@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -166,11 +167,11 @@ class ProfileJourneysTest {
         val op = unsyncedOp()
         TestApp.get<VytaDatabase>().outboxQueries.markDeadWithError("server_422", op)
         openProfile()
-        waitForText(text(R.string.sync_title_failed, 1))
+        waitForText(plural(R.plurals.sync_card_failed_title, 1))
 
         compose.onNodeWithTag(ProfileTags.SYNC_PRIMARY).performScrollTo().performClick()
 
-        waitForText(text(R.string.sync_title_pending, 1))
+        waitForText(plural(R.plurals.sync_row_pending, 1))
         assertEquals(
             0L,
             TestApp
@@ -194,7 +195,7 @@ class ProfileJourneysTest {
         openProfile()
         TestApp.get<app.vyta.shared.sync.NetworkMonitor>().let { (it as FakeNetworkMonitor).isOnline.value = false }
 
-        waitForText(text(R.string.sync_title_offline))
+        waitForText(plural(R.plurals.sync_row_offline, 1))
         compose.onAllNodesWithTag(ProfileTags.SYNC_PRIMARY).assertCountEquals(0)
     }
 
@@ -203,6 +204,8 @@ class ProfileJourneysTest {
         openProfile()
 
         compose.onNodeWithTag(ProfileTags.SIGN_OUT).performScrollTo().performClick()
+        waitForText(text(R.string.signout_body_clean))
+        compose.onAllNodesWithText(text(R.string.signout_confirm)).onLast().performClick()
         compose.waitUntil { compose.onAllNodesWithTag(ProfileTags.SCREEN).fetchSemanticsNodes().isEmpty() }
 
         assertEquals(SessionState.SignedOut, TestApp.get<AuthRepository>().currentUser.value)
@@ -234,12 +237,15 @@ class ProfileJourneysTest {
 
         compose.onNodeWithTag(ProfileTags.SIGN_OUT).performScrollTo().performClick()
         waitForText(text(R.string.signout_without_sending))
-        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.onNodeWithText(text(R.string.signout_stay)).performClick()
         compose.waitForIdle()
 
         compose.onAllNodesWithText(text(R.string.signout_without_sending)).assertCountEquals(0)
         assertTrue(TestApp.get<AuthRepository>().currentUser.value is SessionState.SignedIn)
     }
+
+    private fun plural(id: Int, count: Int) =
+        ApplicationProvider.getApplicationContext<Context>().resources.getQuantityString(id, count, count)
 
     private fun fillPasswordForm() {
         compose.onNodeWithContentDescription(text(R.string.password_current_label)).performTextInput("Pelikan2026")

@@ -75,21 +75,18 @@ class OnboardingJourneysTest {
     }
 
     @Test
-    fun anAgeUnder18ShowsTheAdultsOnlyScreenAndTheWayBack() {
+    fun theAgeStepperStopsAt18AndTheStepContinues() {
         launchSignedInWithoutPlan()
         click(OnboardingTags.SEX_MALE)
         val decrement = text(R.string.age_decrement)
-        // 30 -> 17.
+        // 30 -> below 18: the stepper stops at the adult minimum, so the adults-only screen is never reached.
         repeat(AGE_STEPS_DOWN) {
             compose.onAllNodesWithContentDescription(decrement)[0].performScrollTo().performClick()
         }
 
         click(OnboardingTags.ABOUT_NEXT)
 
-        waitForText(R.string.under18_title)
-        compose.onAllNodesWithText(text(R.string.activity_title)).assertCountEquals(0)
-        click(OnboardingTags.UNDER18_CHANGE_AGE)
-        waitForText(R.string.about_title)
+        waitForText(R.string.activity_title)
     }
 
     @Test

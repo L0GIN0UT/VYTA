@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName") // the screen's test tags sit beside it
+
 package app.vyta.ui.settings
 
 import androidx.compose.foundation.layout.Column

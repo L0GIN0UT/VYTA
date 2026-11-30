@@ -161,6 +161,7 @@ class ProteinSheetViewModel(
         )
     }
 
+    @Suppress("ReturnCount") // guard clauses
     private fun save() {
         val current = state.value
         val storedProfile = profile ?: return

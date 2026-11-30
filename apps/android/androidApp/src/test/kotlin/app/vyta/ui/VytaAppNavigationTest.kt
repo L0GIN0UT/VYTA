@@ -181,12 +181,12 @@ class VytaAppNavigationTest {
         start(AppDestination.Main)
 
         compose.runOnIdle { navigator.open(app.vyta.ui.settings.EditGoalRoute) }
-        assertShown(R.string.about_title)
+        assertShown(R.string.edit_goal_title)
 
         // The plan is saved while editing: the derived destination is Main again, which must keep the editor open.
         destination.value = AppDestination.Main
         compose.waitForIdle()
-        assertShown(R.string.about_title)
+        assertShown(R.string.edit_goal_title)
 
         compose.runOnIdle { navigator.back() }
         assertDiaryShown()

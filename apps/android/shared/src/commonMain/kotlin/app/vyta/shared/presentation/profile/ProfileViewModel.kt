@@ -109,6 +109,7 @@ class ProfileViewModel(
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProfileUiState())
 
+    @Suppress("CyclomaticComplexMethod", "LongMethod") // one line per event
     fun onEvent(event: ProfileEvent) {
         when (event) {
             is ProfileEvent.SelectTheme -> {

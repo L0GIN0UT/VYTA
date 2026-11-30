@@ -98,6 +98,7 @@ class KoinGraphTest {
                 }
             }
             single<SettingsStore> { InMemorySettingsStore() }
+            single<app.vyta.shared.reminders.ReminderScheduler> { app.vyta.shared.reminders.NoReminderScheduler }
         }
 
     private fun app(): KoinApplication = koinApplication { modules(appModules() + contextFreeOverrides) }

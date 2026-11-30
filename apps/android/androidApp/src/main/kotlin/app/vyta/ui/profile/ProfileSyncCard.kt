@@ -331,7 +331,7 @@ private fun SyncFullCard(
             VytaPrimaryButton(
                 text = stringResource(if (busy) R.string.sync_syncing else R.string.sync_card_retry),
                 onClick = { onAction(SyncAction.RetryFailed) },
-                enabled = !busy,
+                busyLabel = if (busy) stringResource(R.string.sync_syncing) else null,
                 leadingIcon = R.drawable.ic_ph_arrow_clockwise,
                 modifier = Modifier.fillMaxWidth().testTag(ProfileTags.SYNC_PRIMARY),
             )

@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions") // one small composable per block of the screen
+@file:Suppress("TooManyFunctions", "MatchingDeclarationName") // one small composable per block of the screen
 
 package app.vyta.ui.settings
 

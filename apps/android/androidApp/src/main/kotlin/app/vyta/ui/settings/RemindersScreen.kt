@@ -1,4 +1,4 @@
-@file:Suppress("TooManyFunctions") // small composables of one list screen
+@file:Suppress("TooManyFunctions", "MatchingDeclarationName") // small composables of one list screen
 
 package app.vyta.ui.settings
 

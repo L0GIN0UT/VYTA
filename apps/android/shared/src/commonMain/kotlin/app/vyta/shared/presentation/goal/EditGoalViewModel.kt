@@ -119,6 +119,7 @@ sealed interface EditGoalEffect {
  * norm and the date it leads to ([PaceRowPreviews]), so the trade-off is visible before saving. Saving writes a new
  * plan valid from today through [SavePlan]; the body data of the stored profile are not touched.
  */
+@Suppress("TooManyFunctions") // one small handler per step of the editor
 class EditGoalViewModel(
     private val profiles: ProfileRepository,
     private val savePlan: SavePlan,
@@ -275,6 +276,7 @@ class EditGoalViewModel(
         return GoalMath.paceNote(GoalChoice.GAIN, weight, paceKgPerWeek).aggressive
     }
 
+    @Suppress("ReturnCount") // guard clauses
     private fun save() {
         val current = state.value
         val chosen = selection ?: return
