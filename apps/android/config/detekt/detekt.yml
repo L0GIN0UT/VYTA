@@ -22,6 +22,7 @@ style:
       - Preview
       - VytaPreviews
       - ScannerPreviews
+      - PhonePreviews
     ignoreNamedArgument: true
   MaxLineLength:
     active: true
@@ -32,6 +33,7 @@ style:
       - Preview
       - VytaPreviews
       - ScannerPreviews
+      - PhonePreviews
 complexity:
   TooManyFunctions:
     excludes:

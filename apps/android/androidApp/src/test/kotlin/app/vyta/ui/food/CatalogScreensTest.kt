@@ -153,9 +153,18 @@ class CatalogScreensTest {
     }
 
     @Test
-    fun anOpenFoodFactsCardShowsTheSourceAndTheLicenceLineButNoSharing() {
+    fun aVytaCatalogCardNamesItsSourceInTheLastLine() {
+        card(ready(CardSource.VYTA_CATALOG, null))
+        compose
+            .onNodeWithTag(FoodTags.SOURCE_CHIP)
+            .performScrollTo()
+            .assertTextEquals(text(R.string.source_vyta_line))
+        compose.onNodeWithTag(FoodTags.OFF_ATTRIBUTION).assertDoesNotExist()
+    }
+
+    @Test
+    fun anOpenFoodFactsCardShowsTheLicenceLineButNoSharing() {
         card(ready(CardSource.OPEN_FOOD_FACTS, null))
-        compose.onNodeWithTag(FoodTags.SOURCE_CHIP).assertIsDisplayed()
         compose
             .onNodeWithTag(
                 FoodTags.OFF_ATTRIBUTION,
@@ -274,10 +283,7 @@ class CatalogScreensTest {
         )
     }
 
-    private fun manual(
-        on: Boolean,
-        events: MutableList<ManualFoodEvent> = mutableListOf(),
-    ) {
+    private fun manual(on: Boolean, events: MutableList<ManualFoodEvent> = mutableListOf()) {
         val form = ManualFoodForm(name = "Хлебцы", kcal = "341", protein = "11", fat = "3", carbs = "66")
         val state =
             ManualFoodUiState(

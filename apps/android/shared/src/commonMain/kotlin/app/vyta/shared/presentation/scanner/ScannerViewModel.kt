@@ -329,13 +329,15 @@ class ScannerViewModel(
     private fun dismissSheet() {
         lookupJob?.cancel()
         countdownJob?.cancel()
-        model.update { it.copy(
+        model.update {
+            it.copy(
                 sheet = SheetModel.None,
                 portion = PortionInput(),
                 saving = false,
                 error = null,
                 detailsExpanded = false,
-            ) }
+            )
+        }
     }
 
     private fun submitManualCode() {

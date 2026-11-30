@@ -14,16 +14,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.Portion
+import app.vyta.shared.food.FoodUnit
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.PortionPreview
 import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.food.SlotOption
+import app.vyta.shared.presentation.food.UnitOption
 import app.vyta.shared.presentation.scanner.ManualCodeError
 import app.vyta.shared.presentation.scanner.ManualCodeState
 import app.vyta.shared.presentation.scanner.ScannerSheet
 import app.vyta.shared.presentation.scanner.ScannerUiState
 import app.vyta.shared.scanner.CameraAccess
+import app.vyta.ui.preview.PhonePreviews
 import app.vyta.ui.theme.VytaDarkColors
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaTheme
@@ -45,34 +48,61 @@ annotation class ScannerPreviews
 
 private val PreviewPer100 = Nutrients(66.0, 7.0, 2.0, 5.0)
 
-private fun previewCard(source: CardSource = CardSource.VYTA_CATALOG) =
-    ProductCardUiState.Ready(
-        name = "Йогурт греческий 2%",
-        brand = "Простоквашино",
-        per100 = PreviewPer100,
-        isFavorite = false,
-        canFavorite = true,
-        units = emptyList(),
-        selectedUnitId = null,
-        quantity = 125.0,
-        quantityStep = 10.0,
-        quantityMin = 1.0,
-        quantityMax = 5000.0,
-        preview = PortionPreview.of(PreviewPer100, Portion.Grams(125.0), null),
-        slots =
-            listOf(
-                SlotOption(MealSlotKeys.BREAKFAST, "Завтрак"),
-                SlotOption(MealSlotKeys.LUNCH, "Обед"),
-                SlotOption(MealSlotKeys.DINNER, "Ужин"),
-                SlotOption(MealSlotKeys.SNACK, "Перекус"),
-            ),
-        slotKey = MealSlotKeys.SNACK,
-        remainingAfterKcal = null,
-        detailsExpanded = false,
-        saving = false,
-        error = null,
-        source = source,
-    )
+private fun previewCard(
+    source: CardSource = CardSource.VYTA_CATALOG,
+    name: String = "Йогурт греческий 2%",
+    detailsExpanded: Boolean = false,
+    withUnits: Boolean = false,
+    remaining: Int? = null,
+) = previewCardOf(source, name, detailsExpanded, if (withUnits) PreviewCup else null, remaining)
+
+private val PreviewCup = FoodUnit("cup", "f", "стаканчик", 125.0)
+
+private fun previewCardOf(
+    source: CardSource,
+    name: String,
+    detailsExpanded: Boolean,
+    unit: FoodUnit?,
+    remaining: Int?,
+) = ProductCardUiState.Ready(
+    name = name,
+    brand = "Простоквашино",
+    per100 = PreviewPer100,
+    isFavorite = false,
+    canFavorite = true,
+    units = listOfNotNull(unit).map { UnitOption(it.id, it.name, it.grams) },
+    selectedUnitId = unit?.id,
+    quantity = if (unit == null) 125.0 else 2.0,
+    quantityStep = if (unit == null) 10.0 else 0.5,
+    quantityMin = 1.0,
+    quantityMax = 5000.0,
+    preview =
+        PortionPreview.of(
+            PreviewPer100,
+            if (unit ==
+                null
+            ) {
+                Portion.Grams(125.0)
+            } else {
+                Portion.OfUnit(unit.id, 2.0)
+            },
+            unit,
+        ),
+    slots =
+        listOf(
+            SlotOption(MealSlotKeys.BREAKFAST, "Завтрак"),
+            SlotOption(MealSlotKeys.LUNCH, "Обед"),
+            SlotOption(MealSlotKeys.DINNER, "Ужин"),
+            SlotOption(MealSlotKeys.SNACK, "Перекус"),
+        ),
+    slotKey = MealSlotKeys.SNACK,
+    remainingAfterKcal = remaining,
+    detailsExpanded = detailsExpanded,
+    saving = false,
+    error = null,
+    source = source,
+    gtin = PREVIEW_CODE,
+)
 
 private fun granted(sheet: ScannerSheet = ScannerSheet.None, offline: Boolean = false) =
     ScannerUiState(access = CameraAccess.GRANTED, sheet = sheet, offline = offline, analyzing = true)
@@ -126,6 +156,27 @@ private fun ScannerOfflinePreview() = Screen(granted(offline = true))
 @ScannerPreviews
 @Composable
 private fun ScannerFoundPreview() = SheetOverCamera(ScannerSheet.Found(PREVIEW_CODE, previewCard()))
+
+@PhonePreviews
+@Composable
+private fun ScannerFoundOpenPhonePreview() =
+    SheetOverCamera(
+        ScannerSheet.Found(
+            PREVIEW_CODE,
+            previewCard(
+                CardSource.OPEN_FOOD_FACTS,
+                name = "Йогурт греческий натуральный жирностью 2% без добавок и сахара, стаканчик с крышкой",
+                detailsExpanded = true,
+                withUnits = true,
+                remaining = 1418,
+            ),
+        ),
+    )
+
+@PhonePreviews
+@Composable
+private fun ScannerFoundClosedPhonePreview() =
+    SheetOverCamera(ScannerSheet.Found(PREVIEW_CODE, previewCard(CardSource.OWN, remaining = -90)))
 
 @ScannerPreviews
 @Composable

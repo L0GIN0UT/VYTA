@@ -196,15 +196,21 @@ class ScannerScreenTest {
     // ---- sheets ----
 
     @Test
-    fun aFoundProductShowsItsCardAndRecordsOrOpensDetails() {
+    fun aFoundProductShowsItsCardAndRecordsOrOpensItsDetailsInPlace() {
         show(granted(ScannerSheet.Found("4607012345677", foundCard())))
         assertShown(ScannerTags.SHEET_FOUND)
         assertShown(FoodTags.SOURCE_CHIP)
 
         tap(FoodTags.PRODUCT_RECORD)
-        tap(ScannerTags.SHEET_DETAILS)
+        tapInSheet(FoodTags.PRODUCT_DETAILS)
 
-        assertEquals(listOf(ScannerEvent.Card(ProductCardEvent.Save), ScannerEvent.OpenDetails), events)
+        assertEquals(
+            listOf<ScannerEvent>(
+                ScannerEvent.Card(ProductCardEvent.Save),
+                ScannerEvent.Card(ProductCardEvent.ToggleDetails),
+            ),
+            events,
+        )
     }
 
     @Test

@@ -88,6 +88,7 @@ import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.vytaSpec
 
 private const val STACK_FONT_SCALE = 1.5f
+private const val GTIN_WIDTH_WEIGHT = 1.3f
 private const val NAME_MAX_LINES = 3
 private const val QUARTER_TURN = 90f
 private val CaretSize = 20.dp
@@ -218,6 +219,7 @@ private fun IdentityFields(
             onEvent,
             requesters.getValue(ManualFoodField.BRAND),
             modifier = it,
+            placeholder = stringResource(R.string.manual_gtin_placeholder),
         )
     }
     val gtin: @Composable (Modifier) -> Unit = {
@@ -238,8 +240,9 @@ private fun IdentityFields(
         gtin(Modifier)
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
+            // The 13 digits of a barcode need more room than a brand does: they are never cut.
             brand(Modifier.weight(1f))
-            gtin(Modifier.weight(1f))
+            gtin(Modifier.weight(GTIN_WIDTH_WEIGHT))
         }
     }
 }

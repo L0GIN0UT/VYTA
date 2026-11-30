@@ -122,7 +122,10 @@ class ProductCardViewModelTest : DbTest() {
     fun theBarcodeOfAFoodIsExposedForTheDetails() =
         runTest {
             val withCode =
-                env.saveFood(ManualFoodInput(name = "Гречка", per100 = buckwheat, gtin = "4006381333931")).successOrFail()
+                env
+                    .saveFood(
+                        ManualFoodInput(name = "Гречка", per100 = buckwheat, gtin = "4006381333931"),
+                    ).successOrFail()
             assertEquals("4006381333931", viewModel(withCode.food.id).ready().gtin)
             assertEquals(null, viewModel(food("Рис", buckwheat).id).ready().gtin)
         }

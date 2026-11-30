@@ -185,7 +185,6 @@ sealed interface ManualFoodEvent {
     data class ShareChanged(
         val offer: Boolean,
     ) : ManualFoodEvent
-
 }
 
 sealed interface ManualFoodEffect {

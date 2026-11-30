@@ -36,11 +36,7 @@
   <string name="product_not_found_title">Не нашли этот продукт</string>
   <string name="product_not_found_body">Возможно, он был удалён. Вернитесь к поиску.</string>
   <string name="product_recipe_subtitle">Мой рецепт</string>
-  <string name="product_per100_title">на 100&#160;г</string>
   <string name="product_kcal_unit">ккал</string>
-  <string name="product_protein">белки</string>
-  <string name="product_fat">жиры</string>
-  <string name="product_carbs">углеводы</string>
   <string name="product_quantity_grams_label">Количество, граммов</string>
   <string name="product_quantity_units_label">Количество, %1$s</string>
   <string name="product_less_grams">Меньше на 10 граммов</string>
@@ -50,10 +46,27 @@
   <string name="product_type_value">Ввести количество</string>
   <string name="product_grams_unit">г</string>
   <string name="product_unit_label">Единица измерения</string>
-  <string name="product_unit_hint">1 %1$s = %2$s&#160;г</string>
-  <string name="product_macros_line">Б %1$s · Ж %2$s · У %3$s г</string>
+  <string name="product_per100_line">на&#160;100&#160;г: %1$s&#160;ккал · Б&#160;%2$s · Ж&#160;%3$s · У&#160;%4$s</string>
+  <string name="product_unit_chip">%1$s · %2$s&#160;г</string>
+  <string name="product_unit_total">= %1$s&#160;г</string>
+  <string name="product_day_yesterday">Вчера, %1$s</string>
+  <string name="product_day_tomorrow">Завтра, %1$s</string>
+  <string name="product_day_other">%1$s</string>
+  <string name="product_details_title">Подробнее</string>
+  <string name="product_details_hint">клетчатка, сахар, соль</string>
+  <string name="product_details_hint_code">клетчатка, сахар, соль, штрихкод</string>
+  <string name="product_details_per100">На 100&#160;г</string>
+  <string name="product_barcode">Штрихкод</string>
+  <string name="product_remaining_day">%1$s останется %2$s ккал</string>
+  <string name="product_over_day">%1$s будет на %2$s ккал больше нормы</string>
+  <string name="product_record_breakfast_day">Записать в завтрак, %2$s — %1$s ккал</string>
+  <string name="product_record_lunch_day">Записать в обед, %2$s — %1$s ккал</string>
+  <string name="product_record_dinner_day">Записать в ужин, %2$s — %1$s ккал</string>
+  <string name="product_record_snack_day">Записать в перекус, %2$s — %1$s ккал</string>
+  <string name="product_record_slot_day">Записать: %1$s, %3$s — %2$s ккал</string>
+  <string name="product_record_generic_day">Записать, %2$s — %1$s ккал</string>
+  <string name="product_macros_line">Б&#160;%1$s · Ж&#160;%2$s · У&#160;%3$s&#160;г</string>
   <string name="product_meal_label">Приём пищи</string>
-  <string name="product_details_title">Подробнее: клетчатка, сахар, соль</string>
   <string name="state_expanded">Развёрнуто</string>
   <string name="state_collapsed">Свёрнуто</string>
   <string name="product_fiber">Клетчатка</string>
@@ -74,7 +87,7 @@
   <string name="manual_subtitle">значения на 100&#160;г, как на упаковке</string>
   <string name="manual_name">Название</string>
   <string name="manual_name_placeholder">Например, хлебцы цельнозерновые</string>
-  <string name="manual_brand">Бренд (необязательно)</string>
+  <string name="manual_brand">Бренд</string>
   <string name="manual_gtin">Штрихкод</string>
   <string name="manual_gtin_placeholder">по желанию</string>
   <string name="manual_per100_title">На 100&#160;г</string>
@@ -89,9 +102,9 @@
   <string name="manual_fiber">Клетчатка, г</string>
   <string name="manual_sugar">Сахар, г</string>
   <string name="manual_salt">Соль, г</string>
-  <string name="manual_units_title">Бытовые меры</string>
+  <string name="manual_units_title">Свои порции</string>
   <string name="manual_units_optional">необязательно</string>
-  <string name="manual_unit_chip">1 %1$s — %2$s&#160;г</string>
+  <string name="manual_unit_chip">%1$s · %2$s&#160;г</string>
   <string name="manual_unit_remove">Убрать меру: %1$s</string>
   <string name="manual_unit_add">Добавить меру</string>
   <string name="manual_unit_name">Название меры</string>
@@ -99,7 +112,7 @@
   <string name="manual_unit_grams">Сколько граммов в одной</string>
   <string name="manual_unit_confirm">Добавить</string>
   <string name="manual_unit_cancel">Отмена</string>
-  <string name="manual_save">Сохранить продукт</string>
+  <string name="manual_save">Сохранить и выбрать порцию</string>
   <string name="manual_saving">Сохраняем…</string>
   <string name="manual_mismatch_title">Ккал не сходятся с БЖУ</string>
   <string name="manual_mismatch_body">По БЖУ выходит около %1$s ккал, а вы указали %2$s. Сверьте с упаковкой.</string>

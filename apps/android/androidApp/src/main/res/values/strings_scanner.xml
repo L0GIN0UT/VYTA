@@ -78,7 +78,7 @@
 
   <!-- Manual food form opened with a draft -->
   <string name="manual_review_title">Проверьте данные</string>
-  <string name="manual_review_note_title">Данные неполные — сверьте с упаковкой</string>
+  <string name="manual_review_note_title">Заполните отмеченные поля по упаковке.</string>
   <string name="manual_review_note_body">Продукт виден только вам, пока вы не предложите его в каталог.</string>
   <string name="manual_review_missing">нужно заполнить</string>
 </resources>

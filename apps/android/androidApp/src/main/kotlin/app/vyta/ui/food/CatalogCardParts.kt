@@ -50,56 +50,10 @@ import app.vyta.ui.theme.VytaTheme
 private val BadgeSize = 36.dp
 private val BadgeIcon = 20.dp
 private val SmallIcon = 18.dp
-private val ChipHeight = 32.dp
 private val CardInsetStart = 12.dp
 private val CardInsetEnd = 14.dp
 private val StatusGap = 4.dp
-private val OFF_INSET = 4.dp
-private val CHIP_TEXT = 13.sp
 private val EDIT_TEXT = 14.sp
-
-/** "Каталог VYTA" / "Open Food Facts": where the data of a catalog food comes from. Not shown for own foods. */
-@Composable
-internal fun SourceChip(source: CardSource, modifier: Modifier = Modifier) {
-    val label =
-        when (source) {
-            CardSource.OPEN_FOOD_FACTS -> stringResource(R.string.source_open_food_facts)
-            CardSource.VYTA_CATALOG -> stringResource(R.string.source_vyta_catalog)
-            CardSource.OWN -> return
-        }
-    val colors = VytaTheme.colors
-    val spoken = stringResource(R.string.source_spoken, label)
-    Row(
-        modifier =
-            modifier
-                .heightIn(min = ChipHeight)
-                .clip(CircleShape)
-                .background(colors.surf2)
-                .padding(start = VytaSpacing.S + 2.dp, end = VytaSpacing.M)
-                .semantics(mergeDescendants = true) { contentDescription = spoken }
-                .testTag(FoodTags.SOURCE_CHIP),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(painterResource(R.drawable.ic_ph_barcode), null, Modifier.size(SmallIcon), colors.sec)
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = CHIP_TEXT, fontWeight = FontWeight.Bold),
-            color = colors.ink,
-        )
-    }
-}
-
-/** The ODbL credit that Open Food Facts data requires. */
-@Composable
-internal fun OffAttribution(modifier: Modifier = Modifier) {
-    Text(
-        stringResource(R.string.source_off_attribution),
-        style = MaterialTheme.typography.bodySmall,
-        color = VytaTheme.colors.sec,
-        modifier = modifier.padding(horizontal = OFF_INSET).testTag(FoodTags.OFF_ATTRIBUTION),
-    )
-}
 
 /**
  * Status of an own food in the shared catalog, below "Подробнее": a compact row (icon and status), what happens

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,8 +49,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.catalog.DeferReason
-import app.vyta.shared.format.NumberFormat
-import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.scanner.ScannerEvent
@@ -60,12 +56,15 @@ import app.vyta.shared.presentation.scanner.ScannerSheet
 import app.vyta.ui.components.VytaBottomSheet
 import app.vyta.ui.components.VytaOutlineButton
 import app.vyta.ui.components.VytaPrimaryButton
-import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.components.vytaDashedBorder
-import app.vyta.ui.food.FoodTags
-import app.vyta.ui.food.PortionCard
-import app.vyta.ui.food.SlotPicker
-import app.vyta.ui.food.recordButtonText
+import app.vyta.ui.food.MealPicker
+import app.vyta.ui.food.PortionDetails
+import app.vyta.ui.food.PortionFooter
+import app.vyta.ui.food.PortionHero
+import app.vyta.ui.food.PortionPicker
+import app.vyta.ui.food.SourceLine
+import app.vyta.ui.food.formatAmount
+import app.vyta.ui.food.formatKcal
 import app.vyta.ui.food.textRes
 import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaShapes
@@ -74,14 +73,9 @@ import app.vyta.ui.theme.VytaTheme
 
 private val TileSize = 56.dp
 private val TileIconSize = 28.dp
-private val ChipHeight = 32.dp
-private val ChipIconSize = 18.dp
 private val ProgressHeight = 6.dp
-private const val NAME_MAX_LINES = 3
-private const val FOUND_SHEET_MAX_SHARE = 0.65f
-private const val FOUND_SHEET_ROOMY_SHARE = 0.9f
-private const val SHORT_SCREEN_DP = 640
-private const val LARGE_TEXT = 1.5f
+private const val NAME_MAX_LINES = 4
+private val FOUND_SHEET_TOP_GAP = 64.dp
 private val FOUND_HEADER = 112.dp
 private val FOUND_MIN_BODY = 280.dp
 private const val LOOKING_MILLIS = 900
@@ -446,8 +440,9 @@ private fun CodeLine(code: String) {
 }
 
 /**
- * A found product: where it came from, the name, the amount, the meal and the one button that logs it.
- * The amount and meal parts are the product card's own, so the two screens behave the same.
+ * A found product: the name with what 100 g are, the portion, the meal, "Подробнее" and the one button that logs it,
+ * with what it leaves of the day. The portion, meal, details and footer are the product card's own, so the two screens
+ * behave the same.
  */
 @Composable
 private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Unit) {
@@ -456,6 +451,8 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
     val onCard: (ProductCardEvent) -> Unit = { onEvent(ScannerEvent.Card(it)) }
     val maxHeight = foundSheetMaxHeight()
     val scroll = rememberScrollState()
+    // On the light sheet the card's own colour would vanish into it: it takes the screen colour there.
+    val inner = if (colors.isDark) colors.surf2 else colors.bg
     Column(
         modifier =
             Modifier
@@ -469,95 +466,55 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
             modifier = Modifier.weight(1f, fill = false).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         ) {
-            // The barcode is a detail: it lives under "Подробнее" (the product card), not in the header.
-            card.source?.let { SourceBadge(it) }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    card.name,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = colors.ink,
-                    maxLines = NAME_MAX_LINES,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                card.brand?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.sec) }
-            }
-            // On the light sheet the card's own colour would vanish into it: it takes the screen colour there.
-            PortionCard(card, onCard, containerColor = if (colors.isDark) colors.surf else colors.bg)
-            SlotPicker(card, onCard)
+            FoundHeader(card)
+            PortionPicker(card, onCard, containerColor = inner, hero = PortionHero.Sheet)
+            MealPicker(card, onCard)
+            PortionDetails(card, onCard, withMacros = false, containerColor = inner)
+            card.source?.let { SourceLine(it, showOwn = true) }
             card.error?.let {
                 Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium, color = colors.error)
             }
         }
         // A hairline above the pinned button tells that more of the sheet is hidden behind it.
         if (scroll.canScrollForward) HorizontalDivider(color = colors.dockLine)
-        FoundActions(card, onEvent)
+        PortionFooter(card, onSave = { onEvent(ScannerEvent.Card(ProductCardEvent.Save)) })
+    }
+}
+
+@Composable
+private fun FoundHeader(card: ProductCardUiState.Ready) {
+    val colors = VytaTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            card.name,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = colors.ink,
+            maxLines = NAME_MAX_LINES,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.semantics { heading() },
+        )
+        card.brand?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.sec) }
+        Text(
+            stringResource(
+                R.string.product_per100_line,
+                formatKcal(card.per100.kcal),
+                formatAmount(card.per100.protein),
+                formatAmount(card.per100.fat),
+                formatAmount(card.per100.carbs),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.sec,
+        )
     }
 }
 
 /**
- * The found sheet takes at most about 65 % of the screen, so the camera stays visible, but never less than its header
- * plus room for the amount; on a short screen or at large text it may take 90 %.
+ * The found sheet may rise to 64 dp below the top edge (the board's `100% - 64`): the portion, the meal, the details
+ * and the button are one decision and should not need scrolling on an ordinary phone. Never less than its header plus
+ * room for the amount.
  */
 @Composable
 private fun foundSheetMaxHeight(): Dp {
     val screen = LocalConfiguration.current.screenHeightDp.dp
-    val roomy =
-        LocalConfiguration.current.screenHeightDp < SHORT_SCREEN_DP || LocalDensity.current.fontScale >= LARGE_TEXT
-    val share = if (roomy) FOUND_SHEET_ROOMY_SHARE else FOUND_SHEET_MAX_SHARE
-    return maxOf(screen * share, FOUND_HEADER + FOUND_MIN_BODY)
-}
-
-@Composable
-private fun FoundActions(card: ProductCardUiState.Ready, onEvent: (ScannerEvent) -> Unit) {
-    val slot = card.slots.firstOrNull { it.key == card.slotKey }
-    val kcal = card.preview?.let { NumberFormat.integer(it.kcalRounded) } ?: "—"
-    Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
-        VytaPrimaryButton(
-            text = if (card.saving) stringResource(R.string.product_saving) else recordButtonText(slot, kcal),
-            onClick = { onEvent(ScannerEvent.Card(ProductCardEvent.Save)) },
-            enabled = card.preview != null && !card.saving,
-            disabledReason = if (card.preview == null) stringResource(R.string.product_record_disabled) else null,
-            modifier = Modifier.fillMaxWidth().testTag(FoodTags.PRODUCT_RECORD),
-        )
-        VytaTextButton(
-            text = stringResource(R.string.scanner_found_details),
-            onClick = { onEvent(ScannerEvent.OpenDetails) },
-            modifier = Modifier.fillMaxWidth().testTag(ScannerTags.SHEET_DETAILS),
-        )
-    }
-}
-
-@Composable
-private fun SourceBadge(source: CardSource) {
-    val colors = VytaTheme.colors
-    val label =
-        when (source) {
-            CardSource.OWN -> stringResource(R.string.scanner_found_own)
-            CardSource.VYTA_CATALOG -> stringResource(R.string.source_vyta_catalog)
-            CardSource.OPEN_FOOD_FACTS -> stringResource(R.string.source_open_food_facts)
-        }
-    val icon = if (source == CardSource.OWN) R.drawable.ic_ph_user_circle else R.drawable.ic_ph_barcode
-    Row(
-        modifier =
-            Modifier
-                .heightIn(min = ChipHeight)
-                .clip(VytaShapes.Control)
-                .background(colors.surf2)
-                .border(1.dp, colors.dockLine, VytaShapes.Control)
-                .padding(start = 10.dp, end = VytaSpacing.M)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = label
-                }.testTag(FoodTags.SOURCE_CHIP),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            tint = colors.sec,
-            modifier = Modifier.size(ChipIconSize),
-        )
-        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.ink)
-    }
+    return maxOf(screen - FOUND_SHEET_TOP_GAP, FOUND_HEADER + FOUND_MIN_BODY)
 }

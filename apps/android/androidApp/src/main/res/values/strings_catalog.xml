@@ -28,13 +28,13 @@
   <string name="share_remove_confirm">Убрать</string>
   <string name="share_remove_keep">Оставить</string>
   <string name="share_status_spoken">Общий каталог: %1$s</string>
-  <string name="source_spoken">Источник: %1$s</string>
 
   <string name="message_share_request_saved">Заявка сохранена</string>
 
   <!-- Sources shown on a product card -->
   <string name="source_vyta_catalog">Каталог VYTA</string>
   <string name="source_open_food_facts">Open Food Facts</string>
+  <string name="source_vyta_line">Источник: Каталог VYTA</string>
   <string name="source_off_attribution">Данные: Open Food Facts (ODbL)</string>
 
   <!-- Search: catalog section -->

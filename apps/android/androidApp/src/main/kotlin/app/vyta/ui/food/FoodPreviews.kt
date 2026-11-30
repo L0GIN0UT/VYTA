@@ -10,9 +10,11 @@ import app.vyta.shared.food.ListedKind
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.PortionPreview
 import app.vyta.shared.food.SearchTab
+import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.FieldError
 import app.vyta.shared.presentation.food.FormError
 import app.vyta.shared.presentation.food.KcalMismatchPrompt
+import app.vyta.shared.presentation.food.LoggingDay
 import app.vyta.shared.presentation.food.ManualFoodField
 import app.vyta.shared.presentation.food.ManualFoodForm
 import app.vyta.shared.presentation.food.ManualFoodUiState
@@ -21,6 +23,7 @@ import app.vyta.shared.presentation.food.ProductCardError
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.food.SearchContent
 import app.vyta.shared.presentation.food.SearchUiState
+import app.vyta.shared.presentation.food.SharingState
 import app.vyta.shared.presentation.food.SlotOption
 import app.vyta.shared.presentation.food.UnitEditor
 import app.vyta.shared.presentation.food.UnitOption
@@ -123,7 +126,7 @@ private fun SearchFavoritesEmptyPreview() {
 }
 
 @Suppress("LongParameterList") // every argument is one knob of a preview state
-private fun ready(
+internal fun ready(
     name: String = "Гречка ядрица, сухая",
     brand: String? = "Увелка",
     quantity: Double = 91.0,
@@ -132,6 +135,10 @@ private fun ready(
     remaining: Int? = 1418,
     error: ProductCardError? = null,
     units: List<UnitOption> = listOf(UnitOption("pack", "упаковка", 800.0), UnitOption("spoon", "ст. л.", 17.0)),
+    gtin: String? = null,
+    loggingDay: LoggingDay? = null,
+    source: CardSource? = null,
+    sharing: SharingState? = null,
 ): ProductCardUiState.Ready {
     val portion = unit?.let { Portion.OfUnit(it.id, quantity) } ?: Portion.Grams(quantity)
     val foodUnit =
@@ -158,6 +165,10 @@ private fun ready(
         detailsExpanded = detailsExpanded,
         saving = false,
         error = error,
+        source = source,
+        sharing = sharing,
+        loggingDay = loggingDay,
+        gtin = gtin,
     )
 }
 
@@ -206,7 +217,7 @@ private fun ProductCardNotFoundPreview() {
 }
 
 @Suppress("LongParameterList") // every argument is one knob of a preview state
-private fun manual(
+internal fun manual(
     form: ManualFoodForm = ManualFoodForm(),
     errors: Map<ManualFoodField, FieldError> = emptyMap(),
     formError: FormError? = null,
@@ -216,7 +227,7 @@ private fun manual(
     mismatch: KcalMismatchPrompt? = null,
 ) = ManualFoodUiState(form, errors, formError, details, units, editor, mismatch, saving = false)
 
-private val filled =
+internal val filled =
     ManualFoodForm(
         name = "Хлебцы цельнозерновые с семенами льна и подсолнечника",
         brand = "Лавка ржи",

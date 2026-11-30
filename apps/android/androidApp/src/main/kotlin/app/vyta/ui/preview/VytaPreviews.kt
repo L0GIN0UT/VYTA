@@ -12,6 +12,11 @@ import app.vyta.ui.theme.VytaTheme
 
 private const val PHONE_WIDTH_DP = 390
 private const val LARGE_FONT_SCALE = 2f
+private const val OWNER_PHONE_WIDTH_DP = 360
+private const val OWNER_PHONE_HEIGHT_DP = 840
+private const val BIG_PHONE_WIDTH_DP = 412
+private const val BIG_PHONE_HEIGHT_DP = 915
+private const val MID_FONT_SCALE = 1.3f
 
 /** Standard preview triple: light, dark, and 200% font scale (accessibility stress test). */
 @Retention(AnnotationRetention.BINARY)
@@ -20,6 +25,30 @@ private const val LARGE_FONT_SCALE = 2f
 @Preview(name = "Dark", widthDp = PHONE_WIDTH_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Font 200%", widthDp = PHONE_WIDTH_DP, fontScale = LARGE_FONT_SCALE)
 annotation class VytaPreviews
+
+/**
+ * The two phones that matter (360 x 840 dp is the owner's, 412 x 915 dp a common large one) at 100, 130 and 200 %
+ * font, light theme: for screens that must not overlap or clip anywhere on the way from a small phone to large text.
+ */
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.ANNOTATION_CLASS, AnnotationTarget.FUNCTION)
+@Preview(name = "360 100%", widthDp = OWNER_PHONE_WIDTH_DP, heightDp = OWNER_PHONE_HEIGHT_DP)
+@Preview(
+    name = "360 130%",
+    widthDp = OWNER_PHONE_WIDTH_DP,
+    heightDp = OWNER_PHONE_HEIGHT_DP,
+    fontScale = MID_FONT_SCALE,
+)
+@Preview(
+    name = "360 200%",
+    widthDp = OWNER_PHONE_WIDTH_DP,
+    heightDp = OWNER_PHONE_HEIGHT_DP,
+    fontScale = LARGE_FONT_SCALE,
+)
+@Preview(name = "412 100%", widthDp = BIG_PHONE_WIDTH_DP, heightDp = BIG_PHONE_HEIGHT_DP)
+@Preview(name = "412 130%", widthDp = BIG_PHONE_WIDTH_DP, heightDp = BIG_PHONE_HEIGHT_DP, fontScale = MID_FONT_SCALE)
+@Preview(name = "412 200%", widthDp = BIG_PHONE_WIDTH_DP, heightDp = BIG_PHONE_HEIGHT_DP, fontScale = LARGE_FONT_SCALE)
+annotation class PhonePreviews
 
 /** Wraps a preview in the theme on the screen background, so components render as in the app. */
 @Composable

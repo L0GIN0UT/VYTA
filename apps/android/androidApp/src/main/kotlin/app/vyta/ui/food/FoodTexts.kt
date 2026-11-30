@@ -101,24 +101,44 @@ fun ProductCardError.textRes(): Int =
 
 /**
  * Text of the "log" button. The four default meals read naturally in the accusative ("в обед"); a meal the user
- * renamed or added gets the neutral "Записать: <название>" form instead of a wrongly declined word.
+ * renamed or added gets the neutral "Записать: <название>" form instead of a wrongly declined word. A [day] ("28
+ * ноября") is named when the entry does not go to today.
  */
 @Composable
-fun recordButtonText(slot: SlotOption?, kcal: String): String {
-    val defaultName = DefaultMealSlot.defaults.firstOrNull { it.key == slot?.key }?.name
-    val res =
+fun recordButtonText(
+    slot: SlotOption?,
+    kcal: String,
+    day: String? = null,
+): String {
+    val res = slot?.let(::defaultRecordTexts)
+    return if (day == null) {
         when {
-            slot == null -> null
-            slot.name != defaultName -> null
-            slot.key == MealSlotKeys.BREAKFAST -> R.string.product_record_breakfast
-            slot.key == MealSlotKeys.LUNCH -> R.string.product_record_lunch
-            slot.key == MealSlotKeys.DINNER -> R.string.product_record_dinner
-            slot.key == MealSlotKeys.SNACK -> R.string.product_record_snack
-            else -> null
+            res != null -> stringResource(res.today, kcal)
+            slot != null -> stringResource(R.string.product_record_slot, slot.name, kcal)
+            else -> stringResource(R.string.product_record_generic, kcal)
         }
-    return when {
-        res != null -> stringResource(res, kcal)
-        slot != null -> stringResource(R.string.product_record_slot, slot.name, kcal)
-        else -> stringResource(R.string.product_record_generic, kcal)
+    } else {
+        when {
+            res != null -> stringResource(res.otherDay, kcal, day)
+            slot != null -> stringResource(R.string.product_record_slot_day, slot.name, kcal, day)
+            else -> stringResource(R.string.product_record_generic_day, kcal, day)
+        }
+    }
+}
+
+private class RecordTexts(
+    @StringRes val today: Int,
+    @StringRes val otherDay: Int,
+)
+
+/** The accusative forms of the four default meals; null for a renamed or added meal. */
+private fun defaultRecordTexts(slot: SlotOption): RecordTexts? {
+    if (DefaultMealSlot.defaults.firstOrNull { it.key == slot.key }?.name != slot.name) return null
+    return when (slot.key) {
+        MealSlotKeys.BREAKFAST -> RecordTexts(R.string.product_record_breakfast, R.string.product_record_breakfast_day)
+        MealSlotKeys.LUNCH -> RecordTexts(R.string.product_record_lunch, R.string.product_record_lunch_day)
+        MealSlotKeys.DINNER -> RecordTexts(R.string.product_record_dinner, R.string.product_record_dinner_day)
+        MealSlotKeys.SNACK -> RecordTexts(R.string.product_record_snack, R.string.product_record_snack_day)
+        else -> null
     }
 }

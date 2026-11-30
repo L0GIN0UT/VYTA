@@ -130,7 +130,7 @@ sealed interface ScannerEvent {
 
     data object SubmitManualCode : ScannerEvent
 
-    /** The amount, unit, meal and "Записать" of the found sheet: the product card's events (with "Подробнее", which opens in place). */
+    /** The amount, unit, meal, "Подробнее" (opens in place) and "Записать" of the found sheet: the card's events. */
     data class Card(
         val event: ProductCardEvent,
     ) : ScannerEvent
