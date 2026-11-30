@@ -20,7 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +62,7 @@ object MealsTags {
     const val SCREEN = "meals_screen"
     const val ADD = "meals_add"
     const val FIELD = "meals_field"
+    const val HINT = "meals_hint"
 
     fun row(key: String) = "meals_row_$key"
 
@@ -69,6 +75,7 @@ object MealsTags {
 }
 
 private val RowMin = 64.dp
+private val RowGap = VytaSpacing.S
 private val HandleSize = 48.dp
 private val IconSize = 24.dp
 
@@ -85,6 +92,7 @@ fun MealsSettingsScreen(
     onEvent: (MealSlotsEvent) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    dragSetup: (MealsDragState) -> Unit = {},
 ) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -95,18 +103,34 @@ fun MealsSettingsScreen(
         tag = MealsTags.SCREEN,
     ) {
         Caption(stringResource(R.string.meals_subtitle))
-        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-            state.rows.forEach { row ->
-                MealRow(
-                    row = row,
-                    editing = editing == row.key,
-                    onEdit = { editing = row.key },
-                    onRename = {
-                        editing = null
-                        if (it.trim() != row.name) onEvent(MealSlotsEvent.Rename(row.key, it))
-                    },
-                    onEvent = onEvent,
-                )
+        val gap = with(LocalDensity.current) { RowGap.toPx() }
+        val haptics = LocalHapticFeedback.current
+        val drag =
+            remember(gap) {
+                MealsDragState(gap) { key, index ->
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onEvent(MealSlotsEvent.MoveTo(key, index))
+                }.also(dragSetup)
+            }
+        val storedKeys = state.rows.map { it.key }
+        LaunchedEffect(storedKeys, state.problem) { drag.sync(storedKeys, failed = state.problem != null) }
+        val byKey = state.rows.associateBy { it.key }
+        val shown = if (drag.order.toSet() == byKey.keys) drag.order.mapNotNull { byKey[it] } else state.rows
+        Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
+            shown.forEach { row ->
+                key(row.key) {
+                    MealRow(
+                        row = row,
+                        editing = editing == row.key,
+                        drag = drag,
+                        onEdit = { editing = row.key },
+                        onRename = {
+                            editing = null
+                            if (it.trim() != row.name) onEvent(MealSlotsEvent.Rename(row.key, it))
+                        },
+                        onEvent = onEvent,
+                    )
+                }
             }
             if (adding) {
                 NameField(initial = "", label = stringResource(R.string.meals_add_label)) {
@@ -119,15 +143,15 @@ fun MealsSettingsScreen(
         }
         state.problem?.let { Problem(it) }
         Caption(
-            stringResource(
-                if (editing != null ||
-                    adding
-                ) {
-                    R.string.meals_hint_rename
-                } else {
-                    R.string.meals_hint_default
-                },
-            ),
+            text =
+                stringResource(
+                    when {
+                        drag.dragging -> R.string.meals_hint_dragging
+                        editing != null || adding -> R.string.meals_hint_rename
+                        else -> R.string.meals_hint_default
+                    },
+                ),
+            modifier = Modifier.testTag(MealsTags.HINT),
         )
     }
 }
@@ -152,6 +176,7 @@ private fun Problem(problem: MealSlotProblem) {
 private fun MealRow(
     row: MealSlotRow,
     editing: Boolean,
+    drag: MealsDragState,
     onEdit: () -> Unit,
     onRename: (String) -> Unit,
     onEvent: (MealSlotsEvent) -> Unit,
@@ -182,6 +207,7 @@ private fun MealRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .draggableRow(drag, row.key)
                 .heightIn(min = RowMin)
                 .clip(VytaShapes.Button)
                 .background(colors.surf)
@@ -191,7 +217,7 @@ private fun MealRow(
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Handle(row, onEvent)
+        Handle(row, drag, onEvent)
         if (editing) {
             Box(Modifier.weight(1f)) { NameField(initial = row.name, label = null, onDone = onRename) }
         } else {
@@ -237,21 +263,31 @@ private fun MealRow(
     }
 }
 
-/** The drag handle: a tap opens "Выше / Ниже" (the same moves are also TalkBack actions of the row). */
+/**
+ * The drag handle: hold and drag to move the row; a plain tap opens "Выше / Ниже" (the same moves are also TalkBack
+ * actions of the row).
+ */
 @Composable
-private fun Handle(row: MealSlotRow, onEvent: (MealSlotsEvent) -> Unit) {
+private fun Handle(
+    row: MealSlotRow,
+    drag: MealsDragState,
+    onEvent: (MealSlotsEvent) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
             modifier =
                 Modifier
                     .size(HandleSize)
-                    .clickable(role = Role.Button) { open = true }
-                    .testTag(MealsTags.handle(row.key)),
+                    .dragHandle(drag, row.key)
+                    .clickable(role = Role.Button) {
+                        // The finger-up that ends a drag also arrives as a tap: it must not open the menu.
+                        if (!drag.justDragged()) open = true
+                    }.testTag(MealsTags.handle(row.key)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_ph_caret_up_down),
+                painter = painterResource(R.drawable.ic_ph_dots_six_vertical),
                 contentDescription = stringResource(R.string.meals_handle_description, row.name),
                 tint = VytaTheme.colors.sec,
                 modifier = Modifier.size(IconSize),
@@ -324,44 +360,32 @@ private fun AddRow(onClick: () -> Unit) {
 // A little above the limit so that pasting a long text shows the "до 30 символов" message instead of cutting it.
 private const val MAX_FIELD_CHARS = 60
 
+private val previewRows =
+    listOf(
+        MealSlotRow("breakfast", "Завтрак", hidden = false, canMoveUp = false, canMoveDown = true, canHide = true),
+        MealSlotRow("lunch", "Обед", hidden = false, canMoveUp = true, canMoveDown = true, canHide = true),
+        MealSlotRow("snack", "Перекус", hidden = true, canMoveUp = true, canMoveDown = true, canHide = true),
+        MealSlotRow("late", "Поздний ужин после тренировки", false, true, false, true),
+    )
+
 @VytaPreviews
 @VytaPhonePreviews
 @Composable
 private fun MealsPreview() {
+    VytaTheme { MealsSettingsScreen(MealSlotsUiState(rows = previewRows), onEvent = {}, onBack = {}) }
+}
+
+/** "Обед" lifted and carried one slot down: "Перекус" has already slid up to make room. */
+@Suppress("MagicNumber") // sample drag of the preview
+@VytaPhonePreviews
+@Composable
+private fun MealsDraggingPreview() {
     VytaTheme {
         MealsSettingsScreen(
-            MealSlotsUiState(
-                rows =
-                    listOf(
-                        MealSlotRow(
-                            "breakfast",
-                            "Завтрак",
-                            hidden = false,
-                            canMoveUp = false,
-                            canMoveDown = true,
-                            canHide = true,
-                        ),
-                        MealSlotRow(
-                            "lunch",
-                            "Обед",
-                            hidden = false,
-                            canMoveUp = true,
-                            canMoveDown = true,
-                            canHide = true,
-                        ),
-                        MealSlotRow(
-                            "snack",
-                            "Перекус",
-                            hidden = true,
-                            canMoveUp = true,
-                            canMoveDown = true,
-                            canHide = true,
-                        ),
-                        MealSlotRow("late", "Поздний ужин после тренировки", false, true, false, true),
-                    ),
-            ),
+            MealSlotsUiState(rows = previewRows),
             onEvent = {},
             onBack = {},
+            dragSetup = { it.lift(previewRows.map { row -> row.key }, key = "lunch", by = 150f) },
         )
     }
 }

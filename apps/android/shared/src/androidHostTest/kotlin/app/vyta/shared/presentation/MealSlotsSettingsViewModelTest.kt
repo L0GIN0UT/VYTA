@@ -61,6 +61,27 @@ class MealSlotsSettingsViewModelTest : DbTest() {
         }
 
     @Test
+    fun droppingARowOnASlotMovesItThereAndWritesOnce() =
+        runVmTest {
+            val vm = vm()
+            vm.onEvent(MealSlotsEvent.MoveTo(MealSlotKeys.BREAKFAST, 2))
+            assertEquals(
+                listOf(MealSlotKeys.LUNCH, MealSlotKeys.DINNER, MealSlotKeys.BREAKFAST, MealSlotKeys.SNACK),
+                vm.keys(),
+            )
+            assertTrue(env.outbox().isNotEmpty())
+        }
+
+    @Test
+    fun droppingARowOnItsOwnSlotOrOutsideTheListDoesNothing() =
+        runVmTest {
+            val vm = vm()
+            vm.onEvent(MealSlotsEvent.MoveTo(MealSlotKeys.LUNCH, 1))
+            vm.onEvent(MealSlotsEvent.MoveTo(MealSlotKeys.LUNCH, 9))
+            assertEquals(0, env.outbox().size)
+        }
+
+    @Test
     fun moveAtTheEdgeDoesNothing() =
         runVmTest {
             val vm = vm()

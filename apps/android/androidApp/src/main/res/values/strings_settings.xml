@@ -219,7 +219,8 @@
 
   <!-- Meals settings -->
   <string name="meals_title">Приёмы пищи</string>
-  <string name="meals_hint_default">Стрелки у приёма — переместить выше или ниже, название — переименовать. Изменения сохраняются сразу.</string>
+  <string name="meals_hint_default">Удерживайте шесть точек и перетащите приём — он встанет на новое место. Коснитесь точек — «Выше» и «Ниже». Название — переименовать. Изменения сохраняются сразу.</string>
+  <string name="meals_hint_dragging">Отпустите, чтобы поставить на&#160;новое место</string>
   <string name="meals_hint_rename">Название — до 30 символов.</string>
   <string name="meals_hidden_tag">скрыт</string>
   <string name="meals_add">Добавить приём пищи</string>

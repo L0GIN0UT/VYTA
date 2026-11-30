@@ -51,6 +51,12 @@ sealed interface MealSlotsEvent {
         val key: String,
     ) : MealSlotsEvent
 
+    /** A row dropped on slot [index] (0-based) by dragging its handle. */
+    data class MoveTo(
+        val key: String,
+        val index: Int,
+    ) : MealSlotsEvent
+
     data class SetHidden(
         val key: String,
         val hidden: Boolean,
@@ -77,12 +83,16 @@ class MealSlotsSettingsViewModel(
     private val add: AddMealSlot,
 ) : ViewModel() {
     private val problem = MutableStateFlow<MealSlotProblem?>(null)
-    private var current: List<MealSlot> = emptyList()
 
     val state: StateFlow<MealSlotsUiState> =
-        combine(slots.observeSlots(), problem) { all, problem ->
-            current = all
-            MealSlotsUiState(rowsOf(all), problem)
+        combine(
+            slots.observeSlots(),
+            problem,
+        ) { all, problem ->
+            MealSlotsUiState(
+                rowsOf(all),
+                problem,
+            )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, MealSlotsUiState())
 
     private fun rowsOf(all: List<MealSlot>): List<MealSlotRow> {
@@ -103,8 +113,9 @@ class MealSlotsSettingsViewModel(
         when (event) {
             is MealSlotsEvent.Rename -> named(event.name) { rename(event.key, event.name) }
             is MealSlotsEvent.Add -> named(event.name) { add(event.name, DEFAULT_NEW_MINUTE) }
-            is MealSlotsEvent.MoveUp -> move(event.key, -1)
-            is MealSlotsEvent.MoveDown -> move(event.key, 1)
+            is MealSlotsEvent.MoveUp -> moveBy(event.key, -1)
+            is MealSlotsEvent.MoveDown -> moveBy(event.key, 1)
+            is MealSlotsEvent.MoveTo -> moveTo(event.key, event.index)
             is MealSlotsEvent.SetHidden -> hide(event.key, event.hidden)
             MealSlotsEvent.DismissProblem -> problem.value = null
         }
@@ -115,25 +126,29 @@ class MealSlotsSettingsViewModel(
             problem.value = MealSlotProblem.NAME_INVALID
             return
         }
-        run(action)
+        perform(action)
     }
 
     private fun hide(key: String, hidden: Boolean) {
         val row = state.value.rows.firstOrNull { it.key == key } ?: return
         if (hidden && !row.canHide) return
-        run { setHidden(key, hidden) }
+        perform { setHidden(key, hidden) }
     }
 
-    private fun move(key: String, by: Int) {
-        val keys = current.map { it.key }
-        val from = keys.indexOf(key)
-        val to = from + by
-        if (from < 0 || to !in keys.indices) return
-        val reordered = keys.toMutableList().apply { add(to, removeAt(from)) }
-        run { reorder(reordered) }
+    private fun moveBy(key: String, by: Int) {
+        val from = keys().indexOf(key)
+        if (from >= 0) moveTo(key, from + by)
     }
 
-    private fun run(action: suspend () -> DomainResult<*>) {
+    private fun moveTo(key: String, index: Int) {
+        val keys = keys()
+        val reordered = ReorderMath.moved(keys, key, index)
+        if (reordered != keys) perform { reorder(reordered) }
+    }
+
+    private fun keys(): List<String> = state.value.rows.map { it.key }
+
+    private fun perform(action: suspend () -> DomainResult<*>) {
         problem.value = null
         viewModelScope.launch {
             val result = action()
