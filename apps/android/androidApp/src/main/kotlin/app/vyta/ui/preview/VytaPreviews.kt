@@ -50,6 +50,26 @@ annotation class VytaPreviews
 @Preview(name = "412 200%", widthDp = BIG_PHONE_WIDTH_DP, heightDp = BIG_PHONE_HEIGHT_DP, fontScale = LARGE_FONT_SCALE)
 annotation class PhonePreviews
 
+/**
+ * The release matrix for a screen: both phones (360 x 840 dp, 412 x 915 dp) x font 100 / 130 / 200 % x light and dark.
+ * Use it for screens that must not glue, overlap or clip anywhere.
+ */
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.ANNOTATION_CLASS, AnnotationTarget.FUNCTION)
+@Preview(name = "360 100%", widthDp = 360, heightDp = 840)
+@Preview(name = "360 100% dark", widthDp = 360, heightDp = 840, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "360 130%", widthDp = 360, heightDp = 840, fontScale = 1.3f)
+@Preview(name = "360 130% dark", widthDp = 360, heightDp = 840, fontScale = 1.3f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "360 200%", widthDp = 360, heightDp = 840, fontScale = 2f)
+@Preview(name = "360 200% dark", widthDp = 360, heightDp = 840, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "412 100%", widthDp = 412, heightDp = 915)
+@Preview(name = "412 100% dark", widthDp = 412, heightDp = 915, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "412 130%", widthDp = 412, heightDp = 915, fontScale = 1.3f)
+@Preview(name = "412 130% dark", widthDp = 412, heightDp = 915, fontScale = 1.3f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "412 200%", widthDp = 412, heightDp = 915, fontScale = 2f)
+@Preview(name = "412 200% dark", widthDp = 412, heightDp = 915, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+annotation class PhoneThemePreviews
+
 /** Wraps a preview in the theme on the screen background, so components render as in the app. */
 @Composable
 fun VytaPreviewSurface(content: @Composable () -> Unit) {

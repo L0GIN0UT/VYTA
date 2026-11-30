@@ -1,5 +1,6 @@
 package app.vyta.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -43,6 +45,9 @@ const val DOCK_FAB_FONT_SCALE = 1.75f
 private val FabShadow = 6.dp
 private val FabIconSize = 24.dp
 private val FabMinHeight = 56.dp
+
+/** Room a scrolling list leaves at its end so the floating button never covers the last row. */
+val AddFabClearance = FabMinHeight + VytaSpacing.L
 
 /**
  * The docked action row of the diary: search and scan (primary, 1.5 times wider). Logging a food is at most three
@@ -99,14 +104,18 @@ fun VytaAddFab(
 ) {
     val colors = VytaTheme.colors
     val addDescription = stringResource(R.string.dock_add_description)
+    val closeLabel = stringResource(R.string.action_close)
+    // Back closes the menu first instead of leaving the diary.
+    BackHandler(enabled = expanded, onBack = onToggle)
     Box(modifier = modifier.fillMaxSize()) {
         if (expanded) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .background(colors.ink.copy(alpha = SCRIM_ALPHA))
-                        .clickable(onClick = onToggle),
+                        // Black in both themes: `ink` turns white in dark, which would brighten the screen.
+                        .background(Color.Black.copy(alpha = SCRIM_ALPHA))
+                        .clickable(onClickLabel = closeLabel, onClick = onToggle),
             )
         }
         Column(
@@ -137,20 +146,20 @@ fun VytaAddFab(
                         .clip(VytaShapes.Control)
                         .background(colors.accent)
                         .clickable(role = Role.Button, onClick = onToggle)
-                        .semantics { contentDescription = addDescription }
+                        .semantics { contentDescription = if (expanded) closeLabel else addDescription }
                         .heightIn(min = FabMinHeight)
                         .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S),
                 horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_ph_plus),
+                    painter = painterResource(if (expanded) R.drawable.ic_ph_x else R.drawable.ic_ph_plus),
                     contentDescription = null,
                     tint = colors.onAccent,
                     modifier = Modifier.size(FabIconSize),
                 )
                 Text(
-                    text = stringResource(R.string.dock_add),
+                    text = if (expanded) closeLabel else stringResource(R.string.dock_add),
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.onAccent,
                 )
@@ -159,7 +168,7 @@ fun VytaAddFab(
     }
 }
 
-private const val SCRIM_ALPHA = 0.32f
+private const val SCRIM_ALPHA = 0.5f
 
 @VytaPreviews
 @Composable
@@ -184,6 +193,13 @@ private fun FabClosedPreview() {
 }
 
 @Preview(name = "FAB open, font 200%", widthDp = 390, heightDp = 400, fontScale = 2f)
+@Preview(
+    name = "FAB open, font 200% dark",
+    widthDp = 390,
+    heightDp = 400,
+    fontScale = 2f,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
 @Composable
 private fun FabOpenPreview() {
     VytaPreviewSurface { VytaAddFab(expanded = true, onToggle = {}, onScan = {}, onSearch = {}) }

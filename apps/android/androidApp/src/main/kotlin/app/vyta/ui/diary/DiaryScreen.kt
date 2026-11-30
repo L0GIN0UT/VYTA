@@ -27,10 +27,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -51,6 +53,7 @@ import app.vyta.shared.presentation.diary.DiaryEvent
 import app.vyta.shared.presentation.diary.DiaryUiState
 import app.vyta.shared.presentation.diary.DiaryUndo
 import app.vyta.shared.presentation.diary.DiaryViewModel
+import app.vyta.ui.components.AddFabClearance
 import app.vyta.ui.components.DOCK_FAB_FONT_SCALE
 import app.vyta.ui.components.VytaAddFab
 import app.vyta.ui.components.VytaDock
@@ -61,6 +64,7 @@ import app.vyta.ui.nav.LocalBottomObstruction
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -86,20 +90,30 @@ fun DiaryScreen(
     }
     val date = state.date
     val day = state.day
-    val minuteOfDay = clock.minuteOfDay()
+    val minuteOfDay by produceState(clock.minuteOfDay(), clock) {
+        // Ticks, so the evening parts (close-day row, protein hint) appear at 18:00 without any other recomposition.
+        while (true) {
+            delay(MINUTE_TICK_MILLIS)
+            value = clock.minuteOfDay()
+        }
+    }
     // The meal is decided when the user taps, from what the day holds then: the next empty one by time.
     val navigation =
-        DiaryNavigation(
-            onSearch = { navigator.openSearch(date, null) },
-            onScan = { navigator.openScanner(date, nextMeal(day, clock)) },
-            onPhoto = { navigator.openComingSoon(ComingSoonFeature.PHOTO, date, nextMeal(day, clock)) },
-            onWeight = { navigator.openComingSoon(ComingSoonFeature.WEIGHT) },
-            onEditMeal = { navigator.openMealEdit(date, it) },
-            onAddToMeal = { navigator.openSearch(date, it) },
-            onCopyDay = { navigator.openCopyTo(date, null) },
-        )
+        remember(navigator, date, day, clock) {
+            DiaryNavigation(
+                onSearch = { navigator.openSearch(date, null) },
+                onScan = { navigator.openScanner(date, nextMeal(day, clock)) },
+                onPhoto = { navigator.openComingSoon(ComingSoonFeature.PHOTO, date, nextMeal(day, clock)) },
+                onWeight = { navigator.openComingSoon(ComingSoonFeature.WEIGHT) },
+                onEditMeal = { navigator.openMealEdit(date, it) },
+                onAddToMeal = { navigator.openSearch(date, it) },
+                onCopyDay = { navigator.openCopyTo(date, null) },
+            )
+        }
     DiaryContent(state, snackbar, viewModel::onEvent, navigation, modifier, minuteOfDay)
 }
+
+private const val MINUTE_TICK_MILLIS = 30_000L
 
 private fun nextMeal(day: DiaryDayView?, clock: AppClock): String =
     if (day == null) {
@@ -146,7 +160,7 @@ fun DiaryContent(
                 modifier = Modifier.padding(horizontal = VytaSpacing.Screen, vertical = VytaSpacing.S),
             )
             Box(modifier = Modifier.weight(1f)) {
-                DiaryList(state, day, listState, onEvent, navigation, minuteOfDay, onCalendar = { showCalendar = true })
+                DiaryList(state, day, listState, onEvent, navigation, minuteOfDay, useFab, onCalendar = { showCalendar = true })
                 CompactSummaryHost(visible = summaryHidden && day != null) {
                     if (day != null) {
                         CompactSummary(
@@ -203,6 +217,7 @@ private fun DiaryList(
     onEvent: (DiaryEvent) -> Unit,
     navigation: DiaryNavigation,
     minuteOfDay: Int,
+    floatingAdd: Boolean,
     onCalendar: () -> Unit,
 ) {
     val mealActions =
@@ -215,7 +230,11 @@ private fun DiaryList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().testTag(DiaryTags.FEED),
-        contentPadding = PaddingValues(vertical = VytaSpacing.S),
+        contentPadding =
+            PaddingValues(
+                top = VytaSpacing.S,
+                bottom = VytaSpacing.S + if (floatingAdd) AddFabClearance else 0.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
     ) {
         item(key = "header") {
@@ -224,7 +243,8 @@ private fun DiaryList(
                 menu =
                     DiaryMenuActions(
                         closed = day?.completed == true,
-                        canToggle = day != null && (day.isToday || day.isPast),
+                        // A day that is not closed can only be closed when closing is offered (never an empty day).
+                        canToggle = day != null && (day.completed || DayCompletion.closeOffered(day, minuteOfDay)),
                         onCopyDay = navigation.onCopyDay,
                         onToggleClosed = {
                             onEvent(if (day?.completed == true) DiaryEvent.ReopenDay else DiaryEvent.CloseDay)
