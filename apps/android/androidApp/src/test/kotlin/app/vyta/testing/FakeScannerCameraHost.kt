@@ -16,19 +16,29 @@ class FakeScannerCameraHost : ScannerCameraHost {
     var session: CameraSession? = null
         private set
 
-    /** The screen is asking the camera to read codes right now. */
-    val isAnalyzing: Boolean get() = session?.analyzing == true
+    private var selfDisabled = false
+    private var lastAnalyzing = false
+
+    /** Codes are being read: the screen asks for it and the analyzer has not switched itself off after a read. */
+    val isAnalyzing: Boolean get() = session?.analyzing == true && !selfDisabled
 
     @Composable
     override fun Camera(session: CameraSession, modifier: Modifier) {
+        // Like the real analyzer: asking again after "not reading" starts a new read.
+        if (session.analyzing && !lastAnalyzing) selfDisabled = false
+        lastAnalyzing = session.analyzing
         this.session = session
         Box(modifier)
     }
 
-    /** What the analyzer does when it reads a code: hands it on, once, and stops until the screen asks again. */
+    /**
+     * What the analyzer does when it reads a code: hands it on once and switches itself off, until the screen has
+     * stopped asking and asks again.
+     */
     fun read(outcome: ScanOutcome) {
         val current = checkNotNull(session) { "the camera is not on screen" }
-        check(current.analyzing) { "the screen is not reading codes now" }
+        check(isAnalyzing) { "the screen is not reading codes now" }
+        selfDisabled = true
         current.onOutcome(outcome)
     }
 

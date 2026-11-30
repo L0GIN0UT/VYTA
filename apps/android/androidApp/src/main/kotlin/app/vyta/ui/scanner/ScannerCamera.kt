@@ -9,13 +9,13 @@ import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.vyta.shared.scanner.PixelRect
@@ -50,13 +51,16 @@ import kotlin.math.roundToInt
 class CameraSession(
     /** Codes are read only while this is true (a sheet or another screen on top: false). */
     val analyzing: Boolean,
-    val torchOn: Boolean,
+    /** What the user asked for; the camera's own torch state (reported back) is the truth. */
+    val torchWanted: Boolean,
     /** Bumped by "Повторить": a new value binds the camera again. */
     val attempt: Int,
     /** The viewfinder frame in window pixels; only that part of the image is read. */
     val viewfinderInWindow: State<PixelRect?>,
     val onOutcome: (ScanOutcome) -> Unit,
     val onTorchAvailable: (Boolean) -> Unit,
+    /** The camera's torch state, as it is (also "off" when the camera closes). */
+    val onTorchState: (Boolean) -> Unit,
     val onFailure: () -> Unit,
 )
 
@@ -83,7 +87,6 @@ class CameraXScannerHost : ScannerCameraHost {
         val camera = remember { AtomicReference<Camera?>(null) }
         val previewView =
             remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE } }
-        val executor = remember { Executors.newSingleThreadExecutor() }
         val analyzer =
             remember {
                 BarcodeAnalyzer(
@@ -94,12 +97,11 @@ class CameraXScannerHost : ScannerCameraHost {
                 )
             }
         LaunchedEffect(session.analyzing) { analyzer.setEnabled(session.analyzing) }
-        LaunchedEffect(session.torchOn) { camera.get()?.cameraControl?.enableTorch(session.torchOn) }
+        LaunchedEffect(session.torchWanted) { camera.get()?.cameraControl?.enableTorch(session.torchWanted) }
         // Bound again for every attempt; unbound when the screen leaves or the owner stops.
         LaunchedEffect(lifecycleOwner, session.attempt) {
-            runCamera(context, lifecycleOwner, previewView, analyzer, executor, camera, current.value) { current.value }
+            runCamera(context, lifecycleOwner, previewView, analyzer, camera) { current.value }
         }
-        DisposableEffect(Unit) { onDispose { executor.shutdown() } }
         // The crop follows both the frame and the preview: either may be laid out after the other, or move.
         var viewInWindow by remember { mutableStateOf<Rect?>(null) }
         LaunchedEffect(Unit) {
@@ -125,26 +127,35 @@ private fun viewfinderGeometry(frame: PixelRect, view: Rect): ViewfinderGeometry
     )
 }
 
+/**
+ * One binding of the camera: preview and analysis until the coroutine is cancelled. The analysis thread belongs to
+ * the binding: it is stopped, after the use cases are unbound, whatever ends it.
+ */
 @Suppress("LongParameterList") // the pieces of one camera binding
 private suspend fun runCamera(
     context: Context,
-    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    lifecycleOwner: LifecycleOwner,
     previewView: PreviewView,
     analyzer: BarcodeAnalyzer,
-    executor: java.util.concurrent.Executor,
     holder: AtomicReference<Camera?>,
-    first: CameraSession,
     latest: () -> CameraSession,
 ) {
     val provider =
         try {
             context.awaitCameraProvider()
         } catch (_: ExecutionException) {
-            first.onFailure()
+            latest().onFailure()
             return
         }
+    val executor = Executors.newSingleThreadExecutor()
     val analysis = analysisUseCase().also { it.setAnalyzer(executor, analyzer) }
-    val errorWatcher = Observer<CameraState> { state -> if (state.error != null) latest().onFailure() }
+    var wasOpen = false
+    val errorWatcher =
+        Observer<CameraState> { state ->
+            if (state.isFatal(wasOpen)) latest().onFailure()
+            if (state.type == CameraState.Type.OPEN) wasOpen = true
+        }
+    val torchWatcher = Observer<Int> { latest().onTorchState(it == TorchState.ON) }
     var bound: Camera? = null
     try {
         provider.unbindAll()
@@ -153,7 +164,10 @@ private suspend fun runCamera(
         holder.set(bound)
         val hasFlash = bound.cameraInfo.hasFlashUnit()
         latest().onTorchAvailable(hasFlash)
-        if (hasFlash) bound.cameraControl.enableTorch(latest().torchOn)
+        if (hasFlash) {
+            bound.cameraInfo.torchState.observe(lifecycleOwner, torchWatcher)
+            bound.cameraControl.enableTorch(latest().torchWanted)
+        }
         bound.cameraInfo.cameraState.observe(lifecycleOwner, errorWatcher)
         awaitCancellation()
     } catch (_: IllegalArgumentException) {
@@ -166,10 +180,24 @@ private suspend fun runCamera(
         latest().onFailure()
     } finally {
         bound?.cameraInfo?.cameraState?.removeObserver(errorWatcher)
+        bound?.cameraInfo?.torchState?.removeObserver(torchWatcher)
         analysis.clearAnalyzer()
         holder.set(null)
         provider.unbindAll()
+        executor.shutdown()
+        // The torch goes out with the camera: the button must not keep claiming it is on.
+        latest().onTorchState(false)
+        latest().onTorchAvailable(false)
     }
+}
+
+/**
+ * Only a critical error (camera disabled, fatal) or any error once the camera had been open in this binding ends it.
+ * A recoverable one while it is still opening (another app holds the camera for a moment) is retried by CameraX.
+ */
+internal fun CameraState.isFatal(wasOpen: Boolean): Boolean {
+    val error = error ?: return false
+    return error.type == CameraState.ErrorType.CRITICAL || wasOpen
 }
 
 /** ~1280x720, the newest frame only: a slow decode drops frames instead of queueing them. */

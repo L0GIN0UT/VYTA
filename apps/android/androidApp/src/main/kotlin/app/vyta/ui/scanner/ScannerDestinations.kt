@@ -2,6 +2,7 @@ package app.vyta.ui.scanner
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -27,8 +28,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -43,6 +47,7 @@ import app.vyta.ui.auth.CollectEffects
 import app.vyta.ui.food.confirmHaptic
 import app.vyta.ui.nav.ScannerRoute
 import app.vyta.ui.nav.VytaNavigator
+import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -65,9 +70,25 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
 
     val viewfinder = remember { mutableStateOf<PixelRect?>(null) }
     var torchAvailable by remember { mutableStateOf(false) }
-    var torchOn by rememberSaveable { mutableStateOf(false) }
+    // The camera says whether the torch is on; "wanted" only carries the user's tap to it.
+    var torchOn by remember { mutableStateOf(false) }
+    var torchWanted by remember { mutableStateOf(false) }
+    // Reading waits for a resumed screen, and a sheet kept while the manual form was open goes once we are back.
+    val resumed =
+        LocalLifecycleOwner.current.lifecycle
+            .currentStateAsState()
+            .value
+            .isAtLeast(Lifecycle.State.RESUMED)
+    var leftForForm by rememberSaveable { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        if (leftForForm) {
+            leftForForm = false
+            onEvent(ScannerEvent.DismissSheet)
+        }
+        onPauseOrDispose {}
+    }
 
-    LightSystemBarIconsOffWhileShown()
+    SystemBarIcons(cameraShown = state.showsCameraLayer())
     val permission = rememberCameraPermission(state.access, onEvent)
     BackHandler(enabled = state.manual != null) { onEvent(ScannerEvent.CloseManualCode) }
     CollectEffects(viewModel.effects) { effect ->
@@ -86,18 +107,23 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
             }
 
             is ScannerEffect.OpenManualFood -> {
+                leftForForm = true
                 navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)
             }
         }
     }
     val session =
         CameraSession(
-            analyzing = state.analyzing,
-            torchOn = torchOn,
+            analyzing = state.analyzing && resumed,
+            torchWanted = torchWanted,
             attempt = state.cameraAttempt,
             viewfinderInWindow = viewfinder,
             onOutcome = { onEvent(ScannerEvent.Scanned(it)) },
             onTorchAvailable = { torchAvailable = it },
+            onTorchState = {
+                torchOn = it
+                torchWanted = it
+            },
             onFailure = { onEvent(ScannerEvent.CameraFailed) },
         )
     ScannerScreen(
@@ -107,7 +133,7 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
         actions =
             ScannerActions(
                 onClose = navigator::back,
-                onTorch = { torchOn = !torchOn },
+                onTorch = { torchWanted = !torchOn },
                 onAllowCamera = permission.request,
                 onOpenSettings = permission.openSettings,
                 onViewfinder = { viewfinder.value = it },
@@ -149,7 +175,7 @@ private fun rememberCameraPermission(access: CameraAccess, onEvent: (ScannerEven
     // The first visit asks at once; every later refusal waits for the user's "Разрешить".
     LaunchedEffect(access) { if (access == CameraAccess.NEEDS_REQUEST) request() }
     return remember(context) {
-        CameraPermission(request = request, openSettings = { context.startActivity(appSettingsIntent(context)) })
+        CameraPermission(request = request, openSettings = { context.openAppSettings() })
     }
 }
 
@@ -161,9 +187,17 @@ private fun Context.cameraStatus(shouldShowRationale: Boolean): ScannerEvent.Cam
         shouldShowRationale = shouldShowRationale,
     )
 
-private fun appSettingsIntent(context: Context): Intent =
-    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+/** The settings of this app; on a phone without that screen, the general settings. */
+private fun Context.openAppSettings() {
+    val details =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        startActivity(details)
+    } catch (_: ActivityNotFoundException) {
+        startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
 
 private tailrec fun Context.findActivity(): Activity? =
     when (this) {
@@ -172,16 +206,20 @@ private tailrec fun Context.findActivity(): Activity? =
         else -> null
     }
 
-/** The camera screen is dark in both themes, so the status bar icons must be light while it is shown. */
+/**
+ * Status bar icons: light on the always-dark camera, otherwise by the app theme (dark icons on a light screen), and
+ * back to what they were when the scanner goes.
+ */
 @Composable
-private fun LightSystemBarIconsOffWhileShown() {
+private fun SystemBarIcons(cameraShown: Boolean) {
     val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context.findActivity())?.window
+    val dark = VytaTheme.colors.isDark
+    DisposableEffect(view, cameraShown, dark) {
+        val window = view.context.findActivity()?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
-        val wasLight = controller?.isAppearanceLightStatusBars
-        controller?.isAppearanceLightStatusBars = false
-        onDispose { if (wasLight != null) controller.isAppearanceLightStatusBars = wasLight }
+        val before = controller?.isAppearanceLightStatusBars
+        controller?.isAppearanceLightStatusBars = !cameraShown && !dark
+        onDispose { if (before != null) controller.isAppearanceLightStatusBars = before }
     }
 }
 

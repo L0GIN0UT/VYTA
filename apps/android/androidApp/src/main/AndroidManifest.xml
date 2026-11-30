@@ -6,7 +6,9 @@
   <uses-permission android:name="android.permission.CAMERA" />
 
   <!-- The camera is optional: a phone or tablet without one can still use the app and type a code by hand. -->
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
   <application
     android:name=".VytaApplication"

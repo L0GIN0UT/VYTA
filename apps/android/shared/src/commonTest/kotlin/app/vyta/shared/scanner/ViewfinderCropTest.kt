@@ -24,6 +24,21 @@ class ViewfinderCropTest {
     }
 
     @Test
+    fun anImageTurnedTwoSeventyDegreesIsMappedBackExactly() {
+        // Upright 720x1280: sensor (x, y) = (width - uy, ux) with width 1280. The frame 520x200 gets 52/20 px margins.
+        val region = ViewfinderCrop.region(1280, 720, 270, 720, 1280, frame)
+        // upright left 48, top 380, right 672, bottom 620 -> x from 1280 - 620 to 1280 - 380, y from 48 to 672.
+        assertEquals(PixelRect(660, 48, 900, 672), region)
+    }
+
+    @Test
+    fun anUpsideDownImageIsMappedBackExactly() {
+        val region = ViewfinderCrop.region(1280, 720, 180, 1280, 720, PixelRect(160, 90, 480, 270))
+        // Scale 1: upright (128, 72)..(512, 288) with the margins; turned half a turn in 1280x720.
+        assertEquals(PixelRect(768, 432, 1152, 648), region)
+    }
+
+    @Test
     fun theViewIsCentreCroppedSoTheOffsetIsAccountedFor() {
         // 1280x720 upright in a 720x720 view: scale 1, 280 px cut off each side horizontally.
         val region = ViewfinderCrop.region(1280, 720, 0, 720, 720, PixelRect(200, 200, 520, 520))

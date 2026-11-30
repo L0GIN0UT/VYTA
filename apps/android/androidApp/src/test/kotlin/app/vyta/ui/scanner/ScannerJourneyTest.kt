@@ -176,8 +176,8 @@ class ScannerJourneyTest {
         runBlocking { TestApp.get<SettingsStore>().setCameraDeniedWithoutRationale(true) }
 
         tapDockScan()
-        // Asked before and refused for good: the way on is the app settings, or typing the code.
-        waitForTag(ScannerTags.STATUS_SETTINGS)
+        // The last request ended refused with no dialog: explained first, "Разрешить" asks once more.
+        waitForTag(ScannerTags.STATUS_PERMISSION)
         tap(ScannerTags.STATUS_MANUAL)
         waitForTag(ScannerTags.MANUAL_FIELD)
         compose.onNode(hasSetTextAction()).performTextInput(GTIN)
@@ -201,7 +201,7 @@ class ScannerJourneyTest {
     }
 
     @Test
-    fun anUnknownCodeOffersTheManualFormWithTheCodeFilledIn() {
+    fun comingBackFromTheManualFormShowsTheCameraWithoutASheetAndReadsOnlyOnceResumed() {
         deviceHasCamera(permissionGranted = true)
         compose.runOnIdle { nav.navigate(ScannerRoute(date.toString(), MealSlotKeys.SNACK)) }
         compose.waitUntil(TIMEOUT_MILLIS) {
@@ -214,8 +214,19 @@ class ScannerJourneyTest {
         waitForTag(ScannerTags.SHEET_DEFERRED)
         compose.onNodeWithTag(ScannerTags.SHEET_SECONDARY).performScrollTo().performClick()
         waitForTag(FoodTags.MANUAL_SAVE)
-
         compose.onNode(hasText(GTIN)).assertExists()
+        assertEquals(false, camera.isAnalyzing, "nothing is read behind the form")
+
+        compose.runOnIdle { nav.popBackStack() }
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            settle()
+            compose.onAllNodesWithTag(ScannerTags.VIEWFINDER).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(TIMEOUT_MILLIS) {
+            settle()
+            camera.isAnalyzing
+        }
+        compose.onAllNodesWithTag(ScannerTags.SHEET).assertCountEquals(0)
     }
 
     private companion object {

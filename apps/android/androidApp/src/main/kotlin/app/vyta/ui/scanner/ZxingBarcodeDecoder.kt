@@ -22,6 +22,8 @@ class ZxingBarcodeDecoder : BarcodeDecoder<ImageProxy> {
                 tryInvert = true,
                 tryDownscale = true,
                 maxNumberOfSymbols = MAX_SYMBOLS,
+                // Plain: the data as encoded (GS1 separators as GS), not the human-readable "(01)..." form.
+                textMode = BarcodeReader.TextMode.PLAIN,
             ),
         )
 

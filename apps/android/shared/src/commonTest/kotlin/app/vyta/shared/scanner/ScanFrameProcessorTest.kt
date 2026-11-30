@@ -58,6 +58,23 @@ class ScanFrameProcessorTest {
     }
 
     @Test
+    fun aHumanReadableFormIsReducedToTheGtinToo() {
+        // The same marking as the decoder prints it with the "(AI)" text mode, serial with a bracket in it.
+        val hri = DecodedBarcode("(01)04006381333931(21)SE(RIAL)12(91)EE06(92)cryptotail", Symbology.DATA_MATRIX)
+        val product = assertIs<ScanOutcome.Product>(processor(listOf(hri)).process(Unit, 0))
+        assertEquals("04006381333931", product.gtin14)
+        assertFalse("RIAL" in product.toString())
+    }
+
+    @Test
+    fun aMarkingWithABracketInTheSerialInTheRawFormStillGivesTheGtin() {
+        val raw =
+            DecodedBarcode("0104006381333931" + "21SE(RIAL" + gs + "91EE06" + gs + "92tail", Symbology.DATA_MATRIX)
+        val product = assertIs<ScanOutcome.Product>(processor(listOf(raw)).process(Unit, 0))
+        assertEquals("04006381333931", product.gtin14)
+    }
+
+    @Test
     fun decodedBarcodeNeverPrintsItsText() {
         assertFalse("4006381333931" in ean13.toString())
         assertFalse("SERIAL" in marking.toString())
