@@ -173,7 +173,7 @@ class ScannerJourneyTest {
     fun aRefusedPermissionLeadsToATypedCodeAndTheProductIsStillLogged() {
         deviceHasCamera(permissionGranted = false)
         seedYogurt()
-        runBlocking { TestApp.get<SettingsStore>().setCameraPermissionAsked(true) }
+        runBlocking { TestApp.get<SettingsStore>().setCameraDeniedWithoutRationale(true) }
 
         tapDockScan()
         // Asked before and refused for good: the way on is the app settings, or typing the code.

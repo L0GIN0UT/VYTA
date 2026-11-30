@@ -94,7 +94,7 @@ class CatalogReviewFixesTest : DbTest() {
     fun anOwnFoodFoundByCodeIsDeferredUntilSyncBringsItInstead() =
         runTest {
             api.gtinAnswers += CatalogResult.Success(GtinAnswer.Found(dto(owned = true), "W/\"1\""))
-            assertEquals(BarcodeLookup.Deferred, lookup(this)(CODE))
+            assertEquals(BarcodeLookup.Deferred(DeferReason.OWN_FOOD), lookup(this)(CODE))
             assertEquals(
                 0L,
                 env.database.foodQueries
@@ -268,7 +268,7 @@ class CatalogReviewFixesTest : DbTest() {
             var pulls = 0
             val lookup = LookupBarcode(catalog, api, pending, env.clock, this, env.guard, requestPull = { pulls++ })
             api.gtinAnswers += CatalogResult.Success(GtinAnswer.Found(dto(owned = true), "W/\"1\""))
-            assertEquals(BarcodeLookup.Deferred, lookup(CODE))
+            assertEquals(BarcodeLookup.Deferred(DeferReason.OWN_FOOD), lookup(CODE))
             assertEquals(1, pulls)
 
             api.gtinAnswers += CatalogResult.Success(GtinAnswer.Found(dto(owned = true), "W/\"1\""))

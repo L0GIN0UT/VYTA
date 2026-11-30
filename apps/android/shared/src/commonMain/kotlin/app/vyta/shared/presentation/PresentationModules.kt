@@ -99,18 +99,18 @@ val scannerUiModule =
         viewModel { params ->
             val lookup = get<LookupBarcode>()
             ScannerViewModel(
-                params.get(),
-                get(),
-                { gtin14 -> lookup(gtin14) },
-                get(),
-                get(),
-                get(),
-                get(),
-                get(),
-                get(),
-                get(),
-                get<NetworkMonitor>().isOnline,
-                get<LocalDataGuard>()::ownerUserId,
+                args = params.get(),
+                clock = get(),
+                lookup = { gtin14 -> lookup(gtin14) },
+                loadItem = get(),
+                observeFavoriteIds = get(),
+                observeSlots = get(),
+                observeBudget = get(),
+                addEntry = get(),
+                messages = get(),
+                settings = get(),
+                isOnline = get<NetworkMonitor>().isOnline,
+                ownerOf = get<LocalDataGuard>()::ownerUserId,
             )
         }
     }

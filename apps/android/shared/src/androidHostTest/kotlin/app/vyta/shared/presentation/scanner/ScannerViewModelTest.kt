@@ -4,6 +4,7 @@ package app.vyta.shared.presentation.scanner
 
 import app.cash.turbine.test
 import app.vyta.shared.catalog.BarcodeLookup
+import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.catalog.FoundVia
 import app.vyta.shared.catalog.NeedsReviewDto
 import app.vyta.shared.catalog.PrefillDto
@@ -97,11 +98,15 @@ class ScannerViewModelTest : DbTest() {
 
     // ---- permission ----
 
+    private fun ScannerViewModel.status(granted: Boolean = false, rationale: Boolean = false) {
+        onEvent(ScannerEvent.CameraStatus(hasCamera = true, granted = granted, shouldShowRationale = rationale))
+    }
+
     @Test
-    fun theFirstVisitAsksAndRemembersThatItDid() =
+    fun theFirstVisitAsksAtOnceAndAskingStoresNothing() =
         runTest {
             val vm = viewModel()
-            vm.onEvent(ScannerEvent.CameraStatus(hasCamera = true, granted = false, shouldShowRationale = false))
+            vm.status()
             runCurrent()
             assertEquals(CameraAccess.NEEDS_REQUEST, vm.state.value.access)
 
@@ -109,37 +114,88 @@ class ScannerViewModelTest : DbTest() {
             runCurrent()
 
             assertEquals(CameraAccess.REQUESTING, vm.state.value.access)
-            assertTrue(settings.settings.first().cameraPermissionAsked)
+            assertEquals(false, settings.settings.first().cameraDeniedWithoutRationale)
         }
 
     @Test
-    fun aRefusalThatCanBeAskedAgainExplainsAndOneForGoodSendsToSettings() =
+    fun aRefusalWithARationaleExplainsAndAllowsAskingAgain() =
         runTest {
             val vm = viewModel()
             vm.onEvent(ScannerEvent.PermissionRequested)
             vm.onEvent(ScannerEvent.PermissionResult(granted = false, shouldShowRationale = true))
-            assertEquals(CameraAccess.DENIED, vm.state.value.access)
+            runCurrent()
 
-            vm.onEvent(ScannerEvent.PermissionRequested)
-            vm.onEvent(ScannerEvent.PermissionResult(granted = false, shouldShowRationale = false))
-            assertEquals(CameraAccess.PERMANENTLY_DENIED, vm.state.value.access)
+            assertEquals(CameraAccess.DENIED, vm.state.value.access)
+            assertEquals(false, settings.settings.first().cameraDeniedWithoutRationale)
         }
 
     @Test
-    fun comingBackFromSettingsWithThePermissionOnStartsTheCamera() =
+    fun aDismissedDialogLooksLikeAForeverRefusalSoTheScreenAsksOnceMoreBeforePointingToSettings() =
+        runTest {
+            val vm = viewModel()
+            vm.onEvent(ScannerEvent.PermissionRequested)
+            // Tapped outside the dialog: denied and no rationale, exactly like "don't ask again".
+            vm.onEvent(ScannerEvent.PermissionResult(granted = false, shouldShowRationale = false))
+            runCurrent()
+            assertEquals(CameraAccess.DENIED, vm.state.value.access)
+            assertTrue(settings.settings.first().cameraDeniedWithoutRationale)
+
+            // "Разрешить" asks again; the dialog really shows this time and the user allows.
+            vm.onEvent(ScannerEvent.PermissionRequested)
+            vm.onEvent(ScannerEvent.PermissionResult(granted = true, shouldShowRationale = false))
+            runCurrent()
+
+            assertEquals(CameraAccess.GRANTED, vm.state.value.access)
+            assertEquals(false, settings.settings.first().cameraDeniedWithoutRationale)
+        }
+
+    @Test
+    fun onlyAnotherRefusalWithoutADialogSendsToTheSettingsAndItSticksOnReturn() =
         runTest {
             val vm = viewModel()
             vm.onEvent(ScannerEvent.PermissionRequested)
             vm.onEvent(ScannerEvent.PermissionResult(granted = false, shouldShowRationale = false))
-
-            vm.onEvent(ScannerEvent.CameraStatus(hasCamera = true, granted = false, shouldShowRationale = false))
+            vm.onEvent(ScannerEvent.PermissionRequested)
+            vm.onEvent(ScannerEvent.PermissionResult(granted = false, shouldShowRationale = false))
             runCurrent()
             assertEquals(CameraAccess.PERMANENTLY_DENIED, vm.state.value.access)
 
-            vm.granted()
+            vm.status()
+            runCurrent()
+            assertEquals(CameraAccess.PERMANENTLY_DENIED, vm.state.value.access)
+
+            // Back from the app settings with the camera switched on.
+            vm.status(granted = true)
             runCurrent()
             assertEquals(CameraAccess.GRANTED, vm.state.value.access)
             assertTrue(vm.state.value.analyzing)
+        }
+
+    @Test
+    fun aRememberedRefusalIsAskedAgainAfterARestart() =
+        runTest {
+            settings.setCameraDeniedWithoutRationale(true)
+            val vm = viewModel()
+            vm.status()
+            runCurrent()
+
+            assertEquals(CameraAccess.DENIED, vm.state.value.access)
+        }
+
+    @Test
+    fun aOneTimeGrantThatExpiredAsksAgainInsteadOfSendingToSettings() =
+        runTest {
+            val vm = viewModel()
+            vm.onEvent(ScannerEvent.PermissionRequested)
+            vm.onEvent(ScannerEvent.PermissionResult(granted = true, shouldShowRationale = false))
+            runCurrent()
+            assertEquals(CameraAccess.GRANTED, vm.state.value.access)
+
+            // Later the "only this time" grant is gone: not granted, no rationale, nothing remembered as refused.
+            vm.status()
+            runCurrent()
+
+            assertEquals(CameraAccess.NEEDS_REQUEST, vm.state.value.access)
         }
 
     @Test
@@ -301,7 +357,11 @@ class ScannerViewModelTest : DbTest() {
                     awaitItem(),
                 )
             }
-            assertEquals(ScannerSheet.None, vm.sheet, "coming back the scanner is ready for the next code")
+            assertEquals(ScannerSheet.NotFound("4006381333931"), vm.sheet, "the sheet is dismissed when the screen is back")
+            assertEquals(false, vm.state.value.analyzing, "nothing is read while the form is open")
+
+            vm.onEvent(ScannerEvent.DismissSheet)
+            assertEquals(ScannerSheet.None, vm.sheet)
         }
 
     @Test
@@ -332,16 +392,29 @@ class ScannerViewModelTest : DbTest() {
     fun deferredAndFailedAreShownAsTheirOwnSheets() =
         runTest {
             val vm = viewModel()
-            answer = { BarcodeLookup.Deferred }
+            answer = { BarcodeLookup.Deferred(DeferReason.OFFLINE) }
             vm.onEvent(ScannerEvent.Scanned(product))
             runCurrent()
-            assertEquals(ScannerSheet.Deferred("4006381333931"), vm.sheet)
+            assertEquals(ScannerSheet.Deferred("4006381333931", DeferReason.OFFLINE), vm.sheet)
 
             vm.onEvent(ScannerEvent.DismissSheet)
             answer = { BarcodeLookup.Failed }
             vm.onEvent(ScannerEvent.Scanned(product))
             runCurrent()
             assertEquals(ScannerSheet.Failed("4006381333931"), vm.sheet)
+        }
+
+    @Test
+    fun theDeferredSheetCarriesWhyTheCodeWasKept() =
+        runTest {
+            val vm = viewModel()
+            listOf(DeferReason.RETRY_SOON, DeferReason.OWN_FOOD).forEach { reason ->
+                answer = { BarcodeLookup.Deferred(reason) }
+                vm.onEvent(ScannerEvent.Scanned(product))
+                runCurrent()
+                assertEquals(ScannerSheet.Deferred("4006381333931", reason), vm.sheet)
+                vm.onEvent(ScannerEvent.DismissSheet)
+            }
         }
 
     @Test

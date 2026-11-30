@@ -89,7 +89,7 @@ class CatalogBackgroundTest : DbTest() {
         runTest {
             val (lookup, _) = background()
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Network)
-            assertEquals(BarcodeLookup.Deferred, lookup(CODE))
+            assertEquals(BarcodeLookup.Deferred(DeferReason.OFFLINE), lookup(CODE))
             runCurrent()
             assertEquals(1L, pending.count()) // offline: nothing is tried
 
@@ -108,7 +108,7 @@ class CatalogBackgroundTest : DbTest() {
             online.value = true
             val (lookup, _) = background()
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Unavailable(null)) // the scan itself
-            assertEquals(BarcodeLookup.Deferred, lookup(CODE))
+            assertEquals(BarcodeLookup.Deferred(DeferReason.RETRY_SOON), lookup(CODE))
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Unavailable(null)) // the first retry, at once
             runCurrent()
             assertEquals(1L, pending.count())
@@ -201,7 +201,7 @@ class CatalogBackgroundTest : DbTest() {
         runTest {
             val (lookup, _) = background()
             api.gtinAnswers += CatalogResult.Failure(CatalogError.Unavailable(90))
-            assertEquals(BarcodeLookup.Deferred, lookup(CODE))
+            assertEquals(BarcodeLookup.Deferred(DeferReason.RETRY_SOON), lookup(CODE))
             val due = pending.due(10)
             assertEquals(0, due.size) // not due before the 90 s are over
             assertEquals(env.clock.nowMillis() + 90_000, pending.nextDueAt())

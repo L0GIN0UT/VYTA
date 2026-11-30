@@ -32,8 +32,6 @@ import app.vyta.shared.presentation.food.typed
 import app.vyta.shared.presentation.food.withUnit
 import app.vyta.shared.scanner.CameraAccess
 import app.vyta.shared.scanner.CameraAccessPolicy
-import app.vyta.shared.scanner.ManualCode
-import app.vyta.shared.scanner.ManualCodeCheck
 import app.vyta.shared.scanner.ScanOutcome
 import app.vyta.shared.settings.SettingsStore
 import kotlinx.coroutines.Job
@@ -50,63 +48,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** The code a sheet is about: [gtin14] for the lookup, [display] is the number as printed on the pack. */
-private data class Target(
-    val gtin14: String,
-    val display: String,
-)
-
-private sealed interface SheetModel {
-    data object None : SheetModel
-
-    /** The lookup is running; [visible] turns on after a short wait, so a fast answer never flashes a sheet. */
-    data class Looking(
-        val target: Target,
-        val visible: Boolean,
-    ) : SheetModel
-
-    data class Found(
-        val target: Target,
-        val item: CardItem,
-        val source: CardSource,
-    ) : SheetModel
-
-    data class NotFound(
-        val target: Target,
-    ) : SheetModel
-
-    data class NeedsReview(
-        val target: Target,
-        val prefill: ManualFoodPrefill,
-    ) : SheetModel
-
-    data class Deferred(
-        val target: Target,
-    ) : SheetModel
-
-    data object NotAProduct : SheetModel
-
-    data class RateLimited(
-        val target: Target,
-        val secondsLeft: Int,
-    ) : SheetModel
-
-    data class Failed(
-        val target: Target,
-    ) : SheetModel
-}
-
-private data class Model(
-    val access: CameraAccess = CameraAccess.CHECKING,
-    val cameraError: Boolean = false,
-    val cameraAttempt: Int = 0,
-    val manual: ManualCodeState? = null,
-    val sheet: SheetModel = SheetModel.None,
-    val portion: PortionInput = PortionInput(),
-    val saving: Boolean = false,
-    val error: ProductCardError? = null,
-)
 
 /**
  * The barcode scanner: permission, the answer for a read code (as a sheet), manual code entry. The camera itself is
@@ -134,13 +75,14 @@ class ScannerViewModel(
     private val effectChannel = Channel<ScannerEffect>(Channel.BUFFERED)
     private var lookupJob: Job? = null
     private var countdownJob: Job? = null
-    private var lengthErrorJob: Job? = null
+    private val manualInput = ManualCodeInput(viewModelScope)
 
     val effects: Flow<ScannerEffect> = effectChannel.receiveAsFlow()
 
     val state: StateFlow<ScannerUiState> =
         combine(
             model,
+            manualInput.state,
             combine(observeFavoriteIds(), observeSlots(), observeBudget(args.date), ::PortionContext),
             isOnline,
             ::render,
@@ -189,11 +131,11 @@ class ScannerViewModel(
 
             ScannerEvent.RetryLookup -> retryLookup()
 
-            ScannerEvent.OpenManualCode -> model.update { it.copy(manual = ManualCodeState()) }
+            ScannerEvent.OpenManualCode -> manualInput.open()
 
-            ScannerEvent.CloseManualCode -> closeManualCode()
+            ScannerEvent.CloseManualCode -> manualInput.close()
 
-            is ScannerEvent.ManualCodeChanged -> onManualCodeChanged(event.text)
+            is ScannerEvent.ManualCodeChanged -> manualInput.change(event.text)
 
             ScannerEvent.SubmitManualCode -> submitManualCode()
 
@@ -214,20 +156,45 @@ class ScannerViewModel(
         // While the system dialog is up the answer comes as PermissionResult; a status read now would flicker.
         if (model.value.access == CameraAccess.REQUESTING) return
         viewModelScope.launch {
-            val asked = settings.settings.first().cameraPermissionAsked
-            val next = CameraAccessPolicy.resolve(event.hasCamera, event.granted, asked, event.shouldShowRationale)
-            model.update { if (it.access == CameraAccess.REQUESTING) it else it.copy(access = next) }
+            val deniedBefore = settings.settings.first().cameraDeniedWithoutRationale
+            model.update { current ->
+                if (current.access == CameraAccess.REQUESTING) {
+                    current
+                } else {
+                    val next =
+                        CameraAccessPolicy.resolve(
+                            hasCamera = event.hasCamera,
+                            granted = event.granted,
+                            deniedWithoutRationale = deniedBefore,
+                            shouldShowRationale = event.shouldShowRationale,
+                            settingsOnly = current.settingsOnly,
+                        )
+                    current.copy(access = next)
+                }
+            }
         }
     }
 
     private fun onPermissionRequested() {
-        model.update { it.copy(access = CameraAccess.REQUESTING) }
-        viewModelScope.launch { settings.setCameraPermissionAsked(true) }
+        model.update { it.copy(access = CameraAccess.REQUESTING, requestedFrom = it.access) }
     }
 
+    /**
+     * "Refused without a rationale" is what both "don't ask again" and a dialog dismissed by a tap outside report, so
+     * it is remembered (cleared on a grant) but trusted only once more: when the dialog was asked for again after a
+     * refusal and still came back refused without a rationale, nothing can be shown and only the settings help.
+     */
     private fun onPermissionResult(event: ScannerEvent.PermissionResult) {
-        val next = CameraAccessPolicy.resolve(true, event.granted, asked = true, event.shouldShowRationale)
-        model.update { it.copy(access = next, cameraError = false) }
+        val deniedWithoutRationale = !event.granted && !event.shouldShowRationale
+        val settingsOnly = deniedWithoutRationale && model.value.requestedFrom == CameraAccess.DENIED
+        val next =
+            when {
+                event.granted -> CameraAccess.GRANTED
+                settingsOnly -> CameraAccess.PERMANENTLY_DENIED
+                else -> CameraAccess.DENIED
+            }
+        model.update { it.copy(access = next, settingsOnly = settingsOnly, cameraError = false) }
+        viewModelScope.launch { settings.setCameraDeniedWithoutRationale(deniedWithoutRationale) }
     }
 
     // ---- reading a code ----
@@ -239,12 +206,13 @@ class ScannerViewModel(
         when (outcome) {
             is ScanOutcome.Product -> {
                 if (fromCamera) effectChannel.trySend(ScannerEffect.ScanSucceeded)
-                model.update { it.copy(manual = null) }
+                manualInput.close()
                 startLookup(Target(outcome.gtin14, outcome.gtinDisplay))
             }
 
             is ScanOutcome.NotAProduct -> {
-                model.update { it.copy(manual = null, sheet = SheetModel.NotAProduct) }
+                manualInput.close()
+                model.update { it.copy(sheet = SheetModel.NotAProduct) }
             }
         }
     }
@@ -293,8 +261,8 @@ class ScannerViewModel(
                     SheetModel.NotFound(target)
                 }
 
-                BarcodeLookup.Deferred -> {
-                    SheetModel.Deferred(target)
+                is BarcodeLookup.Deferred -> {
+                    SheetModel.Deferred(target, answer.reason)
                 }
 
                 is BarcodeLookup.RateLimited -> {
@@ -365,54 +333,8 @@ class ScannerViewModel(
         model.update { it.copy(sheet = SheetModel.None, portion = PortionInput(), saving = false, error = null) }
     }
 
-    // ---- manual code ----
-
-    private fun closeManualCode() {
-        lengthErrorJob?.cancel()
-        model.update { it.copy(manual = null) }
-    }
-
-    private fun onManualCodeChanged(text: String) {
-        val code = ManualCode.sanitize(text)
-        lengthErrorJob?.cancel()
-        val check = ManualCode.check(code)
-        model.update {
-            it.copy(
-                manual =
-                    ManualCodeState(
-                        code,
-                        error =
-                            if (check ==
-                                ManualCodeCheck.BadChecksum
-                            ) {
-                                ManualCodeError.CHECKSUM
-                            } else {
-                                null
-                            },
-                    ),
-            )
-        }
-        // "Нужно 8, 12, 13 или 14 цифр" only once the typing paused: halfway through a code it would just nag.
-        if (check == ManualCodeCheck.BadLength) {
-            lengthErrorJob =
-                viewModelScope.launch {
-                    delay(LENGTH_ERROR_DELAY_MILLIS)
-                    model.update { m ->
-                        m.manual?.takeIf { it.code == code }?.let {
-                            m.copy(
-                                manual = it.copy(error = ManualCodeError.LENGTH),
-                            )
-                        }
-                            ?: m
-                    }
-                }
-        }
-    }
-
     private fun submitManualCode() {
-        val code = model.value.manual?.code ?: return
-        val check = ManualCode.check(code) as? ManualCodeCheck.Valid ?: return
-        onScanned(check.outcome, fromCamera = false)
+        manualInput.submittable()?.let { onScanned(it, fromCamera = false) }
     }
 
     // ---- found sheet ----
@@ -494,17 +416,12 @@ class ScannerViewModel(
     // ---- manual food ----
 
     private fun enterFoodManually() {
+        val sheet = model.value.sheet
+        val target = sheet.targetOrNull ?: return
         val (prefill, review) =
-            when (val sheet = model.value.sheet) {
-                is SheetModel.NeedsReview -> sheet.prefill to true
-                is SheetModel.NotFound -> ManualFoodPrefill(gtin = sheet.target.display) to false
-                is SheetModel.Deferred -> ManualFoodPrefill(gtin = sheet.target.display) to false
-                is SheetModel.RateLimited -> ManualFoodPrefill(gtin = sheet.target.display) to false
-                is SheetModel.Failed -> ManualFoodPrefill(gtin = sheet.target.display) to false
-                else -> return
-            }
-        // The form is the next screen; coming back, the scanner is ready for the next code.
-        dismissSheet()
+            if (sheet is SheetModel.NeedsReview) sheet.prefill to true else ManualFoodPrefill(gtin = target.display) to false
+        // The sheet stays: it is dismissed when the user is back (DismissSheet), so the camera does not read behind
+        // the form and the next code cannot be taken while the form is open.
         viewModelScope.launch {
             val slotKey = effectiveSlot(args.slotKey, observeSlots().first(), clock)
             effectChannel.send(ScannerEffect.OpenManualFood(prefill, review, slotKey))
@@ -515,70 +432,19 @@ class ScannerViewModel(
 
     private fun render(
         m: Model,
+        manual: ManualCodeState?,
         context: PortionContext,
         online: Boolean,
-    ): ScannerUiState {
-        val sheet = m.sheet
-        return ScannerUiState(
+    ): ScannerUiState =
+        ScannerUiState(
             access = m.access,
-            sheet = sheetState(sheet, m, context),
-            manual = m.manual,
+            sheet = m.sheet.toSheet { found -> ScannerSheet.Found(found.target.display, foundCard(found, m, context)) },
+            manual = manual,
             offline = !online,
             cameraError = m.cameraError,
             cameraAttempt = m.cameraAttempt,
-            analyzing =
-                m.access == CameraAccess.GRANTED && !m.cameraError && m.manual == null && sheet == SheetModel.None,
+            analyzing = m.access == CameraAccess.GRANTED && !m.cameraError && manual == null && m.sheet == SheetModel.None,
         )
-    }
-
-    private fun sheetState(
-        sheet: SheetModel,
-        m: Model,
-        context: PortionContext,
-    ): ScannerSheet =
-        when (sheet) {
-            SheetModel.None -> {
-                ScannerSheet.None
-            }
-
-            is SheetModel.Looking -> {
-                if (sheet.visible) {
-                    ScannerSheet.Looking(
-                        sheet.target.display,
-                    )
-                } else {
-                    ScannerSheet.None
-                }
-            }
-
-            is SheetModel.Found -> {
-                ScannerSheet.Found(sheet.target.display, foundCard(sheet, m, context))
-            }
-
-            is SheetModel.NotFound -> {
-                ScannerSheet.NotFound(sheet.target.display)
-            }
-
-            is SheetModel.NeedsReview -> {
-                ScannerSheet.NeedsReview(sheet.target.display)
-            }
-
-            is SheetModel.Deferred -> {
-                ScannerSheet.Deferred(sheet.target.display)
-            }
-
-            SheetModel.NotAProduct -> {
-                ScannerSheet.NotAProduct
-            }
-
-            is SheetModel.RateLimited -> {
-                ScannerSheet.RateLimited(sheet.target.display, sheet.secondsLeft)
-            }
-
-            is SheetModel.Failed -> {
-                ScannerSheet.Failed(sheet.target.display)
-            }
-        }
 
     private fun foundCard(
         sheet: SheetModel.Found,
@@ -601,9 +467,6 @@ class ScannerViewModel(
 
         /** A lookup that answers faster than this never shows a sheet (the code is read, the card just appears). */
         const val LOOKING_SHEET_DELAY_MILLIS = 300L
-
-        /** A typed code of a wrong length is reported after this pause in typing. */
-        const val LENGTH_ERROR_DELAY_MILLIS = 1_000L
 
         /** The pause shown when the server did not say how long; capped so a hostile value cannot park the screen. */
         const val DEFAULT_PAUSE_SECONDS = 30L

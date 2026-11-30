@@ -16,7 +16,7 @@ data class AppSettings(
      * The system camera dialog was shown at least once. Android reports "never asked" and "refused for good" the
      * same way, so the scanner needs this to know when only the app settings can help.
      */
-    val cameraPermissionAsked: Boolean = false,
+    val cameraDeniedWithoutRationale: Boolean = false,
 )
 
 interface SettingsStore {
@@ -26,7 +26,7 @@ interface SettingsStore {
 
     suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean)
 
-    suspend fun setCameraPermissionAsked(asked: Boolean)
+    suspend fun setCameraDeniedWithoutRationale(asked: Boolean)
 }
 
 /** Non-persistent store for tests and previews. */
@@ -41,6 +41,6 @@ class InMemorySettingsStore(
     override suspend fun setAlwaysShowDetailedNutrients(enabled: Boolean) =
         state.update { it.copy(alwaysShowDetailedNutrients = enabled) }
 
-    override suspend fun setCameraPermissionAsked(asked: Boolean) =
-        state.update { it.copy(cameraPermissionAsked = asked) }
+    override suspend fun setCameraDeniedWithoutRationale(asked: Boolean) =
+        state.update { it.copy(cameraDeniedWithoutRationale = asked) }
 }

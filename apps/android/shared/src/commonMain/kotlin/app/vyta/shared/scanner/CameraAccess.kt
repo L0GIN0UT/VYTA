@@ -2,8 +2,8 @@ package app.vyta.shared.scanner
 
 /**
  * Where the camera permission stands, as the scanner screen needs to react to it. Android does not say "never
- * asked" and "asked and refused for good" apart (both report no rationale), which is why [asked] is stored by the
- * app and passed in.
+ * asked" and "refused for good" apart (both report no rationale), so the app remembers the outcome of the last
+ * request ([CameraAccessPolicy]).
  */
 enum class CameraAccess {
     /** Nothing is known yet: the screen has not reported the device state. */
@@ -29,20 +29,25 @@ enum class CameraAccess {
 
 object CameraAccessPolicy {
     /**
-     * @param asked the system dialog was shown at least once on this phone
+     * @param deniedWithoutRationale the last request ended refused with no rationale (remembered, cleared on a grant).
+     *   Both "don't ask again" and a dialog dismissed by a tap outside look like this, so it alone only leads to
+     *   [CameraAccess.DENIED] ("Разрешить"); a one-time grant that expired leaves it cleared and simply asks again.
      * @param shouldShowRationale the system's answer: it will show the dialog again
+     * @param settingsOnly asking again after a refusal showed no dialog: the app settings are the only way
      */
     fun resolve(
         hasCamera: Boolean,
         granted: Boolean,
-        asked: Boolean,
+        deniedWithoutRationale: Boolean,
         shouldShowRationale: Boolean,
+        settingsOnly: Boolean = false,
     ): CameraAccess =
         when {
             !hasCamera -> CameraAccess.NO_CAMERA
             granted -> CameraAccess.GRANTED
             shouldShowRationale -> CameraAccess.DENIED
-            !asked -> CameraAccess.NEEDS_REQUEST
-            else -> CameraAccess.PERMANENTLY_DENIED
+            deniedWithoutRationale && settingsOnly -> CameraAccess.PERMANENTLY_DENIED
+            deniedWithoutRationale -> CameraAccess.DENIED
+            else -> CameraAccess.NEEDS_REQUEST
         }
 }

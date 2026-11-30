@@ -1,9 +1,11 @@
 package app.vyta.shared.presentation.scanner
 
+import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.presentation.food.ManualFoodPrefill
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.scanner.CameraAccess
+import app.vyta.shared.scanner.ManualCode
 import app.vyta.shared.scanner.ScanOutcome
 import kotlinx.datetime.LocalDate
 
@@ -20,11 +22,7 @@ data class ManualCodeState(
     val code: String = "",
     val error: ManualCodeError? = null,
 ) {
-    val canSubmit: Boolean get() = code.isNotEmpty() && error == null && code.length in VALID_LENGTHS
-
-    private companion object {
-        val VALID_LENGTHS = setOf(8, 12, 13, 14)
-    }
+    val canSubmit: Boolean get() = error == null && code.length in ManualCode.VALID_LENGTHS
 }
 
 /** The sheet over the scanner: the answer for the code that was read. [code] is the number printed on the pack. */
@@ -51,9 +49,10 @@ sealed interface ScannerSheet {
         val code: String,
     ) : ScannerSheet
 
-    /** No network (or the catalog is away): the code is kept and looked up later. */
+    /** The code is kept and looked up later; [reason] says why it could not be resolved now. */
     data class Deferred(
         val code: String,
+        val reason: DeferReason,
     ) : ScannerSheet
 
     /** A code that is no product: a link, a service code, a coupon, a book. */
@@ -124,7 +123,10 @@ sealed interface ScannerEvent {
 
     data class ManualCodeChanged(
         val text: String,
-    ) : ScannerEvent
+    ) : ScannerEvent {
+        // The digits of a typed code are the user's data: an event is never printed with them.
+        override fun toString(): String = "ManualCodeChanged(${text.length} chars)"
+    }
 
     data object SubmitManualCode : ScannerEvent
 

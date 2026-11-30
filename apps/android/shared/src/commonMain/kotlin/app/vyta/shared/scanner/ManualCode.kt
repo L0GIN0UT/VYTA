@@ -24,7 +24,8 @@ sealed interface ManualCodeCheck {
 /** Typing a code by hand: the rules are the camera's, through the same parser. */
 object ManualCode {
     const val MAX_DIGITS = 14
-    private val validLengths = setOf(8, 12, 13, 14)
+    /** The code lengths a product code can have (EAN-8, UPC-A, EAN-13, GTIN-14). */
+    val VALID_LENGTHS: Set<Int> = setOf(8, 12, 13, 14)
 
     /** Keeps digits only (pasted spaces and dashes are dropped) and at most [MAX_DIGITS] of them. */
     fun sanitize(text: String): String = text.filter { it in '0'..'9' }.take(MAX_DIGITS)
@@ -32,7 +33,7 @@ object ManualCode {
     fun check(code: String): ManualCodeCheck =
         when {
             code.isEmpty() -> ManualCodeCheck.Empty
-            code.length !in validLengths -> ManualCodeCheck.BadLength
+            code.length !in VALID_LENGTHS -> ManualCodeCheck.BadLength
             else -> fromParser(BarcodeParser.parse(code))
         }
 
@@ -47,13 +48,13 @@ object ManualCode {
             }
 
             is BarcodeResult.Invalid -> {
-                if (result.reason ==
-                    InvalidReason.BAD_LENGTH
-                ) {
-                    ManualCodeCheck.BadLength
-                } else {
-                    ManualCodeCheck.BadChecksum
-                }
+                invalid(result)
             }
+        }
+
+    private fun invalid(result: BarcodeResult.Invalid): ManualCodeCheck =
+        when (result.reason) {
+            InvalidReason.BAD_LENGTH -> ManualCodeCheck.BadLength
+            else -> ManualCodeCheck.BadChecksum
         }
 }

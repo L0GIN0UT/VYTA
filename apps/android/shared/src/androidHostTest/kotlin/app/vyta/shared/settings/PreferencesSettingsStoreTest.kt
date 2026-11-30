@@ -49,14 +49,14 @@ class PreferencesSettingsStoreTest {
         }
 
     @Test
-    fun theCameraPermissionAskedFlagIsStoredAndStartsOff() =
+    fun theCameraDeniedFlagIsStoredAndStartsOff() =
         runTest {
             val store = PreferencesSettingsStore(FakePrefsDataStore())
-            assertEquals(false, store.settings.first().cameraPermissionAsked)
+            assertEquals(false, store.settings.first().cameraDeniedWithoutRationale)
 
-            store.setCameraPermissionAsked(true)
+            store.setCameraDeniedWithoutRationale(true)
 
-            assertEquals(true, store.settings.first().cameraPermissionAsked)
+            assertEquals(true, store.settings.first().cameraDeniedWithoutRationale)
         }
 
     @Test
