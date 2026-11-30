@@ -11,6 +11,7 @@ import app.vyta.shared.goals.GoalPlanPayload
 import app.vyta.shared.goals.PROFILE_ENTITY_ID
 import app.vyta.shared.goals.ProfilePayload
 import app.vyta.shared.goals.isWithinBounds
+import app.vyta.shared.sync.SyncLogger
 
 /** What [ProfileOutboxBackfill.queue] did; [skipped] counts rows that were not valid enough to be sent. */
 data class BackfillResult(
@@ -60,6 +61,34 @@ object ProfileOutboxBackfill {
             }
         }
         return BackfillResult(queued, skipped)
+    }
+}
+
+/**
+ * The `AfterVersion(4)` step: [ProfileOutboxBackfill.queue] that never fails the upgrade. A problem is logged by class
+ * name only (no data) and leaves [SyncStateStore.PROFILE_BACKFILL_PENDING], so the sync engine repeats the
+ * idempotent backfill on its next runs until it succeeds.
+ */
+@Suppress("TooGenericExceptionCaught")
+internal fun backfillProfileOutbox(
+    driver: SqlDriver,
+    ids: IdGenerator,
+    clock: AppClock,
+    logger: SyncLogger,
+) {
+    try {
+        val result = ProfileOutboxBackfill.queue(driver, ids, clock)
+        if (result.skipped > 0) logger.warn("profile backfill skipped ${result.skipped} invalid row(s)")
+    } catch (e: RuntimeException) {
+        logger.warn("profile backfill failed: ${e::class.simpleName}")
+        markBackfillPending(driver)
+    }
+}
+
+private fun markBackfillPending(driver: SqlDriver) {
+    driver.execute(null, "INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?)", 2) {
+        bindString(0, SyncStateStore.PROFILE_BACKFILL_PENDING)
+        bindString(1, "1")
     }
 }
 

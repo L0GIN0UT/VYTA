@@ -10,8 +10,8 @@ import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.auth.createAndroidTokenStore
 import app.vyta.shared.common.SystemAppClock
 import app.vyta.shared.common.UuidV7Generator
-import app.vyta.shared.db.ProfileOutboxBackfill
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.db.backfillProfileOutbox
 import app.vyta.shared.db.clampPendingOutboxPayloads
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.settings.createAndroidSettingsStore
@@ -30,20 +30,6 @@ import org.koin.dsl.module
 
 private const val DATABASE_NAME = "vyta.db"
 
-/**
- * A backfill problem must never fail the app upgrade (the user would be locked out of an app that opened before):
- * it is logged and the profile then syncs with the next plan save. The class name only, no data.
- */
-@Suppress("TooGenericExceptionCaught")
-private fun backfillProfileOutbox(driver: SqlDriver) {
-    try {
-        val result = ProfileOutboxBackfill.queue(driver, UuidV7Generator(SystemAppClock), SystemAppClock)
-        if (result.skipped > 0) AndroidSyncLogger.warn("profile backfill skipped ${result.skipped} invalid row(s)")
-    } catch (e: RuntimeException) {
-        AndroidSyncLogger.warn("profile backfill failed: ${e::class.simpleName}")
-    }
-}
-
 val androidSharedModule =
     module {
         // Foreign keys are intentionally NOT enabled (the default): references between synced rows are soft
@@ -59,7 +45,14 @@ val androidSharedModule =
                         // Migration 2.sqm clamps out-of-range values; pending ops must carry the clamped ones.
                         AfterVersion(2) { clampPendingOutboxPayloads(it) },
                         // Migration 4.sqm made the profile and plans synced: queue the existing rows once.
-                        AfterVersion(4) { backfillProfileOutbox(it) },
+                        AfterVersion(4) {
+                            backfillProfileOutbox(
+                                it,
+                                UuidV7Generator(SystemAppClock),
+                                SystemAppClock,
+                                AndroidSyncLogger,
+                            )
+                        },
                     ) {
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             super.onOpen(db)

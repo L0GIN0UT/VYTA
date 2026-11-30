@@ -88,7 +88,7 @@ class LogoutWipeTest : DbTest() {
         }
 
     @Test
-    fun theSameUserSigningBackInStartsEmptyAndGetsThePlanBackFromTheServer() =
+    fun theSameUserSigningBackInStartsEmptyUntilTheInitialPull() =
         runTest {
             val repository = repository(offline = false)
             repository.login("a@b.ru", "pw")

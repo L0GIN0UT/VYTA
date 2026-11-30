@@ -40,6 +40,9 @@ interface SyncStateStore {
          * only. Lets the "restoring data" screen offer to continue without sync.
          */
         const val LAST_FAILURE = "last_failure"
+
+        /** Set when the upgrade that made the profile and plans synced could not queue them; the engine retries. */
+        const val PROFILE_BACKFILL_PENDING = "profile_backfill_pending"
     }
 }
 

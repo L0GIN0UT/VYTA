@@ -101,7 +101,9 @@ data class MacroSettings(
 ) {
     /** False for out-of-range or non-finite values (NaN-safe). */
     val isValid: Boolean
-        get() = proteinGPerKg.isInRange(MIN_PROTEIN, MAX_PROTEIN) && fatGPerKg.isFinite() && fatGPerKg >= MIN_FAT
+        get() =
+            proteinGPerKg.isInRange(MIN_PROTEIN, MAX_PROTEIN) &&
+                fatGPerKg.isInRange(MIN_FAT, GoalsLimits.MAX_G_PER_KG)
 
     companion object {
         const val DEFAULT_PROTEIN = 1.8

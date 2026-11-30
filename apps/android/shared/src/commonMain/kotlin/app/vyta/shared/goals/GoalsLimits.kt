@@ -5,8 +5,8 @@ import kotlinx.datetime.LocalDate
 /**
  * Bounds of the synced profile and plan rows. They mirror the server (`backend/app/models/goals.py`) and the local
  * CHECKs in Profile.sq: the server must never be stricter than what this client can produce, and a pulled row that
- * violates them is skipped instead of crashing the page transaction. The macro and kcal caps are generous sanity
- * limits (not nutrition advice): the largest legal body (300 kg, 230 cm) stays far below them.
+ * violates them is skipped instead of crashing the page transaction. They are plausibility caps, not nutrition
+ * advice, and each is derived from the largest legal body (300 kg, 230 cm, male, age 18 -> BMR 4352.5 kcal).
  */
 internal object GoalsLimits {
     const val MAX_RATE_KG_WEEK = 1.0
@@ -14,20 +14,28 @@ internal object GoalsLimits {
     const val MAX_ABS_EFFECTIVE_RATE_KG_WEEK = 3.0
     const val MAX_G_PER_KG = 5.0
     const val MAX_BMR = 5000.0
-    const val MAX_TDEE = 10_000.0
+
+    /** The adaptive TDEE is at most 2.5 x BMR (docs/product-spec.md 3.1): 2.5 x 4352.5 = 10881.25. */
+    const val MAX_TDEE = 12_000.0
     const val MIN_KCAL_TARGET = 1000
-    const val MAX_KCAL_TARGET = 10_000
+
+    /** [MAX_TDEE] plus the largest daily surplus of a gain plan: 12000 + 1.0 kg/week x 7700 / 7 = 13100. */
+    const val MAX_KCAL_TARGET = 13_500
     const val MAX_MACRO_G = 2000
-    const val MAX_ID_LENGTH = 64
+
+    /** Calendar dates before this are implausible; the server also has an upper bound (today + 2 days). */
+    val MIN_DATE: LocalDate = LocalDate(2000, 1, 1)
 }
 
 private val SEXES = setOf("male", "female")
 private val ACTIVITIES = setOf("sedentary", "light", "moderate", "high", "very_high")
 private val GOAL_TYPES = setOf("cut", "maintain", "gain")
 private val DATE_SHAPE = Regex("""\d{4}-\d{2}-\d{2}""")
+private val CANONICAL_UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 private fun validDate(date: String): Boolean =
-    DATE_SHAPE.matches(date) && runCatching { LocalDate.parse(date) }.isSuccess
+    DATE_SHAPE.matches(date) &&
+        runCatching { LocalDate.parse(date) }.getOrNull()?.let { it >= GoalsLimits.MIN_DATE } == true
 
 private fun Double.positiveAtMost(max: Double) = isFinite() && this > 0.0 && this <= max
 
@@ -43,7 +51,7 @@ internal fun GoalPlanPayload.isWithinBounds(): Boolean =
     identityAndPaceWithinBounds() && nutritionWithinBounds() && targetWeightWithinBounds() && updatedAt >= createdAt
 
 private fun GoalPlanPayload.identityAndPaceWithinBounds(): Boolean =
-    id.isNotBlank() && id.length <= GoalsLimits.MAX_ID_LENGTH &&
+    CANONICAL_UUID.matches(id) &&
         validDate(validFrom) &&
         goalType in GOAL_TYPES &&
         rateKgWeek.isInRange(GoalsLimits.MIN_RATE_KG_WEEK, GoalsLimits.MAX_RATE_KG_WEEK) &&

@@ -1,6 +1,7 @@
 -- Migration 4 -> 5: the profile and the goal plans become synced entities ('profile', 'goal_plan').
 -- SQLite cannot alter a CHECK, so the outbox is rebuilt with the two new entity names. seq is copied explicitly
--- so the order of queued operations (and AUTOINCREMENT) survives; status, attempts and last_error are kept as they
+-- so the order of queued operations survives (sqlite_sequence restarts from the largest copied seq, which is harmless:
+-- seq only orders); status, attempts and last_error are kept as they
 -- are (pending, dead and parked operations alike). The existing profile and plan rows are queued as upserts by
 -- the AfterVersion(4) callback (ProfileOutboxBackfill.kt), not here: the payloads are built in Kotlin.
 

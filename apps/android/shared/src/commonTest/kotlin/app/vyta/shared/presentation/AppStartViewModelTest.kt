@@ -172,6 +172,54 @@ class AppStartViewModelTest {
         }
 
     @Test
+    fun aRetryKeepsTheProgressStateForAtLeastSixHundredMillisecondsEvenIfItFailsAtOnce() =
+        runTest {
+            awaitingPull()
+            syncState.values.value = mapOf(SyncStateStore.LAST_FAILURE to "Network")
+            val auth = FakeAuthRepository(storedSession = SessionState.SignedIn(testUser))
+            val viewModel = viewModel(auth)
+
+            viewModel.state.test {
+                awaitItem()
+                auth.restore()
+                assertEquals(restoring(canContinue = true, failed = true), awaitItem())
+                // The run fails again at once, the way it does offline.
+                sync.onSync = { syncState.values.value = mapOf(SyncStateStore.LAST_FAILURE to "Network") }
+
+                viewModel.onEvent(RestoringEvent.Retry)
+                assertEquals(restoring(canContinue = false, failed = false), awaitItem())
+
+                advanceTimeBy(AppStartViewModel.MIN_RETRY_PROGRESS_MILLIS - 1)
+                expectNoEvents()
+                advanceTimeBy(2)
+                assertEquals(restoring(canContinue = true, failed = true), awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun signingOutInsideTheWaitGoesStraightToAuthWithoutAFlashOfTheOldState() =
+        runTest {
+            awaitingPull()
+            val auth = FakeAuthRepository(storedSession = SessionState.SignedIn(testUser))
+            val viewModel = viewModel(auth)
+
+            viewModel.state.test {
+                awaitItem()
+                auth.restore()
+                awaitItem()
+                viewModel.onEvent(RestoringEvent.ContinueWithoutSync)
+                assertEquals(AppDestination.Onboarding, awaitItem())
+
+                auth.state.value = SessionState.SignedOut
+
+                assertEquals(AppDestination.Auth, awaitItem())
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
     fun continuingWithoutSyncIsForgottenOnSignOut() =
         runTest {
             awaitingPull()
@@ -405,10 +453,14 @@ private class InMemorySyncState : SyncStateStore {
 private class CountingSync : ProfileSync {
     var syncs = 0
 
+    /** Runs inside every sync, like the engine recording a failure. */
+    var onSync: () -> Unit = {}
+
     override fun status(): Flow<SyncStatus> = MutableStateFlow(SyncStatus(0, 0, 0, null, true))
 
     override suspend fun syncNow(): SyncOutcome {
         syncs++
+        onSync()
         return SyncOutcome.Success(0, 0, 0, false)
     }
 

@@ -1,15 +1,18 @@
 package app.vyta.shared.sync
 
+import app.cash.sqldelight.db.SqlDriver
 import app.vyta.shared.AppBootstrap
 import app.vyta.shared.DbDispatcher
 import app.vyta.shared.DefaultDispatcher
 import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.db.LocalDataGuard
+import app.vyta.shared.db.ProfileOutboxBackfill
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
@@ -42,6 +45,11 @@ val syncModule =
                 get(),
                 get(),
                 get<String>(AppVersionName),
+                profileBackfill = {
+                    withContext(get<CoroutineDispatcher>(DbDispatcher)) {
+                        ProfileOutboxBackfill.queue(get<SqlDriver>(), get(), get())
+                    }
+                },
             )
         }
         single<CoroutineScope>(AppScope) {

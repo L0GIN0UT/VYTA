@@ -136,7 +136,7 @@ class GoalsSyncTest {
                             DAY,
                             "op-2",
                             GoalPlanPayload.serializer(),
-                            planPayload("p-1", 6),
+                            planPayload("019ab697-e80a-7aa0-8aa0-5f0000000001", 6),
                         ),
                     ),
                 )
@@ -150,7 +150,7 @@ class GoalsSyncTest {
                     ?.weightKg,
             )
             assertEquals(
-                "p-1",
+                "019ab697-e80a-7aa0-8aa0-5f0000000001",
                 env.profiles
                     .plans()
                     .single()
@@ -177,7 +177,7 @@ class GoalsSyncTest {
                         "op-9",
                         GoalPlanPayload.serializer(),
                         planPayload(
-                            "server-id",
+                            "019ab697-e80a-7aa0-8aa0-5f0000000002",
                             local.updatedAt + 1,
                             kcal = 2400,
                             validFrom = local.validFrom.toString(),
@@ -187,7 +187,7 @@ class GoalsSyncTest {
             )
 
             val plan = env.profiles.plans().single()
-            assertEquals("server-id", plan.id)
+            assertEquals("019ab697-e80a-7aa0-8aa0-5f0000000002", plan.id)
             assertEquals(2400, plan.kcalTarget)
         }
 
@@ -195,7 +195,7 @@ class GoalsSyncTest {
     fun invalidPulledRowsAreSkippedLoggedAndMarkTheRePull() =
         runTest {
             env.guard.onLogin(USER)
-            val badPlan = planPayload("p-bad", 6, kcal = 99_999)
+            val badPlan = planPayload("019ab697-e80a-7aa0-8aa0-5f0000000003", 6, kcal = 99_999)
             val badProfile = profilePayload(5).copy(heightCm = 5.0)
 
             val result =

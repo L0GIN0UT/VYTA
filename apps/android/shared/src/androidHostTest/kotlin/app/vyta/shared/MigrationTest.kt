@@ -260,8 +260,18 @@ class MigrationTest {
         execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
         VytaDatabase.Schema.migrate(this, 1, 4)
         execute(null, "INSERT INTO user_profile VALUES (1, 'male', 30, '2026-03-10', 180.0, 80.0, 'light', 111)", 0)
-        execute(null, "INSERT INTO goal_plans VALUES " + planRow.format("p-1", "2026-03-01", 2000, 222), 0)
-        execute(null, "INSERT INTO goal_plans VALUES " + planRow.format("p-2", "2026-03-10", 2100, 333), 0)
+        execute(
+            null,
+            "INSERT INTO goal_plans VALUES " +
+                planRow.format("019ab697-e80a-7aa0-8aa0-5f0000000001", "2026-03-01", 2000, 222),
+            0,
+        )
+        execute(
+            null,
+            "INSERT INTO goal_plans VALUES " +
+                planRow.format("019ab697-e80a-7aa0-8aa0-5f0000000002", "2026-03-10", 2100, 333),
+            0,
+        )
         return this
     }
 
@@ -344,7 +354,12 @@ class MigrationTest {
     fun theBackfillSkipsAndCountsRowsThatTheServerBoundsWouldRefuse() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).v4WithData()
         // Passes the local CHECKs (>= 1000) but not the shared cap of 10000.
-        driver.execute(null, "INSERT INTO goal_plans VALUES " + planRow.format("p-big", "2026-04-01", 20000, 444), 0)
+        driver.execute(
+            null,
+            "INSERT INTO goal_plans VALUES " +
+                planRow.format("019ab697-e80a-7aa0-8aa0-5f0000000003", "2026-04-01", 20000, 444),
+            0,
+        )
 
         val clock = MutableClock()
         VytaDatabase.Schema.migrate(driver, 4, 5)

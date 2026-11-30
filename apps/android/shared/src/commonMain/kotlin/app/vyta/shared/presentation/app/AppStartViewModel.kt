@@ -10,6 +10,7 @@ import app.vyta.shared.goals.PlanPresence
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.profile.ProfileSync
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Which top-level graph the app shows. This is the UI state of the root; screens never switch graphs. */
@@ -75,11 +77,20 @@ class AppStartViewModel(
     private val sync: ProfileSync,
     private val userMessages: UserMessages,
 ) : ViewModel() {
-    /** Session-scoped: "continue without sync" is forgotten on sign-out and never stored. */
-    private val continuedWithoutSync = MutableStateFlow(false)
+    /** What the user and the clock changed while waiting; the session-scoped parts are reset on sign-out. */
+    private data class Waiting(
+        /**
+         * The user whose "continue without sync" choice is in force. Compared with the current user, so the choice
+         * of somebody who signed out can never apply to the next session; never stored.
+         */
+        val continuedFor: String? = null,
+        /** The first pull has been awaited for [SLOW_AFTER_MILLIS]; reset when the wait ends. */
+        val slow: Boolean = false,
+        /** A retry runs: the screen shows progress for at least [MIN_RETRY_PROGRESS_MILLIS]. */
+        val retrying: Boolean = false,
+    )
 
-    /** True once the initial pull has been awaited for [SLOW_AFTER_MILLIS]; reset when the wait ends. */
-    private val slow = MutableStateFlow(false)
+    private val waiting = MutableStateFlow(Waiting())
 
     init {
         // On the sign-out path itself, not as a side effect of routing: notices of the user who left must go.
@@ -94,11 +105,11 @@ class AppStartViewModel(
         }
         viewModelScope.launch {
             waitingForInitialPull()
-                .collectLatest { waiting ->
-                    slow.value = false
-                    if (waiting) {
+                .collectLatest { awaiting ->
+                    waiting.update { it.copy(slow = false) }
+                    if (awaiting) {
                         delay(SLOW_AFTER_MILLIS)
-                        slow.value = true
+                        waiting.update { it.copy(slow = true) }
                     }
                 }
         }
@@ -120,18 +131,33 @@ class AppStartViewModel(
 
     fun onEvent(event: RestoringEvent) {
         when (event) {
-            // Continuing shows onboarding until a plan arrives; the choice is forgotten on sign-out.
+            // Continuing shows onboarding until a plan arrives.
             RestoringEvent.ContinueWithoutSync -> {
-                continuedWithoutSync.value = true
+                val user = (auth.currentUser.value as? SessionState.SignedIn)?.user?.id
+                waiting.update { it.copy(continuedFor = user) }
             }
 
-            // The failure marker is cleared first so the screen shows progress again; a new failure sets it anew.
             RestoringEvent.Retry -> {
-                viewModelScope.launch {
-                    syncState.remove(SyncStateStore.LAST_FAILURE)
-                    sync.syncNow()
-                }
+                viewModelScope.launch { retry() }
             }
+        }
+    }
+
+    /**
+     * The failure marker is cleared so the screen shows progress again; a new failure sets it anew. The progress stays
+     * for at least [MIN_RETRY_PROGRESS_MILLIS] so an immediate failure does not flicker between the two states.
+     */
+    private suspend fun retry() {
+        waiting.update { it.copy(retrying = true) }
+        syncState.remove(SyncStateStore.LAST_FAILURE)
+        try {
+            coroutineScope {
+                val minimum = launch { delay(MIN_RETRY_PROGRESS_MILLIS) }
+                sync.syncNow()
+                minimum.join()
+            }
+        } finally {
+            waiting.update { it.copy(retrying = false) }
         }
     }
 
@@ -151,55 +177,45 @@ class AppStartViewModel(
             emitAll(
                 auth.currentUser.flatMapLatest { session ->
                     when (session) {
-                        SessionState.SignedOut -> {
-                            // Reset before Auth is emitted, so the next session cannot see the old choice.
-                            flow {
-                                continuedWithoutSync.value = false
-                                emit(AppDestination.Auth)
-                            }
-                        }
-
-                        is SessionState.SignedIn -> {
-                            signedInDestinations()
-                        }
+                        SessionState.SignedOut -> signedOutDestinations()
+                        is SessionState.SignedIn -> signedInDestinations()
                     }
                 },
             )
+        }
+
+    /** Auth first, then the session-scoped state is dropped: resetting before would flash the old state. */
+    private fun signedOutDestinations(): Flow<AppDestination> =
+        flow {
+            emit(AppDestination.Auth)
+            waiting.update { it.copy(continuedFor = null, retrying = false) }
         }
 
     private fun signedInDestinations(): Flow<AppDestination> =
         combine(
             planPresence(),
             syncState.observe(SyncStateStore.LAST_FAILURE),
-            continuedWithoutSync,
-            slow,
-        ) { presence, lastFailure, continued, isSlow ->
-            when (presence) {
-                PlanPresence.HasPlan -> {
-                    AppDestination.Main
-                }
-
-                PlanPresence.NoPlan -> {
-                    AppDestination.Onboarding
-                }
-
-                PlanPresence.AwaitingInitialPull -> {
-                    if (continued) {
-                        AppDestination.Onboarding
-                    } else {
-                        AppDestination.RestoringData(
-                            canContinue = lastFailure != null || isSlow,
-                            failed =
-                                lastFailure != null,
-                        )
-                    }
-                }
+            waiting,
+            auth.currentUser,
+        ) { presence, lastFailure, wait, session ->
+            val user = (session as? SessionState.SignedIn)?.user?.id
+            when {
+                session is SessionState.SignedOut -> AppDestination.Auth
+                presence == PlanPresence.HasPlan -> AppDestination.Main
+                presence == PlanPresence.NoPlan || wait.continuedFor == user -> AppDestination.Onboarding
+                else -> restoring(failed = lastFailure != null && !wait.retrying, wait)
             }
         }
+
+    private fun restoring(failed: Boolean, wait: Waiting) =
+        AppDestination.RestoringData(canContinue = failed || wait.slow, failed = failed)
 
     companion object {
         /** Wait this long for the first pull before offering to continue without it. */
         const val SLOW_AFTER_MILLIS = 10_000L
+
+        /** After a retry the progress state is shown at least this long. */
+        const val MIN_RETRY_PROGRESS_MILLIS = 600L
         private const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
