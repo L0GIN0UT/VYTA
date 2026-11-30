@@ -10,6 +10,8 @@ import app.vyta.shared.settings.InMemorySettingsStore
 import app.vyta.shared.settings.ReminderConfig
 import app.vyta.shared.settings.ReminderSettings
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
@@ -135,9 +137,8 @@ class DecideReminderTest : DbTest() {
 
 class RemindersViewModelTest : DbTest() {
     private val settings = InMemorySettingsStore()
-    private val scheduler = RecordingScheduler()
 
-    private fun vm() = RemindersViewModel(settings, env.slots, scheduler)
+    private fun vm() = RemindersViewModel(settings, env.slots)
 
     @Test
     fun listsVisibleMealsAndTheWeighInAllOff() =
@@ -151,7 +152,7 @@ class RemindersViewModelTest : DbTest() {
         }
 
     @Test
-    fun switchingOnStoresAndReschedulesTheWholeList() =
+    fun switchingOnStoresTheChoices() =
         runVmTest {
             val vm = vm()
             vm.onEvent(RemindersEvent.SetEnabled(ReminderId.Meal(MealSlotKeys.BREAKFAST), true))
@@ -162,13 +163,7 @@ class RemindersViewModelTest : DbTest() {
                     .first { it.id == ReminderId.Meal(MealSlotKeys.BREAKFAST) }
             assertTrue(row.enabled)
             assertEquals(9 * 60, row.minuteOfDay)
-            assertEquals(
-                listOf(
-                    ScheduledReminder(ReminderId.Meal(MealSlotKeys.BREAKFAST), 9 * 60),
-                    ScheduledReminder(ReminderId.WeighIn, ReminderSettings.DEFAULT_WEIGH_IN),
-                ),
-                scheduler.calls.last(),
-            )
+            assertTrue(vm.state.value.weighIn.enabled)
         }
 
     @Test
@@ -179,9 +174,60 @@ class RemindersViewModelTest : DbTest() {
             assertFalse(vm.state.value.notificationsAllowed)
             vm.onEvent(RemindersEvent.SetEnabled(ReminderId.WeighIn, true))
             assertFalse(vm.state.value.weighIn.enabled)
-            assertTrue(scheduler.calls.isEmpty())
             vm.onEvent(RemindersEvent.NotificationsPermission(true))
             vm.onEvent(RemindersEvent.SetEnabled(ReminderId.WeighIn, true))
             assertTrue(vm.state.value.weighIn.enabled)
+        }
+}
+
+class KeepRemindersInSyncTest : DbTest() {
+    private val settings = InMemorySettingsStore()
+    private val scheduler = RecordingScheduler()
+
+    private fun keeper() = KeepRemindersInSync(settings, env.slots, scheduler)
+
+    @Test
+    fun hidingAMealDropsItsJobAndShowingItBringsItBack() =
+        runTest {
+            settings.setReminders(ReminderSettings().withMeal(MealSlotKeys.LUNCH, ReminderConfig(true, 13 * 60)))
+            val job = launch(UnconfinedTestDispatcher(testScheduler)) { keeper()() }
+            val lunch = ScheduledReminder(ReminderId.Meal(MealSlotKeys.LUNCH), 13 * 60)
+            assertEquals(listOf(lunch), scheduler.calls.last())
+
+            env.slots.setHidden(MealSlotKeys.LUNCH, true)
+            assertEquals(emptyList(), scheduler.calls.last())
+
+            env.slots.setHidden(MealSlotKeys.LUNCH, false)
+            assertEquals(listOf(lunch), scheduler.calls.last())
+            job.cancel()
+        }
+
+    @Test
+    fun anUnchangedListIsNotRescheduledAgain() =
+        runTest {
+            settings.setReminders(ReminderSettings().copy(weighIn = ReminderConfig(true, 420)))
+            val job = launch(UnconfinedTestDispatcher(testScheduler)) { keeper()() }
+            val before = scheduler.calls.size
+
+            settings.setThemeMode(app.vyta.shared.settings.ThemeMode.DARK)
+
+            assertEquals(before, scheduler.calls.size)
+            job.cancel()
+        }
+
+    @Test
+    fun aJobStopsChainingOnceItsReminderIsOffHiddenOrMovedToAnotherTime() =
+        runTest {
+            settings.setReminders(ReminderSettings().withMeal(MealSlotKeys.LUNCH, ReminderConfig(true, 13 * 60)))
+            val id = ReminderId.Meal(MealSlotKeys.LUNCH)
+            assertTrue(keeper().isStillScheduled(id, 13 * 60))
+            assertFalse(keeper().isStillScheduled(id, 14 * 60), "moved to another time: a newer job exists")
+
+            env.slots.setHidden(MealSlotKeys.LUNCH, true)
+            assertFalse(keeper().isStillScheduled(id, 13 * 60))
+
+            env.slots.setHidden(MealSlotKeys.LUNCH, false)
+            settings.setReminders(ReminderSettings())
+            assertFalse(keeper().isStillScheduled(id, 13 * 60))
         }
 }

@@ -4,8 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.vyta.shared.diary.MealSlotRepository
 import app.vyta.shared.reminders.ReminderId
-import app.vyta.shared.reminders.ReminderScheduler
-import app.vyta.shared.reminders.scheduled
 import app.vyta.shared.settings.ReminderConfig
 import app.vyta.shared.settings.ReminderSettings
 import app.vyta.shared.settings.SettingsStore
@@ -17,6 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** One switch of the reminders screen; [name] is the live meal name, null for the weigh-in. */
 data class ReminderRow(
@@ -59,9 +59,11 @@ sealed interface RemindersEvent {
 class RemindersViewModel(
     private val settings: SettingsStore,
     private val slots: MealSlotRepository,
-    private val scheduler: ReminderScheduler,
 ) : ViewModel() {
     private val allowed = MutableStateFlow(true)
+
+    // Read-modify-write of the whole settings object: two quick taps must not overwrite each other.
+    private val writeLock = Mutex()
 
     val state: StateFlow<RemindersUiState> =
         combine(settings.settings, slots.observeSlots(), allowed) { prefs, all, allowed ->
@@ -98,14 +100,15 @@ class RemindersViewModel(
 
     private fun change(id: ReminderId, edit: (ReminderConfig) -> ReminderConfig) {
         viewModelScope.launch {
-            val current = settings.settings.first().reminders
-            val updated =
-                when (id) {
-                    ReminderId.WeighIn -> current.copy(weighIn = edit(current.weighIn))
-                    is ReminderId.Meal -> current.withMeal(id.slotKey, edit(current.meal(id.slotKey)))
-                }
-            settings.setReminders(updated)
-            scheduler.reschedule(updated.scheduled(slots.observeSlots().first()))
+            writeLock.withLock {
+                val current = settings.settings.first().reminders
+                val updated =
+                    when (id) {
+                        ReminderId.WeighIn -> current.copy(weighIn = edit(current.weighIn))
+                        is ReminderId.Meal -> current.withMeal(id.slotKey, edit(current.meal(id.slotKey)))
+                    }
+                settings.setReminders(updated)
+            }
         }
     }
 }

@@ -102,6 +102,20 @@ class EditGoalViewModelTest {
         }
 
     @Test
+    fun tappingTheSelectedGoalAgainKeepsThePaceAndTheTarget() =
+        runVmTest {
+            profiles.seedExample(clock)
+            val vm = vm()
+            vm.onEvent(EditGoalEvent.PaceSelected(0.75))
+            vm.onEvent(EditGoalEvent.TargetChanged(70.0))
+
+            vm.onEvent(EditGoalEvent.GoalSelected(GoalChoice.CUT))
+
+            assertEquals(0.75, vm.state.value.paceKgPerWeek)
+            assertEquals(70.0, vm.state.value.targetKg)
+        }
+
+    @Test
     fun aTargetOnTheWrongSideBlocksSaving() =
         runVmTest {
             profiles.seedExample(clock)

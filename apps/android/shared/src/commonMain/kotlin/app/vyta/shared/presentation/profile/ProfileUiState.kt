@@ -114,6 +114,9 @@ sealed interface ProfileEvent {
 
     data object EditWater : ProfileEvent
 
+    /** The "скоро" photo-consent row: it explains instead of doing nothing. */
+    data object PhotoConsentSoon : ProfileEvent
+
     data object OpenMeals : ProfileEvent
 
     data object OpenReminders : ProfileEvent
@@ -145,6 +148,8 @@ sealed interface ProfileEffect {
     data object EditProtein : ProfileEffect
 
     data object EditWater : ProfileEffect
+
+    data object PhotoSoon : ProfileEffect
 
     data object Meals : ProfileEffect
 

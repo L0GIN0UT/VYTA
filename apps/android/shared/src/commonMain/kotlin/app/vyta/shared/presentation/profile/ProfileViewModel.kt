@@ -136,6 +136,10 @@ class ProfileViewModel(
                 emit(ProfileEffect.EditProtein)
             }
 
+            ProfileEvent.PhotoConsentSoon -> {
+                emit(ProfileEffect.PhotoSoon)
+            }
+
             ProfileEvent.EditWater -> {
                 emit(ProfileEffect.EditWater)
             }

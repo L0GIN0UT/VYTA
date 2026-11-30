@@ -14,8 +14,8 @@ import app.vyta.shared.presentation.profile.ProteinSheetViewModel
 import app.vyta.shared.presentation.profile.RemindersViewModel
 import app.vyta.shared.presentation.profile.WaterSheetViewModel
 import app.vyta.shared.reminders.DecideReminder
+import app.vyta.shared.reminders.KeepRemindersInSync
 import app.vyta.shared.reminders.NoWeighInLog
-import app.vyta.shared.reminders.RestoreReminders
 import app.vyta.shared.reminders.WeighInLog
 import app.vyta.shared.sync.NetworkMonitor
 import io.ktor.client.HttpClient
@@ -38,5 +38,5 @@ val settingsUiModule =
         viewModel { DeleteAccountViewModel(get(), get<NetworkMonitor>().isOnline) }
         single<WeighInLog> { NoWeighInLog }
         factory { DecideReminder(get(), get(), get(), get(), get()) }
-        factory { RestoreReminders(get(), get(), get()) }
+        factory { KeepRemindersInSync(get(), get(), get()) }
     }

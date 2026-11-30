@@ -170,8 +170,12 @@ class EditGoalViewModel(
         val current = selection ?: return
         when (event) {
             is EditGoalEvent.GoalSelected -> {
+                // Tapping the goal that is already selected must not throw away the chosen pace and target.
                 val weight = profile?.weightKg ?: return
-                selection = Selection(event.goal, GoalMath.defaultPace(event.goal), defaultTarget(event.goal, weight))
+                if (event.goal != current.goal) {
+                    selection =
+                        Selection(event.goal, GoalMath.defaultPace(event.goal), defaultTarget(event.goal, weight))
+                }
             }
 
             is EditGoalEvent.PaceSelected -> {

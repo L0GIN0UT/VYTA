@@ -9,7 +9,10 @@ import app.vyta.shared.diary.MealSlotRepository
 import app.vyta.shared.settings.ReminderConfig
 import app.vyta.shared.settings.ReminderSettings
 import app.vyta.shared.settings.SettingsStore
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 
 /** What a reminder is about. [key] is stable text used as the unique name of the scheduled work. */
@@ -152,14 +155,27 @@ class DecideReminder(
     }
 }
 
-/** After an app update or a process start: puts the platform alarms back in line with the stored settings. */
-class RestoreReminders(
+/**
+ * The one place that keeps the platform jobs equal to the data: it watches the reminder settings AND the meal slots
+ * (a hidden, renamed-away or deleted meal drops its reminder) and tells the scheduler whenever the resulting list
+ * changes, including once at start (after an app update or a process start). Never returns; run it in a scope.
+ */
+class KeepRemindersInSync(
     private val settings: SettingsStore,
     private val slots: MealSlotRepository,
     private val scheduler: ReminderScheduler,
 ) {
     suspend operator fun invoke() {
-        val reminders = settings.settings.first().reminders
-        if (reminders.anyEnabled) scheduler.reschedule(reminders.scheduled(slots.observeSlots().first()))
+        combine(settings.settings.map { it.reminders }, slots.observeSlots()) { reminders, all ->
+            reminders.scheduled(all)
+        }.distinctUntilChanged().collect { scheduler.reschedule(it) }
     }
+
+    /** Whether [id] is still switched on at [minuteOfDay]: a job that finds it is not must not chain a new one. */
+    suspend fun isStillScheduled(id: ReminderId, minuteOfDay: Int): Boolean =
+        settings.settings
+            .first()
+            .reminders
+            .scheduled(slots.observeSlots().first())
+            .any { it.id == id && it.minuteOfDay == minuteOfDay }
 }

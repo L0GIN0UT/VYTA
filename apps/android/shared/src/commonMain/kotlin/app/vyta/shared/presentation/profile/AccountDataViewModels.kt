@@ -65,6 +65,9 @@ sealed interface ExportEvent {
 
     /** "Отмена" while preparing: the download stops and nothing is shared. */
     data object Cancel : ExportEvent
+
+    /** The UI could not write the files or no app took them: shown like any other failed export. */
+    data object ShareFailed : ExportEvent
 }
 
 sealed interface ExportEffect {
@@ -95,6 +98,10 @@ class ExportViewModel(
 
             ExportEvent.Cancel -> {
                 cancel()
+            }
+
+            ExportEvent.ShareFailed -> {
+                mutableState.update { it.copy(busy = false, problem = AccountDataProblem.TRY_AGAIN) }
             }
         }
     }
@@ -192,7 +199,15 @@ class DeleteAccountViewModel(
         viewModelScope.launch {
             val result = repository.deleteAccount(current.password)
             if (result is AccountDataResult.Failure) {
-                local.update { it.copy(deleting = false, problem = result.error.toProblem()) }
+                val problem = result.error.toProblem()
+                // A refused password is not kept: the field is empty again and the user types it anew.
+                local.update {
+                    it.copy(
+                        deleting = false,
+                        problem = problem,
+                        password = if (problem == AccountDataProblem.WRONG_PASSWORD) "" else it.password,
+                    )
+                }
             }
             // On success the session is gone and the whole screen is torn down by the root graph switch.
         }

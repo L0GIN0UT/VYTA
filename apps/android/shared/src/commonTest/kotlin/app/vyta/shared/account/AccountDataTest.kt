@@ -248,6 +248,15 @@ class AccountDataViewModelsTest {
         }
 
     @Test
+    fun aShareThatCouldNotBeStartedIsShownAsAFailure() =
+        runVmTest {
+            val vm = ExportViewModel(repository)
+            vm.onEvent(ExportEvent.ShareFailed)
+            assertEquals(AccountDataProblem.TRY_AGAIN, vm.state.value.problem)
+            assertFalse(vm.state.value.busy)
+        }
+
+    @Test
     fun deleteNeedsTheTickThePasswordAndANetwork() =
         runVmTest {
             val online = MutableStateFlow(true)
@@ -278,6 +287,7 @@ class AccountDataViewModelsTest {
             vm.onEvent(DeleteAccountEvent.PasswordChanged("nope"))
             vm.onEvent(DeleteAccountEvent.Delete)
             assertEquals(AccountDataProblem.WRONG_PASSWORD, vm.state.value.problem)
+            assertEquals("", vm.state.value.password, "a refused password is not kept in memory")
             assertFalse(vm.state.value.deleting)
             assertTrue(auth.calls.isEmpty())
             vm.onEvent(DeleteAccountEvent.PasswordChanged("nope2"))
