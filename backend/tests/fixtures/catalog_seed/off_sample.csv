@@ -1,0 +1,10 @@
+code	product_name	brands	countries_tags	last_modified_t	serving_quantity	product_quantity	energy-kj_100g	energy-kcal_100g	energy_100g	fat_100g	carbohydrates_100g	sugars_100g	fiber_100g	proteins_100g	salt_100g
+4601234567893	Йогурт клубничный 2,5%	Простоквашино,Другой	en:russia,en:belarus	1700000000	125	260		95		2.5	14.5	13		3.1	0.1
+4601234567909	Гречка ядрица	Мистраль	en:russia	1700000001		800		340		3.3	62		0	12.6	
+3760000000017	Fromage	Marque	en:france					300		25	1			18	
+4601234567916	Без белка	Бренд	en:russia					100		2	20				
+4601234567923	Невозможный	Бренд	en:russia					900		1	1			1	
+12345	Плохой код	Бренд	en:russia					100		2	20			3	
+2000000000015	Весовой товар	Магазин	en:russia					100		2	20			3	
+4601234567930	Печенье овсяное	Бренд	en:russia				1000			8	30			10	
+04601234567893	Йогурт клубничный 2,5% (дубль)	Простоквашино	en:russia	1700000005				95		2.5	14.5			3.1	

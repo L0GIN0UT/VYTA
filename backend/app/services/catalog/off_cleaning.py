@@ -262,7 +262,7 @@ def clean_product(product: Mapping[str, Any]) -> CleanedProduct:
         rule = violation(per100)
         if rule is not None:
             problems.append(f"implausible_{rule}")
-        elif _energy_mismatch(per100, extras):
+        elif energy_mismatch(per100, extras):
             problems.append("energy_mismatch")
     flags = [*flags, *problems]
     return CleanedProduct(
@@ -280,9 +280,7 @@ def _all_zero(per100: Mapping[str, float | None]) -> bool:
     return all(per100[k] == 0.0 for k in REQUIRED)
 
 
-def _energy_mismatch(
-    per100: Mapping[str, float | None], extras: Mapping[str, float | None]
-) -> bool:
+def energy_mismatch(per100: Mapping[str, float | None], extras: Mapping[str, float | None]) -> bool:
     kcal = per100["kcal"] or 0.0
     tolerance = max(ENERGY_TOLERANCE_REL * kcal, ENERGY_TOLERANCE_ABS_KCAL)
     return abs(kcal - _atwater(per100, extras)) > tolerance
