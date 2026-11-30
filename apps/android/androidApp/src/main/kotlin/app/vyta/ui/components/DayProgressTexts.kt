@@ -15,20 +15,42 @@ internal fun heroLabel(progress: DayProgress, isToday: Boolean): Int =
             if (isToday) R.string.day_progress_no_goal_label else R.string.day_progress_no_goal_label_past
         }
 
+        // A past day reads as a fact, "Съедено X из N": nothing is left to plan on it.
+        !isToday -> {
+            R.string.day_progress_no_goal_label_past
+        }
+
         progress.isOverGoal -> {
             R.string.day_progress_over_label
         }
 
         else -> {
-            if (isToday) R.string.day_progress_remaining_label else R.string.day_progress_remaining_label_past
+            R.string.day_progress_remaining_label
         }
     }
 
-internal fun heroValue(progress: DayProgress): Int =
+internal fun heroValue(progress: DayProgress, isToday: Boolean = true): Int =
     when {
-        !progress.hasGoal -> progress.eatenKcal
+        !progress.hasGoal || !isToday -> progress.eatenKcal
         progress.isOverGoal -> progress.overKcal
         else -> progress.remainingKcal
+    }
+
+/** The line under a past day's figure: how far the day was from the norm, in words. */
+@Composable
+internal fun pastDifferenceText(progress: DayProgress): String? =
+    when {
+        !progress.hasGoal -> {
+            null
+        }
+
+        progress.isOverGoal -> {
+            stringResource(R.string.day_progress_past_over, NumberFormat.integer(progress.overKcal))
+        }
+
+        else -> {
+            stringResource(R.string.day_progress_past_under, NumberFormat.integer(progress.remainingKcal))
+        }
     }
 
 /** Right-hand footer text; the pending-meal footer has its own line and is not part of it. */

@@ -34,7 +34,7 @@ import app.vyta.ui.theme.vytaSpec
 private val MacroBarHeight = 4.dp
 private val ColumnGap = 14.dp
 private val LabelBarGap = 6.dp
-private const val STACK_FONT_SCALE = 1.5f
+private const val STACK_FONT_SCALE = 1.3f
 
 /**
  * One macronutrient column.
@@ -43,6 +43,7 @@ private const val STACK_FONT_SCALE = 1.5f
  * @param ofText the plan part, formatted with unit ("из 2 550 г").
  * @param fraction consumed / plan, 0..1 (values outside are clamped).
  * @param description full spoken summary, see [macroDescription].
+ * @param hint an optional quiet line under the bar ("до нормы белка 13 г"); part of the same spoken node.
  */
 @Immutable
 data class VytaMacro(
@@ -51,6 +52,7 @@ data class VytaMacro(
     val ofText: String,
     val fraction: Float,
     val description: String,
+    val hint: String? = null,
 )
 
 /**
@@ -99,6 +101,7 @@ private fun MacroColumn(macro: VytaMacro, modifier: Modifier) {
                         .background(colors.macro),
             )
         }
+        macro.hint?.let { Text(text = it, style = MaterialTheme.typography.bodySmall, color = colors.sec) }
     }
 }
 

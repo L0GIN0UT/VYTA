@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
@@ -33,10 +35,12 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val BannerBorder = 1.dp
-private val ErrorBorder = 1.5.dp
-private val BannerIconSize = 24.dp
-private val BannerPaddingVertical = 10.dp
-private val BannerPaddingHorizontal = 14.dp
+private val BannerIconSize = 22.dp
+private val ActionIconSize = 18.dp
+private val BannerRadius = 16.dp
+private val BannerGap = 10.dp
+private val BannerPaddingVertical = 8.dp
+private val BannerPaddingStart = 14.dp
 
 /** Optional text action of a banner ("Повторить"); a 48 dp target. */
 data class VytaBannerAction(
@@ -69,53 +73,61 @@ fun VytaBanner(
 ) {
     val colors = VytaTheme.colors
     val isError = tone == VytaBannerTone.Error
-    val shape = if (title != null || action != null) VytaShapes.Button else VytaShapes.Control
-    Column(
+    val shape = RoundedCornerShape(BannerRadius)
+    // One row as on the diary board: icon, text (wraps freely), the action at the end. At a large font the text
+    // simply takes more lines; the strip never shrinks below a 48 dp target.
+    Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = VytaSpacing.MinTouchTarget)
                 .clip(shape)
-                .background(if (isError) colors.surf else colors.surf2)
-                .border(
-                    if (isError) ErrorBorder else BannerBorder,
-                    if (isError) colors.error else colors.dockLine,
-                    shape,
-                ).padding(horizontal = BannerPaddingHorizontal, vertical = BannerPaddingVertical)
-                .semantics {
+                .background(colors.surf2)
+                .border(BannerBorder, colors.dockLine, shape)
+                .padding(
+                    start = BannerPaddingStart,
+                    end = if (action != null) VytaSpacing.Xs else BannerPaddingStart,
+                    top = if (action != null) 0.dp else BannerPaddingVertical,
+                    bottom = if (action != null) 0.dp else BannerPaddingVertical,
+                ).semantics {
                     liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+        horizontalArrangement = Arrangement.spacedBy(BannerGap),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M), verticalAlignment = Alignment.Top) {
-            Icon(
-                painter = painterResource(if (isError) R.drawable.ic_ph_warning_circle else icon),
-                contentDescription = null,
-                tint = if (isError) colors.error else colors.sec,
-                modifier = Modifier.size(BannerIconSize),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                if (title != null) {
-                    Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
-                }
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (title != null) colors.sec else colors.ink,
-                )
+        Icon(
+            painter = painterResource(if (isError) R.drawable.ic_ph_warning_circle else icon),
+            contentDescription = null,
+            tint = if (isError) colors.error else colors.sec,
+            modifier = Modifier.size(BannerIconSize),
+        )
+        Column(modifier = Modifier.weight(1f).padding(vertical = if (action != null) VytaSpacing.S else 0.dp)) {
+            if (title != null) {
+                Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
             }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (title != null) colors.sec else colors.ink,
+            )
         }
         if (action != null) {
-            Box(
+            Row(
                 modifier =
                     Modifier
-                        .align(Alignment.End)
                         .heightIn(min = VytaSpacing.MinTouchTarget)
                         .clip(VytaShapes.Control)
                         .clickable(role = Role.Button, onClick = action.onClick)
                         .padding(horizontal = VytaSpacing.M),
-                contentAlignment = Alignment.Center,
+                horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_ph_arrow_clockwise),
+                    contentDescription = null,
+                    tint = colors.accentText,
+                    modifier = Modifier.size(ActionIconSize),
+                )
                 Text(text = action.label, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
             }
         }

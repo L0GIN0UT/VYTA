@@ -3,14 +3,15 @@
   <!-- Design-system components: day progress, macros. Feature copy lives in strings_<feature>.xml. -->
   <!-- Day progress (diary hero). Numbers are pre-formatted with NBSP grouping. -->
   <string name="day_progress_remaining_label">Осталось на сегодня</string>
-  <string name="day_progress_remaining_label_past">Осталось</string>
-  <string name="day_progress_over_label">Сверх плана</string>
+  <string name="day_progress_over_label">Сверх нормы</string>
   <string name="day_progress_no_goal_label">Съедено сегодня</string>
   <string name="day_progress_no_goal_label_past">Съедено</string>
   <string name="day_progress_unit">ккал</string>
   <string name="day_progress_unit_of_goal">ккал из %1$s</string>
   <string name="day_progress_eaten_label">съедено</string>
-  <string name="day_progress_plan">план %1$s</string>
+  <string name="day_progress_plan">норма %1$s</string>
+  <string name="day_progress_past_under">на %1$s ккал меньше нормы</string>
+  <string name="day_progress_past_over">на %1$s ккал сверх нормы</string>
   <string name="day_progress_draft">≈ %1$s в черновике</string>
   <!-- Separator between several pending meals ("обед и ужин" is built by the diary; this joins spoken tails). -->
   <string name="day_progress_join">", "</string>
@@ -56,9 +57,9 @@
 
   <!-- Dock (scan, photo, search) -->
   <string name="dock_scan">Сканировать</string>
-  <string name="dock_photo">Фото</string>
+  <string name="dock_add">Добавить</string>
   <string name="dock_search">Поиск</string>
   <!-- Spoken names when the dock shows icons only (narrow screen or large font). -->
-  <string name="dock_photo_description">Фото еды</string>
+  <string name="dock_add_description">Добавить: сканировать или найти</string>
   <string name="dock_search_description">Поиск продукта</string>
 </resources>

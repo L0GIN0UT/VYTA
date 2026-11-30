@@ -2,7 +2,6 @@ package app.vyta.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +18,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -45,7 +49,8 @@ import app.vyta.ui.theme.vytaSpec
 
 private val BarHeight = 14.dp
 private val SegmentGap = 3.dp
-private val OverOutline = 2.dp
+private val EndTickWidth = 1.dp
+private const val OVER_HATCH_ALPHA = 0.4f
 private val FooterGap = 4.dp
 
 /** Gap between the label, the figure, the bar and the footer (mockup: 14 px). */
@@ -107,26 +112,33 @@ fun VytaDayProgress(
             color = colors.sec,
         )
         VytaHeroNumber(
-            value = NumberFormat.integer(heroValue(progress)),
+            value = NumberFormat.integer(heroValue(progress, isToday)),
             unit =
-                if (progress.hasGoal && !progress.isOverGoal) {
+                if (progress.hasGoal && (!progress.isOverGoal || !isToday)) {
                     stringResource(R.string.day_progress_unit_of_goal, goalText)
                 } else {
                     stringResource(R.string.day_progress_unit)
                 },
         )
+        if (!isToday) {
+            pastDifferenceText(progress)?.let {
+                Text(text = it, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+            }
+        }
         DayBar(progress = progress, pending = pending.isNotEmpty(), colors = colors)
-        DayFooter(
-            progress = progress,
-            trailing = trailingText(progress, hasDraft, caption),
-            draftBelow = progress.isOverGoal && hasDraft,
-            pendingFooter =
-                pending
-                    .joinToString(
-                        stringResource(R.string.day_progress_join),
-                    ) { it.footer }
-                    .ifEmpty { null },
-        )
+        if (isToday) {
+            DayFooter(
+                progress = progress,
+                trailing = trailingText(progress, hasDraft, caption),
+                draftBelow = progress.isOverGoal && hasDraft,
+                pendingFooter =
+                    pending
+                        .joinToString(
+                            stringResource(R.string.day_progress_join),
+                        ) { it.footer }
+                        .ifEmpty { null },
+            )
+        }
     }
 }
 
@@ -258,14 +270,23 @@ private fun Modifier.segmentFill(
                 .vytaHatch(stripeColor = colors.hatch, backgroundColor = colors.track, shape = shape)
         }
 
-        // Outlined, not colored: "over" is information, not an error.
+        // Hatched in the ink colour, not colored: "over" is information, not an error.
         Segment.Over -> {
-            clip(shape).background(colors.track).border(OverOutline, colors.ink, shape)
+            alpha(
+                OVER_HATCH_ALPHA,
+            ).vytaHatch(stripeColor = colors.ink, backgroundColor = Color.Transparent, shape = shape)
         }
 
+        // The track ends in a thin tick: where the norm ends, even when the track is nearly full.
         Segment.Rest -> {
-            clip(shape).background(colors.track)
+            clip(shape).background(colors.track).drawEndTick(colors.line)
         }
+    }
+
+private fun Modifier.drawEndTick(color: Color): Modifier =
+    drawBehind {
+        val width = EndTickWidth.toPx()
+        drawRect(color, topLeft = Offset(size.width - width, 0f), size = Size(width, size.height))
     }
 
 private fun segmentShape(index: Int, lastIndex: Int): RoundedCornerShape {
