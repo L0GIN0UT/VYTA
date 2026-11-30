@@ -31,6 +31,7 @@ import app.vyta.shared.presentation.goal.PaceRowInput
 import app.vyta.shared.presentation.goal.PaceRowPreview
 import app.vyta.shared.presentation.goal.PaceRowPreviews
 import app.vyta.shared.presentation.goal.TargetHint
+import app.vyta.shared.presentation.goal.samePace
 import app.vyta.shared.presentation.onboarding.GoalChoice
 import app.vyta.shared.presentation.onboarding.PaceTag
 import app.vyta.ui.components.VytaPrimaryButton
@@ -314,7 +315,7 @@ internal fun PaceRows(
     Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
         rows.forEach { row ->
             OptionCard(
-                selected = row.kgPerWeek == selectedKgPerWeek,
+                selected = samePace(row.kgPerWeek, selectedKgPerWeek),
                 onSelect = { onSelect(row.kgPerWeek) },
                 modifier = Modifier.testTag(tag(row.kgPerWeek)),
             ) {

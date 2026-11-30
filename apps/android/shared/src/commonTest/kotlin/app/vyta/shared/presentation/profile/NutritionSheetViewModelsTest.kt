@@ -111,6 +111,15 @@ class WaterSheetViewModelTest {
         }
 
     @Test
+    fun theGoalIsNotSteppedOrSavedBeforeItHasBeenRead() =
+        runVmTest {
+            assertFalse(WaterSheetUiState().canIncrease)
+            assertFalse(WaterSheetUiState().canDecrease)
+            assertFalse(WaterSheetUiState(goalMl = 3000).changed)
+            assertTrue(WaterSheetUiState(loading = false, goalMl = 3000).changed)
+        }
+
+    @Test
     fun unchangedGoalIsNotSaved() =
         runVmTest {
             val settings = InMemorySettingsStore()

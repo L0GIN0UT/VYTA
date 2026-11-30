@@ -46,7 +46,6 @@ import app.vyta.ui.nav.LocalBottomObstruction
 import app.vyta.ui.nav.MainGraph
 import app.vyta.ui.nav.MainTab
 import app.vyta.ui.nav.OnboardingGraph
-import app.vyta.ui.nav.OnboardingMode
 import app.vyta.ui.nav.VytaBottomBar
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.nav.WelcomeRoute
@@ -169,7 +168,7 @@ internal fun VytaNavHost(
             authDestinations(navigator)
         }
         navigation<OnboardingGraph>(startDestination = AboutRoute) {
-            onboardingDestinations(navigator)
+            onboardingDestinations()
         }
         navigation<MainGraph>(startDestination = DiaryRoute) {
             diaryDestinations(navigator)
@@ -189,9 +188,7 @@ private fun RootGraphEffect(navController: NavController, destination: AppDestin
         val target = destination.startGraph()
         val current = navController.currentDestination
         val alreadyThere = current?.hierarchy?.any { it.hasRoute(target::class) } == true
-        // Editing the goal pushes the onboarding graph over Main: not a reason to leave Main.
-        val editingGoalOverMain = destination == AppDestination.Main && navController.isEditingGoal()
-        if (current != null && !alreadyThere && !editingGoalOverMain) {
+        if (current != null && !alreadyThere) {
             navController.navigate(target) {
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
@@ -204,17 +201,11 @@ private fun AppDestination.startGraph(): Any =
     when (this) {
         AppDestination.Auth -> AuthGraph
 
-        AppDestination.Onboarding -> OnboardingGraph(OnboardingMode.FIRST_RUN)
+        AppDestination.Onboarding -> OnboardingGraph
 
         // Never asked for a graph: RestoringData is shown instead of the graphs (see VytaApp).
         AppDestination.Main, AppDestination.Loading, is AppDestination.RestoringData -> MainGraph
     }
-
-private fun NavController.isEditingGoal(): Boolean =
-    currentBackStack.value
-        .firstOrNull { it.destination.hasRoute<OnboardingGraph>() }
-        ?.toRoute<OnboardingGraph>()
-        ?.mode == OnboardingMode.EDIT_GOAL
 
 /**
  * The tab of the topmost real screen. Sheets and dialogs are skipped, so the bar does not vanish (and the tab does

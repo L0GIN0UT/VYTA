@@ -257,6 +257,10 @@ private fun ProteinSheetPreview() {
 @Composable
 private fun WaterSheetPreview() {
     SheetPreviewFrame {
-        WaterSheetContent(WaterSheetUiState(goalMl = 2250, currentMl = 2000), onEvent = {}, onCancel = {})
+        WaterSheetContent(
+            WaterSheetUiState(loading = false, goalMl = 2250, currentMl = 2000),
+            onEvent = {},
+            onCancel = {},
+        )
     }
 }

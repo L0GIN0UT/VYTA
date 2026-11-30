@@ -110,7 +110,8 @@ class ProteinSheetViewModel(
                     tenths = current,
                     currentTenths = current,
                     weightKg = storedProfile.weightKg,
-                    weightRecordedOn = storedProfile.ageRecordedOn,
+                    // The weight has no date of its own until progress logging (4.6): the date of the age is not the weigh-in day.
+                    weightRecordedOn = null,
                 ).withEffect()
         }
     }
@@ -201,12 +202,14 @@ class ProteinSheetViewModel(
 }
 
 data class WaterSheetUiState(
+    /** The stored goal is still being read: the default shown meanwhile must not be stepped from or saved. */
+    val loading: Boolean = true,
     val goalMl: Int = WaterGoal.DEFAULT_ML,
     val currentMl: Int = WaterGoal.DEFAULT_ML,
 ) {
-    val changed: Boolean get() = goalMl != currentMl
-    val canDecrease: Boolean get() = goalMl > WaterGoal.MIN_ML
-    val canIncrease: Boolean get() = goalMl < WaterGoal.MAX_ML
+    val changed: Boolean get() = !loading && goalMl != currentMl
+    val canDecrease: Boolean get() = !loading && goalMl > WaterGoal.MIN_ML
+    val canIncrease: Boolean get() = !loading && goalMl < WaterGoal.MAX_ML
 
     /** Whole 250 ml glasses in the goal: the diary's "+250 мл" button adds one. */
     val glasses: Int get() = goalMl / WaterGoal.STEP_ML
@@ -232,11 +235,12 @@ class WaterSheetViewModel(
     init {
         viewModelScope.launch {
             val stored = settings.settings.first().waterGoalMl
-            mutableState.value = WaterSheetUiState(goalMl = stored, currentMl = stored)
+            mutableState.value = WaterSheetUiState(loading = false, goalMl = stored, currentMl = stored)
         }
     }
 
     fun onEvent(event: WaterSheetEvent) {
+        if (state.value.loading) return
         when (event) {
             WaterSheetEvent.Less -> {
                 mutableState.update {

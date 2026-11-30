@@ -15,6 +15,11 @@ import app.vyta.shared.presentation.onboarding.PaceTag
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
 
+private const val PACE_EQUALITY_EPSILON = 1e-9
+
+/** Whether two paces (kg per week) are the same one: paces come out of arithmetic, so no exact `==`. */
+fun samePace(a: Double, b: Double): Boolean = abs(a - b) < PACE_EQUALITY_EPSILON
+
 /** Everything one pace row needs to know about the user. [ageYears] is the age today. */
 data class PaceRowInput(
     val sex: Sex,
@@ -49,7 +54,6 @@ data class PaceRowPreview(
  */
 object PaceRowPreviews {
     private val config = GoalsConfig()
-    private const val PACE_EPSILON = 1e-9
 
     fun of(input: PaceRowInput): List<PaceRowPreview> =
         GoalMath.paceOptions(input.goal, input.weightKg).mapNotNull { option ->
@@ -63,7 +67,7 @@ object PaceRowPreviews {
                 date = date,
                 dateShowYear = showYear,
                 clamped = plan.warnings.any { it is PlanWarning.BelowFloor && it.clamped },
-                current = input.currentPaceKgPerWeek?.let { abs(it - option.kgPerWeek) < PACE_EPSILON } == true,
+                current = input.currentPaceKgPerWeek?.let { samePace(it, option.kgPerWeek) } == true,
             )
         }
 

@@ -10,8 +10,6 @@ object OnboardingTags {
     const val AGE = "age_stepper"
     const val ABOUT_NEXT = "about_next"
     const val ABOUT_ADULTS_ONLY = "about_adults_only"
-    const val UNDER18_CHANGE_AGE = "under18_change_age"
-    const val UNDER18_TO_START = "under18_to_start"
     const val ACTIVITY_NEXT = "activity_next"
     const val GOAL_CALCULATE = "goal_calculate"
     const val GOAL_TARGET = "goal_target"

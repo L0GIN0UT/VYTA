@@ -87,7 +87,7 @@ fun ExportSheetContent(
         Text(
             text = stringResource(R.string.export_json_title),
             style = MaterialTheme.typography.titleSmall,
-            color = app.vyta.ui.theme.VytaTheme.colors.ink,
+            color = VytaTheme.colors.ink,
         )
         Caption(stringResource(R.string.export_json_hint))
     }
@@ -99,7 +99,7 @@ fun ExportSheetContent(
         Text(
             text = stringResource(R.string.export_csv_title),
             style = MaterialTheme.typography.titleSmall,
-            color = app.vyta.ui.theme.VytaTheme.colors.ink,
+            color = VytaTheme.colors.ink,
         )
         Caption(stringResource(R.string.export_csv_hint))
     }
@@ -110,7 +110,7 @@ fun ExportSheetContent(
                     if (it == AccountDataProblem.RATE_LIMITED) R.string.export_rate_limited else R.string.export_error,
                 ),
             style = MaterialTheme.typography.bodySmall,
-            color = app.vyta.ui.theme.VytaTheme.colors.error,
+            color = VytaTheme.colors.error,
             modifier = Modifier.testTag(ExportTags.ERROR),
         )
     } ?: Caption(stringResource(R.string.export_share_note))

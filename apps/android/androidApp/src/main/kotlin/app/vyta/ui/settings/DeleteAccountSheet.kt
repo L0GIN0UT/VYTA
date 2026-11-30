@@ -15,6 +15,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,8 @@ object DeleteTags {
 fun DeleteAccountSheetRoot(onDismiss: () -> Unit, onExport: () -> Unit) {
     val viewModel = koinViewModel<DeleteAccountViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // However the sheet goes (stay, back, swipe), the typed password does not outlive it.
+    DisposableEffect(viewModel) { onDispose { viewModel.onEvent(DeleteAccountEvent.Dismissed) } }
     SheetHost(onDismiss = onDismiss, secure = true) { dismiss ->
         DeleteAccountContent(
             state = state,

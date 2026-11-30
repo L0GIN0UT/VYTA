@@ -29,10 +29,6 @@ class VytaNavigator(
         if (isResumed) controller.popBackStack()
     }
 
-    /** The mode the surrounding onboarding graph was opened with (first run or editing the goal). */
-    fun onboardingMode(): OnboardingMode =
-        controller.getBackStackEntry<OnboardingGraph>().toRoute<OnboardingGraph>().mode
-
     fun openRegister() = go(RegisterRoute)
 
     fun openLogin() = go(LoginRoute)

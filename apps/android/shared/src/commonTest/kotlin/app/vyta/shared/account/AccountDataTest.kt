@@ -279,6 +279,17 @@ class AccountDataViewModelsTest {
         }
 
     @Test
+    fun dismissingTheSheetForgetsThePasswordAndTheTick() =
+        runVmTest {
+            val vm = DeleteAccountViewModel(repository, MutableStateFlow(true))
+            vm.onEvent(DeleteAccountEvent.ToggleConfirmed)
+            vm.onEvent(DeleteAccountEvent.PasswordChanged("secret"))
+            vm.onEvent(DeleteAccountEvent.Dismissed)
+            assertEquals("", vm.state.value.password)
+            assertFalse(vm.state.value.confirmed)
+        }
+
+    @Test
     fun aWrongPasswordIsShownAndNothingIsDeleted() =
         runVmTest {
             api.deleteResult = AccountDataResult.Failure(AccountDataError.WrongPassword)

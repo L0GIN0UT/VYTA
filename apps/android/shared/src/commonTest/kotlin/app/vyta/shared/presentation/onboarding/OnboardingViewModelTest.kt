@@ -4,7 +4,6 @@ package app.vyta.shared.presentation.onboarding
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
-import app.vyta.shared.auth.FakeAuthRepository
 import app.vyta.shared.common.IdGenerator
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.GoalType
@@ -46,27 +45,21 @@ private class StoredProfiles : ProfileRepository {
 }
 
 class OnboardingViewModelTest {
-    private val auth = FakeAuthRepository()
     private val profiles = StoredProfiles()
     private val clock = ManualClock()
 
-    private fun vm(
-        mode: OnboardingFlowMode = OnboardingFlowMode.FIRST_RUN,
-        handle: SavedStateHandle = SavedStateHandle(),
-    ) = OnboardingViewModel(
-        mode,
-        profiles,
-        SavePlan(
-            profiles,
+    private fun vm(handle: SavedStateHandle = SavedStateHandle()) =
+        OnboardingViewModel(
+            SavePlan(
+                profiles,
+                clock,
+                IdGenerator {
+                    "019ab697-e80a-7aa0-8aa0-5f0000000009"
+                },
+            ),
             clock,
-            IdGenerator {
-                "019ab697-e80a-7aa0-8aa0-5f0000000009"
-            },
-        ),
-        auth,
-        clock,
-        handle,
-    )
+            handle,
+        )
 
     private val OnboardingViewModel.current get() = state.value
 
@@ -140,27 +133,16 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    fun theAdultsOnlyScreenCanReturnToTheStartScreen() =
+    fun backWalksTheStepsAndStopsAtTheFirstOne() =
         runVmTest {
             val vm = vm()
-            vm.onEvent(OnboardingEvent.ToStart)
-            assertEquals(listOf("logout"), auth.calls)
-        }
-
-    @Test
-    fun backWalksTheStepsAndClosesOnlyWhenEditing() =
-        runVmTest {
-            val vm = vm()
-            vm.effects.test {
-                vm.fillBriefExample()
-                vm.onEvent(OnboardingEvent.Back)
-                assertEquals(OnboardingStep.ACTIVITY, vm.current.step)
-                vm.onEvent(OnboardingEvent.Back)
-                assertEquals(OnboardingStep.ABOUT, vm.current.step)
-                vm.onEvent(OnboardingEvent.Back)
-                assertEquals(OnboardingStep.ABOUT, vm.current.step)
-                expectNoEvents()
-            }
+            vm.fillBriefExample()
+            vm.onEvent(OnboardingEvent.Back)
+            assertEquals(OnboardingStep.ACTIVITY, vm.current.step)
+            vm.onEvent(OnboardingEvent.Back)
+            assertEquals(OnboardingStep.ABOUT, vm.current.step)
+            vm.onEvent(OnboardingEvent.Back)
+            assertEquals(OnboardingStep.ABOUT, vm.current.step)
         }
 
     @Test
@@ -315,56 +297,10 @@ class OnboardingViewModelTest {
     fun savingTheFirstPlanStoresItAndLeavesNavigationToTheRootGraph() =
         runVmTest {
             val vm = vm()
-            vm.effects.test {
-                vm.fillBriefExample()
-                vm.onEvent(OnboardingEvent.Calculate)
-                vm.onEvent(OnboardingEvent.StartDiary)
-                assertEquals(2150, profiles.plan.value?.kcalTarget)
-                assertEquals(78.4, profiles.profile.value?.weightKg)
-                expectNoEvents()
-            }
-        }
-
-    @Test
-    fun editingPrefillsFromTheStoredProfileAndClosesAfterSaving() =
-        runVmTest {
-            val seed = vm()
-            seed.fillBriefExample()
-            seed.onEvent(OnboardingEvent.TargetChanged(72.0))
-            seed.onEvent(OnboardingEvent.Calculate)
-            seed.onEvent(OnboardingEvent.StartDiary)
-
-            val vm = vm(OnboardingFlowMode.EDIT_GOAL)
-            assertTrue(vm.current.editing)
-            assertEquals(Sex.MALE, vm.current.sex)
-            assertEquals(34, vm.current.ageYears)
-            assertEquals(180, vm.current.heightCm)
-            assertEquals(78.4, vm.current.weightKg)
-            assertEquals(ActivityLevel.MODERATE, vm.current.activity)
-            assertEquals(GoalChoice.CUT, vm.current.goal)
-            assertEquals(0.5, vm.current.paceKgPerWeek)
-            assertEquals(72.0, vm.current.targetWeightKg)
-
-            vm.effects.test {
-                vm.onEvent(OnboardingEvent.AboutNext)
-                vm.onEvent(OnboardingEvent.ActivityNext)
-                vm.onEvent(OnboardingEvent.Calculate)
-                vm.onEvent(OnboardingEvent.StartDiary)
-                assertEquals(OnboardingEffect.Close, awaitItem())
-            }
-        }
-
-    @Test
-    fun backOnTheFirstStepClosesWhenEditing() =
-        runVmTest {
-            val seed = vm()
-            seed.fillBriefExample()
-            seed.onEvent(OnboardingEvent.Calculate)
-            seed.onEvent(OnboardingEvent.StartDiary)
-            val vm = vm(OnboardingFlowMode.EDIT_GOAL)
-            vm.effects.test {
-                vm.onEvent(OnboardingEvent.Back)
-                assertEquals(OnboardingEffect.Close, awaitItem())
-            }
+            vm.fillBriefExample()
+            vm.onEvent(OnboardingEvent.Calculate)
+            vm.onEvent(OnboardingEvent.StartDiary)
+            assertEquals(2150, profiles.plan.value?.kcalTarget)
+            assertEquals(78.4, profiles.profile.value?.weightKg)
         }
 }

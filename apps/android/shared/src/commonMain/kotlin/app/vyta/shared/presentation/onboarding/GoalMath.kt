@@ -2,6 +2,7 @@ package app.vyta.shared.presentation.onboarding
 
 import app.vyta.shared.goals.ExpectedGoalDate
 import app.vyta.shared.goals.GoalsConfig
+import app.vyta.shared.presentation.goal.samePace
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlin.math.abs
@@ -56,7 +57,7 @@ internal object GoalMath {
         val options = paceOptions(goal, weightKg)
         return when {
             options.isEmpty() -> 0.0
-            options.any { it.kgPerWeek == chosen } -> chosen
+            options.any { samePace(it.kgPerWeek, chosen) } -> chosen
             else -> options.lastOrNull { it.kgPerWeek <= chosen }?.kgPerWeek ?: options.first().kgPerWeek
         }
     }
@@ -88,7 +89,7 @@ internal object GoalMath {
             kcalPerDay = ((config.dailyDelta(pace) / KCAL_STEP).roundToInt() * KCAL_STEP).toInt(),
             percentOfWeightPerWeek = percent,
             aggressive = percent > limit + EPSILON,
-            atTopOfRange = goal == GoalChoice.CUT && pace == paceOptions(goal, weightKg).last().kgPerWeek,
+            atTopOfRange = goal == GoalChoice.CUT && samePace(pace, paceOptions(goal, weightKg).last().kgPerWeek),
         )
     }
 

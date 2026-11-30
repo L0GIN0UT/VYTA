@@ -14,6 +14,7 @@ import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.UserProfile
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
+import app.vyta.shared.presentation.goal.samePace
 import app.vyta.shared.presentation.onboarding.GoalChoice
 import app.vyta.shared.presentation.onboarding.GoalMath
 import app.vyta.shared.presentation.onboarding.PaceTag
@@ -293,7 +294,8 @@ class ProfileViewModel(
             targetWeightKg = plan.targetWeightKg,
             expectedGoalDate = profile?.let { plan.expectedGoalDate(it.weightKg, today) },
             today = today,
-            weightRecordedOn = profile?.ageRecordedOn,
+            // The weight has no date of its own until progress logging (4.6): the date of the age is not the weigh-in day.
+            weightRecordedOn = null,
             proteinGPerKg = plan.macros.proteinGPerKg,
             paceTag = paceTagOf(plan),
         )
@@ -308,7 +310,7 @@ class ProfileViewModel(
             }
         val pace = abs(plan.rateKgPerWeek)
         // Offered paces depend on the weight at the time; any weight is fine for naming a pace of the tables.
-        return GoalMath.paceOptions(choice, REFERENCE_WEIGHT_KG).firstOrNull { it.kgPerWeek == pace }?.tag
+        return GoalMath.paceOptions(choice, REFERENCE_WEIGHT_KG).firstOrNull { samePace(it.kgPerWeek, pace) }?.tag
     }
 
     private fun reminderSummary(reminders: ReminderSettings, slots: List<MealSlot>): ReminderSummary {

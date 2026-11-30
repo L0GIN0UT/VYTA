@@ -94,6 +94,9 @@ class VytaStepperLayoutTest {
         assertTrue(long > short, "the long label must get its own line: $long vs $short")
     }
 
-    private fun assertNear(expected: Dp, actual: Dp, message: String) =
-        assertEquals(expected.value, actual.value, EDGE_TOLERANCE, message)
+    private fun assertNear(
+        expected: Dp,
+        actual: Dp,
+        message: String,
+    ) = assertEquals(expected.value, actual.value, EDGE_TOLERANCE, message)
 }

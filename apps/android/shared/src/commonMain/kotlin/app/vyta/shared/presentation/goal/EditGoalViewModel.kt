@@ -224,7 +224,7 @@ class EditGoalViewModel(
         val input = inputOf(profile, plan, chosen)
         val rows = PaceRowPreviews.of(input)
         val pace = GoalMath.effectivePace(chosen.goal, profile.weightKg, chosen.pace)
-        val row = rows.firstOrNull { it.kgPerWeek == pace }
+        val row = rows.firstOrNull { samePace(it.kgPerWeek, pace) }
         val kcal = if (chosen.goal == GoalChoice.MAINTAIN) PaceRowPreviews.maintainKcal(input) else row?.kcal
         mutableState.update {
             it.copy(
@@ -258,7 +258,8 @@ class EditGoalViewModel(
         return if (wrong) {
             TargetHint.WrongSide(chosen.goal, profile.weightKg)
         } else {
-            TargetHint.Estimate(profile.weightKg, profile.ageRecordedOn, abs(diff))
+            // No weigh-in date until progress logging (4.6): the date of the age is not it.
+            TargetHint.Estimate(profile.weightKg, null, abs(diff))
         }
     }
 

@@ -156,6 +156,9 @@ sealed interface DeleteAccountEvent {
     ) : DeleteAccountEvent
 
     data object Delete : DeleteAccountEvent
+
+    /** The sheet left the screen: what was typed (the password above all) is not kept. */
+    data object Dismissed : DeleteAccountEvent
 }
 
 /**
@@ -187,6 +190,10 @@ class DeleteAccountViewModel(
 
             DeleteAccountEvent.Delete -> {
                 delete()
+            }
+
+            DeleteAccountEvent.Dismissed -> {
+                if (!local.value.deleting) local.value = DeleteAccountUiState()
             }
         }
     }

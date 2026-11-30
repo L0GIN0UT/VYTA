@@ -57,41 +57,27 @@ internal data class OnboardingDraft(
 )
 
 /**
- * The whole onboarding (about you, activity, goal, plan result) and goal editing as one step machine, so the
- * draft lives in one place and one back handler walks the steps. [mode] comes from the route: editing prefills the
- * form from the stored plan (unless a draft of this very editing session survived a process death); finishing then
- * closes the flow, whereas the first plan makes the root graph switch by itself.
+ * The whole first-run onboarding (about you, activity, goal, plan result) as one step machine, so the draft lives in
+ * one place and one back handler walks the steps. Saving the first plan makes the root graph switch by itself; the
+ * goal of an existing plan is edited on its own screen (`EditGoalViewModel`), not here.
  */
-@Suppress("TooManyFunctions", "LongParameterList") // injected collaborators plus the route mode and saved state
+@Suppress("TooManyFunctions") // one small handler per step
 class OnboardingViewModel(
-    private val mode: OnboardingFlowMode,
-    private val profiles: ProfileRepository,
     private val savePlan: SavePlan,
-    private val auth: AuthRepository,
     private val clock: AppClock,
     private val saved: SavedStateHandle = SavedStateHandle(),
     private val logger: SyncLogger = NoopLogger,
 ) : ViewModel() {
     private val config = GoalsConfig()
-    private val editing = mode == OnboardingFlowMode.EDIT_GOAL
     private val draft = readDraft()
-    private val mutableState =
-        MutableStateFlow(
-            OnboardingUiState(today = clock.today(), editing = editing, loading = editing && draft == null),
-        )
+    private val mutableState = MutableStateFlow(OnboardingUiState(today = clock.today()).withPaceRows())
     val state: StateFlow<OnboardingUiState> = mutableState.asStateFlow()
-
-    private val effectChannel = Channel<OnboardingEffect>(Channel.BUFFERED)
-    val effects: Flow<OnboardingEffect> = effectChannel.receiveAsFlow()
 
     /** Whether the plan on the result screen was computed with the lower norm kept (saved the same way). */
     private var pendingAllowBelowFloor = draft?.pendingAllowBelowFloor ?: false
 
     init {
-        when {
-            draft != null -> restore(draft)
-            editing -> viewModelScope.launch { prefillFromStoredPlan() }
-        }
+        if (draft != null) restore(draft)
     }
 
     private fun readDraft(): OnboardingDraft? {
@@ -129,50 +115,22 @@ class OnboardingViewModel(
     private fun restore(draft: OnboardingDraft) {
         val resultStep = draft.step == OnboardingStep.RESULT
         mutableState.update {
-            it.copy(
-                step = if (resultStep) OnboardingStep.GOAL else draft.step,
-                sex = draft.sex,
-                ageYears = draft.ageYears,
-                heightCm = draft.heightCm,
-                weightKg = draft.weightKg,
-                activity = draft.activity,
-                goal = draft.goal,
-                paceKgPerWeek = draft.paceKgPerWeek,
-                targetOverrideKg = draft.targetOverrideKg,
-                paceAcknowledged = draft.paceAcknowledged,
-            )
+            it
+                .copy(
+                    step = if (resultStep) OnboardingStep.GOAL else draft.step,
+                    sex = draft.sex,
+                    ageYears = draft.ageYears,
+                    heightCm = draft.heightCm,
+                    weightKg = draft.weightKg,
+                    activity = draft.activity,
+                    goal = draft.goal,
+                    paceKgPerWeek = draft.paceKgPerWeek,
+                    targetOverrideKg = draft.targetOverrideKg,
+                    paceAcknowledged = draft.paceAcknowledged,
+                ).withPaceRows()
         }
         // The result screen is derived data: rebuild it from the form instead of storing it.
         if (resultStep) calculate(allowBelowFloor = draft.pendingAllowBelowFloor, floorAccepted = true)
-    }
-
-    private suspend fun prefillFromStoredPlan() {
-        val plan = profiles.plans().lastOrNull()
-        val profile = profiles.observeProfile().first()
-        if (plan == null || profile == null) {
-            mutableState.update { it.copy(loading = false) }
-            return
-        }
-        val goal =
-            when (plan.goalType) {
-                GoalType.CUT -> GoalChoice.CUT
-                GoalType.GAIN -> GoalChoice.GAIN
-                GoalType.MAINTAIN -> GoalChoice.MAINTAIN
-            }
-        val pace = if (goal == GoalChoice.MAINTAIN) GoalMath.defaultPace(GoalChoice.CUT) else abs(plan.rateKgPerWeek)
-        edit {
-            copy(
-                loading = false,
-                sex = profile.sex,
-                ageYears = profile.ageOn(clock.today()),
-                heightCm = profile.heightCm.roundToInt(),
-                weightKg = profile.weightKg,
-                activity = profile.activity,
-                goal = goal,
-                paceKgPerWeek = pace,
-                targetOverrideKg = plan.targetWeightKg,
-            )
-        }
     }
 
     fun onEvent(event: OnboardingEvent) {
@@ -185,7 +143,6 @@ class OnboardingViewModel(
             is OnboardingEvent.ActivitySelected -> edit { copy(activity = event.level) }
             OnboardingEvent.ActivityNext -> edit { copy(step = OnboardingStep.GOAL) }
             OnboardingEvent.Back -> back()
-            OnboardingEvent.ToStart -> toStart()
             else -> onGoalEvent(event)
         }
     }
@@ -214,27 +171,15 @@ class OnboardingViewModel(
     private fun clampTarget(kg: Double) = roundHalf(kg).coerceIn(GoalMath.MIN_TARGET_KG, GoalMath.MAX_TARGET_KG)
 
     private fun edit(change: OnboardingUiState.() -> OnboardingUiState) {
-        mutableState.update { it.change() }
+        mutableState.update { it.change().withPaceRows() }
         persist()
-    }
-
-    /**
-     * From the adults-only screen. First run: back to the welcome screen by signing out. Editing: the user is
-     * already signed in with a valid plan, so the editor just closes.
-     */
-    private fun toStart() {
-        if (editing) {
-            effectChannel.trySend(OnboardingEffect.Close)
-        } else {
-            viewModelScope.launch { auth.logout() }
-        }
     }
 
     private fun aboutNext() {
         val current = mutableState.value
         if (current.aboutBlock != null) return
-        val next = if (current.ageYears < BodyProfile.MIN_AGE_YEARS) OnboardingStep.UNDER18 else OnboardingStep.ACTIVITY
-        edit { copy(step = next) }
+        // The age stepper stops at 18, so there is no under-age branch: the plan calculator still refuses minors.
+        edit { copy(step = OnboardingStep.ACTIVITY) }
     }
 
     private fun selectGoal(goal: GoalChoice) {
@@ -251,8 +196,7 @@ class OnboardingViewModel(
     private fun back() {
         val current = mutableState.value
         when (current.step) {
-            OnboardingStep.ABOUT -> if (current.editing) effectChannel.trySend(OnboardingEffect.Close)
-            OnboardingStep.UNDER18 -> edit { copy(step = OnboardingStep.ABOUT) }
+            OnboardingStep.ABOUT -> Unit
             OnboardingStep.ACTIVITY -> edit { copy(step = OnboardingStep.ABOUT) }
             OnboardingStep.GOAL -> edit { copy(step = OnboardingStep.ACTIVITY) }
             OnboardingStep.RESULT -> edit { copy(step = OnboardingStep.GOAL, preview = null, saveError = null) }
@@ -299,8 +243,9 @@ class OnboardingViewModel(
             PlanCalculator.initialPlan(body, input.activity, input.rateKgPerWeek, input.macros, allowBelowFloor, config)
         when (result) {
             is PlanResult.Success -> handlePlan(state, input, result.plan, allowBelowFloor, floorAccepted)
-            is PlanResult.Unsupported -> edit { copy(step = OnboardingStep.UNDER18) }
-            is PlanResult.Invalid -> edit { copy(saveError = SaveError.FAILED) }
+
+            // Not reachable from the screens (the age stepper stops at 18): an error state, not a dead-end screen.
+            is PlanResult.Unsupported, is PlanResult.Invalid -> edit { copy(saveError = SaveError.FAILED) }
         }
     }
 
@@ -406,7 +351,6 @@ class OnboardingViewModel(
             when (val result = savePlan(input)) {
                 is DomainResult.Success -> {
                     edit { copy(saving = false) }
-                    if (state.editing) effectChannel.trySend(OnboardingEffect.Close)
                 }
 
                 is DomainResult.Failure -> {

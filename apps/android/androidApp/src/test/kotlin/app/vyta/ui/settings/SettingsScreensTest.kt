@@ -231,7 +231,14 @@ class SettingsScreensTest {
     @Test
     fun theWaterSheetSendsItsStepsAndSavesOnlyAChangedGoal() {
         val events = mutableListOf<WaterSheetEvent>()
-        show { Column { WaterSheetContent(WaterSheetUiState(goalMl = 2250, currentMl = 2000), { events += it }, {}) } }
+        show {
+            Column {
+                WaterSheetContent(WaterSheetUiState(loading = false, goalMl = 2250, currentMl = 2000), {
+                    events +=
+                        it
+                }, {})
+            }
+        }
 
         compose.onNodeWithContentDescription(text(R.string.water_less)).performClick()
         compose.onNodeWithContentDescription(text(R.string.water_more)).performClick()
@@ -242,7 +249,15 @@ class SettingsScreensTest {
 
     @Test
     fun theWaterSheetHasNothingToSaveWhenUnchanged() {
-        show { Column { WaterSheetContent(WaterSheetUiState(goalMl = 2000, currentMl = 2000), {}, {}) } }
+        show {
+            Column {
+                WaterSheetContent(
+                    WaterSheetUiState(loading = false, goalMl = 2000, currentMl = 2000),
+                    {},
+                    {},
+                )
+            }
+        }
 
         compose.onNodeWithTag(SheetTags.SHEET_SAVE).assertIsNotEnabled()
     }

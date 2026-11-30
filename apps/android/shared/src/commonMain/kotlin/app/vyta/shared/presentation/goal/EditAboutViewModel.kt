@@ -118,7 +118,8 @@ class EditAboutViewModel(
                 heightCm = storedProfile.heightCm.roundToInt(),
                 activity = storedProfile.activity,
                 weightKg = storedProfile.weightKg,
-                weightRecordedOn = storedProfile.ageRecordedOn,
+                // The weight has no date of its own until progress logging (4.6): the date of the age is not the weigh-in day.
+                weightRecordedOn = null,
             )
         original = first
         mutableState.value = first.withNorms()

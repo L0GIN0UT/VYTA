@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.goals.Sex
+import app.vyta.shared.presentation.goal.samePace
 import app.vyta.shared.presentation.onboarding.BmiNote
 import app.vyta.shared.presentation.onboarding.GoalChoice
 import app.vyta.shared.presentation.onboarding.GoalHint
@@ -29,6 +30,7 @@ import app.vyta.shared.presentation.onboarding.OnboardingEvent
 import app.vyta.shared.presentation.onboarding.OnboardingUiState
 import app.vyta.shared.presentation.onboarding.PaceNote
 import app.vyta.shared.presentation.onboarding.StepBlock
+import app.vyta.shared.presentation.onboarding.withPaceRows
 import app.vyta.ui.auth.AuthFrame
 import app.vyta.ui.auth.AuthHeader
 import app.vyta.ui.components.VytaPrimaryButton
@@ -245,7 +247,7 @@ private fun goalCtaText(state: OnboardingUiState): String {
         if (state.goal == GoalChoice.MAINTAIN) {
             state.maintainKcal
         } else {
-            state.paceRows.firstOrNull { it.kgPerWeek == state.effectivePace }?.kcal
+            state.paceRows.firstOrNull { samePace(it.kgPerWeek, state.effectivePace) }?.kcal
         }
     return if (kcal != null) {
         stringResource(R.string.goal_cta, NumberFormat.integer(kcal))
@@ -281,7 +283,7 @@ private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> 
 
 @Composable
 private fun FloorNote(state: OnboardingUiState) {
-    val row = state.paceRows.firstOrNull { it.kgPerWeek == state.effectivePace && it.clamped } ?: return
+    val row = state.paceRows.firstOrNull { samePace(it.kgPerWeek, state.effectivePace) && it.clamped } ?: return
     val date = row.date
     Text(
         text =
@@ -347,26 +349,26 @@ private val previewState =
 @VytaPhonePreviews
 @Composable
 private fun GoalCutPreview() {
-    VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 72.0), {}) }
+    VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 72.0).withPaceRows(), {}) }
 }
 
 @VytaPreviews
 @VytaPhonePreviews
 @Composable
 private fun GoalWrongSidePreview() {
-    VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 80.0), {}) }
+    VytaTheme { GoalScreen(previewState.copy(targetOverrideKg = 80.0).withPaceRows(), {}) }
 }
 
 @VytaPreviews
 @VytaPhonePreviews
 @Composable
 private fun GoalFastGainPreview() {
-    VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.GAIN, paceKgPerWeek = 0.5), {}) }
+    VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.GAIN, paceKgPerWeek = 0.5).withPaceRows(), {}) }
 }
 
 @VytaPreviews
 @VytaPhonePreviews
 @Composable
 private fun GoalHoldPreview() {
-    VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.MAINTAIN), {}) }
+    VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.MAINTAIN).withPaceRows(), {}) }
 }

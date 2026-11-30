@@ -67,7 +67,7 @@ fun AboutScreen(
     AuthFrame(
         onBack = null,
         modifier = modifier,
-        topBar = { StepTopBar(STEP_ABOUT, if (state.editing) ({ onEvent(OnboardingEvent.Back) }) else null) },
+        topBar = { StepTopBar(STEP_ABOUT, onBack = null) },
         bottomBar = {
             VytaPrimaryButton(
                 text = stringResource(R.string.onboarding_next),
@@ -197,38 +197,6 @@ fun AboutScreen(
 }
 
 @Composable
-fun Under18Screen(onEvent: (OnboardingEvent) -> Unit, modifier: Modifier = Modifier) {
-    AuthFrame(
-        onBack = { onEvent(OnboardingEvent.Back) },
-        modifier = modifier,
-        bottomBar = {
-            VytaPrimaryButton(
-                text = stringResource(R.string.under18_change_age),
-                onClick = { onEvent(OnboardingEvent.Back) },
-                modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.UNDER18_CHANGE_AGE),
-            )
-            VytaTextButton(
-                text = stringResource(R.string.under18_to_start),
-                onClick = { onEvent(OnboardingEvent.ToStart) },
-                modifier = Modifier.testTag(OnboardingTags.UNDER18_TO_START),
-            )
-        },
-    ) {
-        AuthHeader(
-            title = stringResource(R.string.under18_title),
-            subtitle = stringResource(R.string.under18_body),
-            icon = R.drawable.ic_ph_info,
-        )
-        VytaBanner(
-            title = stringResource(R.string.under18_mistake_title),
-            text = stringResource(R.string.under18_mistake_body),
-            icon = R.drawable.ic_ph_info,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
 fun ActivityScreen(
     state: OnboardingUiState,
     onEvent: (OnboardingEvent) -> Unit,
@@ -281,13 +249,6 @@ private fun AboutPreview() {
 @Composable
 private fun AboutFilledPreview() {
     VytaTheme { AboutScreen(OnboardingUiState(sex = Sex.FEMALE, ageYears = 34, heightCm = 180, weightKg = 78.4), {}) }
-}
-
-@VytaPreviews
-@VytaPhonePreviews
-@Composable
-private fun Under18Preview() {
-    VytaTheme { Under18Screen({}) }
 }
 
 @VytaPreviews

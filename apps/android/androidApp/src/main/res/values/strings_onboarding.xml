@@ -33,12 +33,6 @@
   <string name="about_adults_only">VYTA — для взрослых: возраст от 18 до 100 лет.</string>
 
   <!-- Under 18 -->
-  <string name="under18_title">Пока только для взрослых</string>
-  <string name="under18_body">VYTA рассчитана на взрослых: норму для тех, кому ещё нет 18, мы не считаем. Данные не сохраняются.</string>
-  <string name="under18_mistake_title">Ошиблись с возрастом?</string>
-  <string name="under18_mistake_body">Вернитесь на шаг назад и поправьте возраст, если указали его неверно.</string>
-  <string name="under18_change_age">Изменить возраст</string>
-  <string name="under18_to_start">На стартовый экран</string>
 
   <!-- Activity -->
   <string name="activity_title">Насколько вы активны</string>

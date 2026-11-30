@@ -9,12 +9,9 @@ import app.vyta.shared.presentation.goal.PaceRowPreview
 import app.vyta.shared.presentation.goal.PaceRowPreviews
 import kotlinx.datetime.LocalDate
 
-enum class OnboardingStep { ABOUT, UNDER18, ACTIVITY, GOAL, RESULT }
+enum class OnboardingStep { ABOUT, ACTIVITY, GOAL, RESULT }
 
 enum class GoalChoice { CUT, MAINTAIN, GAIN }
-
-/** First run (no plan yet) or editing the goal over the main graph; the route decides, not a guess. */
-enum class OnboardingFlowMode { FIRST_RUN, EDIT_GOAL }
 
 /** The label of a pace chip; the UI turns it into "мягко" / "обычно" / "быстро". */
 enum class PaceTag { SOFT, USUAL, FAST }
@@ -106,9 +103,6 @@ enum class SaveError { TARGET_WEIGHT, PACE_UNCONFIRMED, FAILED }
 
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.ABOUT,
-    /** Editing the goal from the profile (an earlier plan exists) rather than the first run. */
-    val editing: Boolean = false,
-    val loading: Boolean = false,
     val sex: Sex? = null,
     val ageYears: Int = DEFAULT_AGE,
     val heightCm: Int = DEFAULT_HEIGHT,
@@ -123,6 +117,13 @@ data class OnboardingUiState(
     val preview: PlanPreview? = null,
     val saving: Boolean = false,
     val saveError: SaveError? = null,
+    /**
+     * The paces on offer with the norm and the date each one leads to (docs/product-spec.md 3.1); empty for maintain
+     * and while the sex is unknown. Computed once per change by [withPaceRows], not on every read.
+     */
+    val paceRows: List<PaceRowPreview> = emptyList(),
+    /** The norm of a "hold the weight" plan, for the button of that choice; set together with [paceRows]. */
+    val maintainKcal: Int? = null,
 ) {
     /** Paces on offer for [goal] at the current weight; cut paces above 1 % of body weight per week are hidden. */
     val paceOptions: List<PaceOption>
@@ -141,18 +142,8 @@ data class OnboardingUiState(
     val goalHint: GoalHint?
         get() = GoalMath.hint(this)
 
-    /**
-     * The paces on offer with the norm and the date each one leads to (docs/product-spec.md 3.1); empty for maintain
-     * and while the sex is unknown.
-     */
-    val paceRows: List<PaceRowPreview>
-        get() = rowInput()?.let(PaceRowPreviews::of).orEmpty()
-
-    /** The norm of a "hold the weight" plan, for the button of that choice. */
-    val maintainKcal: Int?
-        get() = rowInput()?.let(PaceRowPreviews::maintainKcal)
-
-    private fun rowInput(): PaceRowInput? {
+    /** The input of the pace rows; null while the sex or the day is unknown. */
+    internal fun rowInput(): PaceRowInput? {
         val chosen = sex ?: return null
         val day = today ?: return null
         return PaceRowInput(
@@ -245,12 +236,13 @@ sealed interface OnboardingEvent {
     data object StartDiary : OnboardingEvent
 
     data object Back : OnboardingEvent
-
-    /** From the under-18 screen: back to the welcome screen (signs out). */
-    data object ToStart : OnboardingEvent
 }
 
-sealed interface OnboardingEffect {
-    /** Leave the flow: the goal was edited, or the user backed out of the first step while editing. */
-    data object Close : OnboardingEffect
+/** This state with [OnboardingUiState.paceRows] and [OnboardingUiState.maintainKcal] recalculated from its form. */
+fun OnboardingUiState.withPaceRows(): OnboardingUiState {
+    val input = rowInput()
+    return copy(
+        paceRows = input?.let(PaceRowPreviews::of).orEmpty(),
+        maintainKcal = input?.let(PaceRowPreviews::maintainKcal),
+    )
 }
