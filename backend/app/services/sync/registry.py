@@ -25,6 +25,7 @@ from app.models import (
     RecipeItem,
     UserProfile,
     WaterEntry,
+    WeightEntry,
 )
 from app.schemas import sync_payloads as p
 from app.schemas.sync import PullChange
@@ -400,6 +401,28 @@ SPECS: tuple[EntitySpec, ...] = (
         row_entity_id=lambda r: r.valid_from.isoformat(),
         to_wire=_plan_wire,
         tombstones=False,
+        key_kind="date",
+    ),
+    EntitySpec(
+        name="weight_entry",
+        model=WeightEntry,
+        payload=p.WeightEntryPayload,
+        owner_column=PER_USER_KEY_COLUMN,
+        values=lambda x: {"date": x.date, "weight_kg": x.weight_kg},
+        key=lambda x: (x.date,),
+        payload_entity_id=lambda x: x.date.isoformat(),
+        row_entity_id=lambda r: r.date.isoformat(),
+        to_wire=lambda r: _compact(
+            {
+                "date": r.date.isoformat(),
+                "weight_kg": r.weight_kg,
+                "created_at": r.created_at,
+                "updated_at": r.updated_at,
+                "deleted_at": r.deleted_at,
+            }
+        ),
+        # The key is a day, not an id: weighing again after deleting that day's weigh-in must win.
+        revivable=True,
         key_kind="date",
     ),
 )

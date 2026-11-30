@@ -222,6 +222,7 @@ SYNC_TABLES = {
     "meal_slots": ("user_id", "key"),
     "user_profiles": ("user_id",),
     "goal_plans": ("user_id", "valid_from"),
+    "weight_entries": ("user_id", "date"),
     "recipes": ("user_id", "id"),
     "recipe_items": ("user_id", "id"),
     "favorites": ("user_id", "food_id"),
