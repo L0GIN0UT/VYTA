@@ -35,6 +35,8 @@ EXPORTED_TABLES: dict[str, str] = {
     "diary_days": "diary_days",
     "water_entries": "water_entries",
     "meal_slots": "meal_slots",
+    "user_profiles": "profile",
+    "goal_plans": "goal_plans",
     "invites": "invites_created",
 }
 
@@ -53,7 +55,9 @@ class ExportSection:
     to_json: Callable[[Any, ExportContext], dict[str, Any]]
 
 
-def _synced_section(section: str, entity: str, owner_filter: str) -> ExportSection:
+def _synced_section(
+    section: str, entity: str, owner_filter: str, order_by: str = "server_seq"
+) -> ExportSection:
     spec: EntitySpec = REGISTRY[entity]
     model = spec.model
 
@@ -61,8 +65,9 @@ def _synced_section(section: str, entity: str, owner_filter: str) -> ExportSecti
         stmt = select(model).where(getattr(model, owner_filter) == user_id)
         if spec.tombstones:
             stmt = stmt.where(model.deleted_at.is_(None))
-        # A user's own foods/units always carry a server_seq; ordering by it is stable.
-        return stmt.order_by(model.server_seq)
+        # Default: server_seq is unique per user, so the order is stable. A custom column must
+        # be part of the key (unique per user) to stay stable too.
+        return stmt.order_by(getattr(model, order_by))
 
     return ExportSection(section, statement, lambda row, _ctx: spec.to_wire(row))
 
@@ -104,5 +109,8 @@ SECTIONS: tuple[ExportSection, ...] = (
     _synced_section("diary_days", "diary_day", "user_id"),
     _synced_section("water_entries", "water_entry", "user_id"),
     _synced_section("meal_slots", "meal_slot", "user_id"),
+    # A list like every section: zero or one element.
+    _synced_section("profile", "profile", "user_id"),
+    _synced_section("goal_plans", "goal_plan", "user_id", order_by="valid_from"),
     ExportSection("invites_created", _invites_statement, _invite_json),
 )

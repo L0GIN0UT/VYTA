@@ -34,6 +34,8 @@ class FakeSyncServer : SyncApi {
             "diary_day",
             "water_entry",
             "meal_slot",
+            "profile",
+            "goal_plan",
         )
     private val rows = mutableMapOf<Key, Row>()
     private val replay = mutableMapOf<String, Pair<PushOpDto, PushResultDto>>()

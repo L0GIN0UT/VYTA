@@ -19,6 +19,7 @@ import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.shared.presentation.app.AppStartViewModel
 import app.vyta.shared.presentation.app.AppThemeViewModel
 import app.vyta.shared.settings.ThemeMode
+import app.vyta.shared.sync.NetworkMonitor
 import app.vyta.ui.VytaApp
 import app.vyta.ui.theme.VytaThemeHost
 import app.vyta.ui.theme.isDark
@@ -50,7 +51,9 @@ class MainActivity : ComponentActivity() {
         // the chosen theme differs from the device one.
         enableEdgeToEdge()
         setContent {
-            val destination by koinViewModel<AppStartViewModel>().state.collectAsStateWithLifecycle()
+            val appStart = koinViewModel<AppStartViewModel>()
+            val destination by appStart.state.collectAsStateWithLifecycle()
+            val online by koinInject<NetworkMonitor>().isOnline.collectAsStateWithLifecycle()
             val themeMode by koinViewModel<AppThemeViewModel>().themeMode.collectAsStateWithLifecycle()
             val messages = koinInject<UserMessages>()
             val actions = koinViewModel<AppActionsViewModel>()
@@ -71,6 +74,8 @@ class MainActivity : ComponentActivity() {
                     destination = if (mode == null) AppDestination.Loading else destination,
                     userMessages = messages.messages,
                     onUndoEntry = actions::undoEntry,
+                    online = online,
+                    onRestoringEvent = appStart::onEvent,
                 )
             }
         }

@@ -9,6 +9,9 @@ import app.vyta.shared.diary.MealSlotPayload
 import app.vyta.shared.diary.WaterEntryPayload
 import app.vyta.shared.food.FoodPayload
 import app.vyta.shared.food.RecipePayload
+import app.vyta.shared.goals.GoalPlanPayload
+import app.vyta.shared.goals.ProfilePayload
+import app.vyta.shared.goals.toPayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.KSerializer
@@ -53,6 +56,8 @@ class PullContractTest : DbTest() {
                     "diary_day",
                     "water_entry",
                     "meal_slot",
+                    "profile",
+                    "goal_plan",
                 ),
                 changes
                     .map {
@@ -123,6 +128,24 @@ class PullContractTest : DbTest() {
                 assertEquals(expected.per100, food?.per100)
                 assertEquals(expected.status, food?.status?.dbValue)
                 assertEquals("user-1", food?.createdBy)
+            }
+            payload(changes, "profile", ProfilePayload.serializer()).forEach { expected ->
+                assertEquals(
+                    expected,
+                    env.database.profileQueries
+                        .selectProfile()
+                        .executeAsOne()
+                        .toPayload(),
+                )
+            }
+            payload(changes, "goal_plan", GoalPlanPayload.serializer()).forEach { expected ->
+                assertEquals(
+                    expected,
+                    env.database.profileQueries
+                        .selectPlanByValidFrom(expected.validFrom)
+                        .executeAsOne()
+                        .toPayload(),
+                )
             }
             val favorite = changes.single { it.entity == "favorite" }.data
             assertEquals(

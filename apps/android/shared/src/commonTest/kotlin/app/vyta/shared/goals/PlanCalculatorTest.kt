@@ -298,6 +298,20 @@ class PlanCalculatorTest {
             PlanResult.Invalid(InputError.MACROS),
             PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, 0.0, MacroSettings(Double.NaN)),
         )
+        // The fat per kg is capped like the synced rows (GoalsLimits.MAX_G_PER_KG), so a plan can always be synced.
+        assertEquals(
+            PlanResult.Invalid(InputError.MACROS),
+            PlanCalculator.initialPlan(male, ActivityLevel.MODERATE, 0.0, MacroSettings(fatGPerKg = 5.1)),
+        )
+        assertEquals(
+            PlanResult.Invalid(InputError.MACROS),
+            PlanCalculator.initialPlan(
+                male,
+                ActivityLevel.MODERATE,
+                0.0,
+                MacroSettings(fatGPerKg = Double.POSITIVE_INFINITY),
+            ),
+        )
     }
 
     @Test

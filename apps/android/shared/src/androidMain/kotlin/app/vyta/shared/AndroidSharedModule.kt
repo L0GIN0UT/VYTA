@@ -8,7 +8,10 @@ import app.vyta.shared.auth.ApiConfig
 import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.auth.TokenStore
 import app.vyta.shared.auth.createAndroidTokenStore
+import app.vyta.shared.common.SystemAppClock
+import app.vyta.shared.common.UuidV7Generator
 import app.vyta.shared.db.VytaDatabase
+import app.vyta.shared.db.backfillProfileOutbox
 import app.vyta.shared.db.clampPendingOutboxPayloads
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.settings.createAndroidSettingsStore
@@ -41,6 +44,15 @@ val androidSharedModule =
                         VytaDatabase.Schema,
                         // Migration 2.sqm clamps out-of-range values; pending ops must carry the clamped ones.
                         AfterVersion(2) { clampPendingOutboxPayloads(it) },
+                        // Migration 4.sqm made the profile and plans synced: queue the existing rows once.
+                        AfterVersion(4) {
+                            backfillProfileOutbox(
+                                it,
+                                UuidV7Generator(SystemAppClock),
+                                SystemAppClock,
+                                AndroidSyncLogger,
+                            )
+                        },
                     ) {
                         override fun onOpen(db: SupportSQLiteDatabase) {
                             super.onOpen(db)

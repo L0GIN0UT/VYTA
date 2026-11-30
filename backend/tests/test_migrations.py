@@ -220,6 +220,8 @@ SYNC_TABLES = {
     "diary_days": ("user_id", "date"),
     "water_entries": ("user_id", "id"),
     "meal_slots": ("user_id", "key"),
+    "user_profiles": ("user_id",),
+    "goal_plans": ("user_id", "valid_from"),
     "recipes": ("user_id", "id"),
     "recipe_items": ("user_id", "id"),
     "favorites": ("user_id", "food_id"),

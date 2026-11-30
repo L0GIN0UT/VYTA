@@ -59,10 +59,13 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    Start["AppStartViewModel:<br/>restore() завершён? сессия? есть ли любой план?"]
+    Start["AppStartViewModel:<br/>restore() завершён? сессия? PlanPresence: есть ли любой план,<br/>завершена ли первичная загрузка?"]
     Start -- "не восстановлено" --> L["Loading: сплэш остаётся"]
     Start -- "SignedOut" --> A["AuthGraph<br/>Welcome → Register или Login"]
-    Start -- "SignedIn, плана нет" --> O["OnboardingGraph(FIRST_RUN)<br/>About → Activity → Goal → PlanResult"]
+    Start -- "SignedIn, плана нет, загрузка не завершена" --> R["RestoringData<br/>«Загружаем ваши данные»: Повторить / Продолжить без синхронизации"]
+    R -- "план пришёл" --> M
+    R -- "загрузка завершена, плана нет<br/>или «Продолжить без синхронизации»" --> O
+    Start -- "SignedIn, плана нет, загрузка завершена" --> O["OnboardingGraph(FIRST_RUN)<br/>About → Activity → Goal → PlanResult"]
     Start -- "SignedIn, план есть" --> M["MainGraph"]
 
     M --> T["Вкладки: Diary, Progress, Profile<br/>(saveState и restoreState)"]

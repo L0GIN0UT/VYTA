@@ -35,6 +35,8 @@ enum class OutboxEntity(
     DIARY_DAY("diary_day"),
     WATER_ENTRY("water_entry"),
     MEAL_SLOT("meal_slot"),
+    PROFILE("profile"),
+    GOAL_PLAN("goal_plan"),
 }
 
 /** `delete` for a tombstoned row, `upsert` otherwise. */

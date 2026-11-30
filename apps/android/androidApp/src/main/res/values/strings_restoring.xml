@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- "Restoring data" after sign-in on a phone without a plan: the first pull from the server is running -->
+  <string name="restoring_title_loading">Загружаем ваши данные</string>
+  <string name="restoring_body_loading">Профиль, цель и дневник подтянутся с сервера — обычно это несколько секунд.</string>
+  <string name="restoring_body_slow">Дольше обычного. Можно не ждать — данные подтянутся позже.</string>
+  <string name="restoring_title_offline">Нет связи с сервером</string>
+  <string name="restoring_title_failed">Не удалось связаться с сервером</string>
+  <string name="restoring_body_lost">Не получилось загрузить профиль и дневник. Можно заполнить план заново — данные с сервера подтянутся, когда связь вернётся.</string>
+  <string name="restoring_retry">Повторить</string>
+  <string name="restoring_retrying">Повторяем…</string>
+  <string name="restoring_continue">Продолжить без синхронизации</string>
+</resources>

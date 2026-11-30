@@ -109,7 +109,9 @@ class AuthJourneysTest {
         type(AuthTags.FLOW_REPEAT, "correct horse battery")
         click(AuthTags.FLOW_SUBMIT_PASSWORD)
 
-        // The session arrived: the root graph switched to onboarding by itself.
+        // The session arrived; a new account has nothing on the server, so its first pull ends empty and the
+        // root graph switches to onboarding by itself.
+        TestApp.completeInitialPull()
         waitForText(R.string.about_title)
         click(OnboardingTags.SEX_MALE)
         click(OnboardingTags.ABOUT_NEXT)

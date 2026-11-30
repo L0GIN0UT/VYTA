@@ -156,6 +156,56 @@ def diary_day(date: str = DAY, **kw: Any) -> JSON:
     return {"date": date, "completed": True, "updated_at": T0, **kw}
 
 
+PLAN_DAY = "2026-03-01"
+
+
+def profile(**kw: Any) -> JSON:
+    base: JSON = {
+        "sex": "male",
+        "age_years": 30,
+        "age_recorded_on": "2026-03-01",
+        "height_cm": 180.0,
+        "weight_kg": 82.5,
+        "activity": "moderate",
+        "updated_at": T0,
+    }
+    base.update(kw)
+    return base
+
+
+def profile_op(payload: JSON | None = None, **kw: Any) -> JSON:
+    return op("profile", "self", payload or profile(), **kw)
+
+
+def goal_plan(valid_from: str = PLAN_DAY, **kw: Any) -> JSON:
+    base: JSON = {
+        "id": new_id(),
+        "valid_from": valid_from,
+        "goal_type": "cut",
+        "rate_kg_week": -0.5,
+        "effective_rate_kg_week": -0.5,
+        "protein_g_kg": 1.8,
+        "fat_g_kg": 0.9,
+        "bmr": 1780.0,
+        "tdee": 2759.0,
+        "kcal_target": 2200,
+        "protein_g": 148,
+        "fat_g": 74,
+        "carb_g": 235,
+        "below_floor_confirmed": False,
+        "target_weight_kg": 75.0,
+        "created_at": T0,
+        "updated_at": T0,
+    }
+    base.update(kw)
+    return base
+
+
+def goal_plan_op(payload: JSON | None = None, **kw: Any) -> JSON:
+    plan = payload or goal_plan()
+    return op("goal_plan", plan["valid_from"], plan, **kw)
+
+
 async def push(api: httpx.AsyncClient, headers: dict[str, str], ops: list[JSON]) -> httpx.Response:
     return await api.post("/v1/sync/push", json={"ops": ops}, headers=headers)
 

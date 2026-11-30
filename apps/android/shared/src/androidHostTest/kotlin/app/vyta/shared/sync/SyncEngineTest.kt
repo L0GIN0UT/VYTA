@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SyncEngineTest : DbTest() {
     private val api = ScriptedSyncApi()
@@ -217,7 +218,10 @@ class SyncEngineTest : DbTest() {
             val outcome = engine().sync()
 
             assertIs<SyncError.Storage>((outcome as SyncOutcome.Failed).error)
-            assertEquals(1, logger.messages.size)
+            // The failure itself, then the (also failing) attempt to record it: class names only, no details.
+            assertEquals(2, logger.messages.size)
+            assertTrue(logger.messages.first().startsWith("sync aborted by a local failure: "))
+            assertTrue(logger.messages.last().startsWith("could not record the sync failure: "))
         }
 
     @Test

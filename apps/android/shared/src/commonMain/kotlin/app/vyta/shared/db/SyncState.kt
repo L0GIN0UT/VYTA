@@ -1,6 +1,9 @@
 package app.vyta.shared.db
 
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToOneOrNull
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 /** Key/value bookkeeping of the sync engine (pull cursor, ...). Cleared on account switch by [LocalDataGuard]. */
@@ -10,6 +13,9 @@ interface SyncStateStore {
     suspend fun set(key: String, value: String)
 
     suspend fun remove(key: String)
+
+    /** Emits the value now and on every change; null while the key is absent. */
+    fun observe(key: String): Flow<String?>
 
     companion object {
         const val PULL_CURSOR = "pull_cursor"
@@ -28,6 +34,15 @@ interface SyncStateStore {
 
         /** Epoch millis at which the last fully successful sync run finished (shown in the profile). */
         const val LAST_SUCCESS_AT = "last_success_at"
+
+        /**
+         * Present while the last sync run failed (cleared by the next success); the value is the error class name
+         * only. Lets the "restoring data" screen offer to continue without sync.
+         */
+        const val LAST_FAILURE = "last_failure"
+
+        /** Set when the upgrade that made the profile and plans synced could not queue them; the engine retries. */
+        const val PROFILE_BACKFILL_PENDING = "profile_backfill_pending"
     }
 }
 
@@ -45,4 +60,10 @@ class SqlDelightSyncStateStore(
     override suspend fun remove(key: String) {
         withContext(dispatcher) { database.syncStateQueries.deleteState(key) }
     }
+
+    override fun observe(key: String): Flow<String?> =
+        database.syncStateQueries
+            .selectState(key)
+            .asFlow()
+            .mapToOneOrNull(dispatcher)
 }

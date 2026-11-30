@@ -311,6 +311,28 @@ class SavePlanTest {
             assertNull(ObserveCurrentPlan(env.profiles, env.clock)().first(), "no plan is valid on the earlier day")
         }
 
+    @Test
+    fun aPlanBeyondTheSyncCapsIsRefusedBeforeAnythingIsWritten() =
+        runTest {
+            var saves = 0
+            val counting =
+                object : ProfileRepository by env.profiles {
+                    override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan {
+                        saves++
+                        return env.profiles.save(profile, plan)
+                    }
+                }
+            // A calorie floor far above any real one pushes the target beyond the 13500 kcal cap.
+            val config = GoalsConfig(floorKcalMale = 20_000.0)
+
+            val result = SavePlan(counting, env.clock, env.ids, config)(input(rate = -0.5, target = null))
+
+            assertEquals(PlanField.OUT_OF_BOUNDS, result.invalidField())
+            assertEquals(0, saves)
+            assertTrue(env.outbox().isEmpty())
+            assertTrue(env.profiles.plans().isEmpty())
+        }
+
     private companion object {
         const val MILLIS_PER_DAY = 86_400_000L
     }

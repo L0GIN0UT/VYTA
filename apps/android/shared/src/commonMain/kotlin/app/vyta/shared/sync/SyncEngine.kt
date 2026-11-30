@@ -98,6 +98,8 @@ class SyncEngine(
     private val appVersion: String,
     private val pullLimit: Int = PULL_LIMIT,
     private val maxPullPages: Int = MAX_PULL_PAGES_PER_RUN,
+    /** Re-runs the idempotent profile/plan backfill after the 4 -> 5 upgrade (PROFILE_BACKFILL_PENDING). */
+    private val profileBackfill: suspend () -> Unit = {},
 ) {
     @Suppress("TooGenericExceptionCaught")
     suspend fun sync(): SyncOutcome =
@@ -109,7 +111,9 @@ class SyncEngine(
             } catch (e: Exception) {
                 // A local database failure must not crash the worker; only the class name is logged.
                 logger.warn("sync aborted by a local failure: ${e::class.simpleName}")
-                SyncOutcome.Failed(SyncError.Storage(e::class.simpleName.orEmpty()))
+                val error = SyncError.Storage(e::class.simpleName.orEmpty())
+                recordFailureSafely(error)
+                SyncOutcome.Failed(error)
             }
         } ?: SyncOutcome.Skipped(SkipReason.ACCOUNT_CHANGED)
 
@@ -133,11 +137,15 @@ class SyncEngine(
             }
 
             waitSeconds != null -> {
-                SyncOutcome.Failed(SyncError.RateLimited(waitSeconds))
+                // Not through remember(): that would extend the pause that is already running.
+                val error = SyncError.RateLimited(waitSeconds)
+                markFailure(error)
+                SyncOutcome.Failed(error)
             }
 
             else -> {
                 requeueAfterUpgrade()
+                retryProfileBackfill()
                 remember(pushThenPull(userId))
             }
         }
@@ -156,11 +164,48 @@ class SyncEngine(
         if (seconds != null) {
             val pause = seconds.coerceIn(MIN_RETRY_AFTER_SECONDS, MAX_RETRY_AFTER_SECONDS)
             state.set(SyncStateStore.NOT_BEFORE, (clock.nowMillis() + pause * MILLIS_PER_SECOND).toString())
-        } else if (outcome is SyncOutcome.Success) {
+        }
+        if (outcome is SyncOutcome.Success) {
             state.remove(SyncStateStore.NOT_BEFORE)
+            state.remove(SyncStateStore.LAST_FAILURE)
             state.set(SyncStateStore.LAST_SUCCESS_AT, clock.nowMillis().toString())
+        } else if (outcome is SyncOutcome.Failed) {
+            markFailure(outcome.error)
         }
         return outcome
+    }
+
+    /** The failure record of a run that already failed must not turn that failure into a crash. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun recordFailureSafely(error: SyncError) {
+        try {
+            markFailure(error)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.warn("could not record the sync failure: ${e::class.simpleName}")
+        }
+    }
+
+    /**
+     * The upgrade backfill that queues the profile and plans failed once (marker set): repeat it until it works,
+     * so the data of a user who upgraded still reaches the server. A failure is logged and never stops the run.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun retryProfileBackfill() {
+        if (state.get(SyncStateStore.PROFILE_BACKFILL_PENDING) == null) return
+        try {
+            profileBackfill()
+            state.remove(SyncStateStore.PROFILE_BACKFILL_PENDING)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            logger.warn("profile backfill retry failed: ${e::class.simpleName}")
+        }
+    }
+
+    private suspend fun markFailure(error: SyncError) {
+        state.set(SyncStateStore.LAST_FAILURE, error::class.simpleName.orEmpty().ifEmpty { "unknown" })
     }
 
     private fun SyncError.retryAfterSeconds(): Long? =
@@ -170,8 +215,12 @@ class SyncEngine(
             else -> null
         }
 
-    /** A new app version may know entities or rules the old one did not: give parked/dead ops another try. */
-    private suspend fun requeueAfterUpgrade() {
+    /**
+     * A new app version may know entities or rules the old one did not: give parked/dead ops another try, and pull
+     * everything again when the old version skipped rows. Idempotent, and public so the bootstrap can run it before
+     * routing subscribes: a user without a plan then waits in "restoring data" instead of seeing onboarding flash.
+     */
+    suspend fun requeueAfterUpgrade() {
         val stored = state.get(SyncStateStore.APP_VERSION)
         if (stored != appVersion) {
             if (stored != null) {
@@ -180,6 +229,8 @@ class SyncEngine(
                     // Rows skipped by the old version may be understood now: pull everything again (idempotent).
                     state.remove(SyncStateStore.PULL_CURSOR)
                     state.remove(SyncStateStore.PULL_SKIPPED)
+                    // Until that full pull ends, "no plan" may only mean "not pulled yet": routing waits for it.
+                    state.remove(SyncStateStore.INITIAL_PULL_COMPLETE)
                 }
             }
             state.set(SyncStateStore.APP_VERSION, appVersion)

@@ -1,4 +1,5 @@
--- Wipes of user-owned data, used by LocalDataGuard when a different user logs in. app_meta is kept.
+-- Wipes of user-owned data (the profile and goal plans included), used by LocalDataGuard on sign-out and when a
+-- different user logs in. app_meta is kept.
 wipeOutbox:
 DELETE FROM outbox;
 

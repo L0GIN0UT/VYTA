@@ -3,7 +3,8 @@ CREATE TABLE outbox (
     op_id TEXT NOT NULL UNIQUE,
     entity TEXT NOT NULL CHECK (entity IN (
         'food', 'food_unit', 'favorite', 'recipe', 'recipe_item',
-        'diary_entry', 'diary_day', 'water_entry', 'meal_slot'
+        'diary_entry', 'diary_day', 'water_entry', 'meal_slot',
+        'profile', 'goal_plan'
     )),
     entity_id TEXT NOT NULL,
     op_type TEXT NOT NULL CHECK (op_type IN ('upsert', 'delete')),

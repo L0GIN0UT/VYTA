@@ -1,0 +1,34 @@
+-- Migration 4 -> 5: the profile and the goal plans become synced entities ('profile', 'goal_plan').
+-- SQLite cannot alter a CHECK, so the outbox is rebuilt with the two new entity names. seq is copied explicitly
+-- so the order of queued operations survives (sqlite_sequence restarts from the largest copied seq, which is harmless:
+-- seq only orders); status, attempts and last_error are kept as they
+-- are (pending, dead and parked operations alike). The existing profile and plan rows are queued as upserts by
+-- the AfterVersion(4) callback (ProfileOutboxBackfill.kt), not here: the payloads are built in Kotlin.
+
+CREATE TABLE outbox_new (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    op_id TEXT NOT NULL UNIQUE,
+    entity TEXT NOT NULL CHECK (entity IN (
+        'food', 'food_unit', 'favorite', 'recipe', 'recipe_item',
+        'diary_entry', 'diary_day', 'water_entry', 'meal_slot',
+        'profile', 'goal_plan'
+    )),
+    entity_id TEXT NOT NULL,
+    op_type TEXT NOT NULL CHECK (op_type IN ('upsert', 'delete')),
+    payload TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'dead', 'parked'))
+);
+
+INSERT INTO outbox_new (seq, op_id, entity, entity_id, op_type, payload, created_at, attempts, last_error, status)
+SELECT seq, op_id, entity, entity_id, op_type, payload, created_at, attempts, last_error, status FROM outbox;
+
+DROP INDEX outbox_entity_idx;
+
+DROP TABLE outbox;
+
+ALTER TABLE outbox_new RENAME TO outbox;
+
+CREATE INDEX outbox_entity_idx ON outbox (entity, entity_id, status);

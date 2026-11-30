@@ -55,7 +55,20 @@ class OnboardingJudgeRoundTest {
     private fun vm(
         mode: OnboardingFlowMode = OnboardingFlowMode.FIRST_RUN,
         handle: SavedStateHandle = SavedStateHandle(),
-    ) = OnboardingViewModel(mode, profiles, SavePlan(profiles, clock, IdGenerator { "plan-1" }), auth, clock, handle)
+    ) = OnboardingViewModel(
+        mode,
+        profiles,
+        SavePlan(
+            profiles,
+            clock,
+            IdGenerator {
+                "019ab697-e80a-7aa0-8aa0-5f0000000009"
+            },
+        ),
+        auth,
+        clock,
+        handle,
+    )
 
     private val OnboardingViewModel.current get() = state.value
 

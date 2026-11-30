@@ -72,13 +72,50 @@ sequenceDiagram
     Lock->>Eng: cancel, запуск завершается без записи результатов
     Lock->>Auth: блок выполняется после остановки синка
     Auth->>Guard: onLogin(user_id): чужой владелец? стереть данные, outbox, sync_state, профиль и планы
-    Auth->>Guard: onLogout(): метка wipe_pending, стереть синхронизируемое, outbox, sync_state (профиль и план остаются)
+    Auth->>Guard: onLogout(): метка wipe_pending, стереть синхронизируемое, профиль и планы, outbox, sync_state (остаются владелец и not_before)
     Auth->>SM: startSession только после решения о владельце
     Auth->>Sch: requestSync
     Note over Auth,Sch: При выходе планировщик отменяет vyta-sync-now и vyta-sync-periodic
 ```
 
 Если `onLogin` не удался, сессия не создаётся: без чистого решения о владельце синк мог бы отправить чужие данные. Перед каждым запросом и перед записью результатов движок снова проверяет пользователя и владельца, иначе завершает запуск с `OWNER_MISMATCH`.
+
+## Вход на новом телефоне: первая загрузка и маршрутизация
+
+```mermaid
+sequenceDiagram
+    participant U as Пользователь
+    participant Auth as AuthRepository
+    participant Guard as LocalDataGuard
+    participant VM as AppStartViewModel
+    participant Eng as SyncEngine
+    participant API as Сервер
+
+    U->>Auth: Вход
+    Auth->>Guard: onLogin(user_id): владелец записан, локальных данных нет
+    Auth->>VM: SignedIn
+    VM->>VM: PlanPresence: плана нет, initial_pull_complete нет, значит AwaitingInitialPull
+    VM-->>U: Загружаем ваши данные (RestoringData)
+    VM->>Eng: syncNow
+    Eng->>API: GET /v1/sync/pull с начала истории
+    alt загрузка прошла и план пришёл
+        API-->>Eng: профиль и планы
+        Eng->>Eng: применить, initial_pull_complete
+        VM-->>U: Главный экран, онбординга нет
+    else загрузка прошла, на сервере плана нет
+        Eng->>Eng: initial_pull_complete
+        VM-->>U: Онбординг
+    else дольше 10 с
+        VM-->>U: Можно «Продолжить без синхронизации»
+    else нет связи или ошибка
+        Eng->>Eng: last_failure
+        VM-->>U: «Повторить» (ожидание держится не меньше 600 мс) или «Продолжить без синхронизации»
+        U->>VM: Повторить
+        VM->>Eng: syncNow
+    end
+```
+
+Выбор «Продолжить без синхронизации» ведёт в онбординг, не хранится и забывается при выходе; план, пришедший позже, открывает главный экран. Сброс курсора и повторная загрузка после обновления снимают `initial_pull_complete`, пока идёт повторная загрузка, пользователь без плана снова видит «Загружаем ваши данные».
 
 ## Состояния операции outbox (клиент)
 

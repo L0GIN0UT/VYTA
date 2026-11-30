@@ -14,6 +14,9 @@ import app.vyta.shared.food.NutrientPlausibility
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.RecipeItemPayload
 import app.vyta.shared.food.RecipePayload
+import app.vyta.shared.goals.GoalPlanPayload
+import app.vyta.shared.goals.ProfilePayload
+import app.vyta.shared.goals.isWithinBounds
 import kotlinx.datetime.LocalDate
 
 private const val MAX_MINUTE_OF_DAY = 1439
@@ -64,6 +67,10 @@ internal object PulledRowValidator {
 
     fun waterEntry(row: WaterEntryPayload): Boolean =
         validDate(row.date) && row.ml in 1..Limits.MAX_WATER_ML && row.updatedAt >= row.createdAt
+
+    fun profile(row: ProfilePayload): Boolean = row.isWithinBounds()
+
+    fun goalPlan(row: GoalPlanPayload): Boolean = row.isWithinBounds()
 
     fun mealSlot(row: MealSlotPayload): Boolean =
         validKey(row.key) && isValidName(row.name, Limits.MAX_MEAL_SLOT_NAME_LENGTH) &&

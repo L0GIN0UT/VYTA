@@ -1,7 +1,6 @@
--- Local-only for now (not synced): the profile and the history of goal plans. A later slice adds server
--- tables and outbox entities; until then LocalDataGuard wipes both on an account switch (not on sign-out).
--- When they become synced: move them into the sign-out wipe set, make the "has a plan" routing wait for
--- INITIAL_PULL_COMPLETE, and let the migration queue the existing local rows as upserts.
+-- The profile and the history of goal plans. Both are synced (entities 'profile' and 'goal_plan'): saving a plan
+-- writes them together with two outbox operations in one transaction, a pull applies them (ProfileRowSpec,
+-- GoalPlanRowSpec) and sign-out wipes them with the other synced data (LocalDataGuard).
 
 -- Single row (id = 1). The age is stored together with the date it was recorded on; the age today is
 -- age_years plus the full years elapsed since age_recorded_on, so no birth date is ever stored.

@@ -31,6 +31,8 @@ from app.services.sync.seq import lock_sync_state
 log = structlog.get_logger()
 
 VALIDATION_ERROR = "validation_error"
+# A unique violation that is the client's fault is reported as the field name, not the constraint.
+UNIQUE_CONSTRAINT_DETAILS = {"uq_goal_plans_user_id_id": "id"}
 UNKNOWN_ENTITY = "unknown_entity"
 COLLISION_CONSTRAINTS = ("pk_foods", "pk_food_units")
 CUSTOM_ERROR_TYPE = "sync_invalid"  # raised by our own validators; its message is a field name
@@ -212,7 +214,8 @@ class PushService:
             if isinstance(exc, OperationalError):
                 raise
             log.warning("sync_op_db_rejected", user_id=str(self._user_id), op_id=str(op.op_id))
-            return _rejected(op.op_id, VALIDATION_ERROR, _constraint_name(exc))
+            name = _constraint_name(exc)
+            return _rejected(op.op_id, VALIDATION_ERROR, UNIQUE_CONSTRAINT_DETAILS.get(name, name))
         current = to_change(spec, outcome.row) if outcome.row is not None else None
         return PushResult(
             op_id=op.op_id, status=outcome.status, updated_at=outcome.updated_at, current=current
@@ -228,8 +231,7 @@ class PushService:
         key = parse_entity_key(spec, op.entity_id) if spec is not None else None
         if spec is None or key is None:
             return None
-        identity = (self._user_id, key) if spec.per_user else key
-        row = await self._session.get(spec.model, identity)
+        row = await self._session.get(spec.model, spec.identity(self._user_id, key))
         if row is None or getattr(row, spec.owner_column) != self._user_id:
             return None
         return to_change(spec, row)

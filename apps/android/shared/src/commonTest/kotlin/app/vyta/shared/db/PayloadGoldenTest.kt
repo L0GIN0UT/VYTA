@@ -10,6 +10,8 @@ import app.vyta.shared.food.FoodUnitPayload
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.RecipeItemPayload
 import app.vyta.shared.food.RecipePayload
+import app.vyta.shared.goals.GoalPlanPayload
+import app.vyta.shared.goals.ProfilePayload
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -126,4 +128,58 @@ class PayloadGoldenTest {
             ),
         )
     }
+
+    @Test
+    fun profile() {
+        assertEquals(
+            """{"sex":"male","age_years":30,"age_recorded_on":"2026-03-10","height_cm":180.0,""" +
+                """"weight_kg":80.0,"activity":"moderate","updated_at":11}""",
+            VytaJson.encodeToString(
+                ProfilePayload.serializer(),
+                ProfilePayload("male", 30, "2026-03-10", 180.0, 80.0, "moderate", 11),
+            ),
+        )
+    }
+
+    @Test
+    fun goalPlanWithTarget() {
+        assertEquals(
+            """{"id":"p1","valid_from":"2026-03-10","goal_type":"cut","rate_kg_week":-0.5,""" +
+                """"effective_rate_kg_week":-0.5,"protein_g_kg":1.8,"fat_g_kg":0.8,"bmr":1780.0,"tdee":2759.0,""" +
+                """"kcal_target":2370,"protein_g":144,"fat_g":64,"carb_g":304,"below_floor_confirmed":false,""" +
+                """"target_weight_kg":75.0,"created_at":12,"updated_at":13}""",
+            VytaJson.encodeToString(GoalPlanPayload.serializer(), plan(-0.5, "cut", 75.0)),
+        )
+    }
+
+    @Test
+    fun goalPlanMaintainOmitsTheTargetWeight() {
+        val json = VytaJson.encodeToString(GoalPlanPayload.serializer(), plan(0.0, "maintain", null))
+        assertEquals(false, "target_weight_kg" in json)
+        assertEquals(true, """"below_floor_confirmed":false""" in json)
+    }
+
+    private fun plan(
+        rate: Double,
+        type: String,
+        target: Double?,
+    ) = GoalPlanPayload(
+        "p1",
+        "2026-03-10",
+        type,
+        rate,
+        rate,
+        1.8,
+        0.8,
+        1780.0,
+        2759.0,
+        2370,
+        144,
+        64,
+        304,
+        false,
+        target,
+        12,
+        13,
+    )
 }
