@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -66,10 +67,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -181,6 +184,7 @@ fun VytaStepper(
                     label = label,
                     initialText = StepperInput.editableText(valueText),
                     hero = hero,
+                    formRow = formRow,
                     typing = typing,
                     onDone = { editing = false },
                     modifier = if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f),
@@ -278,7 +282,7 @@ private fun HeroValue(
     modifier: Modifier,
 ) {
     val colors = VytaTheme.colors
-    val numberStyle = MaterialTheme.typography.displayLarge
+    val numberStyle = MaterialTheme.typography.displayLarge.stableValue()
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(HeroUnitGap, Alignment.CenterHorizontally),
@@ -324,14 +328,17 @@ private fun FormValue(
                     ) { append(unit) }
                 }
             },
-        style = MaterialTheme.typography.displaySmall.copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold),
+        style =
+            MaterialTheme.typography.displaySmall
+                .copy(fontSize = FormValueSize, fontWeight = FontWeight.ExtraBold)
+                .stableValue(),
         color = colors.ink,
         textAlign = TextAlign.Center,
+        modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium).wrapContentHeight(Alignment.CenterVertically),
         // Never broken or clipped: it shrinks inside the fixed width instead.
         maxLines = 1,
         softWrap = false,
         autoSize = TextAutoSize.StepBased(FormValueMinSize, FormValueSize),
-        modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
     )
 }
 
@@ -352,12 +359,25 @@ private fun CompactValue(
     ) {
         Text(
             text = if (unit.isEmpty()) valueText else "$valueText $unit",
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+            style =
+                MaterialTheme.typography.titleLarge
+                    .copy(fontWeight = FontWeight.ExtraBold)
+                    .stableValue(),
             color = colors.ink,
             textAlign = TextAlign.Center,
         )
     }
 }
+
+/**
+ * One set of text metrics for a value, idle or being typed: same line box (centred, no font padding) and tabular
+ * figures, so the digits do not move by a pixel when the field takes focus or a digit is typed.
+ */
+private fun TextStyle.stableValue(): TextStyle =
+    copy(
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+        fontFeatureSettings = "tnum",
+    )
 
 /** Numeric field that replaces the value while typing; commits on "Done" or when focus is lost. */
 @Composable
@@ -365,6 +385,7 @@ private fun StepperValueEditor(
     label: String,
     initialText: String,
     hero: Boolean,
+    formRow: Boolean,
     typing: VytaStepperTyping,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -381,12 +402,24 @@ private fun StepperValueEditor(
             onDone()
         }
     }
+    // The same style as the idle value of the same variant, so focusing does not change a single metric.
     val style =
-        if (hero) {
-            MaterialTheme.typography.displayLarge
-        } else {
-            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
-        }
+        when {
+            hero -> {
+                MaterialTheme.typography.displayLarge
+            }
+
+            formRow -> {
+                MaterialTheme.typography.displaySmall.copy(
+                    fontSize = FormValueSize,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+
+            else -> {
+                MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold)
+            }
+        }.stableValue()
     BasicTextField(
         value = text,
         onValueChange = { text = it },
@@ -395,9 +428,16 @@ private fun StepperValueEditor(
         cursorBrush = SolidColor(colors.accent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { commit() }),
+        decorationBox = { inner ->
+            // Centred like the idle value (hero is top-aligned like its idle row), never by the field's own padding.
+            Box(
+                modifier = Modifier.heightIn(min = if (hero) 0.dp else VytaSpacing.ButtonMedium),
+                contentAlignment = if (hero) Alignment.TopCenter else Alignment.Center,
+            ) { inner() }
+        },
         modifier =
             modifier
-                .heightIn(min = VytaSpacing.ButtonMedium)
+                .then(if (formRow && !hero) Modifier.heightIn(min = VytaSpacing.ButtonMedium) else Modifier)
                 .border(FieldBorderWidth, colors.accent, VytaShapes.Control)
                 .focusRequester(focusRequester)
                 .semantics { contentDescription = label }
