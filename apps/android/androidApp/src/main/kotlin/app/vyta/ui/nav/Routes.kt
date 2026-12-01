@@ -121,7 +121,7 @@ data class WeighInRoute(
 
 /** Features whose entry points exist in the UI before the feature does; they open a "Скоро" sheet. */
 @Serializable
-enum class ComingSoonFeature { PHOTO, WEIGHT, PROGRESS, ADMIN }
+enum class ComingSoonFeature { PHOTO, ADMIN }
 
 @Serializable
 data class ComingSoonRoute(

@@ -34,8 +34,6 @@ import kotlinx.datetime.LocalDate
 private fun ComingSoonFeature.messageRes(): Int =
     when (this) {
         ComingSoonFeature.PHOTO -> R.string.coming_soon_photo
-        ComingSoonFeature.WEIGHT -> R.string.coming_soon_weight
-        ComingSoonFeature.PROGRESS -> R.string.coming_soon_progress
         ComingSoonFeature.ADMIN -> R.string.coming_soon_admin
     }
 
@@ -145,7 +143,7 @@ private fun ComingSoonPreview() {
                 onManual = {},
             )
             ComingSoonContent(
-                ComingSoonFeature.WEIGHT,
+                ComingSoonFeature.ADMIN,
                 canLogManually = false,
                 onDismiss = {},
                 onSearch = {},

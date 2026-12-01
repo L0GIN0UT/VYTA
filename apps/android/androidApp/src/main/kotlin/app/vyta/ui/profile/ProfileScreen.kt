@@ -96,6 +96,7 @@ object ProfileTags {
     const val MEALS_ROW = "profile_meals_row"
     const val REMINDERS_ROW = "profile_reminders_row"
     const val PROGRESS_LINK = "profile_progress_link"
+    const val PLAN_WEIGHT = "profile_plan_weight"
     const val PHOTO_SOON = "profile_photo_soon"
     const val EXPORT = "profile_export"
     const val ABOUT = "profile_about"

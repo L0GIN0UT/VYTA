@@ -22,8 +22,6 @@
   <string name="profile_goal_target_unit">кг к&#160;~%1$s</string>
   <string name="profile_goal_target_unit_no_date">кг</string>
   <string name="profile_goal_date_note">Дата примерная: вес меняется неравномерно.</string>
-  <string name="profile_weight_now">Сейчас %1$s&#160;кг · %2$s</string>
-  <string name="profile_weight_now_undated">Сейчас %1$s&#160;кг</string>
   <string name="profile_to_progress">Прогресс</string>
   <string name="profile_no_goal_title">Цель не задана</string>
   <string name="profile_no_goal_body">Без неё мы не посчитаем норму на день.</string>

@@ -19,6 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -29,7 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +52,7 @@ import app.vyta.shared.presentation.profile.SyncSectionState
 import app.vyta.shared.settings.ThemeMode
 import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaPrimaryButton
+import app.vyta.ui.progress.shortDate
 import app.vyta.ui.settings.GroupLabel
 import app.vyta.ui.settings.NavRow
 import app.vyta.ui.settings.SurfaceCard
@@ -65,6 +69,7 @@ private val SegmentGap = 2.dp
 private val SegmentPadding = 3.dp
 private val SegmentMinHeight = 48.dp
 private const val STACK_FONT_SCALE = 1.5f
+private val CaretSize = 18.dp
 
 // --- Account header -----------------------------------------------------------------------------------------------
 
@@ -247,37 +252,51 @@ private fun TargetBlock(plan: PlanSummary, target: Double) {
     }
 }
 
-/** "Сейчас 78,4 кг · 29 ноября  Прогресс >": the weight is dated because it is the one the plan was made from. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * "Вес при расчёте 80,5 кг · 24 нояб  Прогресс >": the weight and the day of the plan in force, because that is the
+ * weight the norm was calculated from; the whole row opens the progress tab.
+ */
 @Composable
 private fun WeightLine(plan: PlanSummary, onOpenProgress: () -> Unit) {
     val weight = plan.weightKg ?: return
     val colors = VytaTheme.colors
+    val resources = LocalResources.current
     val day = plan.weightRecordedOn
-    val text =
-        if (day != null) {
-            stringResource(R.string.profile_weight_now, formatWeight(weight), formatDayMonth(day, withYear = false))
-        } else {
-            stringResource(R.string.profile_weight_now_undated, formatWeight(weight))
-        }
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
+    val value = formatWeight(weight)
+    val spoken = stringResource(R.string.profile_weight_at_plan_description, value)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = VytaSpacing.ButtonLarge)
+                .clip(VytaShapes.Control)
+                .clickable(role = Role.Button, onClick = onOpenProgress)
+                .semantics(mergeDescendants = true) { contentDescription = spoken }
+                .testTag(ProfileTags.PROGRESS_LINK),
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
-        verticalArrangement = Arrangement.Center,
-        itemVerticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+        Text(
+            text =
+                if (day != null) {
+                    stringResource(R.string.profile_weight_at_plan, value, resources.shortDate(day))
+                } else {
+                    stringResource(R.string.profile_weight_at_plan_undated, value)
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.sec,
+            modifier = Modifier.weight(1f).testTag(ProfileTags.PLAN_WEIGHT),
+        )
         Text(
             text = stringResource(R.string.profile_to_progress),
             style = MaterialTheme.typography.labelMedium,
             color = colors.accentText,
-            modifier =
-                Modifier
-                    .heightIn(min = VytaSpacing.MinTouchTarget)
-                    .clickable(role = Role.Button, onClick = onOpenProgress)
-                    .wrapContentHeight(Alignment.CenterVertically)
-                    .padding(end = VytaSpacing.S, top = VytaSpacing.S, bottom = VytaSpacing.S)
-                    .testTag(ProfileTags.PROGRESS_LINK),
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_ph_caret_right),
+            contentDescription = null,
+            tint = colors.accentText,
+            modifier = Modifier.size(CaretSize),
         )
     }
 }

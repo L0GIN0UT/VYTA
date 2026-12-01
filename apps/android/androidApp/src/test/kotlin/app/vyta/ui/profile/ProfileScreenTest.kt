@@ -30,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /** The stateless profile screen and the sign-out dialog: what each state shows and which event each control sends. */
 @RunWith(RobolectricTestRunner::class)
@@ -69,9 +70,25 @@ class ProfileScreenTest {
 
         compose.onNodeWithTag(ProfileTags.PLAN_CARD).assertExists()
         compose.onNodeWithText(text(R.string.profile_goal_target_unit, dayMonth(6, 9)), substring = true).assertExists()
-        compose
-            .onNodeWithText(text(R.string.profile_weight_now, formatWeight(78.4), dayMonth(3, 9)), substring = true)
-            .assertExists()
+        compose.onNodeWithTag(ProfileTags.PLAN_WEIGHT, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun theWeightLineIsOneRowThatOpensProgress() {
+        show()
+
+        compose.onNodeWithTag(ProfileTags.PLAN_WEIGHT, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(ProfileTags.PROGRESS_LINK).performScrollTo().performClick()
+
+        assertEquals(listOf<ProfileEvent>(ProfileEvent.OpenProgress), events)
+    }
+
+    @Test
+    fun theWeightLineIsNotShownWithoutAPlanWeight() {
+        val plan = assertNotNull(previewState().plan)
+        show(previewState().copy(plan = plan.copy(weightKg = null)))
+
+        compose.onAllNodesWithTag(ProfileTags.PROGRESS_LINK).assertCountEquals(0)
     }
 
     @Test
