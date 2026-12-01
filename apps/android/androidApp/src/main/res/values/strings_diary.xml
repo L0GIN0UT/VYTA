@@ -64,7 +64,7 @@
   <!-- Compact header shown when the summary has scrolled away -->
   <string name="diary_compact_remaining">Осталось</string>
   <string name="diary_compact_eaten">Съедено</string>
-  <string name="diary_compact_sub">из&#160;%1$s · %2$s</string>
+  <string name="diary_compact_sub">из&#160;%1$s ·&#160;%2$s</string>
   <string name="diary_compact_description">%1$s %2$s, вернуться к сводке</string>
 
   <!-- Meals -->
@@ -101,7 +101,7 @@
 
   <!-- Snackbars of the diary -->
   <string name="diary_snack_water">Добавлено 250&#160;мл воды</string>
-  <string name="diary_snack_repeated">Добавлено со вчера&#160;· %1$s&#160;ккал</string>
+  <string name="diary_snack_repeated">Добавлено со вчера&#160;·&#160;%1$s&#160;ккал</string>
   <string name="diary_snack_nothing_to_repeat">Вчера здесь ничего не записано</string>
   <string name="diary_snack_failed_water">Не удалось добавить воду</string>
   <string name="diary_snack_failed_repeat">Не удалось повторить приём</string>
@@ -117,7 +117,7 @@
 
   <!-- Meal editor -->
   <string name="meal_edit_title">%1$s, %2$s</string>
-  <string name="meal_edit_summary">%1$s&#160;ккал · Б %2$s · Ж %3$s · У %4$s&#160;г</string>
+  <string name="meal_edit_summary">%1$s&#160;ккал ·&#160;Б&#160;%2$s ·&#160;Ж&#160;%3$s ·&#160;У&#160;%4$s&#160;г</string>
   <string name="meal_edit_kcal">%1$s&#160;ккал</string>
   <string name="meal_edit_empty">В этом приёме ничего нет</string>
   <string name="meal_edit_label_grams">%1$s, граммов</string>
@@ -160,8 +160,6 @@
   <string name="meal_edit_snack_failed">Не получилось. Попробуйте ещё раз.</string>
   <string name="diary_quantity_grams">%1$s&#160;г</string>
   <string name="diary_quantity_units">%1$s&#160;%2$s</string>
-  <string name="diary_quantity_units_times">%1$s&#160;×&#160;%2$s</string>
-  <string name="meal_edit_unit_times">×&#160;%1$s</string>
   <!-- Day completion, menu, past days (flow v8) -->
   <plurals name="diary_banner_failed">
     <item quantity="one">Не отправлено:&#160;%1$d</item>
@@ -174,13 +172,13 @@
   <string name="diary_water_progress">%1$s&#160;из&#160;%2$s&#160;л</string>
   <string name="diary_weight_title">Вес сегодня</string>
   <string name="diary_compact_over">Сверх нормы</string>
-  <string name="diary_compact_sub_over">норма %1$s · %2$s</string>
+  <string name="diary_compact_sub_over">норма %1$s ·&#160;%2$s</string>
   <string name="diary_week_title">За неделю в среднем</string>
   <string name="diary_week_body">%1$s&#160;ккал в день при норме %2$s</string>
   <string name="diary_macro_protein_hint">до нормы белка&#160;%1$d&#160;г</string>
   <string name="diary_close_day">Закрыть день</string>
   <string name="diary_close_day_hint">учтём его при уточнении нормы</string>
-  <string name="diary_closed_text">День закрыт · %1$s&#160;ккал</string>
+  <string name="diary_closed_text">День закрыт ·&#160;%1$s&#160;ккал</string>
   <string name="diary_reopen_day">Открыть снова</string>
   <string name="diary_menu_open">Ещё</string>
   <string name="diary_menu_label">Действия дня</string>
@@ -213,7 +211,7 @@
   </string-array>
   <string name="copy_title_day">Копировать день в…</string>
   <string name="copy_title_meal">Копировать %1$s в…</string>
-  <string name="copy_summary">%1$s&#160;ккал · %2$s</string>
+  <string name="copy_summary">%1$s&#160;ккал ·&#160;%2$s</string>
   <plurals name="copy_meals_count">
     <item quantity="one">%1$d приём</item>
     <item quantity="few">%1$d приёма</item>

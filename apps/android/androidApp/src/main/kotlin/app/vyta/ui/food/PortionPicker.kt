@@ -23,6 +23,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vyta.R
@@ -38,6 +41,7 @@ import app.vyta.ui.components.VytaRadioGrid
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
 import app.vyta.ui.components.VytaStepperTyping
+import app.vyta.ui.diary.HouseholdText
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -45,7 +49,7 @@ import app.vyta.ui.theme.VytaTheme
 /** How big the kcal of the portion is: the card owns the screen, the scanner sheet shares it with the camera. */
 internal enum class PortionHero { Card, Sheet }
 
-private val MinHeroWidth = 120.dp
+private val HeroUnitGap = 10.dp
 private val SheetHeroSize = 32.sp
 
 /**
@@ -111,7 +115,7 @@ private fun QuantityStepper(state: ProductCardUiState.Ready, onEvent: (ProductCa
                     stringResource(R.string.product_quantity_units_label, unit.name)
                 },
             valueText = formatQuantity(state.quantity),
-            unit = unit?.name ?: stringResource(R.string.product_grams_unit),
+            unit = unit?.let { HouseholdText.suffix(it.name) } ?: stringResource(R.string.product_grams_unit),
             decrementDescription =
                 stringResource(if (inGrams) R.string.product_less_grams else R.string.product_less_units),
             incrementDescription =
@@ -155,13 +159,27 @@ private fun PortionResult(state: ProductCardUiState.Ready, hero: PortionHero) {
             PortionHero.Card -> MaterialTheme.typography.displayMedium
             PortionHero.Sheet -> MaterialTheme.typography.displaySmall.copy(fontSize = SheetHeroSize)
         }
-    // Side by side, on one bottom line, while the number keeps at least 120 dp; otherwise the macros go under it.
+    // Side by side, on one bottom line, only while the number and its unit fit on ONE line; otherwise the macros go
+    // under it (the unit would otherwise wrap under the number).
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val numberText = preview?.kcalRounded?.let { NumberFormat.integer(it) } ?: "—"
+    val unitText = stringResource(R.string.product_kcal_unit)
+    val unitStyle = MaterialTheme.typography.bodyLarge
+    val heroWidth =
+        remember(numberText, unitText, style, density) {
+            with(density) {
+                val number = measurer.measure(numberText, style, softWrap = false, maxLines = 1).size.width
+                val unit = measurer.measure(unitText, unitStyle, softWrap = false, maxLines = 1).size.width
+                (number + unit).toDp() + HeroUnitGap
+            }
+        }
     FitRow(
         modifier = Modifier.fillMaxWidth(),
         mode = FitRowMode.LeadingFill,
         horizontalGap = VytaSpacing.M,
         verticalGap = VytaSpacing.Xs,
-        minLeadingWidth = MinHeroWidth,
+        minLeadingWidth = heroWidth,
         verticalAlignment = Alignment.Bottom,
     ) {
         VytaHeroNumber(

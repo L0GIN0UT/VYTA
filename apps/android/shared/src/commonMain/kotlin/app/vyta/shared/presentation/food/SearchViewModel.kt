@@ -12,7 +12,6 @@ import app.vyta.shared.diary.AddDiaryEntry
 import app.vyta.shared.diary.AddEntryRequest
 import app.vyta.shared.diary.DefaultMealSlot
 import app.vyta.shared.diary.DeleteDiaryEntry
-import app.vyta.shared.diary.EntryStatus
 import app.vyta.shared.diary.EntryTarget
 import app.vyta.shared.diary.LastPortion
 import app.vyta.shared.diary.NextMealSlot
@@ -354,26 +353,29 @@ class SearchViewModel(
         // first add has run, so one food is never logged twice by a double tap.
         if (!quickAdding.add(foodId)) return
         viewModelScope.launch {
-            val request = AddEntryRequest(shown.date, shown.slotKey, EntryTarget.OfFood(foodId), last.portion)
-            val result = log.addEntry(request)
-            val effect =
-                when (result) {
-                    is DomainResult.Failure -> {
-                        SearchEffect.LogFailed
-                    }
+            try {
+                val request = AddEntryRequest(shown.date, shown.slotKey, EntryTarget.OfFood(foodId), last.portion)
+                val effect =
+                    when (val result = log.addEntry(request)) {
+                        is DomainResult.Failure -> {
+                            SearchEffect.LogFailed
+                        }
 
-                    is DomainResult.Success -> {
-                        SearchEffect.Logged(
-                            entryId = result.value.id,
-                            slotKey = shown.slotKey,
-                            date = shown.date,
-                            kcal = (result.value.snapshot?.kcal ?: 0.0).roundToInt(),
-                            dayClosed = log.addEntry.isDayClosed(shown.date),
-                        )
+                        is DomainResult.Success -> {
+                            SearchEffect.Logged(
+                                entryId = result.value.id,
+                                slotKey = shown.slotKey,
+                                date = shown.date,
+                                kcal = (result.value.snapshot?.kcal ?: 0.0).roundToInt(),
+                                dayClosed = log.addEntry.isDayClosed(shown.date),
+                            )
+                        }
                     }
-                }
-            effectChannel.send(effect)
-            quickAdding.remove(foodId)
+                effectChannel.send(effect)
+            } finally {
+                // Whatever happened, the next tap on this "+" must work again.
+                quickAdding.remove(foodId)
+            }
         }
     }
 

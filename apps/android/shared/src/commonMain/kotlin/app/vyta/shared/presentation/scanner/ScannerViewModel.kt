@@ -451,8 +451,10 @@ class ScannerViewModel(
         manual: ManualCodeState?,
         context: PortionContext,
         online: Boolean,
-    ): ScannerUiState =
-        ScannerUiState(
+    ): ScannerUiState {
+        // The meal the scan will be logged into, worked out once for the sheet line.
+        val scanSlot = effectiveSlot(args.slotKey, context.slots, clock)
+        return ScannerUiState(
             access = m.access,
             sheet = m.sheet.toSheet { found -> ScannerSheet.Found(found.target.display, foundCard(found, m, context)) },
             manual = manual,
@@ -463,20 +465,12 @@ class ScannerViewModel(
                 m.access == CameraAccess.GRANTED && !m.cameraError && manual == null && m.sheet == SheetModel.None,
             context =
                 ScanContext(
-                    slotName =
-                        context.slots
-                            .firstOrNull {
-                                it.key ==
-                                    effectiveSlot(
-                                        args.slotKey,
-                                        context.slots,
-                                        clock,
-                                    )
-                            }?.name,
+                    slotName = scanSlot?.let { key -> context.slots.firstOrNull { it.key == key }?.name },
                     date = args.date,
                     today = clock.today(),
                 ),
         )
+    }
 
     private fun foundCard(
         sheet: SheetModel.Found,

@@ -61,9 +61,11 @@ internal fun PortionFooter(
             text =
                 when {
                     state.saving -> stringResource(R.string.product_saving)
-                    compact && remaining != null -> recordButtonText(slot, kcal, day) + "\n" + remaining
+                    // At a large font the consequence is the button's smaller second line and names the day.
+                    compact && remaining != null -> recordButtonText(slot, kcal, null)
                     else -> recordButtonText(slot, kcal, day)
                 },
+            detail = remaining.takeIf { compact && !state.saving },
             onClick = onSave,
             enabled = preview != null && !state.saving,
             disabledReason = if (preview == null) stringResource(R.string.product_record_disabled) else null,

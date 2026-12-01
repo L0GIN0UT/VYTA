@@ -51,6 +51,11 @@ class DayCompletionTest {
     }
 
     @Test
+    fun theMenuNeverOffersClosingTomorrow() {
+        assertFalse(DayCompletion.menuToggleOffered(day(partial, isToday = false, isPast = false)))
+    }
+
+    @Test
     fun theMenuNeverOffersClosingAnEmptyDayButAlwaysReopeningAClosedOne() {
         val empty = listOf(meal("b"), meal("l"))
         assertFalse(DayCompletion.menuToggleOffered(day(empty)))

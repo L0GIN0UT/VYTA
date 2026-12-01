@@ -34,6 +34,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,7 @@ private val PrimaryIconSize = 24.dp
 private val ContentPadding = 24.dp
 private val DockContentPadding = 4.dp
 private val DockIconGap = 6.dp
+private const val DETAIL_ALPHA = 0.8f
 
 /**
  * Filled accent button: the one primary action on a screen. Text names the action ("Записать в обед").
@@ -80,6 +85,7 @@ fun VytaPrimaryButton(
     iconOnlyDescription: String? = null,
     busyLabel: String? = null,
     showReason: Boolean = false,
+    detail: String? = null,
 ) {
     val reason = if (!enabled && busyLabel == null && showReason) disabledReason else null
     // The caller's modifier (width, test tag) stays on the button itself, so its semantics are the button's.
@@ -97,6 +103,7 @@ fun VytaPrimaryButton(
                 leadingIcon,
                 disabledReason,
                 iconOnlyDescription,
+                detail,
             )
         }
     }
@@ -275,6 +282,7 @@ private fun VytaButton(
     @DrawableRes leadingIcon: Int?,
     disabledReason: String?,
     iconOnlyDescription: String?,
+    detail: String? = null,
 ) {
     val colors = VytaTheme.colors
     val container = containerColor(kind, enabled, colors)
@@ -315,7 +323,21 @@ private fun VytaButton(
         }
         if (!iconOnly) {
             Text(
-                text = text,
+                text =
+                    buildAnnotatedString {
+                        append(text)
+                        if (detail != null) {
+                            append('\n')
+                            // A quieter second line: the consequence of the action, smaller and softer.
+                            withStyle(
+                                SpanStyle(
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                    fontWeight = FontWeight.Normal,
+                                    color = content.copy(alpha = DETAIL_ALPHA),
+                                ),
+                            ) { append(detail) }
+                        }
+                    },
                 style = labelStyle,
                 color = content,
                 textAlign = TextAlign.Center,

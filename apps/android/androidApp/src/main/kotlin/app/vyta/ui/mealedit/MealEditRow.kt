@@ -59,6 +59,7 @@ import app.vyta.shared.presentation.diary.MealEditItem
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
 import app.vyta.ui.components.VytaStepperTyping
+import app.vyta.ui.diary.HouseholdText
 import app.vyta.ui.diary.amountText
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -362,8 +363,8 @@ private fun QuantityStepper(
     val value = row.invalidValue ?: stored
     val unit =
         if (quantity is ItemQuantity.Household) {
-            // The number is followed by "× стаканчик", which reads right for 1, 2, 5 and 0,5 alike.
-            stringResource(R.string.meal_edit_unit_times, quantity.unitName)
+            // "шт" stays "шт"; a named unit reads "× стаканчик", right for 1, 2, 5 and 0,5 alike.
+            HouseholdText.suffix(quantity.unitName)
         } else {
             stringResource(
                 R.string.meal_edit_unit_grams,

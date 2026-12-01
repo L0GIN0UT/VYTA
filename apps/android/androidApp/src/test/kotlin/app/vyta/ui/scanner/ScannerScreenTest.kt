@@ -1,13 +1,17 @@
 package app.vyta.ui.scanner
 
+import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import app.vyta.R
 import app.vyta.shared.catalog.DeferReason
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.Portion
@@ -19,12 +23,14 @@ import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.food.SlotOption
 import app.vyta.shared.presentation.scanner.ManualCodeError
 import app.vyta.shared.presentation.scanner.ManualCodeState
+import app.vyta.shared.presentation.scanner.ScanContext
 import app.vyta.shared.presentation.scanner.ScannerEvent
 import app.vyta.shared.presentation.scanner.ScannerSheet
 import app.vyta.shared.presentation.scanner.ScannerUiState
 import app.vyta.shared.scanner.CameraAccess
 import app.vyta.ui.food.FoodTags
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -252,6 +258,24 @@ class ScannerScreenTest {
         tapInSheet(ScannerTags.SHEET_SECONDARY)
 
         assertEquals(listOf(ScannerEvent.DismissSheet, ScannerEvent.EnterFoodManually), events)
+    }
+
+    @Test
+    fun aDeferredCodeNamesTheMealAndDayItWasScannedFor() {
+        val day = LocalDate(2026, 11, 29)
+        show(
+            granted(ScannerSheet.Deferred("4607098765437", DeferReason.OFFLINE))
+                .copy(context = ScanContext("Перекус", day, day)),
+        )
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        val expected =
+            resources.getString(
+                R.string.search_context_chip,
+                "Перекус",
+                resources.getString(R.string.search_context_today_short),
+            )
+
+        compose.onNodeWithText(expected).assertExists()
     }
 
     @Test

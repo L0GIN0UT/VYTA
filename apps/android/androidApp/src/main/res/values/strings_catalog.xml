@@ -4,7 +4,7 @@
   <string name="state_on">Включено</string>
   <string name="state_off">Выключено</string>
   <string name="share_switch_label">Поделиться с другими</string>
-  <string name="share_switch_helper">После проверки продукт смогут найти другие&#160;— это можно выключить внизу.</string>
+  <string name="share_switch_helper">Выключите, если продукт нужен только вам.</string>
 
   <string name="share_status_private">Только у вас</string>
   <string name="share_status_pending">На проверке</string>
@@ -38,14 +38,14 @@
   <string name="source_off_attribution">Данные: Open Food Facts (ODbL)</string>
 
   <!-- Search: catalog section -->
-  <string name="search_catalog_heading">Ещё в каталоге · %1$d</string>
+  <string name="search_catalog_heading">Ещё в каталоге ·&#160;%1$d</string>
   <string name="search_catalog_heading_paused">Ещё в каталоге</string>
   <string name="search_catalog_heading_loading">Ещё в каталоге · ищем…</string>
   <string name="search_catalog_loading">Ищем в каталоге…</string>
   <string name="search_catalog_offline_hint">Нет сети&#160;— ищем только на телефоне</string>
   <string name="search_catalog_paused">Каталог не отвечает&#160;— показываем найденное на телефоне</string>
-  <string name="search_catalog_row_meta">%1$s&#160;ккал на 100&#160;г · %2$s</string>
-  <string name="search_catalog_row_meta_brand">%1$s&#160;ккал на 100&#160;г · %2$s · %3$s</string>
+  <string name="search_catalog_row_meta">%1$s&#160;ккал на 100&#160;г ·&#160;%2$s</string>
+  <string name="search_catalog_row_meta_brand">%1$s&#160;ккал на 100&#160;г ·&#160;%2$s ·&#160;%3$s</string>
   <string name="search_nothing_body_offline">На телефоне ничего нет. Каталог проверим, когда появится сеть.</string>
   <string name="search_nothing_body_paused">На телефоне ничего нет, а каталог не отвечает. Попробуйте позже или добавьте продукт сами.</string>
   <string name="search_nothing_title_tab">Здесь ничего похожего</string>

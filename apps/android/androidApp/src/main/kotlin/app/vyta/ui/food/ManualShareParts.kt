@@ -37,8 +37,8 @@ import app.vyta.ui.theme.VytaTheme
 private val SWITCH_CARD_HEIGHT = 64.dp
 
 /**
- * "Предложить в общий каталог": off by default, so a new food stays private. One switch node (label and helper are
- * its description), at least 64 dp tall, the whole row is the touch target.
+ * "Поделиться с другими": on by default for a new food (the visible, explained switch is the consent). One switch
+ * node (label and helper are its description), at least 64 dp tall, the whole row is the touch target.
  */
 @Composable
 internal fun ShareSwitch(

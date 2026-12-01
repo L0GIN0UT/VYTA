@@ -14,6 +14,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
 
+/** A leading column narrower than this is unreadable, so [FitRowMode.LeadingFill] stacks by default below it. */
+private val DEFAULT_MIN_LEADING_WIDTH = 120.dp
+
 /** How [FitRow] shares the row when everything fits on one line. */
 enum class FitRowMode {
     /** Children get equal widths (buttons, macro columns); stacked, each one fills the width. */
@@ -39,7 +42,7 @@ fun FitRow(
     mode: FitRowMode = FitRowMode.Equal,
     horizontalGap: Dp = 8.dp,
     verticalGap: Dp = 8.dp,
-    minLeadingWidth: Dp = 0.dp,
+    minLeadingWidth: Dp = DEFAULT_MIN_LEADING_WIDTH,
     wrapping: Boolean = false,
     equalHeight: Boolean = false,
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,

@@ -24,9 +24,10 @@ object DayCompletion {
 
     /**
      * The «⋮» menu item: a closed day can be reopened, an open one closed as soon as anything is confirmed in it
-     * (people who eat early must be able to close), never an empty day.
+     * (people who eat early must be able to close), never an empty day and never a future one (tomorrow).
      */
-    fun menuToggleOffered(day: DiaryDayView): Boolean = day.completed || day.hasConfirmedEntries
+    fun menuToggleOffered(day: DiaryDayView): Boolean =
+        day.completed || (day.hasConfirmedEntries && (day.isToday || day.isPast))
 
     /**
      * Grams of protein still missing, shown under the «Белки» bar. Only in the evening of today: earlier in the day

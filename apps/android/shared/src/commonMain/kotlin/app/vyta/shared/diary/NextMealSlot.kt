@@ -36,6 +36,6 @@ object NextMealSlot {
 
 /**
  * The meals of the day that already hold something: confirmed entries or a photo draft (the status does not matter).
- * The one "meal is not empty" rule of the search and the diary (see [DiaryDayView.forDay] callers).
+ * The one "meal is not empty" rule of the search and the diary (see [NextMealSlot.forDay]).
  */
 fun DiaryDay.occupiedSlotKeys(): Set<String> = entries.mapTo(mutableSetOf()) { it.mealSlot }

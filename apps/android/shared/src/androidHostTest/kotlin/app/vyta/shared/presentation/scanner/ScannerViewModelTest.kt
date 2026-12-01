@@ -640,4 +640,28 @@ class ScannerViewModelTest : DbTest() {
 
             assertEquals(false, (vm.state.value.sheet as ScannerSheet.Found).card.detailsExpanded)
         }
+
+    @Test
+    fun theScanContextNamesTheExplicitMealAndTheDay() =
+        runTest {
+            val vm = viewModel(slot = MealSlotKeys.DINNER)
+
+            val context = assertNotNull(vm.state.value.context)
+            assertEquals("Ужин", context.slotName)
+            assertEquals(DAY, context.date)
+            assertEquals(DAY, context.today)
+        }
+
+    @Test
+    fun withoutAMealTheScanContextFallsBackToTheMealOfTheTimeOfDay() =
+        runTest {
+            // The fixed test clock stands at noon: the same meal the scan would be logged into.
+            val vm = viewModel()
+
+            assertEquals(
+                "Обед",
+                vm.state.value.context
+                    ?.slotName,
+            )
+        }
 }
