@@ -1,6 +1,7 @@
 package app.vyta.shared.presentation
 
 import app.cash.turbine.test
+import app.vyta.shared.db.OutboxWriter
 import app.vyta.shared.diary.AddWater
 import app.vyta.shared.diary.ComputeWeekAverage
 import app.vyta.shared.diary.CopyDiaryEntries
@@ -34,6 +35,8 @@ import app.vyta.shared.sync.RequeueDeadOps
 import app.vyta.shared.sync.RetryUnsynced
 import app.vyta.shared.sync.SyncLogger
 import app.vyta.shared.sync.SyncScheduler
+import app.vyta.shared.weight.ObserveWeightOn
+import app.vyta.shared.weight.SqlDelightWeightRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +56,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val SECOND_MILLIS = 1_000L
@@ -128,7 +132,17 @@ class DiaryViewModelTest : DbTest() {
             clock = env.clock,
             settings = settingsStore,
             handoff = handoff,
+            weightOn = ObserveWeightOn(weights),
         )
+
+    private val weights by lazy {
+        SqlDelightWeightRepository(
+            env.database,
+            OutboxWriter(env.database.outboxQueries, env.ids, env.clock),
+            env.clock,
+            Dispatchers.Unconfined,
+        )
+    }
 
     /** Keeps the state flow active (it only runs while observed) and returns the latest loaded state. */
     private fun TestScope.active(vm: DiaryViewModel): () -> DiaryUiState {
@@ -152,6 +166,24 @@ class DiaryViewModelTest : DbTest() {
             assertEquals(DAY, state.date)
             assertEquals(DAY, state.day?.date)
             assertEquals(0, state.daysFromToday)
+        }
+
+    @Test
+    fun carriesTheWeighInOfTheShownDayAndFollowsNewOnes() =
+        runTest {
+            val vm = viewModel()
+            val latest = active(vm)
+            assertNull(latest().weight)
+
+            weights.upsert(DAY, 80.4)
+            assertEquals(80.4, latest().weight?.weightKg)
+
+            vm.onEvent(DiaryEvent.PreviousDay)
+            assertNull(latest().weight)
+
+            weights.delete(DAY)
+            vm.onEvent(DiaryEvent.GoToToday)
+            assertNull(latest().weight)
         }
 
     @Test

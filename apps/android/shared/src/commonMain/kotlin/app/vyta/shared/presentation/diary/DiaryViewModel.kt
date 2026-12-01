@@ -18,6 +18,7 @@ import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.ObserveSyncStatus
 import app.vyta.shared.sync.RetryUnsynced
 import app.vyta.shared.sync.SyncStatus
+import app.vyta.shared.weight.ObserveWeightOn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -82,6 +83,7 @@ class DiaryViewModel(
     private val clock: AppClock,
     settings: SettingsStore,
     handoff: DiaryHandoff,
+    private val weightOn: ObserveWeightOn,
 ) : ViewModel() {
     private val selection = MutableStateFlow(Selection(null))
     private val effectChannel = Channel<DiaryEffect>(Channel.BUFFERED)
@@ -127,7 +129,10 @@ class DiaryViewModel(
         combine(todayFlow(clock), selection) { today, chosen -> today to (chosen.fixed ?: today) }
             .flatMapLatest { (today, date) ->
                 // The state is built from the loaded day, so the date and its content never disagree.
-                observeDay(date, today).map { DiaryUiState(date, today, it) }
+                combine(
+                    observeDay(date, today),
+                    weightOn(date),
+                ) { day, weight -> DiaryUiState(date, today, day, weight = weight) }
             }
 
     /** Failed and Offline are shown as soon as they are known; "unsent" only once it has lasted. */

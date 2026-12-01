@@ -61,6 +61,7 @@ import app.vyta.shared.weight.IntakeSeriesSource
 import app.vyta.shared.weight.LogWeight
 import app.vyta.shared.weight.NormReviewStore
 import app.vyta.shared.weight.ObserveIntakeSeries
+import app.vyta.shared.weight.ObserveWeightOn
 import app.vyta.shared.weight.ObserveWeights
 import app.vyta.shared.weight.SqlDelightIntakeHistory
 import app.vyta.shared.weight.SqlDelightIntakeSeriesSource
@@ -145,6 +146,7 @@ val sharedModule =
         factory { LogWeight(get(), get()) }
         factory { DeleteWeight(get()) }
         factory { ObserveWeights(get()) }
+        factory { ObserveWeightOn(get()) }
         factory { SuggestNorm(get(), get(), get(), get(), get()) }
         factory { AcceptNormSuggestion(get(), get(), get()) }
         factory { DismissNormSuggestion(get(), get()) }
