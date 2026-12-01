@@ -1,6 +1,13 @@
 package app.vyta.ui.profile
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +52,7 @@ import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -202,14 +214,10 @@ private fun SyncRow(
                 }
             if (action != null) SyncRowButton(action, busy, onAction)
         }
-        notice?.let {
-            Text(
-                text = stringResource(it.textRes()),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.error,
-                modifier = Modifier.padding(start = VytaSpacing.L, end = VytaSpacing.L, bottom = VytaSpacing.S),
-            )
-        }
+        SyncNoticeText(
+            notice,
+            Modifier.padding(start = VytaSpacing.L, end = VytaSpacing.L, bottom = VytaSpacing.S),
+        )
     }
 }
 
@@ -319,13 +327,7 @@ private fun SyncFullCard(
                     )
                 }
                 Text(text = ageText(section.lastSync), style = MaterialTheme.typography.bodySmall, color = colors.sec)
-                notice?.let {
-                    Text(
-                        text = stringResource(it.textRes()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.error,
-                    )
-                }
+                SyncNoticeText(notice)
             }
         }
         if (!rejected) {
@@ -335,6 +337,31 @@ private fun SyncFullCard(
                 busyLabel = if (busy) stringResource(R.string.sync_syncing) else null,
                 leadingIcon = R.drawable.ic_ph_arrow_clockwise,
                 modifier = Modifier.fillMaxWidth().testTag(ProfileTags.SYNC_PRIMARY),
+            )
+        }
+    }
+}
+
+/**
+ * The result of a sync tap: eases in and out (height and opacity) instead of jumping, and keeps its last text while
+ * it leaves. Static under "Remove animations".
+ */
+@Composable
+private fun SyncNoticeText(notice: SyncNotice?, modifier: Modifier = Modifier) {
+    val reduceMotion = LocalReduceMotion.current
+    var shown by remember { mutableStateOf(notice) }
+    if (notice != null) shown = notice
+    AnimatedVisibility(
+        visible = notice != null,
+        enter = if (reduceMotion) EnterTransition.None else fadeIn() + expandVertically(),
+        exit = if (reduceMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
+    ) {
+        shown?.let {
+            Text(
+                text = stringResource(it.textRes()),
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.error,
+                modifier = modifier,
             )
         }
     }

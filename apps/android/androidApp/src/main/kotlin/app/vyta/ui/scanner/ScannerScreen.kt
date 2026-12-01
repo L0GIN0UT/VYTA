@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -207,7 +209,15 @@ private fun CameraLayer(
         ) {
             if (state.access == CameraAccess.GRANTED) camera(Modifier.fillMaxSize().testTag(ScannerTags.CAMERA))
             frame?.let { ViewfinderScrim(it) }
-            Column(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // The bottom inset is taken inside the hint block, so its dark gradient runs under the navigation bar too.
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                        ),
+            ) {
                 TopRow(torch, actions)
                 if (state.offline) {
                     VytaBanner(
@@ -232,13 +242,14 @@ private fun CameraLayer(
                 // The hint sits on what the camera sees: a gradient to 80 % black keeps it readable on bright shelves.
                 val darken = MaterialTheme.colorScheme.scrim.copy(alpha = HINT_SCRIM_ALPHA)
                 Column(
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            HINT_RAMP_END to darken,
-                            1f to darken,
-                        ),
-                    ),
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                HINT_RAMP_END to darken,
+                                1f to darken,
+                            ),
+                        ).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
                 ) {
                     Hint()
                     ManualButton { onEvent(ScannerEvent.OpenManualCode) }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -339,7 +340,11 @@ private fun ResendRow(code: CodeState, onResend: () -> Unit) {
                 text = stringResource(R.string.password_code_resend_wait, formatCountdown(code.resendInSeconds)),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.sec,
-                modifier = Modifier.heightIn(min = VytaSpacing.MinTouchTarget).padding(horizontal = VytaSpacing.Xs),
+                modifier =
+                    Modifier
+                        .heightIn(min = VytaSpacing.MinTouchTarget)
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(horizontal = VytaSpacing.Xs),
             )
         }
         Text(

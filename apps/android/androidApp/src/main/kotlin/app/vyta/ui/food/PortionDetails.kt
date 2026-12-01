@@ -197,11 +197,7 @@ private fun DetailValue(cell: DetailCell, modifier: Modifier) {
  * requires). An own food says nothing here: its status row already does.
  */
 @Composable
-internal fun SourceLine(
-    source: CardSource,
-    modifier: Modifier = Modifier,
-    showOwn: Boolean = false,
-) {
+internal fun SourceLine(source: CardSource, modifier: Modifier = Modifier) {
     val (text, tag) =
         when (source) {
             CardSource.OPEN_FOOD_FACTS -> {
@@ -221,8 +217,7 @@ internal fun SourceLine(
             }
 
             CardSource.OWN -> {
-                if (!showOwn) return
-                stringResource(R.string.scanner_found_own) to FoodTags.SOURCE_LINE
+                return
             }
         }
     Text(

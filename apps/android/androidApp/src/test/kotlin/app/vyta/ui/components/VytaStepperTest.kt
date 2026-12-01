@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -26,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -60,6 +62,18 @@ class VytaStepperTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun typingAfterTheTapReplacesTheValueInsteadOfJoiningIt() {
+        stepper(withTyping = true)
+
+        compose.onNodeWithContentDescription(LABEL).performClick()
+        // Typed key by key at the cursor, as on a phone: the old value must not stay in front of or behind it.
+        compose.onNode(hasSetTextAction()).performTextInput("150")
+        compose.onNode(hasSetTextAction()).performImeAction()
+
+        assertEquals(150.0, typed)
     }
 
     @Test
@@ -125,6 +139,32 @@ class VytaStepperTest {
     }
 
     @Test
+    fun aListValueIsCentredInItsField() {
+        compose.setContent {
+            VytaTheme {
+                VytaStepper(
+                    label = LABEL,
+                    valueText = "100",
+                    unit = "г",
+                    decrementDescription = LESS,
+                    incrementDescription = MORE,
+                    onDecrement = {},
+                    onIncrement = {},
+                    rangeInfo = ProgressBarRangeInfo(100f, 0f..10_250f),
+                    size = VytaStepperSize.Compact,
+                    typing = VytaStepperTyping(0.0, 10_250.0, {}, TYPE_ACTION),
+                )
+            }
+        }
+        val number = compose.onNodeWithText("100", useUnmergedTree = true).getBoundsInRoot()
+        val unit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
+        val box = compose.onNodeWithContentDescription(LABEL).getBoundsInRoot()
+        val groupCentre = (number.left + unit.right) / 2
+        val boxCentre = (box.left + box.right) / 2
+        assertTrue(abs((groupCentre - boxCentre).value) <= 1f, "value centred: group $groupCentre, field $boxCentre")
+    }
+
+    @Test
     fun theUnitSuffixStaysPutWhenAListFieldIsFocusedAndTyped() = suffixStaysPut(labelled = false)
 
     @Test
@@ -157,7 +197,9 @@ class VytaStepperTest {
             compose.waitForIdle()
             val focusedUnit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
             val focusedBox = compose.onNode(hasSetTextAction()).getBoundsInRoot()
-            compose.onNode(hasSetTextAction()).performTextReplacement("2500")
+            // A list field is as wide as its value (centred while idle), so the check types a value of the same width;
+            // a longer one widens the field. A form row keeps its fixed width for any value.
+            compose.onNode(hasSetTextAction()).performTextReplacement(if (labelled) "2500" else "300")
             val typedUnit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
             val typedBox = compose.onNode(hasSetTextAction()).getBoundsInRoot()
 

@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.vyta.shared.scanner.PixelRect
 import app.vyta.shared.scanner.ScanFrameProcessor
 import app.vyta.shared.scanner.ScanOutcome
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.ExecutionException
@@ -170,6 +171,10 @@ private suspend fun runCamera(
         }
         bound.cameraInfo.cameraState.observe(lifecycleOwner, errorWatcher)
         awaitCancellation()
+    } catch (e: CancellationException) {
+        // The screen left the composition (manual entry, a sheet, navigation): a normal end, not a camera failure.
+        // Must come first: a cancellation is an IllegalStateException and would otherwise land in the branch below.
+        throw e
     } catch (_: IllegalArgumentException) {
         // No camera matches the selector (a device with only a front camera, a removed external one).
         latest().onFailure()

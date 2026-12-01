@@ -11,6 +11,7 @@ import app.vyta.shared.presentation.profile.LastSyncAge
 import app.vyta.shared.presentation.profile.PlanSummary
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /** "21 марта", or with the year when the date is far off ("21 марта 2027"). */
 @Composable
@@ -45,4 +46,14 @@ fun lastSyncText(age: LastSyncAge): String =
     }
 
 /** "78,4", and "72" for a whole number: a target set to 72 kg is not shown as "72,0". */
-fun formatWeight(kg: Double): String = NumberFormat.decimal(kg, 1)
+fun formatWeight(kg: Double): String {
+    // Rounded to the shown tenth first, so 71.96 also reads "72" and never "72,0".
+    val tenths = (kg * TENTHS_PER_KG).roundToLong()
+    return if (tenths % TENTHS_PER_KG.toLong() == 0L) {
+        NumberFormat.integer((tenths / TENTHS_PER_KG.toLong()).toInt())
+    } else {
+        NumberFormat.decimal(tenths / TENTHS_PER_KG, 1)
+    }
+}
+
+private const val TENTHS_PER_KG = 10.0

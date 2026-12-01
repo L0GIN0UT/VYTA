@@ -24,6 +24,7 @@ import app.vyta.shared.sync.SyncOutcome
 import app.vyta.shared.sync.SyncStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,9 @@ import kotlin.math.abs
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 private const val CLOCK_TICK_MILLIS = 60_000L
+
+/** Shortest time the sync button shows its spinner, so a run that fails at once is still seen to have run. */
+private const val MIN_PROGRESS_MILLIS = 600L
 
 /** Mutable part of the screen that no repository knows about. */
 private data class Local(
@@ -203,7 +207,7 @@ class ProfileViewModel(
         if (local.value.syncing) return
         local.update { it.copy(syncing = true, notice = null) }
         viewModelScope.launch {
-            val outcome = sync.syncNow()
+            val outcome = withMinimumProgress { sync.syncNow() }
             val failed = outcome is SyncOutcome.Failed
             local.update { it.copy(syncing = false, notice = if (failed) SyncNotice.SYNC_FAILED else null) }
         }
@@ -214,7 +218,7 @@ class ProfileViewModel(
         if (local.value.retrying) return
         local.update { it.copy(retrying = true, notice = null) }
         viewModelScope.launch {
-            when (sync.retryFailed()) {
+            when (withMinimumProgress { sync.retryFailed() }) {
                 RetryResult.DONE -> {
                     messages.post(UserMessage.SyncRetried)
                     local.update { it.copy(retrying = false) }
@@ -226,6 +230,18 @@ class ProfileViewModel(
             }
         }
     }
+
+    /**
+     * Offline, a run fails within milliseconds: the spinner would flash or not show at all and the notice would jump
+     * in as if nothing had been tried. The busy state therefore lasts at least [MIN_PROGRESS_MILLIS].
+     */
+    private suspend fun <T> withMinimumProgress(block: suspend () -> T): T =
+        coroutineScope {
+            val minimum = launch { delay(MIN_PROGRESS_MILLIS) }
+            val result = block()
+            minimum.join()
+            result
+        }
 
     private fun signOutClicked() {
         // Before the first status nothing is known about unsent changes: ignoring the tap loses nothing.

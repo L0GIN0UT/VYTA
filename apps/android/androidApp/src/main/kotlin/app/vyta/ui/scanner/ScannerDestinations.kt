@@ -21,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -73,20 +72,12 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
     // The camera says whether the torch is on; "wanted" only carries the user's tap to it.
     var torchOn by remember { mutableStateOf(false) }
     var torchWanted by remember { mutableStateOf(false) }
-    // Reading waits for a resumed screen, and a sheet kept while the manual form was open goes once we are back.
+    // Reading waits for a resumed screen (not while the manual form is on top).
     val resumed =
         LocalLifecycleOwner.current.lifecycle
             .currentStateAsState()
             .value
             .isAtLeast(Lifecycle.State.RESUMED)
-    var leftForForm by rememberSaveable { mutableStateOf(false) }
-    LifecycleResumeEffect(Unit) {
-        if (leftForForm) {
-            leftForForm = false
-            onEvent(ScannerEvent.DismissSheet)
-        }
-        onPauseOrDispose {}
-    }
 
     SystemBarIcons(cameraShown = state.showsCameraLayer())
     val permission = rememberCameraPermission(state.access, onEvent)
@@ -103,9 +94,10 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
             }
 
             is ScannerEffect.OpenManualFood -> {
-                // Only a form that really opened takes the sheet down on return; an ignored call leaves it as is.
-                val opened = navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)
-                if (opened) leftForForm = true
+                // The sheet goes before the form opens (it would otherwise linger over the transition), so "back" from
+                // the form lands on the live scanner. A second tap finds no sheet and does nothing.
+                onEvent(ScannerEvent.DismissSheet)
+                navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)
             }
         }
     }

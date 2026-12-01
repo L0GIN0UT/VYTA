@@ -70,10 +70,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -108,9 +110,6 @@ private val FormValueWidth = 128.dp
 private const val UNIT_SCALE = 0.78f
 private const val NUMBER_FLOOR_TEXT = "8,8"
 
-/** The widest value a list stepper accepts (up to 10 250 g): the number box is as wide as this. */
-private const val NARROW_COMPACT_VALUE = "88,8"
-private const val WIDEST_COMPACT_VALUE = "88\u00A0888"
 private val FormValueSize = 32.sp
 
 /** Everything in a form row that is not the label: side padding, the value and the two buttons with their gaps. */
@@ -458,7 +457,9 @@ private fun CompactValue(
         modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
         borderColor = if (error) colors.error else colors.line,
         borderWidth = if (error) ErrorBorderWidth else FieldBorderWidth,
-        reserveText = if (unit.startsWith("×")) NARROW_COMPACT_VALUE else WIDEST_COMPACT_VALUE,
+        // Reserved as wide as the value itself: the value and its unit are centred in the field. The editor starts
+        // from the same width, so focusing moves nothing.
+        reserveText = valueText,
     ) { style -> Text(valueText, style = style, color = colors.ink, maxLines = 1, softWrap = false) }
 }
 
@@ -595,7 +596,11 @@ private fun StepperValueEditor(
     modifier: Modifier = Modifier,
 ) {
     val colors = VytaTheme.colors
-    var text by rememberSaveable { mutableStateOf(initialText) }
+    // Opens with the whole value selected: typing replaces it ("150", not "150100" or "100150").
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initialText, TextRange(0, initialText.length)))
+    }
+    val text = field.text
     val focusRequester = remember { FocusRequester() }
     var hadFocus by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
@@ -609,8 +614,8 @@ private fun StepperValueEditor(
     // The same style as the idle value of the same variant, so focusing does not change a single metric.
     val style = if (hero) MaterialTheme.typography.displayLarge.stableValue() else valueStyle(formRow)
     BasicTextField(
-        value = text,
-        onValueChange = { text = it },
+        value = field,
+        onValueChange = { field = it },
         singleLine = true,
         textStyle = style.copy(color = colors.ink, textAlign = if (hero) TextAlign.Center else TextAlign.End),
         cursorBrush = SolidColor(colors.accent),
@@ -629,14 +634,9 @@ private fun StepperValueEditor(
                     style = style,
                     modifier = Modifier.fillMaxWidth().heightIn(min = VytaSpacing.ButtonMedium),
                     borderColor = colors.accent,
-                    reserveText =
-                        if (formRow) {
-                            null
-                        } else if (unit.startsWith("×")) {
-                            NARROW_COMPACT_VALUE
-                        } else {
-                            WIDEST_COMPACT_VALUE
-                        },
+                    // Starts as wide as the idle value (nothing moves on focus) and only grows when a longer number
+                    // is typed.
+                    reserveText = if (formRow) null else maxOf(initialText, text, compareBy { it.length }),
                 ) { inner() }
             }
         },
