@@ -250,7 +250,8 @@ class VytaStepperTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("abc")
         compose.onNode(hasSetTextAction()).performImeAction()
 
-        assertEquals(null, typed)
+        // Letters are not taken by the field at all: it still holds the old value, which is what is committed.
+        assertEquals(78.4, typed)
     }
 
     @Test
