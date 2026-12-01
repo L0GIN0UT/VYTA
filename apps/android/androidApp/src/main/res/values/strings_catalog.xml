@@ -3,54 +3,76 @@
   <!-- Sharing an own food with the shared catalog (ADR-0013). Wording follows the design boards. -->
   <string name="state_on">Включено</string>
   <string name="state_off">Выключено</string>
-  <string name="share_switch_label">Предложить в общий каталог</string>
-  <string name="share_switch_helper">После проверки его смогут находить другие. Без этого продукт виден только вам.</string>
+  <string name="share_switch_label">Поделиться с другими</string>
+  <string name="share_switch_helper">После проверки продукт смогут найти и другие. Выключите, если он нужен только вам.</string>
 
-  <string name="share_status_private">Виден только вам</string>
+  <string name="share_status_private">Только у вас</string>
   <string name="share_status_pending">На проверке</string>
-  <string name="share_status_approved">В общем каталоге</string>
-  <string name="share_status_rejected">Не принят в общий каталог</string>
+  <string name="share_status_approved">Доступен всем</string>
+  <string name="share_status_rejected">Не принят</string>
   <string name="share_status_hidden">Скрыт модератором</string>
 
-  <string name="share_action_offer">Предложить в общий каталог</string>
-  <string name="share_action_withdraw_request">Отозвать заявку</string>
-  <string name="share_action_remove">Убрать из общего каталога</string>
+  <string name="share_action_offer">Поделиться с другими</string>
+  <string name="share_action_withdraw_request">Не делиться</string>
+  <string name="share_action_remove">Убрать из общего доступа</string>
   <string name="share_edit">Изменить продукт</string>
 
   <string name="share_queued_offline">Отправим на проверку, когда появится сеть</string>
-  <string name="share_rejected_hint">Можно исправить и предложить снова.</string>
+  <string name="share_rejected_hint">Можно исправить и поделиться снова.</string>
   <string name="share_hidden_hint">Другие его не видят. Вам он по-прежнему доступен.</string>
   <string name="share_edit_approved_note">После изменения продукт снова пройдёт проверку.</string>
 
-  <string name="share_consent_title">Предложить в общий каталог?</string>
-  <string name="share_consent_body">Название, бренд, штрихкод, КБЖУ и меры станут видны всем после проверки. Модератор увидит, от кого заявка; другим пользователям автор не показывается.</string>
-  <string name="share_consent_confirm">Предложить</string>
-  <string name="share_consent_cancel">Отмена</string>
 
-  <string name="share_remove_title">Убрать из общего каталога?</string>
+  <string name="share_remove_title">Убрать из общего доступа?</string>
   <string name="share_remove_body">Другие больше не найдут его в поиске. Записи в их дневниках не изменятся.</string>
   <string name="share_remove_confirm">Убрать</string>
   <string name="share_remove_keep">Оставить</string>
   <string name="share_status_spoken">Общий каталог: %1$s</string>
-  <string name="source_spoken">Источник: %1$s</string>
 
   <string name="message_share_request_saved">Заявка сохранена</string>
 
   <!-- Sources shown on a product card -->
   <string name="source_vyta_catalog">Каталог VYTA</string>
+  <string name="source_spoken">Источник: %1$s</string>
+  <string name="source_vyta_reference">Базовые продукты VYTA</string>
+  <!-- Median of Open Food Facts products (ODbL): dative after "по", number and word kept together -->
+  <plurals name="source_off_median">
+    <item quantity="one">Среднее по %s&#160;товару</item>
+    <item quantity="few">Среднее по %s&#160;товарам</item>
+    <item quantity="many">Среднее по %s&#160;товарам</item>
+    <item quantity="other">Среднее по %s&#160;товарам</item>
+  </plurals>
+  <plurals name="source_off_median_spoken">
+    <item quantity="one">Среднее по %s товару из Open Food Facts</item>
+    <item quantity="few">Среднее по %s товарам из Open Food Facts</item>
+    <item quantity="many">Среднее по %s товарам из Open Food Facts</item>
+    <item quantity="other">Среднее по %s товарам из Open Food Facts</item>
+  </plurals>
+  <plurals name="source_off_median_how">
+    <item quantity="one">Как посчитано — медиана по %s&#160;товару из Open Food Facts</item>
+    <item quantity="few">Как посчитано — медиана по %s&#160;товарам из Open Food Facts</item>
+    <item quantity="many">Как посчитано — медиана по %s&#160;товарам из Open Food Facts</item>
+    <item quantity="other">Как посчитано — медиана по %s&#160;товарам из Open Food Facts</item>
+  </plurals>
   <string name="source_open_food_facts">Open Food Facts</string>
+  <string name="source_vyta_line">Источник: Каталог VYTA</string>
+  <string name="source_vyta_reference_line">Источник: Базовые продукты VYTA</string>
   <string name="source_off_attribution">Данные: Open Food Facts (ODbL)</string>
+  <string name="source_off_median_attribution">Рассчитано по данным Open Food Facts (ODbL)</string>
 
   <!-- Search: catalog section -->
-  <string name="search_catalog_heading">Каталог</string>
-  <string name="search_catalog_heading_loading">Каталог · ищем…</string>
+  <string name="search_catalog_heading">Ещё в каталоге ·&#160;%1$d</string>
+  <string name="search_catalog_heading_paused">Ещё в каталоге</string>
+  <string name="search_catalog_heading_loading">Ещё в каталоге · ищем…</string>
   <string name="search_catalog_loading">Ищем в каталоге…</string>
-  <string name="search_catalog_offline_hint">Нет сети — ищем только среди сохранённых</string>
-  <string name="search_catalog_paused">Каталог сейчас недоступен, показываем сохранённые</string>
-  <string name="search_catalog_row_meta">%1$s ккал на 100&#160;г · %2$s</string>
-  <string name="search_catalog_row_meta_brand">%1$s ккал на 100&#160;г · %2$s · %3$s</string>
-  <string name="search_nothing_body_offline">Среди сохранённых ничего нет. Каталог проверим, когда появится сеть.</string>
-  <string name="search_nothing_body_paused">Среди сохранённых ничего нет, а каталог сейчас недоступен. Попробуйте позже или добавьте свой продукт.</string>
-  <string name="search_nothing_body_tab">Здесь ничего похожего. Поищите во вкладке «Всё».</string>
-  <string name="search_nothing_body_idle">Среди сохранённых ничего нет. Попробуйте другое название или добавьте свой продукт.</string>
+  <string name="search_catalog_offline_hint">Нет сети&#160;— ищем только на телефоне</string>
+  <string name="search_catalog_paused">Каталог не отвечает&#160;— показываем найденное на телефоне</string>
+  <string name="search_catalog_row_meta">%1$s&#160;ккал на 100&#160;г ·&#160;%2$s</string>
+  <string name="search_catalog_row_meta_brand">%1$s&#160;ккал на 100&#160;г ·&#160;%2$s ·&#160;%3$s</string>
+  <string name="search_nothing_body_offline">На телефоне ничего нет. Каталог проверим, когда появится сеть.</string>
+  <string name="search_nothing_body_paused">На телефоне ничего нет, а каталог не отвечает. Попробуйте позже или добавьте продукт сами.</string>
+  <string name="search_nothing_title_tab">Здесь ничего похожего</string>
+  <string name="search_everywhere">Искать везде</string>
+  <string name="search_nothing_body_tab">Поищите среди всех продуктов.</string>
+  <string name="search_nothing_body_idle">На телефоне ничего нет. Попробуйте другое название или добавьте продукт сами.</string>
 </resources>

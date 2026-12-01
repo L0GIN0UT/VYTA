@@ -37,8 +37,8 @@ import app.vyta.ui.theme.VytaTheme
 private val SWITCH_CARD_HEIGHT = 64.dp
 
 /**
- * "Предложить в общий каталог": off by default, so a new food stays private. One switch node (label and helper are
- * its description), at least 64 dp tall, the whole row is the touch target.
+ * "Поделиться с другими": on by default for a new food (the visible, explained switch is the consent). One switch
+ * node (label and helper are its description), at least 64 dp tall, the whole row is the touch target.
  */
 @Composable
 internal fun ShareSwitch(
@@ -84,24 +84,4 @@ internal fun ShareSwitch(
                 ),
         )
     }
-}
-
-/** The consent before a food is saved as offered to everyone. */
-@Composable
-internal fun ShareConsentDialog(open: Boolean, onEvent: (ManualFoodEvent) -> Unit) {
-    if (!open) return
-    VytaConfirmDialog(
-        title = stringResource(R.string.share_consent_title),
-        message = stringResource(R.string.share_consent_body),
-        onDismiss = { onEvent(ManualFoodEvent.DismissShareConsent) },
-        primary =
-            VytaDialogAction(stringResource(R.string.share_consent_confirm)) {
-                onEvent(ManualFoodEvent.ConfirmShareConsent)
-            },
-        cancel =
-            VytaDialogAction(stringResource(R.string.share_consent_cancel)) {
-                onEvent(ManualFoodEvent.DismissShareConsent)
-            },
-        modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
-    )
 }

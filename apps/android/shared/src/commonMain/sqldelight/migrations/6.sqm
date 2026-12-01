@@ -1,0 +1,53 @@
+-- Migration 6 -> 7: foods gets median_count (products behind a median reference food) and foods.source accepts 'reference' ("Базовые продукты", the curated generic foods of the shared
+-- catalog, ADR-0014). SQLite cannot alter a CHECK, so foods is rebuilt exactly as in 5.sqm; rows are copied unchanged.
+-- Foreign keys are off in this app (references between synced rows are soft), so DROP TABLE is safe.
+
+CREATE TABLE foods_new (
+    id TEXT PRIMARY KEY NOT NULL,
+    gtin TEXT,
+    name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+    brand TEXT,
+    search_key TEXT NOT NULL,
+    kcal REAL NOT NULL CHECK (kcal >= 0),
+    protein REAL NOT NULL CHECK (protein >= 0),
+    fat REAL NOT NULL CHECK (fat >= 0),
+    carbs REAL NOT NULL CHECK (carbs >= 0),
+    fiber REAL CHECK (fiber IS NULL OR fiber >= 0),
+    sugar REAL CHECK (sugar IS NULL OR sugar >= 0),
+    salt REAL CHECK (salt IS NULL OR salt >= 0),
+    source TEXT NOT NULL CHECK (source IN ('off', 'user', 'admin', 'reference')),
+    status TEXT NOT NULL CHECK (status IN ('private', 'pending', 'approved', 'rejected', 'hidden')),
+    created_by TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER,
+    share_requested INTEGER NOT NULL DEFAULT 0 CHECK (share_requested IN (0, 1)),
+    origin TEXT NOT NULL DEFAULT 'local' CHECK (origin IN ('local', 'catalog')),
+    cached_at INTEGER,
+    catalog_etag TEXT,
+    gtin14 TEXT,
+    median_count INTEGER CHECK (median_count IS NULL OR median_count > 0),
+    CONSTRAINT foods_updated_after_created CHECK (updated_at >= created_at),
+    CONSTRAINT foods_catalog_cache CHECK ((origin = 'catalog') = (cached_at IS NOT NULL))
+);
+
+INSERT INTO foods_new (
+    id, gtin, name, brand, search_key, kcal, protein, fat, carbs, fiber, sugar, salt, source, status, created_by,
+    created_at, updated_at, deleted_at, share_requested, origin, cached_at, catalog_etag, gtin14, median_count
+)
+SELECT
+    id, gtin, name, brand, search_key, kcal, protein, fat, carbs, fiber, sugar, salt, source, status, created_by,
+    created_at, updated_at, deleted_at, share_requested, origin, cached_at, catalog_etag, gtin14, NULL
+FROM foods;
+
+DROP INDEX foods_gtin_idx;
+
+DROP INDEX foods_gtin14_idx;
+
+DROP TABLE foods;
+
+ALTER TABLE foods_new RENAME TO foods;
+
+CREATE INDEX foods_gtin_idx ON foods (gtin);
+
+CREATE INDEX foods_gtin14_idx ON foods (gtin14);

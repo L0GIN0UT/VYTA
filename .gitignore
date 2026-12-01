@@ -35,7 +35,11 @@ captures/
 *.log
 
 # Backend local data (deletion ledger, backups)
-backend/data/
+backend/data/*
+# the reviewed seed mapping is source, not runtime data (ADR-0014)
+!backend/data/catalog_seed/
+backend/data/catalog_seed/*
+!backend/data/catalog_seed/*.csv
 
-# Roborazzi images are recorded and verified on Linux in CI; local Windows renders are for looking only
+# Locally recorded preview renders (goldens are recorded on Linux in CI only)
 apps/android/androidApp/src/test/screenshots/

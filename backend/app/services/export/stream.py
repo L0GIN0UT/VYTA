@@ -22,7 +22,7 @@ from sqlalchemy import Select, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
-from app.models import DiaryEntry, Food, MealSlot, Recipe, User, WaterEntry
+from app.models import DiaryEntry, Food, MealSlot, Recipe, User, WaterEntry, WeightEntry
 from app.services.catalog.visibility import visible_to
 from app.services.export.sections import SECTIONS, ExportContext, ExportSection
 
@@ -53,6 +53,7 @@ DIARY_HEADER = (
     "status",
 )
 WATER_HEADER = ("date", "ml", "created_at")
+WEIGHT_HEADER = ("date", "weight_kg")
 
 # Decimal places per nutrient column: kcal whole, grams 0.1 g, salt 0.01 g (it is a small
 # number: a pinch is ~0.3 g, and one decimal would hide most of it).
@@ -235,6 +236,15 @@ def _water_statement(user_id: uuid.UUID) -> Select[Any]:
     return cast("Select[Any]", stmt)
 
 
+def _weight_statement(user_id: uuid.UUID) -> Select[Any]:
+    stmt = (
+        select(WeightEntry.date, WeightEntry.weight_kg)
+        .where(WeightEntry.user_id == user_id, WeightEntry.deleted_at.is_(None))
+        .order_by(WeightEntry.date)
+    )
+    return cast("Select[Any]", stmt)
+
+
 def _diary_cells(row: Any) -> tuple[str, ...]:
     snapshot: dict[str, Any] = row.nutrients_snapshot or {}
     nutrients = tuple(
@@ -258,10 +268,15 @@ def _water_cells(row: Any) -> tuple[str, ...]:
     return (row.date.isoformat(), str(row.ml), created)
 
 
+def _weight_cells(row: Any) -> tuple[str, ...]:
+    return (row.date.isoformat(), format_number(row.weight_kg, _ONE_DECIMAL))
+
+
 CsvDataset = tuple[tuple[str, ...], Callable[[uuid.UUID], Select[Any]], Callable[[Any], Any]]
 CSV_DATASETS: dict[str, CsvDataset] = {
     "diary": (DIARY_HEADER, _diary_statement, _diary_cells),
     "water": (WATER_HEADER, _water_statement, _water_cells),
+    "weight": (WEIGHT_HEADER, _weight_statement, _weight_cells),
 }
 
 

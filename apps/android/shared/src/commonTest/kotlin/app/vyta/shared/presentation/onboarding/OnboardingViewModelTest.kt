@@ -36,6 +36,14 @@ private class StoredProfiles : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    override suspend fun saveIfCurrent(
+        profile: UserProfile,
+        plan: SavedPlan,
+        basedOnPlanId: String,
+        basedOnPlanUpdatedAt: Long,
+        basedOnProfileUpdatedAt: Long,
+    ): SavedPlan? = save(profile, plan)
+
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan {
         this.profile.value = profile
         this.plan.value = plan

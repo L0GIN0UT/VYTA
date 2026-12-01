@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.shared.food.FoodStatus
+import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ShareAction
@@ -51,54 +54,79 @@ private val BadgeSize = 36.dp
 private val BadgeIcon = 20.dp
 private val SmallIcon = 18.dp
 private val ChipHeight = 32.dp
+private val CHIP_TEXT = 13.sp
 private val CardInsetStart = 12.dp
 private val CardInsetEnd = 14.dp
 private val StatusGap = 4.dp
-private val OFF_INSET = 4.dp
-private val CHIP_TEXT = 13.sp
 private val EDIT_TEXT = 14.sp
+private val CHIP_CORNER = 16.dp
+private val CHIP_PAD_V = 6.dp
+private val ICON_NUDGE = 1.dp
 
 /** "Каталог VYTA" / "Open Food Facts": where the data of a catalog food comes from. Not shown for own foods. */
 @Composable
-internal fun SourceChip(source: CardSource, modifier: Modifier = Modifier) {
+internal fun SourceChip(
+    source: CardSource,
+    modifier: Modifier = Modifier,
+    medianCount: Int? = null,
+) {
+    val count = medianCount ?: 0
+    val formatted = NumberFormat.integer(count)
     val label =
         when (source) {
-            CardSource.OPEN_FOOD_FACTS -> stringResource(R.string.source_open_food_facts)
-            CardSource.VYTA_CATALOG -> stringResource(R.string.source_vyta_catalog)
-            CardSource.OWN -> return
+            CardSource.OPEN_FOOD_FACTS -> {
+                stringResource(R.string.source_open_food_facts)
+            }
+
+            CardSource.VYTA_CATALOG -> {
+                stringResource(R.string.source_vyta_catalog)
+            }
+
+            CardSource.REFERENCE -> {
+                stringResource(R.string.source_vyta_reference)
+            }
+
+            CardSource.OFF_MEDIAN -> {
+                pluralStringResource(R.plurals.source_off_median, count, formatted)
+            }
+
+            CardSource.OWN -> {
+                return
+            }
+        }
+    val icon =
+        when (source) {
+            CardSource.REFERENCE -> R.drawable.ic_ph_seal_check
+            CardSource.OFF_MEDIAN -> R.drawable.ic_ph_chart_bar
+            else -> R.drawable.ic_ph_barcode
         }
     val colors = VytaTheme.colors
-    val spoken = stringResource(R.string.source_spoken, label)
+    val spoken =
+        if (source == CardSource.OFF_MEDIAN) {
+            pluralStringResource(R.plurals.source_off_median_spoken, count, formatted)
+        } else {
+            stringResource(R.string.source_spoken, label)
+        }
     Row(
         modifier =
             modifier
                 .heightIn(min = ChipHeight)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(CHIP_CORNER))
                 .background(colors.surf2)
-                .padding(start = VytaSpacing.S + 2.dp, end = VytaSpacing.M)
+                .padding(start = VytaSpacing.S + 2.dp, end = VytaSpacing.M, top = CHIP_PAD_V, bottom = CHIP_PAD_V)
                 .semantics(mergeDescendants = true) { contentDescription = spoken }
                 .testTag(FoodTags.SOURCE_CHIP),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_ph_barcode), null, Modifier.size(SmallIcon), colors.sec)
+        // Top-aligned: when a long label wraps, the icon stays next to the first line.
+        Icon(painterResource(icon), null, Modifier.size(SmallIcon).padding(top = ICON_NUDGE), colors.sec)
         Text(
             label,
             style = MaterialTheme.typography.labelMedium.copy(fontSize = CHIP_TEXT, fontWeight = FontWeight.Bold),
             color = colors.ink,
         )
     }
-}
-
-/** The ODbL credit that Open Food Facts data requires. */
-@Composable
-internal fun OffAttribution(modifier: Modifier = Modifier) {
-    Text(
-        stringResource(R.string.source_off_attribution),
-        style = MaterialTheme.typography.bodySmall,
-        color = VytaTheme.colors.sec,
-        modifier = modifier.padding(horizontal = OFF_INSET).testTag(FoodTags.OFF_ATTRIBUTION),
-    )
 }
 
 /**
@@ -295,55 +323,21 @@ private fun ShareAction.event(): ProductCardEvent =
         ShareAction.WITHDRAW_REQUEST, ShareAction.REMOVE_FROM_CATALOG -> ProductCardEvent.WithdrawFromCatalog
     }
 
-/** The consent before offering and the confirmation before taking an approved food back. */
+/** The confirmation before taking an approved food back; offering needs none, the visible action is the consent. */
 @Composable
 internal fun SharingDialogs(dialog: SharingDialog?, onEvent: (ProductCardEvent) -> Unit) {
     if (dialog == null) return
-    val confirm =
-        VytaDialogAction(stringResource(dialog.confirmLabel())) { onEvent(ProductCardEvent.ConfirmSharingDialog) }
     val dismiss = { onEvent(ProductCardEvent.DismissSharingDialog) }
-    val title = stringResource(dialog.title())
-    val message = stringResource(dialog.body())
-    when (dialog) {
-        SharingDialog.CONSENT_OFFER -> {
-            VytaConfirmDialog(
-                title = title,
-                message = message,
-                onDismiss = dismiss,
-                primary = confirm,
-                cancel = VytaDialogAction(stringResource(R.string.share_consent_cancel), dismiss),
-                modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
-            )
-        }
-
-        // Taking a food back is the step that is hard to undo: keeping it is the filled, safe choice.
-        SharingDialog.CONFIRM_REMOVE -> {
-            VytaConfirmDialog(
-                title = title,
-                message = message,
-                onDismiss = dismiss,
-                primary = VytaDialogAction(stringResource(R.string.share_remove_keep), dismiss),
-                destructive = confirm,
-                modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
-            )
-        }
-    }
+    // Taking a food back is the step that is hard to undo: keeping it is the filled, safe choice.
+    VytaConfirmDialog(
+        title = stringResource(R.string.share_remove_title),
+        message = stringResource(R.string.share_remove_body),
+        onDismiss = dismiss,
+        primary = VytaDialogAction(stringResource(R.string.share_remove_keep), dismiss),
+        destructive =
+            VytaDialogAction(stringResource(R.string.share_remove_confirm)) {
+                onEvent(ProductCardEvent.ConfirmSharingDialog)
+            },
+        modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
+    )
 }
-
-private fun SharingDialog.title(): Int =
-    when (this) {
-        SharingDialog.CONSENT_OFFER -> R.string.share_consent_title
-        SharingDialog.CONFIRM_REMOVE -> R.string.share_remove_title
-    }
-
-private fun SharingDialog.body(): Int =
-    when (this) {
-        SharingDialog.CONSENT_OFFER -> R.string.share_consent_body
-        SharingDialog.CONFIRM_REMOVE -> R.string.share_remove_body
-    }
-
-private fun SharingDialog.confirmLabel(): Int =
-    when (this) {
-        SharingDialog.CONSENT_OFFER -> R.string.share_consent_confirm
-        SharingDialog.CONFIRM_REMOVE -> R.string.share_remove_confirm
-    }

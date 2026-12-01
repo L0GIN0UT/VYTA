@@ -26,15 +26,15 @@ class PortionStepperTest {
     }
 
     @Test
-    fun aHouseholdUnitStepsByOneAndMayDropToAHalf() {
-        assertEquals(2.0, (PortionStepper.step(unit, up = true) as ItemQuantity.Household).quantity)
+    fun aHouseholdUnitStepsByAHalfAndStopsAtAHalf() {
+        assertEquals(1.5, (PortionStepper.step(unit, up = true) as ItemQuantity.Household).quantity)
         assertEquals(0.5, (PortionStepper.step(unit, up = false) as ItemQuantity.Household).quantity)
         assertNull(PortionStepper.step(unit.copy(quantity = 0.5), up = false))
     }
 
     @Test
     fun aHouseholdUnitStopsAtTheEntryLimitInGrams() {
-        val big = unit.copy(quantity = 41.0) // 4920 g of 5000
+        val big = unit.copy(quantity = 41.5) // 4980 g of 5000: the next half unit (60 g) would pass it
         val stepped = PortionStepper.step(big, up = true)
 
         assertEquals(5000.0, stepped?.grams ?: 0.0, 1e-6)

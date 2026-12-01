@@ -89,23 +89,14 @@ class ProductCardSharingTest : DbTest() {
         }
 
     @Test
-    fun offeringAsksForConsentFirstAndThenQueuesTheRequest() =
+    fun offeringQueuesTheRequestAtOnceWithoutAnExtraDialog() =
         runTest {
             val mine = food("Борщ")
             val vm = viewModel(mine.id)
 
-            vm.onEvent(ProductCardEvent.OfferToCatalog)
-            assertEquals(SharingDialog.CONSENT_OFFER, vm.ready().sharingDialog)
-            assertEquals(FoodStatus.PRIVATE, env.foods.get(mine.id)?.status) // nothing changed yet
-
-            vm.onEvent(ProductCardEvent.DismissSharingDialog)
-            assertNull(vm.ready().sharingDialog)
-            assertEquals(FoodStatus.PRIVATE, env.foods.get(mine.id)?.status)
-
             val received = mutableListOf<UserMessage>()
             backgroundScope.launch { messages.messages.collect { received += it } }
             vm.onEvent(ProductCardEvent.OfferToCatalog)
-            vm.onEvent(ProductCardEvent.ConfirmSharingDialog)
             runCurrent()
             assertEquals(listOf<UserMessage>(UserMessage.ShareRequestSaved), received)
             assertEquals(FoodStatus.PENDING, env.foods.get(mine.id)?.status)
@@ -177,10 +168,38 @@ class ProductCardSharingTest : DbTest() {
             catalog.store(CatalogFoodDto("off-1", null, "Йогурт", null, per100, "off", "approved", false, 1, 2), null)
             catalog.store(CatalogFoodDto("adm-1", null, "Хлеб", null, per100, "admin", "approved", false, 1, 2), null)
 
+            catalog.store(
+                CatalogFoodDto("ref-1", null, "Гречка отварная", null, per100, "reference", "approved", false, 1, 2),
+                null,
+            )
+
+            catalog.store(
+                CatalogFoodDto(
+                    "med-1",
+                    null,
+                    "Творог 5 %",
+                    null,
+                    per100,
+                    "reference",
+                    "approved",
+                    false,
+                    1,
+                    2,
+                    medianCount = 77,
+                ),
+                null,
+            )
+
             val off = viewModel("off-1").ready()
             assertEquals(CardSource.OPEN_FOOD_FACTS, off.source)
             assertNull(off.sharing)
             assertEquals(CardSource.VYTA_CATALOG, viewModel("adm-1").ready().source)
+            val reference = viewModel("ref-1").ready()
+            assertEquals(CardSource.REFERENCE, reference.source)
+            assertNull(reference.sharing)
+            val median = viewModel("med-1").ready()
+            assertEquals(CardSource.OFF_MEDIAN, median.source)
+            assertEquals(77, median.medianCount)
         }
 
     @Test

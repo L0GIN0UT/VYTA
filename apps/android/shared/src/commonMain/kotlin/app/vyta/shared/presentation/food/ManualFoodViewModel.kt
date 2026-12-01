@@ -140,10 +140,8 @@ data class ManualFoodUiState(
     val saving: Boolean,
     /** Counts rejected saves, so the screen can move focus to the first wrong field every time, not only once. */
     val failedSaves: Int = 0,
-    /** The "offer to the shared catalog" switch; off by default: a new food is private (ADR-0013). */
-    val shareRequested: Boolean = false,
-    /** The consent dialog before a food that is offered to everyone is saved. */
-    val consentOpen: Boolean = false,
+    /** The "share with others" switch: on by default for a new food; the visible, explained switch is the consent. */
+    val shareRequested: Boolean = true,
     /** A draft to check against the pack: the form says so and unknown values are left empty. */
     val review: Boolean = false,
 ) {
@@ -187,11 +185,6 @@ sealed interface ManualFoodEvent {
     data class ShareChanged(
         val offer: Boolean,
     ) : ManualFoodEvent
-
-    /** "Предложить" in the consent dialog: saves the food as offered. */
-    data object ConfirmShareConsent : ManualFoodEvent
-
-    data object DismissShareConsent : ManualFoodEvent
 }
 
 sealed interface ManualFoodEffect {
@@ -210,9 +203,9 @@ private data class Model(
     val mismatch: KcalMismatchPrompt? = null,
     val saving: Boolean = false,
     val failedSaves: Int = 0,
-    val shareRequested: Boolean = false,
-    val consentOpen: Boolean = false,
-    val consentGiven: Boolean = false,
+    /** On for a new food (ADR-0013): the visible, explained switch is the consent. Editing shows the stored value; a
+     * scanner draft under review (data that failed the automatic checks) is always private (product-spec §3.5). */
+    val shareRequested: Boolean = true,
 )
 
 @Suppress("TooManyFunctions") // one small handler per user action
@@ -224,7 +217,7 @@ class ManualFoodViewModel(
 ) : ViewModel() {
     private val formFlow = MutableStateFlow(initialForm(args))
     private val editorFlow = MutableStateFlow<UnitEditor?>(null)
-    private val model = MutableStateFlow(Model())
+    private val model = MutableStateFlow(Model(shareRequested = !args.review))
     private val detailsSetting = settings.settings.map { it.alwaysShowDetailedNutrients }
     private val effectChannel = Channel<ManualFoodEffect>(Channel.BUFFERED)
 
@@ -254,7 +247,6 @@ class ManualFoodViewModel(
                 saving = current.saving,
                 failedSaves = current.failedSaves,
                 shareRequested = current.shareRequested,
-                consentOpen = current.consentOpen,
                 review = args.review,
             )
         }.stateIn(
@@ -321,16 +313,13 @@ class ManualFoodViewModel(
                 save(mismatchConfirmed = true)
             }
 
-            is ManualFoodEvent.ShareChanged,
-            ManualFoodEvent.ConfirmShareConsent,
-            ManualFoodEvent.DismissShareConsent,
-            -> {
-                onShareEvent(event)
+            is ManualFoodEvent.ShareChanged -> {
+                model.update { it.copy(shareRequested = event.offer) }
             }
         }
     }
 
-    /** Editing: the form shows the stored values; a food already offered does not ask for the consent again. */
+    /** Editing: the form shows the stored values; a food keeps its stored share choice. */
     private suspend fun fillFrom(load: LoadCardItem, foodId: String) {
         val item = (load(foodId) as? DomainResult.Success)?.value as? CardItem.OfFood ?: return
         val food = item.food
@@ -352,29 +341,7 @@ class ManualFoodViewModel(
             it.copy(
                 units = item.units.map { unit -> ManualUnit(unit.name, unit.grams, unit.id) },
                 shareRequested = food.shareRequested,
-                consentGiven = food.shareRequested,
             )
-        }
-    }
-
-    private fun onShareEvent(event: ManualFoodEvent) {
-        when (event) {
-            is ManualFoodEvent.ShareChanged -> {
-                model.update { it.copy(shareRequested = event.offer, consentGiven = false, consentOpen = false) }
-            }
-
-            ManualFoodEvent.ConfirmShareConsent -> {
-                model.update { it.copy(consentOpen = false, consentGiven = true) }
-                save(mismatchConfirmed = true)
-            }
-
-            ManualFoodEvent.DismissShareConsent -> {
-                model.update { it.copy(consentOpen = false) }
-            }
-
-            else -> {
-                Unit
-            }
         }
     }
 
@@ -529,11 +496,6 @@ class ManualFoodViewModel(
     }
 
     private fun store(per100: Nutrients, form: ManualFoodForm) {
-        // Offering a food shows it to everyone after review: ask once before saving it that way.
-        if (model.value.shareRequested && !model.value.consentGiven) {
-            model.update { it.copy(consentOpen = true) }
-            return
-        }
         model.update { it.copy(saving = true, errors = emptyMap(), formError = null, mismatch = null) }
         val input =
             ManualFoodInput(

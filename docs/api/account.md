@@ -7,6 +7,7 @@
 | `GET /v1/me/export?format=json` | все данные пользователя одним JSON | `200`, `Content-Disposition: attachment; filename="vyta-export-YYYYMMDD.json"` | `401`, `422`, `429 rate_limited` |
 | `GET /v1/me/export?format=csv&dataset=diary` | дневник в CSV | `200`, файл `vyta-export-YYYYMMDD-diary.csv` | то же |
 | `GET /v1/me/export?format=csv&dataset=water` | вода в CSV | `200`, `…-water.csv` | то же |
+| `GET /v1/me/export?format=csv&dataset=weight` | вес в CSV | `200`, `…-weight.csv` | то же |
 | `POST /v1/me/delete` `{password}` | удалить аккаунт и все данные | `204` | `401`, `403 invalid_password`, `409 last_admin`, `422`, `429`, `503 temporarily_unavailable` |
 
 Ответ экспорта всегда с `Cache-Control: no-store`. Поток ограничен: простой транзакции (медленный клиент) не дольше `EXPORT_IDLE_TX_TIMEOUT_MS` (60 с), общая длительность — `EXPORT_MAX_DURATION_S` (600 с); превысивший лимит поток обрывается без маркера `"complete": true`, клиент должен считать файл неполным и повторить. Лимит — `EXPORT_RATE_LIMIT` запросов за `EXPORT_RATE_WINDOW_S` (5 в час) на пользователя; проверяется до начала потока.
@@ -23,14 +24,14 @@
   "user": { "id": "…", "email": "…", "role": "user", "created_at": "…" },
   "foods": [], "food_units": [], "favorites": [], "recipes": [], "recipe_items": [],
   "diary_entries": [], "diary_days": [], "water_entries": [], "meal_slots": [],
-  "profile": [], "goal_plans": [],
+  "profile": [], "goal_plans": [], "weight_entries": [],
   "invites_created": [ { "id": "…", "note": "…", "created_at": "…", "expires_at": "…", "status": "active|used|revoked|expired" } ],
   "end": { "row_counts": { "foods": 0, "…": 0 }, "complete": true }
 }
 ```
 
 - Строки секций — в той же форме, что `pull` (`data`), только живые (без tombstones). `diary_entries` содержат `nutrients_snapshot`.
-- `profile` — массив из нуля или одного элемента (как и все секции — список, форма `pull`); `goal_plans` — упорядочены по `valid_from`. CSV-наборы не меняются.
+- `profile` — массив из нуля или одного элемента (как и все секции — список, форма `pull`); `goal_plans` — упорядочены по `valid_from`; `weight_entries` — по `date`, живые (без tombstones). CSV-набор `weight` — отдельный (см. ниже).
 - `foods` и `food_units` — только созданные пользователем. Каталожные продукты, на которые ссылаются записи, не включены (общие данные).
 - `invites_created` — без кодов (хранятся только хэши, наружу не отдаются).
 - Объект `end` пишется последним: **документ без `"end": {"complete": true}` оборван** и не должен считаться полным. `row_counts` равны длинам массивов.
@@ -45,6 +46,7 @@
   - Нутриенты берутся из `nutrients_snapshot` записи (значения на порцию, как их видел пользователь), отсутствующие — пусто.
   - Округление «половина вверх»: `grams` и макро — 1 знак, `kcal` — целое, `salt_g` — 2 знака (соль в порции мала).
 - `water`: `date;ml;created_at` (`created_at` — ISO 8601, UTC).
+- `weight`: `date;weight_kg` — живые взвешивания по возрастанию даты, вес с 1 знаком (половина вверх).
 
 ## Удаление аккаунта
 

@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.today
-import app.vyta.shared.diary.CopyDiaryEntries
 import app.vyta.shared.diary.DetailSums
 import app.vyta.shared.diary.DiaryDayView
 import app.vyta.shared.diary.DiaryItem
@@ -17,6 +16,7 @@ import app.vyta.shared.diary.Portion
 import app.vyta.shared.diary.PortionStepper
 import app.vyta.shared.diary.RemoveDiaryEntry
 import app.vyta.shared.diary.UpdateDiaryEntry
+import app.vyta.shared.format.DayProgress
 import app.vyta.shared.settings.SettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlin.math.roundToInt
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 
@@ -44,7 +45,6 @@ const val PORTION_SETTLE_MILLIS = 400L
 class MealEditActions(
     val update: UpdateDiaryEntry,
     val remove: RemoveDiaryEntry,
-    val copy: CopyDiaryEntries,
     val undoMeal: UndoMealEdit,
 )
 
@@ -67,8 +67,8 @@ private data class Pending(
 private data class LocalUi(
     val pending: Map<String, Pending>,
     val moving: String?,
-    val rangeHint: String?,
-    val copied: Boolean,
+    /** Typed values outside the allowed range, by entry id: shown as typed, never saved. */
+    val invalid: Map<String, Double>,
 )
 
 /**
@@ -90,16 +90,12 @@ class MealEditViewModel(
 ) : ViewModel() {
     private val pending = MutableStateFlow<Map<String, Pending>>(emptyMap())
     private val moving = MutableStateFlow<String?>(null)
-    private val rangeHint = MutableStateFlow<String?>(null)
-    private val copied = MutableStateFlow(false)
+    private val invalid = MutableStateFlow<Map<String, Double>>(emptyMap())
     private val commitJobs = mutableMapOf<String, Job>()
     private var closing = false
     private var lastUndo: Pair<MealUndo, Long>? = null
     private val effectChannel = Channel<MealEditEffect>(Channel.BUFFERED)
     private val closeChannel = Channel<Unit>(Channel.BUFFERED)
-
-    /** Read when needed, not once: an editor left open across midnight must copy to the day after the NEW today. */
-    private fun tomorrow(): LocalDate = clock.today().plusDays(1)
 
     val effects: Flow<MealEditEffect> = effectChannel.receiveAsFlow()
 
@@ -131,7 +127,7 @@ class MealEditViewModel(
     val state: StateFlow<MealEditUiState> =
         combine(
             day.filterNotNull(),
-            combine(pending, moving, rangeHint, copied, ::LocalUi),
+            combine(pending, moving, invalid, ::LocalUi),
             settings.settings.map { it.alwaysShowDetailedNutrients },
         ) { view, local, showDetails -> build(view, local, showDetails) }
             .stateIn(
@@ -147,23 +143,29 @@ class MealEditViewModel(
     ): MealEditUiState {
         val meal = meal(view)
         val items = meal?.items.orEmpty().map { it.withPending(local.pending) }
+        val sums = MacroSums.of(items)
+        // The day's remaining follows what is shown here, before anything is saved.
+        val dayKcal = (view.eaten.kcal - (meal?.sums?.kcal ?: 0.0) + sums.kcal).roundToInt()
         return MealEditUiState(
             date = date,
             slotKey = slotKey,
             loaded = true,
             slotName = meal?.slotName,
-            items = items.map(::editItem),
-            sums = MacroSums.of(items),
+            items = items.map { editItem(it, local.invalid[it.entryId]) },
+            sums = sums,
             details = DetailSums.of(items),
             showDetails = showDetails,
             firstMinute = meal?.firstMinute,
-            moveTargets = view.meals.filter { it.slotKey != slotKey }.map { SlotChoice(it.slotKey, it.slotName) },
+            moveTargets = view.meals.filter { it.slotKey != slotKey }.map(::slotChoice),
             movingEntryId = local.moving?.takeIf { id -> items.any { it.entryId == id } },
-            canCopyToTomorrow = items.isNotEmpty() && date != tomorrow() && !local.copied,
-            rangeHintEntryId = local.rangeHint,
-            tomorrow = tomorrow(),
+            today = clock.today(),
+            remainingKcal = view.plan?.let { DayProgress.of(it.kcal, dayKcal, 0).remainingKcal },
+            dayKcal = dayKcal,
         )
     }
+
+    private fun slotChoice(meal: MealView) =
+        SlotChoice(meal.slotKey, meal.slotName, kcal = meal.kcal, isEmpty = meal.items.isEmpty())
 
     private fun DiaryItem.withPending(edits: Map<String, Pending>): DiaryItem {
         val edit = edits[entryId] ?: return this
@@ -171,7 +173,7 @@ class MealEditViewModel(
         return if (shown && edit.quantity.grams != quantity.grams) withQuantity(edit.quantity) else this
     }
 
-    private fun editItem(item: DiaryItem): MealEditItem {
+    private fun editItem(item: DiaryItem, invalidValue: Double?): MealEditItem {
         val range = PortionStepper.range(item.quantity)
         return MealEditItem(
             item = item,
@@ -179,6 +181,7 @@ class MealEditViewModel(
             canIncrement = PortionStepper.step(item.quantity, up = true) != null,
             minValue = range.start,
             maxValue = range.endInclusive,
+            invalidValue = invalidValue,
         )
     }
 
@@ -190,7 +193,6 @@ class MealEditViewModel(
             is MealEditEvent.OpenMove -> moving.value = event.entryId
             MealEditEvent.DismissMove -> moving.value = null
             is MealEditEvent.MoveTo -> moveTo(event.slotKey)
-            MealEditEvent.CopyToTomorrow -> copyToTomorrow()
             is MealEditEvent.Undo -> undo(event.undo)
             MealEditEvent.Done -> done()
         }
@@ -200,13 +202,18 @@ class MealEditViewModel(
     private fun shownItem(entryId: String): DiaryItem? = storedItems()[entryId]?.withPending(pending.value)
 
     private fun step(entryId: String, up: Boolean) {
-        rangeHint.value = null
+        invalid.update { it - entryId }
         change(entryId) { PortionStepper.step(it, up) }
     }
 
     private fun typed(entryId: String, value: Double) {
         val current = shownItem(entryId)?.quantity ?: return
-        rangeHint.value = entryId.takeIf { PortionStepper.isOutOfRange(current, value) }
+        if (PortionStepper.isOutOfRange(current, value)) {
+            // Kept as typed so the user sees and corrects it; the stored portion stays what it was.
+            invalid.update { it + (entryId to value) }
+            return
+        }
+        invalid.update { it - entryId }
         change(entryId) { PortionStepper.typed(it, value) }
     }
 
@@ -269,6 +276,7 @@ class MealEditViewModel(
         // Added before launching: a second tap on the same trash sees it, instead of failing as "already gone".
         if (!deleting.add(entryId)) return
         val name = shownItem(entryId)?.name
+        invalid.update { it - entryId }
         commitJobs.remove(entryId)?.cancel()
         viewModelScope.launch {
             try {
@@ -289,6 +297,7 @@ class MealEditViewModel(
     private fun moveTo(target: String) {
         val entryId = moving.value ?: return
         moving.value = null
+        invalid.update { it - entryId }
         val targetName =
             state.value.moveTargets
                 .firstOrNull { it.key == target }
@@ -300,24 +309,6 @@ class MealEditViewModel(
                 effectChannel.send(MealEditEffect.ActionFailed)
             } else {
                 offerUndo(MealUndo.Moved(entryId, fromSlot = slotKey, toSlotName = targetName))
-            }
-        }
-    }
-
-    private fun copyToTomorrow() {
-        val target = tomorrow()
-        if (copied.value || date == target) return
-        // Set before launching: a second tap right behind the first sees it, and the action disappears at once.
-        copied.value = true
-        viewModelScope.launch {
-            flush()
-            val result = actions.copy.copyMeal(date, slotKey, target, slotKey)
-            val ids = (result as? DomainResult.Success)?.value?.map { it.id }.orEmpty()
-            if (ids.isEmpty()) {
-                copied.value = false
-                effectChannel.send(MealEditEffect.ActionFailed)
-            } else {
-                offerUndo(MealUndo.Copied(ids, target))
             }
         }
     }
@@ -335,13 +326,13 @@ class MealEditViewModel(
         if (lastUndo?.first == undo) lastUndo = null
         viewModelScope.launch {
             val done = actions.undoMeal(undo)
-            if (done && undo is MealUndo.Copied) copied.value = false
             if (!done) effectChannel.send(MealEditEffect.ActionFailed)
         }
     }
 
     private fun done() {
-        if (closing) return
+        // A typed value outside the range is not saved, so leaving would silently drop it: the screen says so instead.
+        if (closing || invalid.value.isNotEmpty()) return
         closing = true
         viewModelScope.launch {
             flush()

@@ -624,19 +624,44 @@ class ScannerViewModelTest : DbTest() {
         }
 
     @Test
-    fun detailsOpenTheFullCardInTheChosenMeal() =
+    fun detailsOpenInPlaceAndEveryNewCodeStartsClosed() =
         runTest {
             val yogurt = food("Йогурт")
             answer = { BarcodeLookup.Found(yogurt, FoundVia.CATALOG) }
-            val vm = viewModel(slot = MealSlotKeys.DINNER)
+            val vm = viewModel()
             vm.onEvent(ScannerEvent.Scanned(product))
             runCurrent()
-            vm.onEvent(ScannerEvent.Card(ProductCardEvent.SlotSelected(MealSlotKeys.BREAKFAST)))
 
-            vm.effects.test {
-                skipItems(1)
-                vm.onEvent(ScannerEvent.OpenDetails)
-                assertEquals(ScannerEffect.OpenCard(yogurt.id, MealSlotKeys.BREAKFAST), awaitItem())
-            }
+            vm.onEvent(ScannerEvent.Card(ProductCardEvent.ToggleDetails))
+            assertEquals(true, (vm.state.value.sheet as ScannerSheet.Found).card.detailsExpanded)
+            vm.onEvent(ScannerEvent.DismissSheet)
+            vm.onEvent(ScannerEvent.Scanned(product))
+            runCurrent()
+
+            assertEquals(false, (vm.state.value.sheet as ScannerSheet.Found).card.detailsExpanded)
+        }
+
+    @Test
+    fun theScanContextNamesTheExplicitMealAndTheDay() =
+        runTest {
+            val vm = viewModel(slot = MealSlotKeys.DINNER)
+
+            val context = assertNotNull(vm.state.value.context)
+            assertEquals("Ужин", context.slotName)
+            assertEquals(DAY, context.date)
+            assertEquals(DAY, context.today)
+        }
+
+    @Test
+    fun withoutAMealTheScanContextFallsBackToTheMealOfTheTimeOfDay() =
+        runTest {
+            // The fixed test clock stands at noon: the same meal the scan would be logged into.
+            val vm = viewModel()
+
+            assertEquals(
+                "Обед",
+                vm.state.value.context
+                    ?.slotName,
+            )
         }
 }

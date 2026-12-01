@@ -14,12 +14,20 @@ data class MealEditItem(
     /** Allowed range of a typed value, in the unit the row shows (grams or units). */
     val minValue: Double,
     val maxValue: Double,
+    /**
+     * A typed value outside [minValue]..[maxValue]. It is shown as typed, with the allowed range, and is not saved;
+     * [item] keeps the last valid portion.
+     */
+    val invalidValue: Double? = null,
 )
 
 data class SlotChoice(
     val key: String,
     /** Stored name; null for a slot that is not known locally. */
     val name: String?,
+    /** What the meal already holds, so the move sheet can say "486 ккал" or "пока пусто". */
+    val kcal: Int = 0,
+    val isEmpty: Boolean = true,
 )
 
 data class MealEditUiState(
@@ -38,12 +46,12 @@ data class MealEditUiState(
     val moveTargets: List<SlotChoice> = emptyList(),
     /** The item whose "move to" sheet is open. */
     val movingEntryId: String? = null,
-    /** "Copy to tomorrow" is offered only on days other than tomorrow and only until the copy is undone or kept. */
-    val canCopyToTomorrow: Boolean = false,
-    /** The row whose typed value was outside the allowed range and was clamped (the UI says what is allowed). */
-    val rangeHintEntryId: String? = null,
-    /** The day that "copy to tomorrow" copies to (always the day after today). */
-    val tomorrow: LocalDate = date,
+    /** The day of the meal, to name it in the header ("сегодня, 29 ноября"). */
+    val today: LocalDate = date,
+    /** Calories left in the day's plan with what is shown here applied; null when there is no plan. */
+    val remainingKcal: Int? = null,
+    /** Calories of the whole day with what is shown here applied. */
+    val dayKcal: Int = 0,
 )
 
 sealed interface MealUndo {
@@ -53,11 +61,6 @@ sealed interface MealUndo {
         val name: String?,
     ) : MealUndo
 
-    data class Copied(
-        val entryIds: List<String>,
-        val target: LocalDate,
-    ) : MealUndo
-
     /** An item moved to [toSlotName] (null: a slot without a local name); undo puts it back into [fromSlot]. */
     data class Moved(
         val entryId: String,
@@ -65,6 +68,9 @@ sealed interface MealUndo {
         val toSlotName: String?,
     ) : MealUndo
 }
+
+/** True when a typed value is waiting to be corrected; the editor does not close until then. */
+val MealEditUiState.hasInvalidValue: Boolean get() = items.any { it.invalidValue != null }
 
 sealed interface MealEditEffect {
     data class Undoable(
@@ -99,8 +105,6 @@ sealed interface MealEditEvent {
     data class MoveTo(
         val slotKey: String,
     ) : MealEditEvent
-
-    data object CopyToTomorrow : MealEditEvent
 
     data class Undo(
         val undo: MealUndo,

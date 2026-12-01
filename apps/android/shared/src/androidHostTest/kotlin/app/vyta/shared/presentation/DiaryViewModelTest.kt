@@ -11,6 +11,7 @@ import app.vyta.shared.diary.ObserveDiaryDay
 import app.vyta.shared.diary.RemoveDiaryEntry
 import app.vyta.shared.diary.RemoveWater
 import app.vyta.shared.diary.RestoreDiaryEntry
+import app.vyta.shared.diary.SetDayCompleted
 import app.vyta.shared.diary.successOrFail
 import app.vyta.shared.goals.ObservePlanFor
 import app.vyta.shared.presentation.diary.DiaryActions
@@ -113,9 +114,9 @@ class DiaryViewModelTest : DbTest() {
                     DeleteDiaryEntry(env.diary),
                     UndoMealEdit(
                         RestoreDiaryEntry(env.diary, env.ids, env.clock),
-                        DeleteDiaryEntry(env.diary),
                         env.updateEntry,
                     ),
+                    SetDayCompleted(env.diary),
                 ),
             sync =
                 DiarySync(
@@ -255,6 +256,35 @@ class DiaryViewModelTest : DbTest() {
                 assertEquals(1, env.diary.entries(YESTERDAY, MealSlotKeys.DINNER).size, "yesterday is untouched")
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    @Test
+    fun closingAndReopeningADayFlipsItsCompletedFlag() =
+        runTest {
+            add(food().id, 200.0, DAY, MealSlotKeys.DINNER)
+            val vm = viewModel()
+            val latest = active(vm)
+            assertTrue(latest().day?.completed == false)
+
+            vm.onEvent(DiaryEvent.CloseDay)
+            assertTrue(latest().day?.completed == true)
+            assertEquals(1, outboxOf("diary_day").size, "closing is synced like any other change")
+
+            vm.onEvent(DiaryEvent.ReopenDay)
+            assertTrue(latest().day?.completed == false)
+        }
+
+    @Test
+    fun addingToAClosedDayKeepsItClosed() =
+        runTest {
+            val vm = viewModel()
+            val latest = active(vm)
+            vm.onEvent(DiaryEvent.CloseDay)
+
+            add(food().id, 100.0, DAY, MealSlotKeys.SNACK)
+
+            assertTrue(latest().day?.completed == true)
+            assertTrue(latest().day?.hasConfirmedEntries == true)
         }
 
     @Test

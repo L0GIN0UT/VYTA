@@ -22,6 +22,7 @@ import app.vyta.shared.food.RecipeItemPayload
 import app.vyta.shared.food.RecipePayload
 import app.vyta.shared.goals.GoalPlanPayload
 import app.vyta.shared.goals.ProfilePayload
+import app.vyta.shared.weight.WeightEntryPayload
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
@@ -48,6 +49,7 @@ private const val CUSTOM_SLOT = "019ab697-e809-7a90-8a90-5f0000000009"
 private const val PLAN_CUT = "019ab697-e80a-7aa0-8aa0-5f000000000a"
 private const val PLAN_MAINTAIN = "019ab697-e80b-7ab0-8ab0-5f000000000b"
 private const val DAY = "2025-11-24"
+private const val WEIGH_DAY_DELETED = "2025-11-23"
 
 private val snackSnapshot = Nutrients(296.0, 10.4, 5.6, 48.0)
 
@@ -293,6 +295,20 @@ private fun goldenSteps(): List<Step<*>> =
                 1764000130000,
             ),
         ),
+        step(
+            OutboxEntity.WEIGHT_ENTRY,
+            DAY,
+            OutboxOp.UPSERT,
+            WeightEntryPayload.serializer(),
+            WeightEntryPayload(DAY, 82.4, 1764000140000, 1764000140000),
+        ),
+        step(
+            OutboxEntity.WEIGHT_ENTRY,
+            WEIGH_DAY_DELETED,
+            OutboxOp.DELETE,
+            WeightEntryPayload.serializer(),
+            WeightEntryPayload(WEIGH_DAY_DELETED, 82.9, 1764000150000, 1764000160000, 1764000160000),
+        ),
     )
 
 private fun snackEntry(deletedAt: Long?, updatedAt: Long) =
@@ -398,7 +414,7 @@ class ContractFixtureTest {
             assertTrue(created == null || created <= updated)
         }
         val deletes = ops.filter { it.str("op_type") == "delete" }.map { it.str("entity") }.toSet()
-        assertEquals(setOf("diary_entry", "favorite"), deletes)
+        assertEquals(setOf("diary_entry", "favorite", "weight_entry"), deletes)
     }
 
     private fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content

@@ -3,6 +3,7 @@ package app.vyta.shared.presentation.food
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.DomainError
 import app.vyta.shared.common.minuteOfDay
+import app.vyta.shared.common.today
 import app.vyta.shared.diary.DefaultMealSlot
 import app.vyta.shared.diary.MealSlot
 import app.vyta.shared.diary.Portion
@@ -11,6 +12,8 @@ import app.vyta.shared.food.DayBudget
 import app.vyta.shared.food.FoodUnit
 import app.vyta.shared.food.Limits
 import app.vyta.shared.food.PortionPreview
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
 import kotlin.math.floor
 
 /*
@@ -99,6 +102,7 @@ internal fun buildPortionCard(
     context: PortionContext,
     wantedSlot: String?,
     clock: AppClock,
+    date: LocalDate,
     detailsExpanded: Boolean,
     saving: Boolean,
     error: ProductCardError?,
@@ -127,8 +131,13 @@ internal fun buildPortionCard(
         detailsExpanded = detailsExpanded,
         saving = saving,
         error = error,
+        loggingDay = loggingDay(date, clock.today()),
+        gtin = (item as? CardItem.OfFood)?.food?.gtin,
     )
 }
+
+private fun loggingDay(date: LocalDate, today: LocalDate): LoggingDay? =
+    today.daysUntil(date).takeIf { it != 0 }?.let { LoggingDay(date, it) }
 
 /**
  * The meal a portion is logged into: the wanted one, or the one that fits the time of day when none was chosen or

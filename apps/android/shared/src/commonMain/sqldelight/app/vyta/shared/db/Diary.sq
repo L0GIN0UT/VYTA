@@ -69,6 +69,27 @@ WHERE f.deleted_at IS NULL
 ORDER BY r.last_used DESC
 LIMIT ?;
 
+-- The latest confirmed entry of each of the most recently eaten foods. The outer GROUP BY collapses entries of one food
+-- that share the same created_at (a copied day writes several at one instant): any one of them is a valid "last
+-- portion", and SQLite picks a single row per food.
+selectLastPortions:
+SELECT e.* FROM diary_entries e
+JOIN (
+    SELECT food_id, MAX(created_at) AS last_used
+    FROM diary_entries
+    WHERE food_id IS NOT NULL AND deleted_at IS NULL AND status = 'confirmed'
+    GROUP BY food_id
+    ORDER BY last_used DESC
+    LIMIT :limit
+) r ON r.food_id = e.food_id AND r.last_used = e.created_at
+WHERE e.deleted_at IS NULL AND e.status = 'confirmed'
+GROUP BY e.food_id
+ORDER BY e.created_at DESC;
+
+selectDatesWithEntries:
+SELECT DISTINCT date FROM diary_entries
+WHERE date >= :from AND date <= :to AND deleted_at IS NULL AND status = 'confirmed';
+
 upsertDay:
 INSERT OR REPLACE INTO diary_days VALUES ?;
 

@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -87,7 +88,9 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.vytaSpec
 
-private const val STACK_FONT_SCALE = 1.5f
+private const val STACK_FONT_SCALE = 1.3f
+private const val SIDE_BY_SIDE_MIN_WIDTH_DP = 400
+private const val GTIN_WIDTH_WEIGHT = 1.3f
 private const val NAME_MAX_LINES = 3
 private const val QUARTER_TURN = 90f
 private val CaretSize = 20.dp
@@ -148,10 +151,9 @@ fun ManualFoodScreen(
             state.formError?.let { FormErrorBanner(it) }
             DetailsSection(state, onEvent, requesters)
             UnitsSection(state, onEvent, requesters)
-            ShareSwitch(state.shareRequested, { onEvent(ManualFoodEvent.ShareChanged(it)) })
+            if (!state.review) ShareSwitch(state.shareRequested, { onEvent(ManualFoodEvent.ShareChanged(it)) })
         }
         SaveBar(state, onEvent)
-        ShareConsentDialog(state.consentOpen, onEvent)
     }
 }
 
@@ -175,7 +177,7 @@ private fun ManualField(
         label = label,
         modifier = modifier.focusRequester(requester).testTag(FoodTags.field(field)),
         placeholder = placeholder,
-        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it) },
+        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it, value) },
         maxLines = maxLines,
         keyboardOptions =
             KeyboardOptions(
@@ -199,7 +201,10 @@ private fun IdentityFields(
     onEvent: (ManualFoodEvent) -> Unit,
     requesters: Map<ManualFoodField, FocusRequester>,
 ) {
-    val stacked = LocalDensity.current.fontScale >= STACK_FONT_SCALE
+    // Brand and barcode share a line only on a wide screen at a normal font: the 13 digits are never cut.
+    val stacked =
+        LocalConfiguration.current.screenWidthDp < SIDE_BY_SIDE_MIN_WIDTH_DP ||
+            LocalDensity.current.fontScale >= STACK_FONT_SCALE
     ManualField(
         state,
         ManualFoodField.NAME,
@@ -239,8 +244,9 @@ private fun IdentityFields(
         gtin(Modifier)
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
+            // The 13 digits of a barcode need more room than a brand does: they are never cut.
             brand(Modifier.weight(1f))
-            gtin(Modifier.weight(1f))
+            gtin(Modifier.weight(GTIN_WIDTH_WEIGHT))
         }
     }
 }
@@ -266,7 +272,7 @@ private fun NumberRow(
         focusRequester = requester,
         imeAction = ime,
         modifier = Modifier.testTag(FoodTags.field(field)),
-        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it) },
+        errorText = state.errors[field]?.let { resources.fieldErrorText(field, it, value) },
         note = note,
     )
 }

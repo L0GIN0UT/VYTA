@@ -298,6 +298,20 @@ class GoalPlanPayload(SyncPayload):
         return self
 
 
+class WeightEntryPayload(TombstonePayload):
+    """One weigh-in per day; the key is the date, so it is also the entity_id."""
+
+    date: PlausibleDate
+    weight_kg: Annotated[float, Field(ge=MIN_WEIGHT_KG, le=MAX_WEIGHT_KG, allow_inf_nan=False)]
+    created_at: EpochMs
+
+    @model_validator(mode="after")
+    def _check(self) -> "WeightEntryPayload":
+        if self.updated_at < self.created_at:
+            raise invalid("updated_at")
+        return self
+
+
 class MealSlotPayload(SyncPayload):
     key: Annotated[str, Field(min_length=1, max_length=MAX_MEAL_SLOT_KEY), Clean]
     name: SlotName

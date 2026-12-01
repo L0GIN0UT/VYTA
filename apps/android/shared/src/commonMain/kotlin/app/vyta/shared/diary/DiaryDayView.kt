@@ -156,6 +156,10 @@ data class DiaryDayView(
     val proteinLeftG: Int?,
     /** Fibre, sugar and salt of the day; shown only when the user asked for details everywhere. */
     val details: DetailSums = DetailSums.EMPTY,
+    /** The day is before today (the hero then reads "Съедено X из N"). */
+    val isPast: Boolean = false,
+    /** The user marked the day as complete ("День закрыт"); adding to it keeps it closed. */
+    val completed: Boolean = false,
 ) {
     val hasConfirmedEntries: Boolean get() = meals.any { it.items.isNotEmpty() }
     val recognizing: List<MealView> get() = meals.filter { it.draft?.phase == DraftPhase.RECOGNIZING }

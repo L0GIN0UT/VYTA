@@ -38,6 +38,15 @@ internal class InMemoryProfiles : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    // These screens never accept a norm suggestion, so the stale check is not exercised here.
+    override suspend fun saveIfCurrent(
+        profile: UserProfile,
+        plan: SavedPlan,
+        basedOnPlanId: String,
+        basedOnPlanUpdatedAt: Long,
+        basedOnProfileUpdatedAt: Long,
+    ): SavedPlan? = save(profile, plan)
+
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan {
         saves++
         this.profile.value = profile

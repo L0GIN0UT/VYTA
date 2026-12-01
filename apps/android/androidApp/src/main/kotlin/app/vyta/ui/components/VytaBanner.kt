@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,11 +20,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.ui.preview.VytaPreviewSurface
@@ -33,10 +36,18 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private val BannerBorder = 1.dp
-private val ErrorBorder = 1.5.dp
-private val BannerIconSize = 24.dp
-private val BannerPaddingVertical = 10.dp
-private val BannerPaddingHorizontal = 14.dp
+private val ErrorBannerBorder = 1.5.dp
+private val MinTextColumnWidth = 120.dp
+private const val NO_ACTION_ICON_FONT_SCALE = 1.3f
+private val BannerIconSize = 22.dp
+
+/** Centres the icon on the first line of the text: (36 dp text row - 22 dp icon) / 2. */
+private val BannerIconTop = 7.dp
+private val ActionIconSize = 18.dp
+private val BannerRadius = 16.dp
+private val BannerGap = 10.dp
+private val BannerPaddingVertical = 8.dp
+private val BannerPaddingStart = 14.dp
 
 /** Optional text action of a banner ("Повторить"); a 48 dp target. */
 data class VytaBannerAction(
@@ -55,7 +66,7 @@ enum class VytaBannerTone { Calm, Error }
  * style: the data is safe on the phone, nothing is lost. Error keeps the surface and gets a 1.5 dp error border and
  * an error icon, so it never relies on colour alone.
  *
- * The [action] sits under the text, aligned to the end, so a long message never squeezes it.
+ * The [action] sits beside the text when the text keeps at least 120 dp, otherwise under it, aligned to the end.
  */
 @Composable
 fun VytaBanner(
@@ -69,56 +80,91 @@ fun VytaBanner(
 ) {
     val colors = VytaTheme.colors
     val isError = tone == VytaBannerTone.Error
-    val shape = if (title != null || action != null) VytaShapes.Button else VytaShapes.Control
-    Column(
+    val shape = RoundedCornerShape(BannerRadius)
+    // The icon, then the text with the action beside it when it fits, else under it (see FitRow): a long message
+    // never squeezes the action, and at 100 % on a 360 dp phone a short status stays on one line.
+    Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = VytaSpacing.MinTouchTarget)
                 .clip(shape)
-                .background(if (isError) colors.surf else colors.surf2)
+                .background(colors.surf2)
                 .border(
-                    if (isError) ErrorBorder else BannerBorder,
+                    if (isError) ErrorBannerBorder else BannerBorder,
                     if (isError) colors.error else colors.dockLine,
                     shape,
-                ).padding(horizontal = BannerPaddingHorizontal, vertical = BannerPaddingVertical)
-                .semantics {
+                ).padding(
+                    start = BannerPaddingStart,
+                    end = if (action != null) VytaSpacing.Xs else BannerPaddingStart,
+                    // With an action the 48 dp action sets the height; the text pads itself.
+                    top = if (action != null) 0.dp else BannerPaddingVertical,
+                    bottom = if (action != null) 0.dp else BannerPaddingVertical,
+                ).semantics {
                     liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
                 },
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+        horizontalArrangement = Arrangement.spacedBy(BannerGap),
+        // Top-aligned: when the text wraps or the action stacks, the icon stays on the first text line.
+        verticalAlignment = Alignment.Top,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M), verticalAlignment = Alignment.Top) {
-            Icon(
-                painter = painterResource(if (isError) R.drawable.ic_ph_warning_circle else icon),
-                contentDescription = null,
-                tint = if (isError) colors.error else colors.sec,
-                modifier = Modifier.size(BannerIconSize),
-            )
-            Column(modifier = Modifier.weight(1f)) {
+        Icon(
+            painter = painterResource(if (isError) R.drawable.ic_ph_warning_circle else icon),
+            contentDescription = null,
+            tint = if (isError) colors.error else colors.sec,
+            modifier = Modifier.padding(top = BannerIconTop).size(BannerIconSize),
+        )
+        FitRow(
+            modifier = Modifier.weight(1f),
+            mode = FitRowMode.LeadingFill,
+            horizontalGap = VytaSpacing.S,
+            verticalGap = 0.dp,
+            minLeadingWidth = MinTextColumnWidth,
+        ) {
+            Column(modifier = Modifier.padding(vertical = if (action != null) VytaSpacing.S else 0.dp)) {
                 if (title != null) {
                     Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
                 }
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = if (title != null) colors.sec else colors.ink,
                 )
             }
+            if (action != null) BannerAction(action)
         }
-        if (action != null) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.End)
-                        .heightIn(min = VytaSpacing.MinTouchTarget)
-                        .clip(VytaShapes.Control)
-                        .clickable(role = Role.Button, onClick = action.onClick)
-                        .padding(horizontal = VytaSpacing.M),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = action.label, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
-            }
+    }
+}
+
+@Composable
+private fun BannerAction(action: VytaBannerAction) {
+    val colors = VytaTheme.colors
+    // The arrow is a nicety: at a large font it only takes room from the label.
+    val showIcon = LocalDensity.current.fontScale < NO_ACTION_ICON_FONT_SCALE
+    Row(
+        modifier =
+            Modifier
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .clip(VytaShapes.Control)
+                .clickable(role = Role.Button, onClick = action.onClick)
+                .padding(horizontal = VytaSpacing.M),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showIcon) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_arrow_clockwise),
+                contentDescription = null,
+                tint = colors.accentText,
+                modifier = Modifier.size(ActionIconSize),
+            )
         }
+        Text(
+            text = action.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.accentText,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

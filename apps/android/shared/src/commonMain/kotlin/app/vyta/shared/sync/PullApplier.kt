@@ -124,7 +124,8 @@ internal class TypedApplier<P : Any>(
  *   server's row;
  * - a live server row does not revive a local tombstone while our delete is still pending or parked (the user's
  *   intent is not lost yet); once that delete is gone or dead the server is authoritative again;
- * - favorites are the exception: plain last-write-wins in both directions, so neither tombstone is special;
+ * - favorites and weigh-ins (keyed by day, so a later weigh-in must be able to revive a deleted day) are the
+ *   exception: plain last-write-wins in both directions, so neither tombstone is special;
  * - without a pending local op the server is authoritative and the row is applied unconditionally;
  * - with a pending op the server row wins only if `(updated_at, op_id)` is greater than the local one.
  */
@@ -135,7 +136,7 @@ internal fun shouldApply(
     pendingOpId: String?,
     deleteOpOutstanding: Boolean,
 ): Boolean {
-    val plainLww = entity == OutboxEntity.FAVORITE
+    val plainLww = entity == OutboxEntity.FAVORITE || entity == OutboxEntity.WEIGHT_ENTRY
     return when {
         !plainLww && server.deleted -> true
         !plainLww && local?.deletedAt != null && deleteOpOutstanding -> false

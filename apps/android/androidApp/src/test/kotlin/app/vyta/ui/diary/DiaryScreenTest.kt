@@ -96,17 +96,16 @@ class DiaryScreenTest : DiaryUiTestBase() {
     }
 
     @Test
-    fun unsentChangesOfferASendAndGoingOfflineShowsTheCalmStripInstead() {
+    fun waitingChangesShowNoStripAndGoingOfflineShowsTheCalmOne() {
         startDiary { food() }
-        // Saving the food wrote ops that wait for a sync: the unsent strip, not the offline one.
+        // Saving the food wrote ops that wait for a sync: nothing to tell, they go out by themselves.
         settleSyncStrip()
-        compose.onNodeWithText(text(R.string.diary_banner_send)).assertExists()
+        assertEquals(0, tagCount(DiaryTags.BANNER))
 
         (TestApp.get<NetworkMonitor>() as FakeNetworkMonitor).isOnline.value = false
         compose.waitForIdle()
 
         compose.onNodeWithText(text(R.string.sync_banner_offline)).assertIsDisplayed()
-        compose.onAllNodesWithText(text(R.string.diary_banner_send)).assertCountEquals(0)
     }
 
     @Test
@@ -170,14 +169,18 @@ class DiaryScreenTest : DiaryUiTestBase() {
     }
 
     @Test
-    fun theProteinHintOffersToAddFoodAndLeavesTheDiary() {
+    fun theMenuClosesTheDayAndReopensIt() {
         startDiary { log(food(), 100.0) }
-        compose.onNodeWithTag(DiaryTags.INSIGHT).assertExists()
+        assertEquals(0, tagCount(DiaryTags.CLOSED_DAY))
 
-        compose.onNodeWithTag(DiaryTags.INSIGHT_ADD).performClick()
+        compose.onNodeWithTag(DiaryTags.MENU).performClick()
+        compose.onNodeWithTag(DiaryTags.MENU_TOGGLE_DAY).performClick()
         compose.waitForIdle()
+        assertEquals(1, tagCount(DiaryTags.CLOSED_DAY))
 
-        assertEquals(0, tagCount(DiaryTags.SCREEN), "the search opened")
+        compose.onNodeWithTag(DiaryTags.REOPEN_DAY).performClick()
+        compose.waitForIdle()
+        assertEquals(0, tagCount(DiaryTags.CLOSED_DAY))
     }
 
     @Test

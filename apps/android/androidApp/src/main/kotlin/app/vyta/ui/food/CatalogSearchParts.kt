@@ -69,12 +69,14 @@ internal fun LazyListScope.catalogSection(catalog: CatalogSearchState, onEvent: 
         CatalogSearchState.Loading -> {
             item(
                 key = "catalog-heading",
-            ) { CatalogHeading(R.string.search_catalog_heading_loading, Modifier.animateItem()) }
+            ) { CatalogHeading(stringResource(R.string.search_catalog_heading_loading), Modifier.animateItem()) }
             item(key = "catalog-skeleton") { CatalogSkeleton(Modifier.animateItem()) }
         }
 
         CatalogSearchState.Paused -> {
-            item(key = "catalog-heading") { CatalogHeading(R.string.search_catalog_heading, Modifier.animateItem()) }
+            item(key = "catalog-heading") {
+                CatalogHeading(stringResource(R.string.search_catalog_heading_paused), Modifier.animateItem())
+            }
             item(key = "catalog-paused") { PausedHint(Modifier.animateItem()) }
         }
 
@@ -82,7 +84,12 @@ internal fun LazyListScope.catalogSection(catalog: CatalogSearchState, onEvent: 
             if (catalog.items.isNotEmpty()) {
                 item(
                     key = "catalog-heading",
-                ) { CatalogHeading(R.string.search_catalog_heading, Modifier.animateItem()) }
+                ) {
+                    CatalogHeading(
+                        stringResource(R.string.search_catalog_heading, catalog.items.size),
+                        Modifier.animateItem(),
+                    )
+                }
                 itemsIndexed(catalog.items, key = { _, item -> "catalog-" + item.id }) { index, item ->
                     CatalogRow(
                         item,
@@ -98,9 +105,9 @@ internal fun LazyListScope.catalogSection(catalog: CatalogSearchState, onEvent: 
 }
 
 @Composable
-private fun CatalogHeading(text: Int, modifier: Modifier = Modifier) {
+private fun CatalogHeading(text: String, modifier: Modifier = Modifier) {
     Text(
-        stringResource(text),
+        text,
         style = MaterialTheme.typography.titleMedium,
         color = VytaTheme.colors.sec,
         modifier =
@@ -232,7 +239,7 @@ private val SKELETON_META_RADIUS = 6.dp
 @Composable
 internal fun CatalogOnlyLoading() {
     Column(Modifier.padding(horizontal = VytaSpacing.L)) {
-        CatalogHeading(R.string.search_catalog_heading_loading)
+        CatalogHeading(stringResource(R.string.search_catalog_heading_loading))
         CatalogSkeleton()
     }
 }

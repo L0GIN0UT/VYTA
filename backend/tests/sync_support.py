@@ -206,6 +206,20 @@ def goal_plan_op(payload: JSON | None = None, **kw: Any) -> JSON:
     return op("goal_plan", plan["valid_from"], plan, **kw)
 
 
+WEIGH_DAY = "2026-03-10"
+
+
+def weight_entry(date: str = WEIGH_DAY, **kw: Any) -> JSON:
+    base: JSON = {"date": date, "weight_kg": 82.4, "created_at": T0, "updated_at": T0}
+    base.update(kw)
+    return base
+
+
+def weight_op(payload: JSON | None = None, **kw: Any) -> JSON:
+    w = payload or weight_entry()
+    return op("weight_entry", w["date"], w, **kw)
+
+
 async def push(api: httpx.AsyncClient, headers: dict[str, str], ops: list[JSON]) -> httpx.Response:
     return await api.post("/v1/sync/push", json={"ops": ops}, headers=headers)
 

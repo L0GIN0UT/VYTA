@@ -157,6 +157,7 @@ private fun CatalogFoodDto.toCachedRow(now: Long, etag: String?): Foods {
         origin = FoodOrigin.CATALOG.dbValue,
         cached_at = now,
         catalog_etag = etag,
+        median_count = medianCount?.toLong(),
         gtin14 = code,
     )
 }

@@ -36,13 +36,16 @@ private val mealSlots =
         SlotOption(MealSlotKeys.SNACK, "Перекус"),
     )
 
+@Suppress("LongParameterList") // preview fixture: every knob is a defaulted state field
 private fun card(
     source: CardSource? = null,
     sharing: SharingState? = null,
     dialog: SharingDialog? = null,
-    brand: String = "Мистраль",
+    brand: String? = "Мистраль",
+    name: String = "Гречка ядрица, сухая",
+    medianCount: Int? = null,
 ) = ProductCardUiState.Ready(
-    name = "Гречка ядрица, сухая",
+    name = name,
     brand = brand,
     per100 = grechka,
     isFavorite = false,
@@ -61,6 +64,7 @@ private fun card(
     saving = false,
     error = null,
     source = source,
+    medianCount = medianCount,
     sharing = sharing,
     sharingDialog = dialog,
 )
@@ -73,6 +77,21 @@ private fun CardPreviewOf(state: ProductCardUiState) {
 @VytaPreviews
 @Composable
 private fun ProductSourceVytaPreview() = CardPreviewOf(card(source = CardSource.VYTA_CATALOG))
+
+@VytaPreviews
+@Composable
+private fun ProductSourceReferencePreview() = CardPreviewOf(card(source = CardSource.REFERENCE, brand = null))
+
+@VytaPreviews
+@Composable
+private fun ProductSourceOffMedianPreview() =
+    CardPreviewOf(card(source = CardSource.OFF_MEDIAN, name = "Ряженка 4 %", brand = null, medianCount = 37))
+
+/** Worst case: a five-digit-looking count (1 284) at 200% font scale wraps the chip over two lines. */
+@VytaPreviews
+@Composable
+private fun ProductSourceOffMedianLargeCountPreview() =
+    CardPreviewOf(card(source = CardSource.OFF_MEDIAN, name = "Творог 5 %", brand = null, medianCount = 1284))
 
 @VytaPreviews
 @Composable
@@ -108,13 +127,6 @@ private fun OwnRejectedPreview() =
 @VytaPreviews
 @Composable
 private fun OwnHiddenPreview() = CardPreviewOf(card(CardSource.OWN, SharingState(FoodStatus.HIDDEN, null)))
-
-@VytaPreviews
-@Composable
-private fun OwnConsentDialogPreview() =
-    CardPreviewOf(
-        card(CardSource.OWN, SharingState(FoodStatus.PRIVATE, ShareAction.OFFER), dialog = SharingDialog.CONSENT_OFFER),
-    )
 
 @VytaPreviews
 @Composable
@@ -159,7 +171,7 @@ private fun search(
     content: SearchContent,
     catalog: CatalogSearchState,
     query: String = "греч",
-) = SearchUiState(query, SearchTab.ALL, MealSlotKeys.DINNER, content, catalog)
+) = SearchUiState(query, SearchTab.ALL, MealSlotKeys.DINNER, content, catalog, PREVIEW_DAY, PREVIEW_DAY)
 
 @Composable
 private fun SearchPreviewOf(state: SearchUiState) {
@@ -250,7 +262,7 @@ private val filledForm =
         carbs = "66,0",
     )
 
-private fun manualShare(on: Boolean, consent: Boolean = false) =
+private fun manualShare(on: Boolean) =
     ManualFoodUiState(
         form = filledForm,
         errors = emptyMap(),
@@ -261,7 +273,6 @@ private fun manualShare(on: Boolean, consent: Boolean = false) =
         mismatch = null,
         saving = false,
         shareRequested = on,
-        consentOpen = consent,
     )
 
 @VytaPreviews
@@ -274,10 +285,4 @@ private fun ManualShareOffPreview() {
 @Composable
 private fun ManualShareOnPreview() {
     VytaTheme { ManualFoodScreen(manualShare(on = true), onEvent = {}, onBack = {}) }
-}
-
-@VytaPreviews
-@Composable
-private fun ManualShareConsentPreview() {
-    VytaTheme { ManualFoodScreen(manualShare(on = true, consent = true), onEvent = {}, onBack = {}) }
 }

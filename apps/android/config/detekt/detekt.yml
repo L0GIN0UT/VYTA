@@ -24,6 +24,9 @@ style:
       - VytaPhonePreviews
       - VytaTallPreviews
       - ScannerPreviews
+      - PhonePreviews
+      - PhoneThemePreviews
+      - MealEditSizes
     ignoreNamedArgument: true
   MaxLineLength:
     active: true
@@ -36,6 +39,9 @@ style:
       - VytaPhonePreviews
       - VytaTallPreviews
       - ScannerPreviews
+      - PhonePreviews
+      - PhoneThemePreviews
+      - MealEditSizes
 complexity:
   TooManyFunctions:
     excludes:

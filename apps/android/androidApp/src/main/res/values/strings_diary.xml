@@ -5,8 +5,8 @@
   <string name="diary_title_yesterday">Вчера</string>
   <string name="diary_title_tomorrow">Завтра</string>
   <string name="diary_date_with_weekday">%1$s, %2$s</string>
-  <string name="diary_date_day_month">%1$d %2$s</string>
-  <string name="diary_date_day_month_year">%1$d %2$s %3$d</string>
+  <string name="diary_date_day_month">%1$d&#160;%2$s</string>
+  <string name="diary_date_day_month_year">%1$d&#160;%2$s %3$d</string>
   <string-array name="diary_weekdays">
     <item>понедельник</item>
     <item>вторник</item>
@@ -31,16 +31,13 @@
     <item>декабря</item>
   </string-array>
   <string name="diary_prev_day">Предыдущий день</string>
-  <string name="diary_next_day_unavailable">Дальше завтрашнего дня нельзя</string>
+  <string name="diary_next_day_unavailable">Следующий день недоступен</string>
   <string name="diary_today_description">Вернуться к сегодняшнему дню</string>
   <string name="diary_next_day">Следующий день</string>
   <string name="diary_open_calendar">Открыть календарь</string>
   <string name="diary_calendar_pick">Выбрать</string>
 
   <!-- Sync strip. The number follows a non-breaking space so it never wraps alone. -->
-  <string name="diary_banner_unsent">Не отправлено:&#160;%1$d</string>
-  <string name="diary_banner_failed">Не удалось отправить:&#160;%1$d</string>
-  <string name="diary_banner_send">Отправить</string>
 
   <!-- Separators live in resources so a translation may change them. -->
   <string name="diary_join_and">" и "</string>
@@ -50,16 +47,15 @@
   <string name="diary_detail_fiber">Клетчатка %1$s</string>
   <string name="diary_detail_sugar">Сахар %1$s</string>
   <string name="diary_detail_salt">Соль %1$s</string>
-  <string name="diary_detail_grams">%1$s г</string>
-  <string name="diary_detail_at_least">≥ %1$s г</string>
+  <string name="diary_detail_grams">%1$s&#160;г</string>
+  <string name="diary_detail_at_least">≥ %1$s&#160;г</string>
   <string name="diary_detail_unknown">—</string>
 
   <!-- Hero and macros -->
-  <string name="diary_hero_day_started">день только начался</string>
   <string name="diary_macro_protein">Белки</string>
   <string name="diary_macro_fat">Жиры</string>
   <string name="diary_macro_carbs">Углеводы</string>
-  <string name="diary_macro_of">из %1$s г</string>
+  <string name="diary_macro_of">из&#160;%1$s&#160;г</string>
   <string name="diary_pending_footer">%1$s считается…</string>
   <string name="diary_pending_footer_many">%1$s считаются…</string>
   <string name="diary_pending_spoken">%1$s ещё считается</string>
@@ -67,59 +63,45 @@
 
   <!-- Compact header shown when the summary has scrolled away -->
   <string name="diary_compact_remaining">Осталось</string>
-  <string name="diary_compact_over">Сверх плана</string>
   <string name="diary_compact_eaten">Съедено</string>
-  <string name="diary_compact_sub">из %1$s · %2$s</string>
+  <string name="diary_compact_sub">из&#160;%1$s ·&#160;%2$s</string>
   <string name="diary_compact_description">%1$s %2$s, вернуться к сводке</string>
 
   <!-- Meals -->
   <string name="diary_meal_generic">Приём пищи</string>
-  <string name="diary_meal_usual">обычно в %1$s</string>
   <string name="diary_meal_yesterday">вчера: %1$s</string>
   <string name="diary_meal_more">ещё %1$d</string>
   <string name="diary_meal_add">Добавить</string>
   <string name="diary_meal_add_description">Добавить: %1$s</string>
-  <string name="diary_meal_repeat">Повторить</string>
-  <string name="diary_meal_repeat_description">Повторить вчерашнее: %1$s</string>
   <string name="diary_meal_edit">Изменить</string>
   <string name="diary_meal_description">%1$s, %2$s</string>
   <string name="diary_meal_kcal">ккал</string>
   <string name="diary_item_unknown">Продукт</string>
   <string name="diary_item_grams">%1$s %2$s г</string>
-  <string name="diary_item_units">%1$s %2$s %3$s</string>
+  <string name="diary_item_units">%1$s %2$s</string>
 
   <!-- Photo drafts (static until the photo feature lands) -->
   <string name="diary_draft_processing">Распознаём фото…</string>
   <string name="diary_draft_hint">обычно до минуты</string>
   <string name="diary_draft_cancel">Отменить</string>
   <string name="diary_draft_cancel_description">Отменить распознавание: %1$s</string>
-  <string name="diary_draft_summary">черновик по фото ≈ %1$s ккал</string>
+  <string name="diary_draft_summary">черновик по фото ≈&#160;%1$s&#160;ккал</string>
   <string name="diary_draft_summary_spoken">черновик по фото, около %1$s</string>
   <string name="diary_draft_summary_unknown">черновик по фото</string>
   <string name="diary_draft_review">Проверить</string>
-  <string name="diary_draft_item">%1$s ~%2$s г</string>
+  <string name="diary_draft_item">%1$s ~%2$s&#160;г</string>
 
   <!-- Cards under the meals -->
   <string name="diary_water_title">Вода</string>
-  <string name="diary_water_progress">%1$s л из %2$s</string>
-  <string name="diary_water_add">+250 мл</string>
-  <string name="diary_water_add_description">Добавить 250 мл воды</string>
-  <string name="diary_water_description">Вода: %1$s из %2$s</string>
-  <string name="diary_weight_title">Вес</string>
-  <string name="diary_weight_hint">тренд появится после первых записей</string>
+  <string name="diary_water_add">+250&#160;мл</string>
+  <string name="diary_water_add_description">Добавить 250&#160;мл воды</string>
+  <string name="diary_water_description">Вода: %1$s&#160;из&#160;%2$s</string>
   <string name="diary_weight_action">Записать</string>
   <string name="diary_weight_description">Записать вес</string>
-  <string name="diary_insight_protein">До цели по белку ≈ %1$d г</string>
-  <string name="diary_week_title">Неделя важнее одного дня</string>
-  <string name="diary_week_title_neutral">Среднее за неделю</string>
-  <string name="diary_week_within">Вы в плане: %1$s из %2$s ккал в день, в среднем за %3$d из 7 дней</string>
-  <string name="diary_week_over">%1$s из %2$s ккал в день, в среднем за %3$d из 7 дней</string>
-  <string name="diary_week_within_full">Вы в плане: %1$s из %2$s ккал в день, в среднем за неделю</string>
-  <string name="diary_week_over_full">%1$s из %2$s ккал в день, в среднем за неделю</string>
 
   <!-- Snackbars of the diary -->
-  <string name="diary_snack_water">Добавлено 250 мл воды</string>
-  <string name="diary_snack_repeated">Добавлено со вчера&#160;· %1$s ккал</string>
+  <string name="diary_snack_water">Добавлено 250&#160;мл воды</string>
+  <string name="diary_snack_repeated">Добавлено со вчера&#160;·&#160;%1$s&#160;ккал</string>
   <string name="diary_snack_nothing_to_repeat">Вчера здесь ничего не записано</string>
   <string name="diary_snack_failed_water">Не удалось добавить воду</string>
   <string name="diary_snack_failed_repeat">Не удалось повторить приём</string>
@@ -135,18 +117,18 @@
 
   <!-- Meal editor -->
   <string name="meal_edit_title">%1$s, %2$s</string>
-  <string name="meal_edit_summary">%1$s ккал · Б %2$s, Ж %3$s, У %4$s г</string>
-  <string name="meal_edit_kcal">%1$s ккал</string>
+  <string name="meal_edit_summary">%1$s&#160;ккал ·&#160;Б&#160;%2$s ·&#160;Ж&#160;%3$s ·&#160;У&#160;%4$s&#160;г</string>
+  <string name="meal_edit_kcal">%1$s&#160;ккал</string>
   <string name="meal_edit_empty">В этом приёме ничего нет</string>
   <string name="meal_edit_label_grams">%1$s, граммов</string>
   <string name="meal_edit_label_units">%1$s, %2$s</string>
   <string name="meal_edit_less_grams">%1$s: меньше на 10 граммов</string>
   <string name="meal_edit_more_grams">%1$s: больше на 10 граммов</string>
-  <string name="meal_edit_less_unit">%1$s: меньше на одну единицу</string>
-  <string name="meal_edit_more_unit">%1$s: больше на одну единицу</string>
+  <string name="meal_edit_less_unit">%1$s: меньше на полштуки</string>
+  <string name="meal_edit_more_unit">%1$s: больше на полштуки</string>
   <string name="meal_edit_unit_grams">г</string>
-  <string name="meal_edit_approx">≈ %1$s г</string>
-  <string name="meal_edit_range_grams">Можно от %1$s до %2$s г</string>
+  <string name="meal_edit_approx">≈&#160;%1$s&#160;г</string>
+  <string name="meal_edit_range_grams">Можно от %1$s до %2$s&#160;г</string>
   <string name="meal_edit_range_units">Можно от %1$s до %2$s</string>
   <string name="meal_edit_snack_moved">Перенесено в %1$s</string>
   <string name="meal_edit_snack_moved_generic">Перенесено</string>
@@ -154,12 +136,104 @@
   <string name="meal_edit_delete">Удалить: %1$s</string>
   <string name="meal_edit_move">Перенести: %1$s</string>
   <string name="meal_edit_add_to">Добавить в %1$s</string>
-  <string name="meal_edit_copy_tomorrow">Копировать на завтра</string>
-  <string name="meal_edit_total">Итого</string>
   <string name="meal_edit_done">Готово</string>
   <string name="meal_edit_move_title">Перенести в…</string>
-  <string name="meal_edit_move_message">Куда перенести «%1$s»?</string>
+  <string name="meal_edit_move_message">%1$s, %2$s&#160;ккал</string>
+  <string name="meal_edit_date_today">сегодня, %1$s</string>
+  <string name="meal_edit_date_yesterday">вчера, %1$s</string>
+  <string name="meal_edit_date_tomorrow">завтра, %1$s</string>
+  <string name="meal_edit_remaining">на сегодня останется %1$s&#160;ккал</string>
+  <string name="meal_edit_over">на сегодня сверх нормы на %1$s&#160;ккал</string>
+  <string name="meal_edit_day_eaten">за день съедено %1$s&#160;ккал</string>
+  <string name="meal_edit_fix_grams">Сохраним, когда исправите граммы</string>
+  <string name="meal_edit_fix_units">Сохраним, когда исправите количество</string>
+  <string name="meal_edit_kcal_unknown">—&#160;ккал</string>
+  <string name="meal_edit_more">Ещё: %1$s</string>
+  <string name="meal_edit_menu_move">Перенести в…</string>
+  <string name="meal_edit_menu_delete">Удалить</string>
+  <string name="meal_edit_copy_to">Копировать в…</string>
+  <string name="meal_edit_target_empty">пока пусто</string>
+  <string name="meal_edit_target_kcal">%1$s&#160;ккал</string>
+  <string name="meal_edit_cancel">Отмена</string>
+  <string name="meal_edit_menu_description">Действия</string>
   <string name="meal_edit_snack_deleted">Удалено: %1$s</string>
-  <string name="meal_edit_snack_copied">Скопировано на завтра, %1$s</string>
-  <string name="meal_edit_snack_failed">Не получилось. Попробуйте ещё раз</string>
+  <string name="meal_edit_snack_failed">Не получилось. Попробуйте ещё раз.</string>
+  <string name="diary_quantity_grams">%1$s&#160;г</string>
+  <string name="diary_quantity_units">%1$s&#160;%2$s</string>
+  <!-- Day completion, menu, past days (flow v8) -->
+  <plurals name="diary_banner_failed">
+    <item quantity="one">Не&#160;отправлено:&#160;%1$d</item>
+    <item quantity="few">Не&#160;отправлено:&#160;%1$d</item>
+    <item quantity="many">Не&#160;отправлено:&#160;%1$d</item>
+    <item quantity="other">Не&#160;отправлено:&#160;%1$d</item>
+  </plurals>
+  <string name="diary_meal_repeat">Как вчера</string>
+  <string name="diary_meal_repeat_description">Как вчера: %1$s</string>
+  <string name="diary_water_progress">%1$s&#160;из&#160;%2$s&#160;л</string>
+  <string name="diary_weight_title">Вес сегодня</string>
+  <string name="diary_compact_over">Сверх нормы</string>
+  <string name="diary_compact_sub_over">норма %1$s ·&#160;%2$s</string>
+  <string name="diary_week_title">За неделю в среднем</string>
+  <string name="diary_week_body">%1$s&#160;ккал в день при норме %2$s</string>
+  <string name="diary_macro_protein_hint">до нормы белка&#160;%1$d&#160;г</string>
+  <string name="diary_close_day">Закрыть день</string>
+  <string name="diary_close_day_hint">учтём его при уточнении нормы</string>
+  <string name="diary_closed_text">День закрыт ·&#160;%1$s&#160;ккал</string>
+  <string name="diary_reopen_day">Открыть снова</string>
+  <string name="diary_menu_open">Ещё</string>
+  <string name="diary_menu_label">Действия дня</string>
+  <string name="diary_menu_copy_day">Копировать день…</string>
+  <string name="diary_snack_day_copied">Скопировано на %1$s</string>
+  <string name="diary_snack_failed_copy_day">Не удалось скопировать день</string>
+  <!-- Copy a day or a meal to another date (flow v8) -->
+  <string-array name="diary_months_nominative">
+    <item>Январь</item>
+    <item>Февраль</item>
+    <item>Март</item>
+    <item>Апрель</item>
+    <item>Май</item>
+    <item>Июнь</item>
+    <item>Июль</item>
+    <item>Август</item>
+    <item>Сентябрь</item>
+    <item>Октябрь</item>
+    <item>Ноябрь</item>
+    <item>Декабрь</item>
+  </string-array>
+  <string-array name="copy_weekdays_short">
+    <item>Пн</item>
+    <item>Вт</item>
+    <item>Ср</item>
+    <item>Чт</item>
+    <item>Пт</item>
+    <item>Сб</item>
+    <item>Вс</item>
+  </string-array>
+  <string name="copy_title_day">Копировать день в…</string>
+  <string name="copy_title_meal">Копировать %1$s в…</string>
+  <string name="copy_summary">%1$s&#160;ккал ·&#160;%2$s</string>
+  <plurals name="copy_meals_count">
+    <item quantity="one">%1$d приём</item>
+    <item quantity="few">%1$d приёма</item>
+    <item quantity="many">%1$d приёмов</item>
+    <item quantity="other">%1$d приёма</item>
+  </plurals>
+  <plurals name="copy_products_count">
+    <item quantity="one">%1$d продукт</item>
+    <item quantity="few">%1$d продукта</item>
+    <item quantity="many">%1$d продуктов</item>
+    <item quantity="other">%1$d продукта</item>
+  </plurals>
+  <string name="copy_month_description">%1$s %2$d</string>
+  <string name="copy_month_title">%1$s&#160;%2$d</string>
+  <string name="copy_prev_month">Предыдущий месяц</string>
+  <string name="copy_next_month">Следующий месяц</string>
+  <string name="copy_day_description">%1$d&#160;%2$s</string>
+  <string name="copy_day_today">, сегодня</string>
+  <string name="copy_day_has_entries">, есть записи</string>
+  <string name="copy_into_meal">В приём пищи</string>
+  <string name="copy_note_empty">На %1$d&#160;%2$s записей нет. Скопируем как есть&#160;— потом можно поправить.</string>
+  <string name="copy_note_existing">На %1$d&#160;%2$s уже %3$s&#160;ккал. После копирования будет %4$s.</string>
+  <string name="copy_cta_day">Скопировать день на %1$s&#160;— %2$s&#160;ккал</string>
+  <string name="copy_cta_meal">Скопировать на %1$s&#160;— %2$s&#160;ккал</string>
 </resources>

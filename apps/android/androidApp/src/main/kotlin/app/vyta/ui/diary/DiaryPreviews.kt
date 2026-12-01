@@ -20,8 +20,8 @@ import app.vyta.shared.food.Nutrients
 import app.vyta.shared.format.DayProgress
 import app.vyta.shared.presentation.diary.DiarySyncBanner
 import app.vyta.shared.presentation.diary.DiaryUiState
+import app.vyta.ui.preview.PhoneThemePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
-import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
@@ -146,7 +146,7 @@ private fun over() =
         MacroSums(2380.0, 128.0, 94.0, 268.0),
         isToday = false,
         week = WeekAverage(2090, 5),
-    )
+    ).copy(isPast = true)
 
 /** Long names, five-digit kcal and a three-line plan: what a real day can do to the layout. */
 private fun worstCase() =
@@ -187,52 +187,89 @@ private fun Preview(
     day: DiaryDayView?,
     banner: DiarySyncBanner = DiarySyncBanner.None,
     showDetails: Boolean = false,
+    minuteOfDay: Int = MIDDAY_MINUTE,
 ) {
     val state = remember(day, banner, showDetails) { DiaryUiState(day?.date ?: Today, Today, day, banner, showDetails) }
     VytaTheme {
-        DiaryContent(state, remember { SnackbarHostState() }, onEvent = {}, navigation = DiaryNavigation.None)
+        DiaryContent(
+            state,
+            remember { SnackbarHostState() },
+            onEvent = {},
+            navigation = DiaryNavigation.None,
+            minuteOfDay = minuteOfDay,
+        )
     }
 }
 
-@VytaPreviews
+private const val MIDDAY_MINUTE = 12 * 60
+private const val EVENING_MINUTE = 19 * 60
+
+@PhoneThemePreviews
 @Composable
 private fun DiaryMorningPreview() = Preview(morning())
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryMidDayPreview() = Preview(midDay())
 
-@VytaPreviews
+/** Evening, everything eaten: the quiet "close the day" row and the protein hint show up. */
+@PhoneThemePreviews
+@Composable
+private fun DiaryEveningClosePreview() = Preview(midDay(null), minuteOfDay = EVENING_MINUTE)
+
+/** The user closed the day: the row says so and offers to reopen. */
+@PhoneThemePreviews
+@Composable
+private fun DiaryClosedDayPreview() = Preview(midDay(null).copy(completed = true), minuteOfDay = EVENING_MINUTE)
+
+/** Offline without a draft: one calm status line. */
+@PhoneThemePreviews
+@Composable
+private fun DiaryOfflinePreview() = Preview(midDay(null), DiarySyncBanner.Offline)
+
+@PhoneThemePreviews
 @Composable
 private fun DiaryProcessingOfflinePreview() =
     Preview(midDay(DraftView(DraftPhase.RECOGNIZING, 0, emptyList())), DiarySyncBanner.Offline)
 
-@VytaPreviews
+/** A closed past day under the norm: "Съедено X из N, на Y меньше нормы". */
+@PhoneThemePreviews
+@Composable
+private fun DiaryPastDayPreview() =
+    Preview(
+        day(
+            listOf(Breakfast, meal("lunch", "Обед", 780, listOf(item("l1", "Паста с курицей", 300.0, 486.0)))),
+            MacroSums(1700.0, 90.0, 60.0, 200.0),
+            isToday = false,
+        ).copy(isPast = true, completed = true),
+    )
+
+@PhoneThemePreviews
 @Composable
 private fun DiaryOverPastDayPreview() = Preview(over())
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryUnsentPreview() = Preview(midDay(null), DiarySyncBanner.Unsent(3))
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryFailedPreview() = Preview(midDay(null), DiarySyncBanner.Failed(3))
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryWorstCasePreview() = Preview(worstCase(), DiarySyncBanner.Unsent(12))
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryLoadingPreview() = Preview(null)
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryDetailsPreview() = Preview(midDay(null), showDetails = true)
 
 /** The slim summary shown over the list once the hero has scrolled away: within plan, over plan, no plan. */
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryScrolledPreview() {
     VytaPreviewSurface {
@@ -245,7 +282,7 @@ private fun DiaryScrolledPreview() {
 }
 
 /** On tomorrow the "next day" arrow is dimmed, and "Сегодня" brings the user back. */
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun DiaryTomorrowPreview() {
     val tomorrow = LocalDate(2026, 11, 30)

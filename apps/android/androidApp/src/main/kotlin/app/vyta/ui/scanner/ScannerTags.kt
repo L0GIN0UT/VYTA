@@ -14,7 +14,6 @@ object ScannerTags {
     const val SHEET_PRIMARY = "scanner_sheet_primary"
     const val SHEET_SECONDARY = "scanner_sheet_secondary"
     const val SHEET_FOUND = "scanner_sheet_found"
-    const val SHEET_DETAILS = "scanner_sheet_details"
     const val SHEET_NOT_FOUND = "scanner_sheet_not_found"
     const val SHEET_LOOKING = "scanner_sheet_looking"
     const val SHEET_REVIEW = "scanner_sheet_review"

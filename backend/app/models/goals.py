@@ -140,3 +140,27 @@ class GoalPlan(SyncedColumns, Base):
     below_floor_confirmed: Mapped[bool] = mapped_column(Boolean)
     target_weight_kg: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[int] = mapped_column(BigInteger)
+
+
+class WeightEntry(SyncedColumns, Base):
+    """One weigh-in per local calendar day (wire entity `weight_entry`, entity_id = the date).
+
+    A second weigh-in on the same day replaces the first (the client keeps one per day), and a
+    later weigh-in on a deleted day revives the row, so the entity is `revivable` in the registry.
+    """
+
+    __tablename__ = "weight_entries"
+    __table_args__ = synced_table_args(
+        CheckConstraint(f"weight_kg BETWEEN {MIN_WEIGHT_KG} AND {MAX_WEIGHT_KG}", name="weight_kg"),
+        CheckConstraint(f"date >= DATE '{MIN_PLAUSIBLE_DATE}'", name="date"),
+        CheckConstraint(
+            "created_at >= 0 AND updated_at >= created_at", name="updated_after_created"
+        ),
+        CheckConstraint("deleted_at IS NULL OR deleted_at = updated_at", name="deleted_eq_updated"),
+    )
+
+    user_id: Mapped[uuid.UUID] = user_fk()
+    date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
+    weight_kg: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[int] = mapped_column(BigInteger)
+    deleted_at: Mapped[int | None] = mapped_column(BigInteger)

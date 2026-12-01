@@ -36,6 +36,8 @@ data class CatalogFoodDto(
     val updatedAt: Long,
     val units: List<CatalogUnitDto> = emptyList(),
     val attribution: AttributionDto? = null,
+    /** Reference foods computed as the median of Open Food Facts products: how many (ADR-0014 D7). */
+    val medianCount: Int? = null,
 )
 
 /** Per-100 values of a draft: any of them may be unknown. */

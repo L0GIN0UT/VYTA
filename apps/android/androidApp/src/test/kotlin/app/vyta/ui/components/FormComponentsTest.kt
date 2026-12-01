@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -135,20 +137,46 @@ class FormComponentsTest {
             VytaTheme {
                 VytaDock(
                     onScan = { taps += "scan" },
-                    onPhoto = { taps += "photo" },
                     onSearch = { taps += "search" },
                     scanLabel = "Сканировать",
-                    photoLabel = "Фото",
                     searchLabel = "Поиск",
                 )
             }
         }
 
-        listOf("Сканировать", "Фото", "Поиск").forEach {
+        listOf("Сканировать", "Поиск").forEach {
             compose.onNodeWithText(it).assertHeightIsAtLeast(52.dp).performClick()
         }
 
-        assertEquals(listOf("scan", "photo", "search"), taps)
+        assertEquals(listOf("scan", "search"), taps)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h800dp")
+    fun statusStripsAreOneCompactLineAtNormalFontSize() {
+        compose.setContent {
+            VytaTheme {
+                androidx.compose.foundation.layout.Column {
+                    VytaBanner(
+                        text = "Нет сети",
+                        modifier =
+                            androidx.compose.ui.Modifier
+                                .testTag("offline"),
+                    )
+                    VytaBanner(
+                        text = "Не отправлено: 3",
+                        action = VytaBannerAction("Повторить") {},
+                        tone = VytaBannerTone.Error,
+                        modifier =
+                            androidx.compose.ui.Modifier
+                                .testTag("failed"),
+                    )
+                }
+            }
+        }
+
+        assertTrue(compose.onNodeWithTag("offline").getBoundsInRoot().let { it.bottom - it.top } <= 52.dp)
+        assertTrue(compose.onNodeWithTag("failed").getBoundsInRoot().let { it.bottom - it.top } <= 56.dp)
     }
 
     @Test
@@ -240,46 +268,63 @@ class FormComponentsTest {
 
     @Test
     @Config(qualifiers = "w411dp-h800dp")
-    fun theDockShowsIconsOnlyWithASpokenNameWhenTheFontIsLarge() {
+    fun theFabOpensAMenuWithScanAndSearch() {
+        val taps = mutableListOf<String>()
         compose.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                VytaTheme {
-                    VytaDock(
-                        onScan = {},
-                        onPhoto = {},
-                        onSearch = {},
-                        photoLabel = "Фото",
-                        searchLabel = "Поиск",
-                        photoDescription = "Фото еды",
-                        searchDescription = "Поиск продукта",
-                    )
-                }
+            var open by mutableStateOf(false)
+            VytaTheme {
+                VytaAddFab(
+                    expanded = open,
+                    onToggle = { open = !open },
+                    onScan = { taps += "scan" },
+                    onSearch = { taps += "search" },
+                )
             }
         }
 
-        compose.onNodeWithContentDescription("Фото еды").assertHeightIsAtLeast(52.dp)
-        compose.onNodeWithContentDescription("Поиск продукта").assertHeightIsAtLeast(52.dp)
-        compose.onAllNodesWithText("Фото").assertCountEquals(0)
+        compose.onAllNodesWithText("Сканировать").assertCountEquals(0)
+        compose
+            .onNodeWithContentDescription(
+                "Добавить: сканировать или найти",
+            ).assertHeightIsAtLeast(48.dp)
+            .performClick()
+        compose.onNodeWithText("Сканировать").performClick()
+        compose.onNodeWithText("Поиск").performClick()
+
+        assertEquals(listOf("scan", "search"), taps)
     }
 
-    @Test
-    fun withoutRepeatANarrowCardPutsTheAddActionBelowTheTitle() {
+    private fun emptyCard(actionLabel: String) {
         compose.setContent {
             VytaTheme {
                 VytaEmptyMealCard(
                     title = "Перекус",
                     hint = null,
-                    actionLabel = "Добавить",
+                    actionLabel = actionLabel,
                     actionDescription = "Добавить перекус",
                     onAdd = {},
                 )
             }
         }
+    }
+
+    @Test
+    fun anEmptyCardPutsTheAddActionBesideAShortTitle() {
+        emptyCard("Добавить")
 
         val title = compose.onNodeWithText("Перекус").getBoundsInRoot()
         val action = compose.onNodeWithText("Добавить").getBoundsInRoot()
-        assertTrue(action.top >= title.bottom, "the action must sit below the title on a narrow screen")
+        assertTrue(action.left >= title.right, "the action must sit beside the title when both fit")
+        assertTrue(action.top < title.bottom, "beside means on the same line")
+    }
+
+    @Test
+    fun anEmptyCardPutsTheAddActionBelowTheTitleWhenTheTitleWouldBeSqueezed() {
+        emptyCard("Добавить в этот приём пищи сейчас")
+
+        val title = compose.onNodeWithText("Перекус").getBoundsInRoot()
+        val action = compose.onNodeWithText("Добавить в этот приём пищи сейчас").getBoundsInRoot()
+        assertTrue(action.top >= title.bottom, "the action must sit below the title when beside it would squeeze it")
     }
 
     @Test

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
@@ -34,7 +36,6 @@ import app.vyta.ui.theme.vytaSpec
 private val MacroBarHeight = 4.dp
 private val ColumnGap = 14.dp
 private val LabelBarGap = 6.dp
-private const val STACK_FONT_SCALE = 1.5f
 
 /**
  * One macronutrient column.
@@ -43,6 +44,7 @@ private const val STACK_FONT_SCALE = 1.5f
  * @param ofText the plan part, formatted with unit ("из 2 550 г").
  * @param fraction consumed / plan, 0..1 (values outside are clamped).
  * @param description full spoken summary, see [macroDescription].
+ * @param hint an optional quiet line under the bar ("до нормы белка 13 г"); part of the same spoken node.
  */
 @Immutable
 data class VytaMacro(
@@ -51,37 +53,47 @@ data class VytaMacro(
     val ofText: String,
     val fraction: Float,
     val description: String,
+    val hint: String? = null,
 )
 
 /**
- * Proteins / fats / carbs under the day bar: three equal columns (label, value, thin monochrome bar).
- * Macros intentionally have no hues. At large font scales the columns stack so long words
- * ("Углеводы") never break mid-word.
+ * Proteins / fats / carbs under the day bar: equal columns (label, value, thin monochrome bar), the bars on one shared
+ * line at the bottom whatever the values wrap to. Macros intentionally have no hues. The three stay in a row as long
+ * as the longest unbreakable word of each fits ("Углеводы", "2 550"), else they stack, so nothing breaks mid-word.
+ * A column's [VytaMacro.hint] is printed once under the whole row.
  */
 @Composable
 fun VytaMacroRow(macros: List<VytaMacro>, modifier: Modifier = Modifier) {
-    if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
-        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
-            macros.forEach { MacroColumn(it, Modifier.fillMaxWidth()) }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+        FitRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalGap = ColumnGap,
+            verticalGap = VytaSpacing.M,
+            wrapping = true,
+            equalHeight = true,
+            verticalAlignment = Alignment.Top,
+        ) {
+            macros.forEach { MacroColumn(it) }
         }
-    } else {
-        Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
-            macros.forEach { MacroColumn(it, Modifier.weight(1f)) }
+        macros.mapNotNull { it.hint }.forEach {
+            Text(text = it, style = MaterialTheme.typography.bodySmall, color = VytaTheme.colors.sec)
         }
     }
 }
 
 @Composable
-private fun MacroColumn(macro: VytaMacro, modifier: Modifier) {
+private fun MacroColumn(macro: VytaMacro) {
     val colors = VytaTheme.colors
     val fraction by animateFloatAsState(macro.fraction.coerceIn(0f, 1f), vytaSpec(), label = "macro")
     val barShape = RoundedCornerShape(VytaRadius.ProgressTrack)
     Column(
-        modifier = modifier.clearAndSetSemantics { contentDescription = macro.description },
+        modifier = Modifier.clearAndSetSemantics { contentDescription = macro.description },
         verticalArrangement = Arrangement.spacedBy(LabelBarGap),
     ) {
-        Text(text = macro.label, style = MaterialTheme.typography.bodySmall, color = colors.sec)
+        Text(text = macro.label, style = MaterialTheme.typography.bodySmall, color = colors.sec, softWrap = false)
         VytaNumberText(value = macro.valueText, unit = macro.ofText)
+        // Takes the spare height of the tallest column, so every bar sits on the same line.
+        Spacer(Modifier.weight(1f))
         Box(
             modifier =
                 Modifier
@@ -121,7 +133,7 @@ private fun sampleMacro(
     VytaMacro(
         label = label,
         valueText = NumberFormat.integer(consumed),
-        ofText = "из " + NumberFormat.integer(plan) + " г",
+        ofText = "из\u00A0" + NumberFormat.integer(plan) + "\u00A0г",
         fraction = fraction,
         description = macroDescription(label, consumed, plan),
     )

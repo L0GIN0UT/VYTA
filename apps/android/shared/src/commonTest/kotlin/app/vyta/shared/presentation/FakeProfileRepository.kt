@@ -24,4 +24,21 @@ class FakeProfileRepository : ProfileRepository {
         this.plan.value = plan
         return plan
     }
+
+    override suspend fun saveIfCurrent(
+        profile: UserProfile,
+        plan: SavedPlan,
+        basedOnPlanId: String,
+        basedOnPlanUpdatedAt: Long,
+        basedOnProfileUpdatedAt: Long,
+    ): SavedPlan? {
+        val current = this.plan.value
+        return if (current?.id == basedOnPlanId &&
+            current.updatedAt == basedOnPlanUpdatedAt
+        ) {
+            save(profile, plan)
+        } else {
+            null
+        }
+    }
 }

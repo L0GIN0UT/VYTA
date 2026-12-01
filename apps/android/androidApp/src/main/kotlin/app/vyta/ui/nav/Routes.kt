@@ -61,6 +61,13 @@ data class MealEditRoute(
     val slotKey: String,
 )
 
+/** "Копировать день…" (no [slotKey]) or "Копировать <приём> в…": a sheet over the screen it came from. */
+@Serializable
+data class CopyToRoute(
+    val date: String,
+    val slotKey: String? = null,
+)
+
 @Serializable
 data class SearchRoute(
     val date: String,

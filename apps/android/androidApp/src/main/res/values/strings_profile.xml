@@ -13,7 +13,7 @@
   <string name="profile_weight_goal_value">%1$s → %2$s</string>
   <string name="profile_weight_goal_unit">кг · примерно %1$s</string>
   <string name="profile_weight_unit_kg">кг</string>
-  <string name="profile_goal_note">Дата — оценка по выбранному темпу, а не обещание: вес меняется неравномерно.</string>
+  <string name="profile_goal_note">Дата&#160;— оценка по выбранному темпу, а не обещание: вес меняется неравномерно.</string>
   <string name="profile_norm_label">Норма</string>
   <string name="profile_norm_unit">ккал</string>
   <string name="profile_macros_label">Белки / жиры / углеводы</string>
@@ -35,8 +35,8 @@
     <item>ноября</item>
     <item>декабря</item>
   </string-array>
-  <string name="profile_date_day_month">%1$d&#160;%2$s</string>
-  <string name="profile_date_day_month_year">%1$d&#160;%2$s&#160;%3$d</string>
+  <string name="profile_date_day_month">%1$d %2$s</string>
+  <string name="profile_date_day_month_year">%1$d %2$s&#160;%3$d</string>
 
   <string name="profile_section_sync">Синхронизация</string>
   <string name="profile_section_settings">Настройки</string>
@@ -142,7 +142,7 @@
   <string name="password_code_title_forgot">Введите код из письма</string>
   <string name="password_code_sub_forgot">Код для нового пароля отправлен на %1$s.</string>
   <string name="password_code_group">Код из письма, 6 цифр</string>
-  <string name="password_code_hint">Скопируйте код из письма — он вставится целиком.</string>
+  <string name="password_code_hint">Скопируйте код из письма&#160;— он вставится целиком.</string>
   <plurals name="password_code_wrong">
     <item quantity="one">Неверный код. Осталась %1$d&#160;попытка.</item>
     <item quantity="few">Неверный код. Осталось %1$d&#160;попытки.</item>
@@ -183,5 +183,5 @@
   <string name="message_password_changed">Пароль изменён. Другие устройства вышли из аккаунта.</string>
   <string name="profile_section_about">О приложении</string>
   <string name="profile_about_title">О приложении</string>
-  <string name="profile_about_subtitle">Open Food Facts · лицензия ODbL</string>
+  <string name="profile_about_subtitle">Open Food Facts (ODbL) · USDA FoodData Central (CC0)</string>
 </resources>

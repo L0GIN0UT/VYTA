@@ -4,14 +4,15 @@ import app.vyta.shared.food.Limits
 
 /**
  * Stepping and typing of a portion in the meal editor. Pure so the rules are tested without a screen: a mass moves
- * by [GRAM_STEP], a household unit by one unit; nothing leaves the range the diary accepts.
+ * by [GRAM_STEP], a household unit by [UNIT_STEP] (half a banana is a real portion); nothing leaves the range the
+ * diary accepts.
  */
 object PortionStepper {
     const val GRAM_STEP = 10.0
     const val MIN_GRAMS = 1.0
-    const val UNIT_STEP = 1.0
+    const val UNIT_STEP = 0.5
 
-    /** Half a banana is a real portion, so the unit count may go down to a half. */
+    /** The unit count may go down to a half, which is also the step. */
     const val MIN_UNIT_QUANTITY = 0.5
 
     /**

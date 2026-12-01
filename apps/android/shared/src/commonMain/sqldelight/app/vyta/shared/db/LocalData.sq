@@ -48,3 +48,6 @@ DELETE FROM user_profile;
 
 wipeGoalPlans:
 DELETE FROM goal_plans;
+
+wipeWeight:
+DELETE FROM weight_entries;

@@ -4,7 +4,6 @@ import app.cash.turbine.test
 import app.vyta.shared.diary.AddEntryRequest
 import app.vyta.shared.diary.ComputeWeekAverage
 import app.vyta.shared.diary.DbTest
-import app.vyta.shared.diary.DeleteDiaryEntry
 import app.vyta.shared.diary.DiaryEntry
 import app.vyta.shared.diary.EntryTarget
 import app.vyta.shared.diary.MealSlotKeys
@@ -16,7 +15,10 @@ import app.vyta.shared.diary.successOrFail
 import app.vyta.shared.food.ManualFoodInput
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.UnitInput
+import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.ObservePlanFor
+import app.vyta.shared.goals.PlanInput
+import app.vyta.shared.goals.Sex
 import app.vyta.shared.presentation.diary.DiaryHandoff
 import app.vyta.shared.presentation.diary.MealEditActions
 import app.vyta.shared.presentation.diary.MealEditEffect
@@ -26,6 +28,7 @@ import app.vyta.shared.presentation.diary.MealEditViewModel
 import app.vyta.shared.presentation.diary.MealUndo
 import app.vyta.shared.presentation.diary.PORTION_SETTLE_MILLIS
 import app.vyta.shared.presentation.diary.UndoMealEdit
+import app.vyta.shared.presentation.diary.hasInvalidValue
 import app.vyta.shared.settings.InMemorySettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,67 +51,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private const val EPS = 1e-9
-private val TOMORROW = LocalDate(2026, 3, 11)
-
-@OptIn(ExperimentalCoroutinesApi::class)
-class MealEditViewModelTest : DbTest() {
-    @BeforeTest
-    fun setMain() = Dispatchers.setMain(UnconfinedTestDispatcher())
-
-    @AfterTest
-    fun resetMain() = Dispatchers.resetMain()
-
-    private val settingsStore = InMemorySettingsStore()
-    private val handoff = DiaryHandoff()
-
-    private fun TestScope.viewModel(appScope: CoroutineScope = backgroundScope, date: LocalDate = DAY) =
-        MealEditViewModel(
-            date = date,
-            slotKey = MealSlotKeys.BREAKFAST,
-            observeDay =
-                ObserveDiaryDay(
-                    env.diary,
-                    env.slots,
-                    env.foods,
-                    env.recipes,
-                    ObservePlanFor(env.profiles),
-                    ComputeWeekAverage(env.diary),
-                    env.clock,
-                ),
-            actions =
-                MealEditActions(
-                    update = env.updateEntry,
-                    remove = RemoveDiaryEntry(env.diary),
-                    copy = env.copy,
-                    undoMeal =
-                        UndoMealEdit(
-                            RestoreDiaryEntry(env.diary, env.ids, env.clock),
-                            DeleteDiaryEntry(env.diary),
-                            env.updateEntry,
-                        ),
-                ),
-            clock = env.clock,
-            appScope = appScope,
-            settings = settingsStore,
-            handoff = handoff,
-        )
-
-    private fun TestScope.active(vm: MealEditViewModel): () -> MealEditUiState {
-        backgroundScope.launch { vm.state.collect {} }
-        runCurrent()
-        return {
-            runCurrent()
-            vm.state.value
-        }
-    }
-
-    private suspend fun oats(grams: Double = 250.0): DiaryEntry =
-        add(food("Овсянка", Nutrients(100.0, 10.0, 2.0, 12.0)).id, grams)
-
+class MealEditViewModelTest : MealEditViewModelTestBase() {
     @Test
     fun showsTheItemsOfTheMealWithTheirSums() =
         runTest {
@@ -145,7 +92,7 @@ class MealEditViewModelTest : DbTest() {
                     .items
                     .single()
                     .item.quantity.grams,
-                EPS,
+                MEAL_EDIT_EPS,
             )
             assertEquals(250.0, env.diary.get(entry.id)?.grams, "not written yet")
 
@@ -173,27 +120,7 @@ class MealEditViewModelTest : DbTest() {
         }
 
     @Test
-    fun aTypedValueIsClampedIntoTheAllowedRange() =
-        runTest {
-            val entry = oats()
-            val vm = viewModel()
-            val latest = active(vm)
-
-            vm.onEvent(MealEditEvent.SetValue(entry.id, 99_999.0))
-
-            assertEquals(
-                5000.0,
-                latest()
-                    .items
-                    .single()
-                    .item.quantity.grams,
-                EPS,
-            )
-            assertTrue(!latest().items.single().canIncrement)
-        }
-
-    @Test
-    fun householdUnitsStepByOneUnit() =
+    fun householdUnitsStepByHalfAUnit() =
         runTest {
             val banana = food("Банан", Nutrients(100.0, 1.0, 0.0, 22.0), listOf(UnitInput(name = "шт", grams = 120.0)))
             val unit = env.foods.units(banana.id).single()
@@ -213,9 +140,9 @@ class MealEditViewModelTest : DbTest() {
             vm.onEvent(MealEditEvent.Step(entry.id, up = true))
             advanceTimeBy(PORTION_SETTLE_MILLIS + 1)
 
-            assertEquals(240.0, env.diary.get(entry.id)?.grams)
+            assertEquals(180.0, env.diary.get(entry.id)?.grams)
             assertEquals(unit.id, env.diary.get(entry.id)?.unitId)
-            assertEquals(240, latest().sums.kcalRounded)
+            assertEquals(180, latest().sums.kcalRounded)
         }
 
     @Test
@@ -273,7 +200,7 @@ class MealEditViewModelTest : DbTest() {
 
                 val item = latest().items.single().item
                 assertNotEquals(entry.id, item.entryId)
-                assertEquals(250.0, item.quantity.grams, EPS)
+                assertEquals(250.0, item.quantity.grams, MEAL_EDIT_EPS)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -294,60 +221,6 @@ class MealEditViewModelTest : DbTest() {
             assertEquals(MealSlotKeys.DINNER, env.diary.get(entry.id)?.mealSlot)
             assertTrue(latest().items.isEmpty())
             assertNull(latest().movingEntryId)
-        }
-
-    @Test
-    fun copyingToTomorrowCopiesTheMealAndUndoRemovesTheCopies() =
-        runTest {
-            oats()
-            val vm = viewModel()
-            active(vm)
-
-            vm.effects.test {
-                vm.onEvent(MealEditEvent.CopyToTomorrow)
-
-                val effect = assertIs<MealEditEffect.Undoable>(awaitItem())
-                val copied = assertIs<MealUndo.Copied>(effect.undo)
-                assertEquals(1, env.diary.entries(TOMORROW, MealSlotKeys.BREAKFAST).size)
-
-                vm.onEvent(MealEditEvent.Undo(copied))
-                assertEquals(0, env.diary.entries(TOMORROW).size)
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
-    fun twoTapsOnCopyCopyTheMealOnceAndTheActionIsOfferedNoMore() =
-        runTest {
-            oats()
-            val vm = viewModel()
-            val latest = active(vm)
-            assertTrue(latest().canCopyToTomorrow)
-
-            vm.effects.test {
-                vm.onEvent(MealEditEvent.CopyToTomorrow)
-                vm.onEvent(MealEditEvent.CopyToTomorrow)
-
-                val copied = assertIs<MealUndo.Copied>(assertIs<MealEditEffect.Undoable>(awaitItem()).undo)
-                expectNoEvents()
-                assertEquals(TOMORROW, copied.target)
-                assertEquals(1, env.diary.entries(TOMORROW, MealSlotKeys.BREAKFAST).size)
-                assertTrue(!latest().canCopyToTomorrow)
-
-                vm.onEvent(MealEditEvent.Undo(copied))
-                assertTrue(latest().canCopyToTomorrow, "undone: offered again")
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
-    fun copyToTomorrowIsNotOfferedOnTomorrowItself() =
-        runTest {
-            add(food().id, 100.0, TOMORROW)
-            val latest = active(viewModel(date = TOMORROW))
-
-            assertTrue(latest().items.isNotEmpty())
-            assertTrue(!latest().canCopyToTomorrow)
         }
 
     @Test
@@ -445,7 +318,7 @@ class MealEditViewModelTest : DbTest() {
                         .items
                         .single()
                         .item.quantity.grams,
-                    EPS,
+                    MEAL_EDIT_EPS,
                     "shows what is stored",
                 )
                 cancelAndIgnoreRemainingEvents()
@@ -493,23 +366,6 @@ class MealEditViewModelTest : DbTest() {
         }
 
     @Test
-    fun copyGoesToTheDayAfterTheNewTodayWhenTheEditorStayedOpenOverMidnight() =
-        runTest {
-            oats()
-            val vm = viewModel()
-            active(vm)
-            env.clock.millis += 13 * 3_600_000L // 01:00 on the 11th: today is now the 11th
-
-            vm.effects.test {
-                vm.onEvent(MealEditEvent.CopyToTomorrow)
-
-                val copied = assertIs<MealUndo.Copied>(assertIs<MealEditEffect.Undoable>(awaitItem()).undo)
-                assertEquals(LocalDate(2026, 3, 12), copied.target)
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
     fun aWrittenPortionIsForgottenOnceTheStoreHasMovedOn() =
         runTest {
             val entry = oats(250.0)
@@ -526,7 +382,7 @@ class MealEditViewModelTest : DbTest() {
                     .items
                     .single()
                     .item.quantity.grams,
-                EPS,
+                MEAL_EDIT_EPS,
             )
             vm.closeRequests.test {
                 vm.onEvent(MealEditEvent.Done)
@@ -554,7 +410,7 @@ class MealEditViewModelTest : DbTest() {
                     .items
                     .single()
                     .item.quantity.grams,
-                EPS,
+                MEAL_EDIT_EPS,
             )
         }
 
@@ -579,7 +435,7 @@ class MealEditViewModelTest : DbTest() {
                         .items
                         .single()
                         .item.quantity.grams,
-                    EPS,
+                    MEAL_EDIT_EPS,
                 )
                 cancelAndIgnoreRemainingEvents()
             }
@@ -665,20 +521,6 @@ class MealEditViewModelTest : DbTest() {
         }
 
     @Test
-    fun aTypedValueOutsideTheRangeIsClampedAndFlagged() =
-        runTest {
-            val entry = oats()
-            val vm = viewModel()
-            val latest = active(vm)
-
-            vm.onEvent(MealEditEvent.SetValue(entry.id, 99_999.0))
-            assertEquals(entry.id, latest().rangeHintEntryId)
-
-            vm.onEvent(MealEditEvent.SetValue(entry.id, 300.0))
-            assertNull(latest().rangeHintEntryId)
-        }
-
-    @Test
     fun theLastStepGoesToTheMinimumInsteadOfBeingDisabledEarly() =
         runTest {
             val entry = oats(5.0)
@@ -694,7 +536,7 @@ class MealEditViewModelTest : DbTest() {
                     .items
                     .single()
                     .item.quantity.grams,
-                EPS,
+                MEAL_EDIT_EPS,
             )
             assertTrue(!latest().items.single().canDecrement)
         }

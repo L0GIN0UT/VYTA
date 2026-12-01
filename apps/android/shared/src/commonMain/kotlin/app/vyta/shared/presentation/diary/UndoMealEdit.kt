@@ -1,7 +1,6 @@
 package app.vyta.shared.presentation.diary
 
 import app.vyta.shared.common.DomainResult
-import app.vyta.shared.diary.DeleteDiaryEntry
 import app.vyta.shared.diary.RestoreDiaryEntry
 import app.vyta.shared.diary.UpdateDiaryEntry
 import kotlinx.coroutines.channels.Channel
@@ -11,14 +10,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 /** Takes back one editor action; shared by the editor and by the diary that inherits its undo when it closes. */
 class UndoMealEdit(
     private val restore: RestoreDiaryEntry,
-    private val delete: DeleteDiaryEntry,
     private val update: UpdateDiaryEntry,
 ) {
     /** True when the action was taken back. */
     suspend operator fun invoke(undo: MealUndo): Boolean =
         when (undo) {
             is MealUndo.Deleted -> restore(undo.entry) is DomainResult.Success
-            is MealUndo.Copied -> undo.entryIds.map { delete(it) }.none { it is DomainResult.Failure }
             is MealUndo.Moved -> update(undo.entryId, mealSlot = undo.fromSlot) is DomainResult.Success
         }
 }
