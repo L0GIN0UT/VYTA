@@ -22,6 +22,7 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.heroAutoSize
 
+private const val NBSP = '\u00A0'
 private val HeroUnitGap = 10.dp
 
 /**
@@ -46,7 +47,7 @@ fun VytaNumberText(
             buildAnnotatedString {
                 append(value)
                 if (!unit.isNullOrEmpty()) {
-                    append(' ')
+                    append(NBSP) // no break between a figure and its unit
                     withStyle(
                         SpanStyle(
                             color = unitColor,

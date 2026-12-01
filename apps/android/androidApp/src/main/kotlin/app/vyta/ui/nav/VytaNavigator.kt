@@ -2,7 +2,6 @@ package app.vyta.ui.nav
 
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
-import androidx.navigation.toRoute
 import app.vyta.shared.presentation.food.ManualFoodPrefill
 import app.vyta.ui.profile.ChangePasswordRoute
 import kotlinx.datetime.LocalDate

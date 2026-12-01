@@ -59,6 +59,13 @@ object ReorderMath {
         return keys.toMutableList().apply { add(index, removeAt(from)) }
     }
 
+    /** Where slot [index] starts, measured from the top of the first row. */
+    fun slotTop(
+        heights: List<Float>,
+        gap: Float,
+        index: Int,
+    ): Float = tops(heights, gap).getOrElse(index) { 0f }
+
     private fun tops(heights: List<Float>, gap: Float): List<Float> {
         var top = 0f
         return heights.map { height ->

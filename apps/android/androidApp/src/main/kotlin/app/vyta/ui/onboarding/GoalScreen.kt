@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
+import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.Sex
 import app.vyta.shared.presentation.goal.samePace
 import app.vyta.shared.presentation.onboarding.BmiNote
@@ -39,8 +40,10 @@ import app.vyta.ui.components.VytaStepperSize
 import app.vyta.ui.components.VytaStepperTyping
 import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.settings.FloorLocked
 import app.vyta.ui.settings.PaceRows
 import app.vyta.ui.settings.allClamped
+import app.vyta.ui.settings.floorLocked
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
@@ -259,24 +262,36 @@ private fun goalCtaText(state: OnboardingUiState): String {
 @Composable
 private fun PaceSection(state: OnboardingUiState, onEvent: (OnboardingEvent) -> Unit) {
     val everyRowClamped = state.paceRows.allClamped()
+    val locked = state.paceRows.floorLocked()
     FormSection(stringResource(R.string.pace_label)) {
-        // Every row is raised to the floor: the note goes up here, once, instead of under the list and on each row.
-        if (everyRowClamped) FloorNote(state)
-        PaceRows(
-            goal = state.goal,
-            rows = state.paceRows,
-            selectedKgPerWeek = state.effectivePace,
-            onSelect = { onEvent(OnboardingEvent.PaceSelected(it)) },
-            tag = { OnboardingTags.pace(it) },
-        )
+        when {
+            // Every pace ends in the same norm and date: nothing to choose, so one static line instead of the list.
+            locked -> {
+                FloorLocked(state.paceRows.first())
+            }
+
+            else -> {
+                // Every row is raised to the floor: the note goes up here, once, instead of under the list.
+                if (everyRowClamped) FloorNote(state)
+                PaceRows(
+                    goal = state.goal,
+                    rows = state.paceRows,
+                    selectedKgPerWeek = state.effectivePace,
+                    onSelect = { onEvent(OnboardingEvent.PaceSelected(it)) },
+                    tag = { OnboardingTags.pace(it) },
+                )
+            }
+        }
     }
-    Text(
-        text = stringResource(R.string.goal_dates_note),
-        style = MaterialTheme.typography.bodySmall,
-        color = VytaTheme.colors.sec,
-        modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
-    )
-    if (!everyRowClamped) FloorNote(state)
+    if (!locked) {
+        Text(
+            text = stringResource(R.string.goal_dates_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = VytaTheme.colors.sec,
+            modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+        )
+        if (!everyRowClamped) FloorNote(state)
+    }
     val note = state.paceNote ?: return
     PaceNoteView(note, state, onEvent)
 }
@@ -371,4 +386,26 @@ private fun GoalFastGainPreview() {
 @Composable
 private fun GoalHoldPreview() {
     VytaTheme { GoalScreen(previewState.copy(goal = GoalChoice.MAINTAIN).withPaceRows(), {}) }
+}
+
+/** A light older woman: the calorie floor lifts every pace to one norm and one date, so the list becomes a line. */
+@Suppress("MagicNumber") // sample data of the previews
+@VytaPreviews
+@VytaPhonePreviews
+@Composable
+private fun GoalAllClampedPreview() {
+    VytaTheme {
+        GoalScreen(
+            OnboardingUiState(
+                sex = Sex.FEMALE,
+                ageYears = 60,
+                heightCm = 155,
+                weightKg = 52.2,
+                activity = ActivityLevel.SEDENTARY,
+                targetOverrideKg = 48.0,
+                today = previewToday,
+            ).withPaceRows(),
+            {},
+        )
+    }
 }

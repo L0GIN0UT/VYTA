@@ -238,7 +238,11 @@ sealed interface OnboardingEvent {
     data object Back : OnboardingEvent
 }
 
-/** This state with [OnboardingUiState.paceRows] and [OnboardingUiState.maintainKcal] recalculated from its form. */
+/**
+ * This state with [OnboardingUiState.paceRows] and [OnboardingUiState.maintainKcal] recalculated from its form.
+ * The view model applies it after every change (so reads are free); previews and tests that build a state by hand
+ * call it once. Without a sex or a day the rows stay empty.
+ */
 fun OnboardingUiState.withPaceRows(): OnboardingUiState {
     val input = rowInput()
     return copy(

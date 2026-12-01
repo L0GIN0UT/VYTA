@@ -6,7 +6,6 @@ import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.today
 import app.vyta.shared.goals.BodyProfile
-import app.vyta.shared.goals.MacroSettings
 import app.vyta.shared.goals.PlanCalculator
 import app.vyta.shared.goals.PlanInput
 import app.vyta.shared.goals.PlanResult

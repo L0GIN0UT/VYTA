@@ -50,12 +50,11 @@ fun LoginScreen(
     onForgot: () -> Unit,
     onRegister: () -> Unit,
     modifier: Modifier = Modifier,
+    keyboardUp: Boolean = WindowInsets.isImeVisible,
 ) {
     var passwordShown by rememberSaveable { mutableStateOf(false) }
     val locked = state.lockSecondsLeft > 0
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    // With the keyboard up the dock is only the primary button: the extra link would squeeze the fields.
-    val keyboardUp = WindowInsets.isImeVisible
     SecureWindowEffect()
     val submit = { onEvent(LoginEvent.Submit) }
     AuthFrame(
@@ -84,7 +83,11 @@ fun LoginScreen(
             )
             // At large fonts the link would eat a third of the dock: it moves into the scrolling content.
             if (!largeFont && !keyboardUp) {
-                VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
+                VytaTextButton(
+                    text = stringResource(R.string.login_no_account),
+                    onClick = onRegister,
+                    modifier = Modifier.testTag(AuthTags.LOGIN_NO_ACCOUNT),
+                )
             }
         },
     ) {
@@ -94,6 +97,7 @@ fun LoginScreen(
             value = state.email,
             onValueChange = { onEvent(LoginEvent.EmailChanged(it)) },
             label = stringResource(R.string.auth_email_label),
+            placeholder = stringResource(R.string.auth_email_placeholder),
             errorText = emailErrorText(state.emailError),
             readOnly = state.busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -148,7 +152,14 @@ fun LoginScreen(
             inline = true,
             modifier = Modifier.testTag(AuthTags.LOGIN_FORGOT),
         )
-        if (largeFont) VytaTextButton(text = stringResource(R.string.login_no_account), onClick = onRegister)
+        if (largeFont) {
+            VytaTextButton(
+                text = stringResource(R.string.login_no_account),
+                onClick = onRegister,
+                inline = true,
+                modifier = Modifier.testTag(AuthTags.LOGIN_NO_ACCOUNT),
+            )
+        }
     }
 }
 
@@ -266,4 +277,11 @@ private fun LoginDisabledPreview() {
 @Composable
 private fun LoginBusyPreview() {
     VytaTheme { LoginScreen(filledLogin.copy(busy = true), {}, {}, {}, {}) }
+}
+
+/** The keyboard is up: the dock is the primary button alone, the register link is gone. */
+@VytaPhonePreviews
+@Composable
+private fun LoginKeyboardUpPreview() {
+    VytaTheme { LoginScreen(filledLogin, {}, {}, {}, {}, keyboardUp = true) }
 }

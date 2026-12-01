@@ -36,3 +36,6 @@ captures/
 
 # Backend local data (deletion ledger, backups)
 backend/data/
+
+# Roborazzi images are recorded and verified on Linux in CI; local Windows renders are for looking only
+apps/android/androidApp/src/test/screenshots/

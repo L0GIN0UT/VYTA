@@ -29,7 +29,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-private const val WORK_TAG = "vyta-reminder"
 private const val MINUTE = 7 * 60 + 30
 
 /**
@@ -60,7 +59,7 @@ class ReminderWorkerTest {
 
     private fun worker() =
         TestListenableWorkerBuilder<ReminderWorker>(context)
-            .setInputData(workDataOf("id" to ReminderId.WeighIn.key, "minute" to MINUTE))
+            .setInputData(workDataOf(KEY_ID to ReminderId.WeighIn.key, KEY_MINUTE to MINUTE))
             .build()
 
     private fun queued(): List<WorkInfo> =

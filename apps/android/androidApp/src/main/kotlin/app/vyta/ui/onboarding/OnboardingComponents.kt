@@ -18,9 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,12 +95,15 @@ fun ChoiceCard(
  * Marks the group as one single-choice control for screen readers.
  */
 @Composable
-fun ChoiceGroup(modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) =
-    ChoiceGroupLayout(modifier, content)
-
-@Composable
-private fun ChoiceGroupLayout(modifier: Modifier, content: @Composable (Modifier) -> Unit) {
-    if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
+fun ChoiceGroup(
+    modifier: Modifier = Modifier,
+    titles: List<String>? = null,
+    content: @Composable (Modifier) -> Unit,
+) {
+    // Measured when the titles are known: two cards stay side by side exactly while both titles fit; otherwise the
+    // font-scale threshold decides.
+    val stacked = if (titles != null) titlesOverflow(titles) else LocalDensity.current.fontScale >= STACK_FONT_SCALE
+    if (stacked) {
         Column(
             modifier = modifier.fillMaxWidth().selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
@@ -110,6 +115,20 @@ private fun ChoiceGroupLayout(modifier: Modifier, content: @Composable (Modifier
             horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
         ) { content(Modifier.weight(1f)) }
     }
+}
+
+/** Whether the widest of [titles] (plus the card's side padding and border) is wider than one equal column. */
+@Composable
+private fun titlesOverflow(titles: List<String>): Boolean {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleMedium
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize.width
+    val gap = with(density) { VytaSpacing.S.roundToPx() }
+    val column =
+        (window - with(density) { (VytaSpacing.Screen * 2).roundToPx() } - gap * (titles.size - 1)) / titles.size
+    val chrome = with(density) { (VytaSpacing.L * 2 + CardBorderSelected * 2).roundToPx() }
+    return titles.any { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width + chrome > column }
 }
 
 /** A labelled section of a form. */

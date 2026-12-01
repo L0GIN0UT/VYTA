@@ -3,14 +3,12 @@
 package app.vyta.ui.onboarding
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -25,12 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +62,7 @@ import kotlin.math.roundToInt
 private val DateCardBorder = 1.5.dp
 private val MacroValueSize = 20.sp
 private const val OPEN_ROTATION = 90f
+private const val STACK_FONT_SCALE = 1.5f
 
 @Composable
 fun PlanResultScreen(
@@ -87,15 +85,17 @@ fun PlanResultScreen(
     ) {
         AuthHeader(title = stringResource(R.string.plan_title), subtitle = planSubtitle(plan))
         if (state.saveError != null) {
+            // FAILED only: a refused target or pace is not helped by trying the same thing again.
             VytaBanner(
                 text = stringResource(R.string.plan_save_error),
                 icon = R.drawable.ic_ph_warning_circle,
-                // The failure is usually a dropped connection: retry sits right where the message is.
+                // A transient local write failure: retry sits right where the message is.
                 action =
-                    VytaBannerAction(
-                        stringResource(R.string.auth_retry),
-                        { onEvent(OnboardingEvent.StartDiary) },
-                    ),
+                    if (state.saveError == SaveError.FAILED) {
+                        VytaBannerAction(stringResource(R.string.common_retry)) { onEvent(OnboardingEvent.StartDiary) }
+                    } else {
+                        null
+                    },
                 tone = VytaBannerTone.Error,
                 modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.PLAN_SAVE_ERROR),
             )
@@ -111,32 +111,15 @@ fun PlanResultScreen(
 @Composable
 private fun planSubtitle(plan: PlanPreview): String {
     val pace = paceText(abs(plan.kgPerWeek))
-    val target = plan.targetWeightKg?.let { kgText(it) }
-    return when (plan.goal) {
-        GoalChoice.CUT -> {
-            if (target !=
-                null
-            ) {
-                stringResource(R.string.plan_subtitle_cut_target, pace, target)
-            } else {
-                stringResource(R.string.plan_subtitle_cut, pace)
-            }
+    val target = plan.targetWeightKg?.let { stringResource(R.string.plan_subtitle_goal_line, kgText(it)) }
+    val line =
+        when (plan.goal) {
+            GoalChoice.CUT -> stringResource(R.string.plan_subtitle_cut, pace)
+            GoalChoice.GAIN -> stringResource(R.string.plan_subtitle_gain, pace)
+            GoalChoice.MAINTAIN -> stringResource(R.string.plan_subtitle_maintain)
         }
-
-        GoalChoice.GAIN -> {
-            if (target !=
-                null
-            ) {
-                stringResource(R.string.plan_subtitle_gain_target, pace, target)
-            } else {
-                stringResource(R.string.plan_subtitle_gain, pace)
-            }
-        }
-
-        GoalChoice.MAINTAIN -> {
-            stringResource(R.string.plan_subtitle_maintain)
-        }
-    }
+    // Two lines: the pace, then the target, so neither is broken in the middle of a phrase.
+    return listOfNotNull(line, target.takeIf { plan.goal != GoalChoice.MAINTAIN }).joinToString("\n")
 }
 
 @Composable
@@ -162,11 +145,39 @@ private fun NormCard(plan: PlanPreview) {
             modifier = Modifier.testTag(OnboardingTags.PLAN_KCAL),
         )
         HorizontalDivider(color = colors.dockLine)
-        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M), modifier = Modifier.fillMaxWidth()) {
-            MacroFigure(stringResource(R.string.plan_macro_protein), plan.proteinG, Modifier.weight(1f))
-            MacroFigure(stringResource(R.string.plan_macro_fat), plan.fatG, Modifier.weight(1f))
-            MacroFigure(stringResource(R.string.plan_macro_carb), plan.carbG, Modifier.weight(1f))
+        val macros =
+            listOf(
+                stringResource(R.string.plan_macro_protein) to plan.proteinG,
+                stringResource(R.string.plan_macro_fat) to plan.fatG,
+                stringResource(R.string.plan_macro_carb) to plan.carbG,
+            )
+        if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
+            // Large fonts: three columns would break "Углеводы"; rows read label left, figure right.
+            Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+                macros.forEach { (label, grams) -> MacroRow(label, grams) }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M), modifier = Modifier.fillMaxWidth()) {
+                macros.forEach { (label, grams) -> MacroFigure(label, grams, Modifier.weight(1f)) }
+            }
         }
+    }
+}
+
+@Composable
+private fun MacroRow(label: String, grams: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = VytaTheme.colors.sec)
+        VytaNumberText(
+            value = NumberFormat.integer(grams),
+            unit = stringResource(R.string.plan_macro_unit),
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = MacroValueSize, fontWeight = FontWeight.Bold),
+            unitStyle = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

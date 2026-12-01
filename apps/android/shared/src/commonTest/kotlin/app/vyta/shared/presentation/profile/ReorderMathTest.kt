@@ -70,4 +70,12 @@ class ReorderMathTest {
         assertEquals(keys, ReorderMath.moved(keys, "zzz", 2))
         assertEquals(keys, ReorderMath.moved(keys, "a", 9))
     }
+
+    @Test
+    fun theTopOfASlotIsTheHeightOfTheRowsAboveItPlusTheirGaps() {
+        val mixed = listOf(64f, 120f, 64f)
+        assertEquals(0f, ReorderMath.slotTop(mixed, gap, 0))
+        assertEquals(72f, ReorderMath.slotTop(mixed, gap, 1))
+        assertEquals(200f, ReorderMath.slotTop(mixed, gap, 2))
+    }
 }

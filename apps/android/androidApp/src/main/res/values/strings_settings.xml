@@ -34,7 +34,7 @@
   <!-- Nutrition card -->
   <string name="profile_norm_title">Норма на день</string>
   <string name="profile_norm_kcal">ккал</string>
-  <string name="profile_norm_macros">Б&#160;%1$d · Ж&#160;%2$d · У&#160;%3$d&#160;г</string>
+  <string name="profile_norm_macros">Б&#160;%1$d&#160;·&#160;Ж&#160;%2$d&#160;·&#160;У&#160;%3$d&#160;г</string>
   <string name="profile_protein_title">Белок</string>
   <string name="profile_protein_hint">%1$d&#160;г в&#160;день</string>
   <string name="profile_protein_value">%1$s&#160;г на кг</string>
@@ -69,7 +69,7 @@
   <string name="profile_delete_hint">вместе со всеми данными</string>
 
   <!-- Sync row and card (v8 copy) -->
-  <string name="sync_row_ok">Отправлено&#160;·&#160;%1$s</string>
+  <string name="sync_row_ok">Отправлено ·&#160;%1$s</string>
   <string name="sync_row_never">Данные пока только на телефоне</string>
   <plurals name="sync_row_pending">
     <item quantity="one">Не отправлено: %1$d&#160;запись</item>
@@ -158,13 +158,17 @@
   <string name="edit_goal_pace_kcal_date">%1$s&#160;ккал · %2$s</string>
   <string name="edit_goal_pace_minimum">это минимум для вашего тела</string>
   <string name="edit_goal_dates_note">Дату пересчитываем раз в неделю, норму — через 2&#160;недели.</string>
+  <string name="edit_goal_floor_locked">Темп ограничен нижней границей: %1$s&#160;ккал, цель&#160;— %2$s</string>
+  <string name="edit_goal_floor_locked_undated">Темп ограничен нижней границей: %1$s&#160;ккал</string>
+  <string name="edit_goal_note_floor_locked">Ниже %1$s&#160;ккал норму не опускаем, поэтому цель&#160;— %2$s.</string>
+  <string name="edit_goal_note_floor_locked_undated">Ниже %1$s&#160;ккал норму не опускаем.</string>
   <string name="edit_goal_note_floor">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела. Поэтому при %2$s цель займёт чуть дольше: %3$s.</string>
   <string name="edit_goal_note_floor_undated">Ниже %1$s&#160;ккал норму не опускаем&#160;— это минимум для вашего тела.</string>
   <string name="edit_goal_note_fast_gain">Это быстрее, чем обычно растёт мышечная масса: заметная часть прироста будет жиром.</string>
   <string name="edit_goal_note_hold">Ешьте столько, сколько тратите: норма&#160;— %1$s&#160;ккал. Через 2&#160;недели уточним её по вашему весу и дневнику.</string>
   <string name="edit_goal_about_title">Обновить данные о себе</string>
   <string name="edit_goal_about_hint">возраст %1$d · рост %2$d&#160;см · активность %3$s</string>
-  <string name="edit_goal_cta">Сохранить — %1$s&#160;ккал в день</string>
+  <string name="edit_goal_cta">Сохранить — %1$s&#160;ккал&#160;в&#160;день</string>
   <string name="edit_goal_error_target">Проверьте целевой вес: он должен быть по нужную сторону от текущего.</string>
   <string name="activity_name_sedentary">сидячая</string>
   <string name="activity_name_light">лёгкая</string>
@@ -182,6 +186,7 @@
   <string name="edit_about_height_unit">см</string>
   <string name="edit_about_weight">Вес</string>
   <string name="edit_about_weight_from">Из записи %1$s</string>
+  <string name="edit_about_weight_link_dirty">Вес меняется в&#160;Прогрессе&#160;— после сохранения</string>
   <string name="edit_about_weight_link">Изменить вес в&#160;Прогрессе</string>
   <string name="edit_about_activity">Активность</string>
   <string name="edit_about_age_less">Меньше на год</string>
@@ -198,7 +203,7 @@
   <string name="protein_range">от 1,2 до 2,4 · обычно 1,8</string>
   <string name="protein_less">Меньше на 0,1 грамма на килограмм</string>
   <string name="protein_more">Больше на 0,1 грамма на килограмм</string>
-  <string name="protein_effect_head">Б&#160;%1$d · Ж&#160;%2$d · У&#160;%3$d&#160;г</string>
+  <string name="protein_effect_head">Б&#160;%1$d&#160;·&#160;Ж&#160;%2$d&#160;·&#160;У&#160;%3$d&#160;г</string>
   <string name="protein_effect_same">Это текущая настройка.</string>
   <string name="protein_effect_change">Белок %1$s&#160;г, углеводы %2$s&#160;г. Норма не меняется: %3$s&#160;ккал.</string>
   <string name="protein_cta">Сохранить — белок %1$s&#160;г на кг</string>
@@ -209,17 +214,17 @@
   <string name="water_less">Меньше на 250 миллилитров</string>
   <string name="water_more">Больше на 250 миллилитров</string>
   <plurals name="water_effect_head">
-    <item quantity="one">≈ %1$d стакан по 250&#160;мл</item>
-    <item quantity="few">≈ %1$d стакана по 250&#160;мл</item>
-    <item quantity="many">≈ %1$d стаканов по 250&#160;мл</item>
-    <item quantity="other">≈ %1$d стакана по 250&#160;мл</item>
+    <item quantity="one">≈ %1$d стакан по&#160;250&#160;мл</item>
+    <item quantity="few">≈ %1$d стакана по&#160;250&#160;мл</item>
+    <item quantity="many">≈ %1$d стаканов по&#160;250&#160;мл</item>
+    <item quantity="other">≈ %1$d стакана по&#160;250&#160;мл</item>
   </plurals>
   <string name="water_effect_body">В дневнике — кнопка «+250&#160;мл», это один стакан.</string>
   <string name="water_cta">Сохранить — %1$s&#160;л в день</string>
 
   <!-- Meals settings -->
   <string name="meals_title">Приёмы пищи</string>
-  <string name="meals_hint_default">Удерживайте шесть точек и перетащите приём — он встанет на новое место. Коснитесь точек — «Выше» и «Ниже». Название — переименовать. Изменения сохраняются сразу.</string>
+  <string name="meals_hint_default">Перетащите приём за точки слева, чтобы поменять порядок. Нажмите на название, чтобы переименовать.</string>
   <string name="meals_hint_dragging">Отпустите, чтобы поставить на&#160;новое место</string>
   <string name="meals_hint_rename">Название — до 30 символов.</string>
   <string name="meals_hidden_tag">скрыт</string>
@@ -236,21 +241,21 @@
   <string name="meals_problem_failed">Не получилось сохранить. Попробуйте ещё раз.</string>
 
   <!-- Reminders -->
-  <string name="reminders_title">Напо&#173;минания</string>
+  <string name="reminders_title">Напоминания</string>
   <string name="reminders_denied_title">Уведомления выключены в настройках телефона</string>
   <string name="reminders_denied_body">Без них напоминания не придут.</string>
   <string name="reminders_open_settings">Открыть настройки</string>
   <string name="reminders_section_meals">Приём пищи</string>
-  <string name="reminders_meals_note">Если приём уже записан, напоминания не будет.</string>
+  <string name="reminders_meals_note">Если приём уже записан, напоминания&#160;не&#160;будет.</string>
   <string name="reminders_section_weigh">Взвешивание</string>
   <string name="reminders_weigh_title">Взвеситься</string>
-  <string name="reminders_weigh_note">Если вес за день уже записан, напоминания не будет.</string>
+  <string name="reminders_weigh_note">Если вес за день уже записан, напоминания&#160;не&#160;будет.</string>
   <string name="reminders_every_day">каждый день</string>
   <string name="reminders_section_other">Другие</string>
   <string name="reminders_photo_title">Фото готово к проверке</string>
   <string name="reminders_photo_hint">сообщим, когда блюдо распознано</string>
   <string name="reminders_time_description">%1$s, время напоминания %2$s</string>
-  <string name="reminders_channel">Напо&#173;минания</string>
+  <string name="reminders_channel">Напоминания</string>
   <string name="reminder_meal_fallback_title">Приём пищи</string>
   <string name="reminder_public_title">VYTA — напоминание</string>
   <string name="reminder_meal_text">Запишите, что съели.</string>

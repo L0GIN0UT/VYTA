@@ -59,6 +59,7 @@ object EditGoalTags {
     const val TARGET = "edit_goal_target"
     const val SAVE = "edit_goal_save"
     const val ABOUT = "edit_goal_about"
+    const val FLOOR_LOCKED = "edit_goal_floor_locked"
 
     fun goal(goal: GoalChoice) = "edit_goal_${goal.name.lowercase()}"
 
@@ -79,6 +80,7 @@ fun EditGoalRoot(onBack: () -> Unit, onAbout: () -> Unit) {
 }
 
 @Composable
+@Suppress("CyclomaticComplexMethod") // one branch per block of the screen
 fun EditGoalScreen(
     state: EditGoalUiState,
     onEvent: (EditGoalEvent) -> Unit,
@@ -125,14 +127,26 @@ fun EditGoalScreen(
             TargetBlock(state, onEvent)
             if (state.rows.isNotEmpty()) {
                 FormSection(stringResource(R.string.edit_goal_pace_label)) {
-                    // Every row is raised to the floor: one note up here says it once instead of on every row.
                     val floor = state.note as? GoalNote.FloorRaised
-                    if (floor != null && state.rows.allClamped()) NoteText(floor)
-                    PaceRows(state.goal, state.rows, state.paceKgPerWeek, { onEvent(EditGoalEvent.PaceSelected(it)) }) {
-                        EditGoalTags.pace(it)
+                    when {
+                        // Every pace ends in the same norm and date: choosing is meaningless, so say it once.
+                        state.rows.floorLocked() -> {
+                            FloorLocked(state.rows.first())
+                        }
+
+                        // Every row is raised to the floor: one note up here says it once instead of on every row.
+                        else -> {
+                            if (floor != null && state.floorOnTop()) NoteText(floor)
+                            PaceRows(
+                                state.goal,
+                                state.rows,
+                                state.paceKgPerWeek,
+                                { onEvent(EditGoalEvent.PaceSelected(it)) },
+                            ) { EditGoalTags.pace(it) }
+                        }
                     }
                 }
-                Caption(stringResource(R.string.edit_goal_dates_note))
+                if (!state.rows.floorLocked()) Caption(stringResource(R.string.edit_goal_dates_note))
             }
         }
         state.note?.takeUnless { it is GoalNote.FloorRaised && state.floorOnTop() }?.let { NoteText(it) }
@@ -347,6 +361,38 @@ internal fun PaceRows(
 
 /** True when the calorie floor raised the norm of every offered pace. */
 internal fun List<PaceRowPreview>.allClamped(): Boolean = isNotEmpty() && all { it.clamped }
+
+/** Every pace is raised to the floor AND leads to the same norm and date: there is nothing left to choose. */
+internal fun List<PaceRowPreview>.floorLocked(): Boolean =
+    allClamped() && map { it.kcal to it.date }.distinct().size == 1
+
+/** The static replacement of the pace list when [floorLocked]: the status line and why the norm is not lower. */
+@Composable
+internal fun FloorLocked(row: PaceRowPreview) {
+    val kcal = NumberFormat.integer(row.kcal)
+    val date = row.date?.let { goalDateText(it, row.dateShowYear) }
+    SurfaceCard(modifier = Modifier.testTag(EditGoalTags.FLOOR_LOCKED)) {
+        Column(modifier = Modifier.padding(VytaSpacing.L), verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+            Text(
+                text =
+                    if (date != null) {
+                        stringResource(R.string.edit_goal_floor_locked, kcal, date)
+                    } else {
+                        stringResource(R.string.edit_goal_floor_locked_undated, kcal)
+                    },
+                style = MaterialTheme.typography.titleSmall,
+                color = VytaTheme.colors.ink,
+            )
+            Caption(
+                if (date != null) {
+                    stringResource(R.string.edit_goal_note_floor_locked, kcal, date)
+                } else {
+                    stringResource(R.string.edit_goal_note_floor_locked_undated, kcal)
+                },
+            )
+        }
+    }
+}
 
 @Composable
 private fun kcalDateLine(row: PaceRowPreview): String {

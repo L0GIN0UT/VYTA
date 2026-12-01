@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
@@ -32,6 +33,7 @@ import app.vyta.shared.presentation.goal.EditAboutEffect
 import app.vyta.shared.presentation.goal.EditAboutEvent
 import app.vyta.shared.presentation.goal.EditAboutUiState
 import app.vyta.shared.presentation.goal.EditAboutViewModel
+import app.vyta.ui.components.ProvideFormStacking
 import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaStepper
@@ -50,6 +52,8 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
 import org.koin.compose.viewmodel.koinViewModel
+
+private val WEIGHT_VALUE_SIZE = 32.sp
 
 object EditAboutTags {
     const val SCREEN = "edit_about_screen"
@@ -121,7 +125,9 @@ fun EditAboutScreen(
         }
         Caption(stringResource(R.string.edit_about_subtitle))
         FormSection(stringResource(R.string.edit_about_sex), inset = VytaSpacing.L) {
-            ChoiceGroup { cell ->
+            ChoiceGroup(
+                titles = listOf(stringResource(R.string.sex_male), stringResource(R.string.sex_female)),
+            ) { cell ->
                 Sex.entries.forEach { sex ->
                     ChoiceCard(
                         title = stringResource(if (sex == Sex.MALE) R.string.sex_male else R.string.sex_female),
@@ -132,26 +138,33 @@ fun EditAboutScreen(
                 }
             }
         }
-        BodyStepper(
-            label = stringResource(R.string.edit_about_age),
-            value = state.ageYears,
-            unit = stringResource(R.string.edit_about_age_unit),
-            range = EditAboutUiState.MIN_AGE.toDouble()..EditAboutUiState.MAX_AGE.toDouble(),
-            less = stringResource(R.string.edit_about_age_less),
-            more = stringResource(R.string.edit_about_age_more),
-            onChange = { onEvent(EditAboutEvent.AgeChanged(it)) },
-            tag = EditAboutTags.AGE,
-        )
-        BodyStepper(
-            label = stringResource(R.string.edit_about_height),
-            value = state.heightCm,
-            unit = stringResource(R.string.edit_about_height_unit),
-            range = BodyProfile.MIN_HEIGHT_CM..BodyProfile.MAX_HEIGHT_CM,
-            less = stringResource(R.string.edit_about_height_less),
-            more = stringResource(R.string.edit_about_height_more),
-            onChange = { onEvent(EditAboutEvent.HeightChanged(it)) },
-            tag = EditAboutTags.HEIGHT,
-        )
+        ProvideFormStacking(
+            listOf(
+                stringResource(R.string.edit_about_age),
+                stringResource(R.string.edit_about_height),
+            ),
+        ) {
+            BodyStepper(
+                label = stringResource(R.string.edit_about_age),
+                value = state.ageYears,
+                unit = stringResource(R.string.edit_about_age_unit),
+                range = EditAboutUiState.MIN_AGE.toDouble()..EditAboutUiState.MAX_AGE.toDouble(),
+                less = stringResource(R.string.edit_about_age_less),
+                more = stringResource(R.string.edit_about_age_more),
+                onChange = { onEvent(EditAboutEvent.AgeChanged(it)) },
+                tag = EditAboutTags.AGE,
+            )
+            BodyStepper(
+                label = stringResource(R.string.edit_about_height),
+                value = state.heightCm,
+                unit = stringResource(R.string.edit_about_height_unit),
+                range = BodyProfile.MIN_HEIGHT_CM..BodyProfile.MAX_HEIGHT_CM,
+                less = stringResource(R.string.edit_about_height_less),
+                more = stringResource(R.string.edit_about_height_more),
+                onChange = { onEvent(EditAboutEvent.HeightChanged(it)) },
+                tag = EditAboutTags.HEIGHT,
+            )
+        }
         WeightRow(state, onOpenProgress)
         FormSection(stringResource(R.string.edit_about_activity), inset = VytaSpacing.L) {
             Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
@@ -228,18 +241,29 @@ private fun WeightRow(state: EditAboutUiState, onOpenProgress: () -> Unit) {
             VytaNumberText(
                 value = formatWeight(state.weightKg),
                 unit = stringResource(R.string.weight_unit),
-                style = MaterialTheme.typography.headlineMedium,
+                // The figure of the steppers above: 32 sp / 800.
+                style =
+                    MaterialTheme.typography.displaySmall.copy(
+                        fontSize = WEIGHT_VALUE_SIZE,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
                 modifier = Modifier.testTag(EditAboutTags.WEIGHT_VALUE),
             )
         }
+        // Progress is a tab of its own: leaving with unsaved edits would drop them (the form is not kept), so the link
+        // is only live while the form is clean; with edits it says when it will work instead.
+        val clean = !state.changed
         Text(
-            text = stringResource(R.string.edit_about_weight_link),
+            text =
+                stringResource(
+                    if (clean) R.string.edit_about_weight_link else R.string.edit_about_weight_link_dirty,
+                ),
             style = MaterialTheme.typography.labelLarge,
-            color = colors.accentText,
+            color = if (clean) colors.accentText else colors.sec,
             modifier =
                 Modifier
                     .heightIn(min = VytaSpacing.MinTouchTarget)
-                    .clickable(role = Role.Button, onClick = onOpenProgress)
+                    .let { if (clean) it.clickable(role = Role.Button, onClick = onOpenProgress) else it }
                     .wrapContentHeight(Alignment.CenterVertically)
                     .padding(horizontal = VytaSpacing.L)
                     .testTag(EditAboutTags.WEIGHT_LINK),

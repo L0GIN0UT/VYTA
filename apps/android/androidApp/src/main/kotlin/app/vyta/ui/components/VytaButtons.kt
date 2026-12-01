@@ -222,11 +222,32 @@ private fun containerColor(
     colors: VytaColors,
 ): Color =
     when {
-        kind == ButtonKind.Outline || kind == ButtonKind.Text -> Color.Transparent
-        kind == ButtonKind.Destructive -> if (enabled) Color.Transparent else colors.surf2
-        !enabled -> colors.track
-        kind == ButtonKind.Primary -> colors.accent
-        else -> colors.surf2
+        kind == ButtonKind.Outline || kind == ButtonKind.Text -> {
+            Color.Transparent
+        }
+
+        // Disabled: a fill that differs from the sheet it usually sits on (dark sheet = surf2, light sheet = surf).
+        kind == ButtonKind.Destructive -> {
+            if (enabled) {
+                Color.Transparent
+            } else if (colors.isDark) {
+                colors.surf
+            } else {
+                colors.surf2
+            }
+        }
+
+        !enabled -> {
+            colors.track
+        }
+
+        kind == ButtonKind.Primary -> {
+            colors.accent
+        }
+
+        else -> {
+            colors.surf2
+        }
     }
 
 private fun contentColor(

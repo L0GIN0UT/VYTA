@@ -106,8 +106,11 @@ private val FormValueMinSize = 16.sp
 
 // Everything in a form row that is not the label: side padding (2 x 16), two 48 dp buttons, the 104 dp value and
 // three 8 dp gaps.
-private val FormControlsWidth = 256.dp
+internal val FormControlsWidth = 256.dp
 private val FormValueSize = 32.sp
+
+// The slot value never shrinks below this share of the hero size, however large the font: a floor, not a guess.
+private const val MIN_SLOT_SHRINK = 0.4f
 private val FormUnitSize = 0.44.em
 
 /**
@@ -263,7 +266,10 @@ fun VytaStepper(
             }
         }
     }
-    if (formRow) {
+    val formStacked = LocalFormStacked.current
+    if (formRow && formStacked != null) {
+        body(formStacked)
+    } else if (formRow) {
         // Measured, not guessed from the font scale: the label goes above the stepper exactly when it would wrap.
         val measurer = rememberTextMeasurer()
         val labelStyle = formLabelStyle()
@@ -289,7 +295,7 @@ private fun FormLabel(label: String, modifier: Modifier) {
 }
 
 @Composable
-private fun formLabelStyle(): TextStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+internal fun formLabelStyle(): TextStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
 
 @Composable
 private fun Modifier.formSurface(): Modifier =
@@ -367,7 +373,7 @@ private fun HeroSlotValue(
         val gap = with(density) { HeroUnitGap.roundToPx() }
         val unitWidth = if (unit.isEmpty()) 0 else measurer.measure(unit, unitStyle, maxLines = 1).size.width + gap
         val slotWidth = measurer.measure(slot, baseStyle, maxLines = 1, softWrap = false).size.width
-        val shrink = ((constraints.maxWidth - unitWidth).toFloat() / slotWidth).coerceAtMost(1f)
+        val shrink = ((constraints.maxWidth - unitWidth).toFloat() / slotWidth).coerceIn(MIN_SLOT_SHRINK, 1f)
         val style = if (shrink < 1f) baseStyle.copy(fontSize = baseStyle.fontSize * shrink) else baseStyle
         val numberWidth = if (shrink < 1f) (slotWidth * shrink).toInt() else slotWidth
         Row(verticalAlignment = Alignment.Top) {

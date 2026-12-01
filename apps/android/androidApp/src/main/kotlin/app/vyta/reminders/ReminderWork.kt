@@ -32,9 +32,9 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
-private const val WORK_TAG = "vyta-reminder"
-private const val KEY_ID = "id"
-private const val KEY_MINUTE = "minute"
+internal const val WORK_TAG = "vyta-reminder"
+internal const val KEY_ID = "id"
+internal const val KEY_MINUTE = "minute"
 private const val CHANNEL_ID = "reminders"
 
 /**

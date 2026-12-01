@@ -115,8 +115,8 @@ fun SettingsFrame(
 }
 
 /**
- * A group heading inside a screen, inset 16 dp so it starts at 32 dp with the text inside the cards below it (card
- * inset + the card's own text inset).
+ * A group heading inside a screen with 16 dp of air above it, inset 16 dp so it starts at 32 dp with the text
+ * inside the cards below it (card inset + the card's own text inset).
  */
 @Composable
 fun GroupLabel(text: String, modifier: Modifier = Modifier) {
@@ -124,7 +124,13 @@ fun GroupLabel(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = VytaTheme.colors.sec,
-        modifier = modifier.padding(horizontal = VytaSpacing.L).semantics { heading() },
+        modifier =
+            modifier
+                .padding(
+                    start = VytaSpacing.L,
+                    end = VytaSpacing.L,
+                    top = VytaSpacing.L,
+                ).semantics { heading() },
     )
 }
 
@@ -171,10 +177,10 @@ fun NavRow(
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // At large fonts the title would break inside a word ("Администриров/ание"): the leading icon goes and the
-        // value / "скоро" tag drop under the title, so the text gets the whole row.
+        // At large fonts the value / "скоро" tag drop under the title and the chevron goes, so the text gets the room;
+        // the leading icon stays, it is what the eye finds the row by.
         val stacked = LocalDensity.current.fontScale >= STACK_FONT_SCALE
-        if (icon != null && !stacked) {
+        if (icon != null) {
             Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(IconSize))
         }
         Column(modifier = Modifier.weight(1f)) {

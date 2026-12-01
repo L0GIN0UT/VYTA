@@ -25,6 +25,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +58,7 @@ import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
+import app.vyta.ui.theme.vytaSpec
 import org.koin.compose.viewmodel.koinViewModel
 
 object MealsTags {
@@ -104,14 +107,17 @@ fun MealsSettingsScreen(
     ) {
         Caption(stringResource(R.string.meals_subtitle))
         val gap = with(LocalDensity.current) { RowGap.toPx() }
-        val haptics = LocalHapticFeedback.current
+        val haptics by rememberUpdatedState(LocalHapticFeedback.current)
+        val send by rememberUpdatedState(onEvent)
+        val scope = rememberCoroutineScope()
         val drag =
             remember(gap) {
-                MealsDragState(gap) { key, index ->
+                MealsDragState(gap, scope) { key, index ->
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onEvent(MealSlotsEvent.MoveTo(key, index))
+                    send(MealSlotsEvent.MoveTo(key, index))
                 }.also(dragSetup)
             }
+        drag.motion = vytaSpec()
         val storedKeys = state.rows.map { it.key }
         LaunchedEffect(storedKeys, state.problem) { drag.sync(storedKeys, failed = state.problem != null) }
         val byKey = state.rows.associateBy { it.key }

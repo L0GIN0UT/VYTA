@@ -29,7 +29,6 @@ import androidx.navigation.compose.DialogNavigator
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.app.AppDestination
 import app.vyta.shared.presentation.app.RestoringEvent

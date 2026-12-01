@@ -33,7 +33,6 @@ import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.preview.VytaPhonePreviews
-import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.profile.ResumedEffects
 import app.vyta.ui.profile.formatDayMonth

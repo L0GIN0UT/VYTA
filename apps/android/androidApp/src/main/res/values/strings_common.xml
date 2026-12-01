@@ -39,4 +39,5 @@
   <string name="message_sync_retried">Пробуем отправить ещё раз</string>
   <string name="message_send_started">Отправляем записи</string>
   <string name="message_kcal">%1$s&#160;ккал</string>
+  <string name="common_retry">Повторить</string>
 </resources>

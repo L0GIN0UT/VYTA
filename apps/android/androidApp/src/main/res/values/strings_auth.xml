@@ -13,6 +13,7 @@
   <string name="auth_password_show">Показать пароль</string>
   <string name="auth_password_hide">Скрыть пароль</string>
   <string name="auth_email_label">Почта</string>
+  <string name="auth_email_placeholder">name@example.com</string>
   <string name="auth_email_error_empty">Введите почту</string>
   <string name="auth_email_error_invalid">Проверьте адрес: он должен быть вида name@mail.ru</string>
   <string name="auth_network_title">Не удалось связаться с сервером</string>
@@ -27,7 +28,7 @@
   <string name="login_forgot">Забыли пароль?</string>
   <string name="login_submit">Войти</string>
   <string name="login_busy">Входим…</string>
-  <string name="login_no_account">Нет аккаунта? Вход по приглашению</string>
+  <string name="login_no_account">Есть приглашение? Создать аккаунт</string>
   <string name="login_error_credentials_inline">Неверная почта или пароль. Проверьте и попробуйте ещё раз.</string>
   <string name="login_eye_hint">Нажмите на глаз, чтобы увидеть пароль</string>
   <string name="login_error_disabled_title">Аккаунт отключён</string>

@@ -3,7 +3,6 @@
 package app.vyta.shared.presentation.onboarding
 
 import androidx.lifecycle.SavedStateHandle
-import app.cash.turbine.test
 import app.vyta.shared.common.IdGenerator
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.GoalType
@@ -302,5 +301,30 @@ class OnboardingViewModelTest {
             vm.onEvent(OnboardingEvent.StartDiary)
             assertEquals(2150, profiles.plan.value?.kcalTarget)
             assertEquals(78.4, profiles.profile.value?.weightKg)
+        }
+
+    @Test
+    fun aFailedSaveShowsAnErrorAndRetryingSavesThePlan() =
+        runVmTest {
+            // The first generated id is not a UUID, so the plan is refused as out of bounds (a failed write);
+            // the second one is fine.
+            val ids = ArrayDeque(listOf("not-a-uuid", "019ab697-e80a-7aa0-8aa0-5f0000000009"))
+            val vm =
+                OnboardingViewModel(
+                    SavePlan(profiles, clock, IdGenerator { ids.removeFirst() }),
+                    clock,
+                    SavedStateHandle(),
+                )
+            vm.fillBriefExample()
+            vm.onEvent(OnboardingEvent.Calculate)
+
+            vm.onEvent(OnboardingEvent.StartDiary)
+            assertEquals(SaveError.FAILED, vm.current.saveError)
+            assertFalse(vm.current.saving)
+            assertNull(profiles.plan.value)
+
+            vm.onEvent(OnboardingEvent.StartDiary)
+            assertNull(vm.current.saveError)
+            assertEquals(2150, profiles.plan.value?.kcalTarget)
         }
 }

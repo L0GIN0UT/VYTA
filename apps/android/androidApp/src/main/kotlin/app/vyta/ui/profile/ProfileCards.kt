@@ -119,7 +119,7 @@ internal fun AccountHeader(email: String?, modifier: Modifier = Modifier) {
 private fun ProfileGroupLabel(text: String) {
     GroupLabel(
         text = text,
-        modifier = Modifier.padding(start = VytaSpacing.Screen, top = VytaSpacing.L, bottom = VytaSpacing.Xs),
+        modifier = Modifier.padding(start = VytaSpacing.Screen, bottom = VytaSpacing.Xs),
     )
 }
 

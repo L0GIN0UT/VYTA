@@ -3,11 +3,13 @@
 package app.vyta.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
@@ -15,7 +17,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,9 +60,13 @@ object DeleteTags {
 fun DeleteAccountSheetRoot(onDismiss: () -> Unit, onExport: () -> Unit) {
     val viewModel = koinViewModel<DeleteAccountViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // However the sheet goes (stay, back, swipe), the typed password does not outlive it.
-    DisposableEffect(viewModel) { onDispose { viewModel.onEvent(DeleteAccountEvent.Dismissed) } }
-    SheetHost(onDismiss = onDismiss, secure = true) { dismiss ->
+    // However the sheet is dismissed (stay, back, swipe) the typed password does not outlive it. Sent from the dismiss
+    // path, not on disposal: a rotation also disposes the composition and must not wipe what was typed.
+    val leave = {
+        viewModel.onEvent(DeleteAccountEvent.Dismissed)
+        onDismiss()
+    }
+    SheetHost(onDismiss = leave, secure = true) { dismiss ->
         DeleteAccountContent(
             state = state,
             onEvent = viewModel::onEvent,
@@ -172,7 +177,9 @@ private fun ConfirmRow(state: DeleteAccountUiState, onEvent: (DeleteAccountEvent
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
     ) {
-        Checkbox(checked = state.confirmed, onCheckedChange = null)
+        Box(modifier = Modifier.size(VytaSpacing.MinTouchTarget), contentAlignment = Alignment.Center) {
+            Checkbox(checked = state.confirmed, onCheckedChange = null)
+        }
         Text(
             text = stringResource(R.string.delete_confirm),
             style = style,

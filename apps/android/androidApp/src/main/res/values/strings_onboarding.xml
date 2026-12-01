@@ -11,7 +11,6 @@
   <string name="sex_label">Пол</string>
   <string name="sex_male">Мужской</string>
   <string name="sex_female">Женский</string>
-  <string name="sex_hint">Выберите пол: формула расчёта нормы у мужчин и женщин разная</string>
   <string name="sex_reason">Выберите пол, чтобы продолжить</string>
   <string name="age_label">Возраст</string>
   <string name="age_unit">лет</string>
@@ -23,7 +22,7 @@
   <string name="height_decrement">Меньше на сантиметр</string>
   <string name="height_increment">Больше на сантиметр</string>
   <string name="height_typing">Ввести рост</string>
-  <string name="weight_label">Вес&#160;·&#160;сегодня</string>
+  <string name="weight_label">Вес</string>
   <string name="weight_unit">кг</string>
   <string name="weight_decrement">Меньше на 100 граммов</string>
   <string name="weight_increment">Больше на 100 граммов</string>
@@ -67,8 +66,8 @@
   <string name="pace_soft">мягко</string>
   <string name="pace_usual">обычно</string>
   <string name="pace_fast">быстро</string>
-  <string name="pace_cut_head">−%1$s кг в неделю = −%2$s ккал в день от вашего расхода</string>
-  <string name="pace_gain_head">+%1$s кг в неделю = +%2$s ккал в день к вашему расходу</string>
+  <string name="pace_cut_head">−%1$s кг в неделю = −%2$s&#160;ккал&#160;в&#160;день от вашего расхода</string>
+  <string name="pace_gain_head">+%1$s кг в неделю = +%2$s&#160;ккал&#160;в&#160;день к вашему расходу</string>
   <string name="pace_percent">При весе %1$s кг это %2$s %% массы в неделю.</string>
   <string name="pace_cut_top">Быстрее этого темпа мы не предлагаем. Вес колеблется день ото дня, смотрите на тренд за две недели.</string>
   <string name="pace_cut_calm">Спокойный темп, который обычно легко держать. Вес колеблется день ото дня, смотрите на тренд за две недели.</string>
@@ -124,9 +123,8 @@
   <!-- Plan result -->
   <string name="plan_title">Ваша норма</string>
   <string name="plan_subtitle_cut">Сбросить вес, −%1$s&#160;кг в неделю</string>
-  <string name="plan_subtitle_cut_target">Сбросить вес, −%1$s&#160;кг в неделю&#160;·&#160;цель&#160;%2$s&#160;кг</string>
   <string name="plan_subtitle_gain">Набрать вес, +%1$s&#160;кг в неделю</string>
-  <string name="plan_subtitle_gain_target">Набрать вес, +%1$s&#160;кг в неделю&#160;·&#160;цель&#160;%2$s&#160;кг</string>
+  <string name="plan_subtitle_goal_line">Цель&#160;— %1$s&#160;кг</string>
   <string name="plan_subtitle_maintain">Держать вес</string>
   <string name="plan_norm_label">Норма на день</string>
   <string name="plan_kcal_unit">ккал</string>
@@ -140,7 +138,7 @@
   <string name="plan_estimate_body">Через 2 недели уточним норму по вашему весу и дневнику.</string>
   <string name="plan_how_title">Как посчитали</string>
   <string name="plan_how_formula">по формуле Миффлина — Сан Жеора</string>
-  <string name="goal_cta">Дальше — %1$s&#160;ккал в день</string>
+  <string name="goal_cta">Дальше — %1$s&#160;ккал&#160;в&#160;день</string>
   <string name="goal_dates_note">Дату пересчитываем раз в неделю, норму — через 2&#160;недели.</string>
   <string name="plan_how_bmr">Расход в покое</string>
   <string name="plan_how_floor">Нижняя граница для вас</string>
@@ -158,7 +156,7 @@
   <string name="plan_warning_unreachable">При этой норме целевой вес не достигается: дату мы не называем.</string>
   <string name="plan_start">Начать дневник</string>
   <string name="plan_start_busy">Сохраняем план…</string>
-  <string name="plan_save_error">Не получилось сохранить план. Попробуйте ещё раз.</string>
+  <string name="plan_save_error">Не получилось сохранить план. Данные на месте.</string>
 
   <!-- Calorie floor dialog -->
   <string name="floor_title_soft">Норма ниже границы</string>
