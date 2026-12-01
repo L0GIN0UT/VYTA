@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -104,8 +105,10 @@ private val FormRowHeight = 80.dp
 private val StepperControlsWidth = 96.dp + 24.dp
 private val FormValueWidth = 128.dp
 private const val UNIT_SCALE = 0.78f
+private const val NUMBER_FLOOR_TEXT = "8,8"
 
 /** The widest value a list stepper accepts (up to 10 250 g): the number box is as wide as this. */
+private const val NARROW_COMPACT_VALUE = "88,8"
 private const val WIDEST_COMPACT_VALUE = "88\u00A0888"
 private val FormValueSize = 32.sp
 
@@ -376,7 +379,7 @@ private fun CompactValue(
         modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
         borderColor = if (error) colors.error else colors.line,
         borderWidth = if (error) ErrorBorderWidth else FieldBorderWidth,
-        reserveText = WIDEST_COMPACT_VALUE,
+        reserveText = if (unit.startsWith("×")) NARROW_COMPACT_VALUE else WIDEST_COMPACT_VALUE,
     ) { style -> Text(valueText, style = style, color = colors.ink, maxLines = 1, softWrap = false) }
 }
 
@@ -420,34 +423,49 @@ private fun ValueField(
             }
         }
     val border = if (borderColor == null) Modifier else Modifier.border(borderWidth, borderColor, VytaShapes.Control)
-    Row(
-        modifier = modifier.then(border).padding(horizontal = VytaSpacing.M),
-        horizontalArrangement = if (reserved != null) Arrangement.Center else Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier =
-                if (reserved != null) {
-                    // As wide as the widest value, but never wider than what the unit leaves (a long "× упаковка").
-                    Modifier.weight(1f, fill = false).layout { measurable, constraints ->
-                        val width = minOf(reserved.roundToPx(), constraints.maxWidth)
-                        val placeable = measurable.measure(Constraints.fixedWidth(width))
-                        layout(width, placeable.height) { placeable.place(0, 0) }
-                    }
-                } else {
-                    Modifier.weight(1f)
-                },
-            contentAlignment = Alignment.CenterEnd,
-        ) { number(style) }
-        if (unit.isNotEmpty()) {
-            Spacer(Modifier.width(HeroUnitGap))
-            Text(
-                text = unit,
-                style = style.copy(fontSize = style.fontSize * UNIT_SCALE, fontWeight = FontWeight.Normal),
-                color = VytaTheme.colors.sec,
-                maxLines = 1,
-                softWrap = false,
-            )
+    // The number always keeps room for a short value ("8,8"); the unit gives way (and may wrap) before it.
+    val floor: Dp =
+        remember(style, density) {
+            with(
+                density,
+            ) {
+                measurer
+                    .measure(NUMBER_FLOOR_TEXT, style, softWrap = false, maxLines = 1)
+                    .size.width
+                    .toDp()
+            }
+        }
+    BoxWithConstraints(modifier = modifier.then(border)) {
+        val unitMax = (maxWidth - VytaSpacing.M * 2 - floor - HeroUnitGap).coerceAtLeast(0.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = VytaSpacing.M),
+            horizontalArrangement = if (reserved != null) Arrangement.Center else Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    if (reserved != null) {
+                        // As wide as the widest value, but never narrower than the floor nor wider than the room.
+                        Modifier.weight(1f, fill = false).layout { measurable, constraints ->
+                            val width = maxOf(floor.roundToPx(), minOf(reserved.roundToPx(), constraints.maxWidth))
+                            val placeable = measurable.measure(Constraints.fixedWidth(width))
+                            layout(width, placeable.height) { placeable.place(0, 0) }
+                        }
+                    } else {
+                        Modifier.weight(1f)
+                    },
+                contentAlignment = Alignment.CenterEnd,
+            ) { number(style) }
+            if (unit.isNotEmpty()) {
+                Spacer(Modifier.width(HeroUnitGap))
+                Text(
+                    text = unit,
+                    style = style.copy(fontSize = style.fontSize * UNIT_SCALE, fontWeight = FontWeight.Normal),
+                    color = VytaTheme.colors.sec,
+                    modifier = Modifier.widthIn(max = unitMax),
+                    maxLines = 2,
+                )
+            }
         }
     }
 }
@@ -509,7 +527,14 @@ private fun StepperValueEditor(
                     style = style,
                     modifier = Modifier.fillMaxWidth().heightIn(min = VytaSpacing.ButtonMedium),
                     borderColor = colors.accent,
-                    reserveText = if (formRow) null else WIDEST_COMPACT_VALUE,
+                    reserveText =
+                        if (formRow) {
+                            null
+                        } else if (unit.startsWith("×")) {
+                            NARROW_COMPACT_VALUE
+                        } else {
+                            WIDEST_COMPACT_VALUE
+                        },
                 ) { inner() }
             }
         },

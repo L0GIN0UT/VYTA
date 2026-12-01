@@ -260,14 +260,14 @@ class VytaStepperTest {
         compose.onNodeWithContentDescription(LESS).assertIsNotEnabled()
     }
 
-    private fun assertNotClipped(text: String) {
+    private fun assertNotClipped(text: String, maxLines: Int = 1) {
         val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
         val results = mutableListOf<TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
         val layout = results.single()
         // The text's own extent must fit the width it was given (paragraph width is always the max, so not that).
         assertTrue(layout.getLineRight(0) <= layout.size.width + 0.5f, "\"$text\" is cut off horizontally")
-        assertEquals(1, layout.lineCount, "\"$text\" must stay on one line")
+        assertTrue(layout.lineCount <= maxLines, "\"$text\" takes more than $maxLines line(s)")
     }
 
     private fun compactAt200(valueText: String, unit: String) {
@@ -299,10 +299,11 @@ class VytaStepperTest {
 
     @Test
     fun aNamedUnitSuffixIsNotClippedAtTwoHundredPercent() {
-        compactAt200("5,5", "× упаковка")
+        compactAt200("5,5", "× упаковка")
 
         assertNotClipped("5,5")
-        assertNotClipped("× упаковка")
+        // A long named unit may drop to a second line at 200 %, but is never cut.
+        assertNotClipped("× упаковка", maxLines = 2)
     }
 
     private companion object {

@@ -64,7 +64,9 @@ fun FitRow(
 
                 FitRowMode.LeadingFill -> {
                     val others = natural.drop(1).sum() + gaps
-                    val needed = minOf(natural.firstOrNull() ?: 0, minLeadingWidth.roundToPx())
+                    // At least its narrowest width (the longest unbreakable chunk), else the readable minimum.
+                    val narrowest = measurables.firstOrNull()?.minIntrinsicWidth(Constraints.Infinity) ?: 0
+                    val needed = maxOf(narrowest, minOf(natural.firstOrNull() ?: 0, minLeadingWidth.roundToPx()))
                     constraints.maxWidth - others >= needed
                 }
             }

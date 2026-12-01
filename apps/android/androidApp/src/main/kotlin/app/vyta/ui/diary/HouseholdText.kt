@@ -36,6 +36,7 @@ internal object HouseholdText {
     /** The unit shown after a number in a stepper field: "шт", "× стаканчик". */
     fun suffix(unitName: String): String {
         val unit = unitName.trim().replace(" ", NBSP)
-        return if (isAbbreviation(unitName)) unit else "×$NBSP$unit"
+        // A plain space after the sign: in a narrow field the name may drop to the second line.
+        return if (isAbbreviation(unitName)) unit else "× $unit"
     }
 }

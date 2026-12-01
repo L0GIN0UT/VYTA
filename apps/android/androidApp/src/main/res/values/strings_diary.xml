@@ -162,10 +162,10 @@
   <string name="diary_quantity_units">%1$s&#160;%2$s</string>
   <!-- Day completion, menu, past days (flow v8) -->
   <plurals name="diary_banner_failed">
-    <item quantity="one">Не отправлено:&#160;%1$d</item>
-    <item quantity="few">Не отправлено:&#160;%1$d</item>
-    <item quantity="many">Не отправлено:&#160;%1$d</item>
-    <item quantity="other">Не отправлено:&#160;%1$d</item>
+    <item quantity="one">Не&#160;отправлено:&#160;%1$d</item>
+    <item quantity="few">Не&#160;отправлено:&#160;%1$d</item>
+    <item quantity="many">Не&#160;отправлено:&#160;%1$d</item>
+    <item quantity="other">Не&#160;отправлено:&#160;%1$d</item>
   </plurals>
   <string name="diary_meal_repeat">Как вчера</string>
   <string name="diary_meal_repeat_description">Как вчера: %1$s</string>

@@ -28,7 +28,7 @@ class HouseholdTextTest {
     fun theStepperSuffixFollowsTheSamePattern() {
         assertEquals("шт", HouseholdText.suffix("шт"))
         assertEquals("ст.${NB}л.", HouseholdText.suffix("ст. л."))
-        assertEquals("×${NB}стаканчик", HouseholdText.suffix("стаканчик"))
+        assertEquals("× стаканчик", HouseholdText.suffix("стаканчик"))
     }
 
     @Test
