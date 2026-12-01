@@ -99,7 +99,7 @@ Then log in, and create invites via `POST /v1/admin/invites`.
 
 ### Seeding the catalog
 
-Generic foods ("Базовые продукты", USDA SR Legacy), Russian store products (Open Food Facts) and OFF medians of Russian staples absent from USDA (творог, кефир, бородинский хлеб; ODbL); see `docs/ops/catalog-seed.md`. Both commands are idempotent.
+Generic foods ("Базовые продукты", USDA SR Legacy), Russian store products (Open Food Facts) and OFF medians of Russian staples absent from USDA (творог, кефир, бородинский хлеб; ODbL); see `docs/ops/catalog-seed.md`. All three commands are idempotent.
 
 ```sh
 uv run python -m app.cli import-generic --source usda --file FoodData_Central_sr_legacy_food_csv_2018-04.zip
