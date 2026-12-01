@@ -40,10 +40,11 @@ sealed interface NormCardUi {
         val dueOn: LocalDate,
     ) : NormCardUi
 
-    /** The data confirms the current norm [normKcal]; it was checked on [checkedOn]. */
+    /** The data confirms the norm [normKcal]; checked on [checkedOn], the next check is [nextCheckOn]. */
     data class Fine(
         val normKcal: Int,
         val checkedOn: LocalDate,
+        val nextCheckOn: LocalDate,
     ) : NormCardUi
 }
 

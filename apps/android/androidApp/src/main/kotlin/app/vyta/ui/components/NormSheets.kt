@@ -134,7 +134,7 @@ fun BelowFloorContent(
                 color = colors.ink,
             )
         }
-        floor.warnings.forEach { FloorWarning(it) }
+        floor.warnings.forEach { FloorWarning(it, floor.kcal) }
         VytaPrimaryButton(
             text = stringResource(R.string.norm_floor_keep, floorText),
             onClick = onSafe,
@@ -271,14 +271,7 @@ private fun detailRows(resources: Resources, s: NormSuggestion): List<Pair<Strin
                 signedWeight(s.rateKgPerWeek),
                 signedKcal(dailyDelta),
             ),
-        resources.getString(R.string.norm_details_result) to
-            resources.getString(
-                R.string.norm_details_result_value,
-                NumberFormat.integer(s.tdeeNew.roundToInt()),
-                signedKcal(dailyDelta),
-                NumberFormat.integer(s.proposedKcal),
-                NumberFormat.integer(s.previousKcal),
-            ),
+        resources.getString(R.string.norm_details_result) to resources.newNormLine(s, dailyDelta),
     )
 }
 
@@ -336,16 +329,20 @@ private fun limitRows(resources: Resources, s: NormSuggestion): List<Limit> {
             Limit(
                 resources.getString(R.string.norm_limit_floor_applied),
                 resources.getString(
-                    R.string.norm_limit_floor_applied_sub,
-                    NumberFormat.integer(floor.kcal),
+                    if (floor.kcal <= config.hardMinKcal) {
+                        R.string.norm_limit_floor_applied_hard_sub
+                    } else {
+                        R.string.norm_limit_floor_applied_sub
+                    },
                     NumberFormat.integer(floor.floorKcal),
+                    NumberFormat.integer(if (floor.kcal <= config.hardMinKcal) config.hardMinKcal else floor.kcal),
                 ),
                 true,
             )
         } else {
             Limit(
                 resources.getString(R.string.norm_limit_floor_free),
-                resources.getString(R.string.norm_limit_floor_free_sub),
+                resources.getString(R.string.norm_limit_floor_free_sub, NumberFormat.integer(s.floorKcal)),
                 false,
             )
         },
@@ -385,11 +382,15 @@ private fun LimitRow(limit: Limit) {
 
 /** A calm, specific note: what is wrong with this norm, in the numbers of this user. */
 @Composable
-private fun FloorWarning(warning: PlanWarning) {
+private fun FloorWarning(warning: PlanWarning, kcal: Int) {
     val text =
         when (warning) {
             is PlanWarning.CarbsNegative -> {
-                stringResource(R.string.norm_floor_carbs_warning, NumberFormat.integer(warning.shortfallKcal))
+                stringResource(
+                    R.string.norm_floor_carbs_warning,
+                    NumberFormat.integer(kcal),
+                    NumberFormat.integer(warning.shortfallKcal),
+                )
             }
 
             is PlanWarning.RateTooAggressive -> {
@@ -420,3 +421,51 @@ private fun FloorWarning(warning: PlanWarning) {
         Text(text = text, style = MaterialTheme.typography.bodySmall, color = VytaTheme.colors.ink)
     }
 }
+
+/**
+ * "2 600 − 550 = 2 050 ккал (было 2 200)": the arithmetic of the new norm. When the calorie floor then changed the
+ * result the line says so: "2 600 − 1 180 = 1 420 → 1 500 ккал (нижняя граница)".
+ */
+internal fun Resources.newNormLine(s: NormSuggestion, dailyDelta: Int): String {
+    val config = GoalsConfig()
+    val raw = ((s.tdeeNew + dailyDelta) / ROUND_KCAL).roundToInt() * ROUND_KCAL
+    val operator = if (dailyDelta < 0) MINUS_SIGN else PLUS_SIGN
+    val base = NumberFormat.integer(s.tdeeNew.roundToInt())
+    val step = NumberFormat.integer(kotlin.math.abs(dailyDelta))
+    val floorChanged = s.belowFloor != null && raw < s.proposedKcal
+    return if (floorChanged) {
+        val note =
+            getString(
+                if (raw <
+                    config.hardMinKcal
+                ) {
+                    R.string.norm_details_floor_note_hard
+                } else {
+                    R.string.norm_details_floor_note
+                },
+                NumberFormat.integer(config.hardMinKcal),
+            )
+        getString(
+            R.string.norm_details_result_floor,
+            base,
+            operator,
+            step,
+            NumberFormat.integer(raw),
+            NumberFormat.integer(s.proposedKcal),
+            note,
+        )
+    } else {
+        getString(
+            R.string.norm_details_result_value,
+            base,
+            operator,
+            step,
+            NumberFormat.integer(s.proposedKcal),
+            NumberFormat.integer(s.previousKcal),
+        )
+    }
+}
+
+private const val ROUND_KCAL = 10
+private const val MINUS_SIGN = "\u2212"
+private const val PLUS_SIGN = "+"

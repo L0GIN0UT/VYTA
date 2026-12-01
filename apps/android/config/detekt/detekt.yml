@@ -27,6 +27,7 @@ style:
       - PhonePreviews
       - PhoneThemePreviews
       - ProgressPreviews
+      - ProgressSheetPreviews
       - ProgressScreenPreviews
       - MealEditSizes
     ignoreNamedArgument: true
@@ -44,6 +45,7 @@ style:
       - PhonePreviews
       - PhoneThemePreviews
       - ProgressPreviews
+      - ProgressSheetPreviews
       - ProgressScreenPreviews
       - MealEditSizes
 complexity:

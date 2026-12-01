@@ -44,7 +44,8 @@ class WeighInSheetViewModelTest {
             clock,
         )
 
-    private fun WeighInSheetViewModel.type(text: String) = onEvent(WeighInEvent.TextChanged(text))
+    private fun WeighInSheetViewModel.type(text: String) =
+        onEvent(WeighInEvent.Typed(text.replace(',', '.').toDouble()))
 
     // ---- prefill ----
 
@@ -125,21 +126,18 @@ class WeighInSheetViewModelTest {
         }
 
     @Test
-    fun typedWeightsOutsideThirtyToThreeHundredOrNotNumbersCannotBeSaved() =
+    fun typedWeightsAreKeptInsideThirtyToThreeHundred() =
         runTest {
             weights.seed(day(-1) to 80.0)
             val vm = vm()
 
-            listOf("29,9", "300,1", "abc", "", "8,0,1", "-80").forEach {
-                vm.type(it)
-                assertNull(vm.state.value.weightKg, it)
-                assertTrue(vm.state.value.inputInvalid, it)
-                assertFalse(vm.state.value.canSave, it)
-            }
-            vm.type("30")
+            vm.type("29,9")
             assertEquals(30.0, vm.state.value.weightKg)
-            vm.type("300")
+            vm.type("300,1")
             assertEquals(300.0, vm.state.value.weightKg)
+            vm.onEvent(WeighInEvent.Typed(Double.NaN))
+            assertEquals(300.0, vm.state.value.weightKg, "a non-number changes nothing")
+            assertTrue(vm.state.value.canSave)
         }
 
     @Test
@@ -346,6 +344,22 @@ class WeighInSheetViewModelTest {
                 assertEquals(WeighInEffect.Deleted(WeighInUndo(day(-1), 79.7)), awaitItem())
             }
             assertEquals(listOf(day(0)), weights.entries.value.map { it.date })
+        }
+
+    @Test
+    fun aSecondDeleteWhileTheFirstIsInFlightDoesNothingAndSaveIsOff() =
+        runTest {
+            weights.seed(day(-1) to 79.7)
+            val vm = vm()
+            vm.onEvent(WeighInEvent.SelectYesterday)
+            vm.effects.test {
+                vm.onEvent(WeighInEvent.Delete)
+                assertTrue(vm.state.value.deleting)
+                assertFalse(vm.state.value.canSave)
+                vm.onEvent(WeighInEvent.Delete)
+                assertEquals(WeighInEffect.Deleted(WeighInUndo(day(-1), 79.7)), awaitItem())
+                expectNoEvents()
+            }
         }
 
     @Test

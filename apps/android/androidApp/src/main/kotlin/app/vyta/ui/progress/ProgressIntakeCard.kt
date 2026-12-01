@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -26,6 +29,7 @@ import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.progress.IntakeChartUi
 import app.vyta.shared.presentation.progress.ProgressEvent
+import app.vyta.shared.presentation.progress.ProgressTable
 import app.vyta.shared.presentation.progress.ProgressUiState
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.theme.VytaShapes
@@ -35,8 +39,10 @@ import app.vyta.ui.theme.chart
 import kotlinx.datetime.daysUntil
 import kotlin.math.roundToInt
 
-private val LegendBar = 8.dp
-private val LegendBarHeight = 12.dp
+private val LegendBar = 10.dp
+private val LegendBarHeight = 14.dp
+private val LegendBarCorner = 2.dp
+private const val LEGEND_MAX_SCALE = 1.5f
 private val LegendOutline = 1.5.dp
 private val LegendNorm = 16.dp
 
@@ -105,9 +111,13 @@ internal fun IntakeBlock(state: ProgressUiState, onEvent: (ProgressEvent) -> Uni
 
             else -> {
                 IntakeBody(state, chart, weekly, figures, onEvent, resources)
+                TableToggle(
+                    showTable = state.intakeTable.shown,
+                    tag = ProgressTags.tableToggle(ProgressTable.INTAKE),
+                    onToggle = { onEvent(ProgressEvent.ToggleTable(ProgressTable.INTAKE)) },
+                )
             }
         }
-        TableToggle(state.showTable, onToggle = { onEvent(ProgressEvent.ToggleTable) })
     }
 }
 
@@ -127,7 +137,7 @@ private fun normLine(figures: IntakeFigures): String? {
 
 /** The days the figure covers: the period, or for "Всё" from the first week shown to today. */
 private fun periodDays(state: ProgressUiState): Int {
-    val fixed = state.range.days
+    val fixed = state.contentRange.days
     val first = (state.intake as? IntakeChartUi.Weekly)?.weeks?.firstOrNull()?.weekStart
     return when {
         fixed != null -> fixed
@@ -145,7 +155,7 @@ private fun IntakeBody(
     onEvent: (ProgressEvent) -> Unit,
     resources: Resources,
 ) {
-    PeriodFade(target = Triple(chart, state.range, state.showTable)) { (shown, _, table) ->
+    PeriodFade(target = Triple(chart, state.contentRange, state.intakeTable.shown)) { (shown, _, table) ->
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.M - 2.dp)) {
             if (table) {
                 IntakeTable(shown, state, onEvent)
@@ -199,48 +209,47 @@ private fun IntakeLegend(chart: IntakeChartUi, weekly: Boolean) {
     ) {
         LegendItem(
             stringResource(if (weekly) R.string.progress_intake_legend_week else R.string.progress_intake_legend_day),
-        ) {
-            Box(
-                Modifier.size(LegendBar, LegendBarHeight).clip(VytaShapes.Chip).background(colors.bar),
-            )
-        }
+        ) { BarMark(fill = colors.bar) }
         LegendItem(stringResource(R.string.progress_intake_legend_norm)) {
-            Box(
-                Modifier.size(LegendNorm, 2.dp).background(colors.norm),
-            )
+            Box(Modifier.size(LegendNorm, 2.dp).background(colors.norm))
         }
         if (hasOver) {
-            LegendItem(stringResource(R.string.progress_intake_legend_over)) {
-                Box(
-                    Modifier.size(LegendBar, LegendBarHeight).border(LegendOutline, colors.barOutline, VytaShapes.Chip),
-                )
-            }
+            LegendItem(stringResource(R.string.progress_intake_legend_over)) { BarMark(outline = colors.barOutline) }
         }
         if (hasCurrent) {
             LegendItem(
                 stringResource(
                     if (weekly) R.string.progress_intake_legend_week_now else R.string.progress_intake_legend_today,
                 ),
-            ) {
-                Box(
-                    Modifier
-                        .size(LegendBar, LegendBarHeight)
-                        .clip(VytaShapes.Chip)
-                        .background(colors.todayFill)
-                        .border(LegendOutline, colors.barOutline, VytaShapes.Chip),
-                )
-            }
+            ) { BarMark(fill = colors.todayFill, outline = colors.barOutline) }
         }
     }
 }
 
+/** A legend bar: 10 x 14 dp, square corners of 2 dp (a bar, not a pill), growing with the font up to 1.5 times. */
 @Composable
-internal fun TableToggle(showTable: Boolean, onToggle: () -> Unit) {
+private fun BarMark(fill: Color? = null, outline: Color? = null) {
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, LEGEND_MAX_SCALE)
+    val shape = RoundedCornerShape(LegendBarCorner)
+    Box(
+        Modifier
+            .size(LegendBar * scale, LegendBarHeight * scale)
+            .then(if (fill != null) Modifier.clip(shape).background(fill) else Modifier)
+            .then(if (outline != null) Modifier.border(LegendOutline, outline, shape) else Modifier),
+    )
+}
+
+@Composable
+internal fun TableToggle(
+    showTable: Boolean,
+    tag: String,
+    onToggle: () -> Unit,
+) {
     VytaTextButton(
         text = stringResource(if (showTable) R.string.progress_table_hide else R.string.progress_table_show),
         onClick = onToggle,
         inline = true,
-        modifier = Modifier.testTag(ProgressTags.TABLE_TOGGLE),
+        modifier = Modifier.testTag(tag),
     )
 }
 

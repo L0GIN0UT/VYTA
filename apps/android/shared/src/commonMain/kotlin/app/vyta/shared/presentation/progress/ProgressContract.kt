@@ -119,20 +119,38 @@ data class HistoryUi(
     }
 }
 
+/** The two charts that have a table alternative; each card toggles and expands its own. */
+enum class ProgressTable { WEIGHT, INTAKE }
+
+/** One card's table: [shown] swaps its chart for the table, [expanded] shows all rows instead of the first few. */
+data class TableState(
+    val shown: Boolean = false,
+    val expanded: Boolean = false,
+)
+
 /**
- * Everything the progress screen shows below the norm card. [showTable] swaps the charts for their table
- * alternative; [tableExpanded] shows all rows instead of the first [TABLE_PREVIEW_ROWS].
+ * Everything the progress screen shows below the norm card. [range] is the segment the user chose;
+ * [contentRange] is the period the charts and numbers were built for. The two differ for a moment after a change of
+ * period (the content is rebuilt off the main thread), so everything that draws or speaks the data uses
+ * [contentRange], and only the segment control uses [range].
  */
 data class ProgressUiState(
     val loading: Boolean = true,
     val range: ProgressRange = ProgressRange.DEFAULT,
+    val contentRange: ProgressRange = ProgressRange.DEFAULT,
     val today: LocalDate,
     val weight: WeightChartUi = WeightChartUi.Empty(null),
     val intake: IntakeChartUi = IntakeChartUi.Empty,
     val history: HistoryUi = HistoryUi(),
-    val showTable: Boolean = false,
-    val tableExpanded: Boolean = false,
+    val weightTable: TableState = TableState(),
+    val intakeTable: TableState = TableState(),
 ) {
+    fun table(table: ProgressTable): TableState =
+        when (table) {
+            ProgressTable.WEIGHT -> weightTable
+            ProgressTable.INTAKE -> intakeTable
+        }
+
     companion object {
         const val TABLE_PREVIEW_ROWS = 6
     }
@@ -154,16 +172,18 @@ sealed interface ProgressEvent {
         val date: LocalDate?,
     ) : ProgressEvent
 
-    data object ToggleTable : ProgressEvent
+    /** "Показать таблицей" / "Показать графиком" on one card. */
+    data class ToggleTable(
+        val table: ProgressTable,
+    ) : ProgressEvent
 
     /** "Свернуть": back from all rows to the first few. */
-    data object CollapseTable : ProgressEvent
+    data class CollapseTable(
+        val table: ProgressTable,
+    ) : ProgressEvent
 
-    data object ExpandTable : ProgressEvent
-
-    /** "Отменить" after a deleted weigh-in. */
-    data class UndoDelete(
-        val undo: WeighInUndo,
+    data class ExpandTable(
+        val table: ProgressTable,
     ) : ProgressEvent
 }
 
@@ -171,6 +191,4 @@ sealed interface ProgressEffect {
     data class ShowWeighIn(
         val date: LocalDate?,
     ) : ProgressEffect
-
-    data object UndoFailed : ProgressEffect
 }

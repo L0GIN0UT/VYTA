@@ -79,8 +79,6 @@ data class WeighInUiState(
     val dateChoice: DateChoice = DateChoice.TODAY,
     /** The valid weight (0,1 kg) or null while nothing valid is entered. */
     val weightKg: Double? = null,
-    /** The text the user typed, null while the weight comes from the stepper or the prefill. */
-    val input: String? = null,
     val prefill: WeightPrefill = WeightPrefill.NONE,
     /** The stored weigh-in of [date]; saving replaces it and deleting removes it. */
     val existing: WeightEntry? = null,
@@ -88,13 +86,14 @@ data class WeighInUiState(
     val secondary: SecondaryLine? = null,
     val jumpWarning: JumpWarning? = null,
     val saving: Boolean = false,
+    /** A delete is in flight (or done and the sheet is closing): Delete and Save are off, a second tap does nothing. */
+    val deleting: Boolean = false,
     val error: WeighInError? = null,
 ) {
     val isEdit: Boolean get() = existing != null
-    val inputInvalid: Boolean get() = input != null && weightKg == null
     val canIncrease: Boolean get() = weightKg != null && weightKg < MAX_KG
     val canDecrease: Boolean get() = weightKg != null && weightKg > MIN_KG
-    val canSave: Boolean get() = !loading && !saving && weightKg != null
+    val canSave: Boolean get() = !loading && !saving && !deleting && weightKg != null
     val canGoToToday: Boolean get() = date != today
 
     companion object {
@@ -117,9 +116,9 @@ sealed interface WeighInEvent {
 
     data object Decrease : WeighInEvent
 
-    /** Typed text; a comma or a dot is the decimal separator. */
-    data class TextChanged(
-        val text: String,
+    /** A number typed into the stepper: rounded to 0,1 kg and kept inside 30..300 kg, like the stepper itself. */
+    data class Typed(
+        val kg: Double,
     ) : WeighInEvent
 
     data object Save : WeighInEvent
@@ -143,4 +142,13 @@ sealed interface WeighInEffect {
     data class Deleted(
         val undo: WeighInUndo,
     ) : WeighInEffect
+}
+
+/** "Отменить" after a deleted weigh-in: re-logs the exact old value; the date and range rules of the weigh-in apply. */
+class UndoWeighInDelete(
+    private val logWeight: app.vyta.shared.weight.LogWeight,
+) {
+    suspend operator fun invoke(
+        undo: WeighInUndo,
+    ): app.vyta.shared.common.DomainResult<app.vyta.shared.weight.WeightEntry> = logWeight(undo.date, undo.weightKg)
 }

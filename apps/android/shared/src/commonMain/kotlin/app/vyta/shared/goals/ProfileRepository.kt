@@ -53,8 +53,14 @@ interface ProfileRepository {
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
         basedOnProfileUpdatedAt: Long,
-    ): SavedPlan?
+    ): SavedGoal?
 }
+
+/** What a conditional save stored: the plan row and the `updatedAt` of the profile row of the same transaction. */
+data class SavedGoal(
+    val plan: SavedPlan,
+    val profileUpdatedAt: Long,
+)
 
 class SqlDelightProfileRepository(
     private val database: VytaDatabase,
@@ -90,7 +96,7 @@ class SqlDelightProfileRepository(
             .map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan =
-        withContext(dispatcher) { database.transactionWithResult { write(profile, plan) } }
+        withContext(dispatcher) { database.transactionWithResult { write(profile, plan).plan } }
 
     override suspend fun saveIfCurrent(
         profile: UserProfile,
@@ -98,7 +104,7 @@ class SqlDelightProfileRepository(
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
         basedOnProfileUpdatedAt: Long,
-    ): SavedPlan? =
+    ): SavedGoal? =
         withContext(dispatcher) {
             database.transactionWithResult {
                 val current = queries.selectPlanFor(plan.validFrom.toString()).executeAsOneOrNull()
@@ -115,7 +121,7 @@ class SqlDelightProfileRepository(
         }
 
     /** Must run inside a transaction. */
-    private fun write(profile: UserProfile, plan: SavedPlan): SavedPlan {
+    private fun write(profile: UserProfile, plan: SavedPlan): SavedGoal {
         val existing = queries.selectPlanByValidFrom(plan.validFrom.toString()).executeAsOneOrNull()
         // The row keeps its identity; updatedAt is monotonic per row (server last-write-wins relies on it).
         val stored =
@@ -150,7 +156,7 @@ class SqlDelightProfileRepository(
             GoalPlanPayload.serializer(),
             stored.toPayload(),
         )
-        return stored
+        return SavedGoal(stored, storedProfile.updatedAt)
     }
 }
 

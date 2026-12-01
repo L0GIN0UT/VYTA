@@ -11,9 +11,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import app.vyta.R
+import app.vyta.shared.common.DomainResult
 import app.vyta.shared.presentation.progress.ProgressEffect
-import app.vyta.shared.presentation.progress.ProgressEvent
 import app.vyta.shared.presentation.progress.ProgressViewModel
+import app.vyta.shared.presentation.progress.UndoWeighInDelete
 import app.vyta.ui.diary.SnackSpec
 import app.vyta.ui.diary.SnackbarEffects
 import app.vyta.ui.nav.ProgressRoute
@@ -38,11 +39,13 @@ private fun ProgressRoot(navigator: VytaNavigator, viewModel: ProgressViewModel 
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val norm = rememberNormBinding(snackbar)
-    WeighInOutcomeEffects(
-        viewModel = viewModel,
-        host = snackbar,
-        onShowWeighIn = { date -> navigator.openWeighIn(date, edit = date != null) },
-    )
+    val openSheet by rememberUpdatedState({ date: LocalDate? -> navigator.openWeighIn(date, edit = date != null) })
+    ResumedEffects(viewModel.effects) { effect ->
+        when (effect) {
+            is ProgressEffect.ShowWeighIn -> openSheet(effect.date)
+        }
+    }
+    WeighInUndoEffects(snackbar)
     ProgressContent(
         state = state,
         card = norm.state.card,
@@ -55,39 +58,29 @@ private fun ProgressRoot(navigator: VytaNavigator, viewModel: ProgressViewModel 
 }
 
 /**
- * What the weigh-in flow asks of the screen it sits over: open the sheet (progress only), and after a delete offer
- * "Отменить" for the exact old value. Shared by the progress screen and the diary, which both open the sheet.
+ * After a weigh-in was deleted in the sheet, the screen that becomes visible again offers "Отменить" for the exact old
+ * value. Shared by the progress screen and the diary, which both open the sheet; the undo is its own small use case,
+ * so neither screen needs the other's view model for it.
  */
 @Composable
-internal fun WeighInOutcomeEffects(
-    viewModel: ProgressViewModel,
+internal fun WeighInUndoEffects(
     host: SnackbarHostState,
-    onShowWeighIn: (LocalDate?) -> Unit,
     outcomes: WeighInOutcomes = koinInject(),
+    undoDelete: UndoWeighInDelete = koinInject(),
 ) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val open by rememberUpdatedState(onShowWeighIn)
     SnackbarEffects(outcomes.deleted, host) { undo ->
         SnackSpec(
             message = resources.getString(R.string.weigh_in_deleted, formatWeight(undo.weightKg)),
             actionLabel = resources.getString(R.string.action_undo),
-            onAction = { viewModel.onEvent(ProgressEvent.UndoDelete(undo)) },
-        )
-    }
-    ResumedEffects(viewModel.effects) { effect ->
-        when (effect) {
-            is ProgressEffect.ShowWeighIn -> {
-                open(effect.date)
-            }
-
-            ProgressEffect.UndoFailed -> {
+            onAction = {
                 scope.launch {
-                    host.showSnackbar(
-                        resources.getString(R.string.weigh_in_undo_failed),
-                    )
+                    if (undoDelete(undo) is DomainResult.Failure) {
+                        host.showSnackbar(resources.getString(R.string.weigh_in_undo_failed))
+                    }
                 }
-            }
-        }
+            },
+        )
     }
 }

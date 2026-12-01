@@ -62,26 +62,35 @@ internal fun Resources.normMacros(s: NormSuggestion): String =
 internal fun NormSuggestion.windowDays(): Int = windowStart.daysUntil(windowEnd) + 1
 
 /**
- * "За 13 дней: в среднем 2 310 ккал по 12 полным дням, вес по тренду +0,2 кг → расход ≈ 2 190 ккал." The days are the
- * span between the first and last weigh-in, the one the observed expenditure was divided by, so the line adds up.
+ * "За 14 дней: в среднем 2 300 ккал по 12 полным дням, вес по тренду −1,3 кг за 13 дней → расход ≈ 3 070 ккал." The
+ * window is the one the average was taken over; the span is attached to the weight change because it is the number the
+ * observed expenditure divided that change by, so the line adds up.
  */
 internal fun Resources.normWhy(s: NormSuggestion, weeklyLimitKcal: Int): String {
+    val window = s.windowDays()
     val span = s.trendSpanDays
     val line =
         getString(
             R.string.norm_why,
-            getQuantityString(R.plurals.progress_period_days, span, span),
+            getQuantityString(R.plurals.progress_period_days, window, window),
             kcal(s.avgIntakeKcal.roundToInt()),
             getQuantityString(R.plurals.norm_complete_days_dative, s.completeDays, s.completeDays),
             signedWeight(s.trendEndKg - s.trendStartKg),
+            getQuantityString(R.plurals.progress_period_days, span, span),
             kcal(s.tdeeObserved.roundToInt()),
         )
-    return if (NormReason.WEEKLY_CHANGE_LIMITED in s.reasons) {
+    // The reason line already says "меняем плавно" when that is what shaped the proposal; the limit is named only
+    // when another reason took that line.
+    return if (NormReason.WEEKLY_CHANGE_LIMITED in s.reasons && !s.reasonLineSaysLimited()) {
         getString(R.string.norm_why_limit, "$line.", weeklyLimitKcal)
     } else {
         line
     }
 }
+
+/** True when [normReason] is the "меняем плавно" line (the calorie floor takes that line otherwise). */
+internal fun NormSuggestion.reasonLineSaysLimited(): Boolean =
+    belowFloor == null && NormReason.WEEKLY_CHANGE_LIMITED in reasons
 
 /** What a proposal asks the user to do about the pace: a calm link to the goal when it is fast. */
 internal fun NormSuggestion.paceIsFast(): Boolean = warnings.any { it is PlanWarning.RateTooAggressive }

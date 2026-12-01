@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -90,6 +91,7 @@ import kotlin.time.Instant
 private val IconSize = 20.dp
 private val BigIconSize = 22.dp
 private const val VALUE_SLOT = "300,0"
+private const val DISABLED_ALPHA = 0.5f
 private const val MILLIS_PER_DAY = 86_400_000L
 
 /** The weigh-in sheet as a destination over the screen it was opened from. */
@@ -152,7 +154,7 @@ fun WeighInSheetBody(
     state.error?.let { ErrorLine(it) }
     if (state.isEdit) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            DeleteAction(onClick = { onEvent(WeighInEvent.Delete) })
+            DeleteAction(enabled = !state.deleting, onClick = { onEvent(WeighInEvent.Delete) })
         }
     }
 }
@@ -187,13 +189,13 @@ private fun DateChoices(state: WeighInUiState, onEvent: (WeighInEvent) -> Unit) 
             text = stringResource(R.string.weigh_in_date_today),
             selected = state.dateChoice == DateChoice.TODAY,
             onClick = { onEvent(WeighInEvent.SelectToday) },
-            modifier = Modifier.weight(1f).testTag(WeighInTags.DATE_TODAY),
+            modifier = Modifier.testTag(WeighInTags.DATE_TODAY),
         )
         VytaRadioChip(
             text = stringResource(R.string.weigh_in_date_yesterday),
             selected = state.dateChoice == DateChoice.YESTERDAY,
             onClick = { onEvent(WeighInEvent.SelectYesterday) },
-            modifier = Modifier.weight(1f).testTag(WeighInTags.DATE_YESTERDAY),
+            modifier = Modifier.testTag(WeighInTags.DATE_YESTERDAY),
         )
         VytaRadioChip(
             text =
@@ -204,7 +206,7 @@ private fun DateChoices(state: WeighInUiState, onEvent: (WeighInEvent) -> Unit) 
                 },
             selected = state.dateChoice == DateChoice.OTHER,
             onClick = { picking = true },
-            modifier = Modifier.weight(1f).testTag(WeighInTags.DATE_OTHER),
+            modifier = Modifier.testTag(WeighInTags.DATE_OTHER),
             leadingIcon = R.drawable.ic_ph_calendar,
         )
     }
@@ -269,7 +271,7 @@ private fun WeightEntry(state: WeighInUiState, onEvent: (WeighInEvent) -> Unit) 
     ) {
         VytaStepper(
             label = stringResource(R.string.weigh_in_stepper_label),
-            valueText = weight?.let { NumberFormat.decimal(it, 1) } ?: state.input?.takeIf { it.isNotEmpty() } ?: "—",
+            valueText = weight?.let { NumberFormat.decimal(it, 1) } ?: "—",
             unit = stringResource(R.string.weigh_in_unit),
             decrementDescription = stringResource(R.string.weigh_in_stepper_less),
             incrementDescription = stringResource(R.string.weigh_in_stepper_more),
@@ -286,7 +288,7 @@ private fun WeightEntry(state: WeighInUiState, onEvent: (WeighInEvent) -> Unit) 
                 VytaStepperTyping(
                     min = WeighInUiState.MIN_KG,
                     max = WeighInUiState.MAX_KG,
-                    onValue = { onEvent(WeighInEvent.TextChanged(NumberFormat.decimal(it, 1))) },
+                    onValue = { onEvent(WeighInEvent.Typed(it)) },
                     actionDescription = stringResource(R.string.weigh_in_stepper_type),
                 ),
             valueSlot = VALUE_SLOT,
@@ -297,7 +299,7 @@ private fun WeightEntry(state: WeighInUiState, onEvent: (WeighInEvent) -> Unit) 
             Text(
                 text = consequence,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (state.inputInvalid) colors.error else colors.ink,
+                color = colors.ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(WeighInTags.CONSEQUENCE),
             )
@@ -317,58 +319,42 @@ private fun WeightEntry(state: WeighInUiState, onEvent: (WeighInEvent) -> Unit) 
 /** The one line that says what saving does to the trend, in the user's terms (the trend, not the raw scale value). */
 @Composable
 private fun consequenceText(state: WeighInUiState): String? =
-    when {
-        state.inputInvalid -> {
-            stringResource(
-                R.string.weigh_in_range_error,
-                formatWeight(WeighInUiState.MIN_KG),
-                formatWeight(WeighInUiState.MAX_KG),
-            )
+    when (val c = state.consequence) {
+        TrendConsequence.None -> {
+            null
         }
 
-        else -> {
-            when (val c = state.consequence) {
-                TrendConsequence.None -> {
-                    null
-                }
+        is TrendConsequence.Starts -> {
+            stringResource(R.string.weigh_in_consequence_starts, formatWeight(c.weightKg))
+        }
 
-                is TrendConsequence.Starts -> {
-                    stringResource(R.string.weigh_in_consequence_starts, formatWeight(c.weightKg))
-                }
+        is TrendConsequence.Moves -> {
+            stringResource(R.string.weigh_in_consequence_moves, formatWeight(c.fromKg), formatWeight(c.toKg))
+        }
 
-                is TrendConsequence.Moves -> {
-                    stringResource(R.string.weigh_in_consequence_moves, formatWeight(c.fromKg), formatWeight(c.toKg))
-                }
-
-                is TrendConsequence.Unchanged -> {
-                    stringResource(R.string.weigh_in_consequence_unchanged, formatWeight(c.trendKg))
-                }
-            }
+        is TrendConsequence.Unchanged -> {
+            stringResource(R.string.weigh_in_consequence_unchanged, formatWeight(c.trendKg))
         }
     }
 
 @Composable
 private fun secondaryText(state: WeighInUiState): String? =
-    if (state.inputInvalid) {
-        null
-    } else {
-        when (val line = state.secondary) {
-            null -> {
-                null
-            }
+    when (val line = state.secondary) {
+        null -> {
+            null
+        }
 
-            is SecondaryLine.Replaces -> {
-                stringResource(R.string.weigh_in_secondary_replaces, formatWeight(line.oldKg))
-            }
+        is SecondaryLine.Replaces -> {
+            stringResource(R.string.weigh_in_secondary_replaces, formatWeight(line.oldKg))
+        }
 
-            is SecondaryLine.DiffFromLast -> {
-                stringResource(
-                    R.string.weigh_in_secondary_diff,
-                    signedWeight(line.deltaKg),
-                    formatWeight(line.lastKg),
-                    LocalResources.current.agoText(line.lastDate, state.today),
-                )
-            }
+        is SecondaryLine.DiffFromLast -> {
+            stringResource(
+                R.string.weigh_in_secondary_diff,
+                signedWeight(line.deltaKg),
+                formatWeight(line.lastKg),
+                LocalResources.current.agoText(line.lastDate, state.today),
+            )
         }
     }
 
@@ -441,13 +427,14 @@ private fun ErrorLine(error: WeighInError) {
 }
 
 @Composable
-private fun DeleteAction(onClick: () -> Unit) {
+private fun DeleteAction(enabled: Boolean, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier
                 .heightIn(min = VytaSpacing.MinTouchTarget)
                 .clip(VytaShapes.Control)
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .padding(horizontal = VytaSpacing.Xl)
                 .testTag(WeighInTags.DELETE),
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),

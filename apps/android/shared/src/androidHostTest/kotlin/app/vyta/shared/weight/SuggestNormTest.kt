@@ -659,6 +659,7 @@ class SuggestNormTest : WeightDbTest() {
                     trendEndKg = 80.0,
                     completeDays = 14,
                     weighInsInWindow = 14,
+                    floorKcal = 1500,
                     trendSpanDays = 13,
                     tdeePrevious = 1900.0,
                     tdeeSmoothed = 1850.0,

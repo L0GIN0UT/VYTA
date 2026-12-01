@@ -41,6 +41,7 @@ import app.vyta.shared.presentation.progress.EatenOn
 import app.vyta.shared.presentation.progress.NormSuggestionGateway
 import app.vyta.shared.presentation.progress.NormSuggestionViewModel
 import app.vyta.shared.presentation.progress.ProgressViewModel
+import app.vyta.shared.presentation.progress.UndoWeighInDelete
 import app.vyta.shared.presentation.progress.WeighInArgs
 import app.vyta.shared.presentation.progress.WeighInSheetViewModel
 import app.vyta.shared.presentation.scanner.ScannerViewModel
@@ -166,7 +167,8 @@ val profileUiModule =
 val progressUiModule =
     module {
         factory<NormSuggestionGateway> { DefaultNormSuggestionGateway(get(), get(), get(), get(), get()) }
-        viewModel { ProgressViewModel(get(), get(), get(), get(), get(), get(DefaultDispatcher)) }
+        viewModel { ProgressViewModel(get(), get(), get(), get(), get(DefaultDispatcher)) }
+        factory { UndoWeighInDelete(get()) }
         viewModel { (args: WeighInArgs) -> WeighInSheetViewModel(args.date, get(), get(), get(), get(), get()) }
         factory {
             val day = get<ObserveDay>()

@@ -7,6 +7,7 @@ import app.vyta.shared.common.notFound
 import app.vyta.shared.common.today
 import app.vyta.shared.goals.BodyProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 import kotlin.math.floor
@@ -73,7 +74,7 @@ class ObserveWeightOn(
     private val weights: WeightRepository,
 ) {
     operator fun invoke(date: LocalDate): Flow<WeightEntry?> =
-        weights.observeAll().map { all -> all.firstOrNull { it.date == date } }
+        weights.observeAll().map { all -> all.firstOrNull { it.date == date } }.distinctUntilChanged()
 }
 
 /** The weigh-in history, oldest first, and its smoothed trend (one implementation shared by every chart). */

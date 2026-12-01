@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +27,9 @@ import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.progress.IntakeChartUi
 import app.vyta.shared.presentation.progress.ProgressEvent
+import app.vyta.shared.presentation.progress.ProgressTable
 import app.vyta.shared.presentation.progress.ProgressUiState
+import app.vyta.shared.presentation.progress.TableState
 import app.vyta.shared.presentation.progress.WeightChartUi
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.profile.formatWeight
@@ -59,11 +62,15 @@ internal fun <T> PeriodFade(target: T, content: @Composable (T) -> Unit) {
     ) { content(it) }
 }
 
-/** One table row: the date column, then two figures (the first is the point of the row). */
+/**
+ * One table row: the date column, then two figures (the first is the point of the row). [spoken] is what a screen
+ * reader says for the whole row, so each row is ONE node: "1 декабря, вторник: вес 80,2, тренд 80,8 килограмма".
+ */
 internal class TableLine(
     val date: String,
     val first: String,
     val second: String,
+    val spoken: String,
 )
 
 @Composable
@@ -73,16 +80,32 @@ private fun TableShell(
     headers: Triple<String, String, String>,
     lines: List<TableLine>,
     total: String,
-    expanded: Boolean,
+    state: TableState,
     onExpand: () -> Unit,
     onCollapse: () -> Unit,
 ) {
+    val expanded = state.expanded
     val shown = if (expanded) lines else lines.take(ProgressUiState.TABLE_PREVIEW_ROWS)
     Column(modifier = Modifier.fillMaxWidth().semantics { contentDescription = description }.testTag(tag)) {
-        TableRow(headers.first, headers.second, headers.third, header = true)
+        // The rows carry their own column names when spoken, so the header is for the eye only.
+        TableRow(
+            headers.first,
+            headers.second,
+            headers.third,
+            modifier = Modifier.clearAndSetSemantics {},
+            header = true,
+        )
         shown.forEachIndexed { index, line ->
             HorizontalDivider(color = VytaTheme.colors.emptyLine)
-            TableRow(line.date, line.first, line.second, modifier = Modifier.testTag(ProgressTags.tableRow(tag, index)))
+            TableRow(
+                line.date,
+                line.first,
+                line.second,
+                modifier =
+                    Modifier
+                        .semantics(mergeDescendants = true) { contentDescription = line.spoken }
+                        .testTag(ProgressTags.tableRow(tag, index)),
+            )
         }
         Text(
             text = total,
@@ -100,7 +123,7 @@ private fun TableShell(
                     },
                 onClick = if (expanded) onCollapse else onExpand,
                 inline = true,
-                modifier = Modifier.testTag(if (expanded) ProgressTags.TABLE_LESS else ProgressTags.TABLE_MORE),
+                modifier = Modifier.testTag(if (expanded) ProgressTags.tableLess(tag) else ProgressTags.tableMore(tag)),
             )
         }
     }
@@ -122,14 +145,7 @@ private fun TableRow(
     ) {
         Text(
             text = date,
-            style =
-                if (header) {
-                    small
-                } else {
-                    MaterialTheme.typography.bodySmall.copy(
-                        fontSize = MaterialTheme.typography.bodyMedium.fontSize,
-                    )
-                },
+            style = if (header) small else MaterialTheme.typography.bodyMedium,
             color = if (header) colors.sec else colors.ink,
             modifier = Modifier.weight(DATE_WEIGHT),
         )
@@ -161,7 +177,17 @@ internal fun WeightTable(
     val weekday = LocalDensity.current.fontScale < NO_WEEKDAY_FONT_SCALE
     val lines =
         series.tableRows.map {
-            TableLine(resources.rowDate(it.date, weekday), formatWeight(it.weightKg), formatWeight(it.trendKg))
+            TableLine(
+                resources.rowDate(it.date, weekday),
+                formatWeight(it.weightKg),
+                formatWeight(it.trendKg),
+                resources.getString(
+                    R.string.progress_table_weight_row_spoken,
+                    resources.spokenDate(it.date),
+                    resources.spokenKg(it.weightKg),
+                    resources.spokenKg(it.trendKg),
+                ),
+            )
         }
     TableShell(
         tag = ProgressTags.WEIGHT_TABLE,
@@ -174,9 +200,9 @@ internal fun WeightTable(
             ),
         lines = lines,
         total = stringResource(R.string.progress_table_weights_total, lines.size),
-        expanded = state.tableExpanded,
-        onExpand = { onEvent(ProgressEvent.ExpandTable) },
-        onCollapse = { onEvent(ProgressEvent.CollapseTable) },
+        state = state.weightTable,
+        onExpand = { onEvent(ProgressEvent.ExpandTable(ProgressTable.WEIGHT)) },
+        onCollapse = { onEvent(ProgressEvent.CollapseTable(ProgressTable.WEIGHT)) },
     )
 }
 
@@ -196,10 +222,13 @@ internal fun IntakeTable(
             is IntakeChartUi.Daily -> {
                 chart.tableRows
                     .map { day ->
+                        val kcal = (day.eatenKcal ?: 0.0).roundToInt()
+                        val norm = day.targetKcal
                         TableLine(
                             resources.rowDate(day.date, weekday),
-                            if (day.isToday) inProgress else NumberFormat.integer((day.eatenKcal ?: 0.0).roundToInt()),
-                            day.targetKcal?.let { NumberFormat.integer(it) } ?: noData,
+                            if (day.isToday) inProgress else NumberFormat.integer(kcal),
+                            norm?.let { NumberFormat.integer(it) } ?: noData,
+                            resources.intakeRowSpoken(resources.spokenDate(day.date), kcal, norm, day.isToday),
                         )
                     }.let { it to stringResource(R.string.progress_table_days_total, it.size) }
             }
@@ -208,20 +237,18 @@ internal fun IntakeTable(
                 chart.tableRows
                     .map { week ->
                         val end = week.weekStart.plus(DatePeriod(days = WEEK_LAST_DAY))
-                        TableLine(
+                        val kcal = (week.avgKcal ?: 0.0).roundToInt()
+                        val range =
                             resources.getString(
                                 R.string.progress_date_range,
                                 resources.shortDate(week.weekStart),
                                 resources.shortDate(end),
-                            ),
-                            if (week.isCurrent) {
-                                inProgress
-                            } else {
-                                NumberFormat.integer(
-                                    (week.avgKcal ?: 0.0).roundToInt(),
-                                )
-                            },
+                            )
+                        TableLine(
+                            range,
+                            if (week.isCurrent) inProgress else NumberFormat.integer(kcal),
                             week.targetKcal?.let { NumberFormat.integer(it) } ?: noData,
+                            resources.intakeRowSpoken(range, kcal, week.targetKcal, week.isCurrent),
                         )
                     }.let { it to stringResource(R.string.progress_table_weeks_total, it.size) }
             }
@@ -241,8 +268,8 @@ internal fun IntakeTable(
             ),
         lines = lines,
         total = total,
-        expanded = state.tableExpanded,
-        onExpand = { onEvent(ProgressEvent.ExpandTable) },
-        onCollapse = { onEvent(ProgressEvent.CollapseTable) },
+        state = state.intakeTable,
+        onExpand = { onEvent(ProgressEvent.ExpandTable(ProgressTable.INTAKE)) },
+        onCollapse = { onEvent(ProgressEvent.CollapseTable(ProgressTable.INTAKE)) },
     )
 }

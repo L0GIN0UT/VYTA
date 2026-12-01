@@ -10,8 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.presentation.progress.NormCardUi
 import app.vyta.shared.presentation.progress.ProgressRange
+import app.vyta.shared.presentation.progress.TableState
 import app.vyta.shared.presentation.progress.WeightChartUi
 import app.vyta.shared.weight.WeightPoint
 import app.vyta.ui.components.BelowFloorContent
@@ -24,6 +26,10 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
 private const val PHONE_WIDTH_DP = 390
+private const val SMALL_PHONE_WIDTH_DP = 360
+private const val SHEET_HEIGHT_DP = 1000
+private const val SHEET_HEIGHT_MID_DP = 1400
+private const val SHEET_HEIGHT_LARGE_DP = 3000
 private const val SCREEN_HEIGHT_DP = 1900
 private const val SCREEN_HEIGHT_MID_DP = 2400
 private const val SCREEN_HEIGHT_LARGE_DP = 4200
@@ -37,7 +43,18 @@ private const val LARGE_FONT_SCALE = 2f
 @Preview(name = "Dark", widthDp = PHONE_WIDTH_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Font 130%", widthDp = PHONE_WIDTH_DP, fontScale = MID_FONT_SCALE)
 @Preview(name = "Font 200%", widthDp = PHONE_WIDTH_DP, fontScale = LARGE_FONT_SCALE)
+@Preview(name = "360 dp", widthDp = SMALL_PHONE_WIDTH_DP)
 annotation class ProgressPreviews
+
+/** Sheets: a fixed height tall enough that the content is whole even at 200 % font (a sheet fills its frame). */
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.ANNOTATION_CLASS, AnnotationTarget.FUNCTION)
+@Preview(name = "Light", widthDp = PHONE_WIDTH_DP, heightDp = SHEET_HEIGHT_DP)
+@Preview(name = "Dark", widthDp = PHONE_WIDTH_DP, heightDp = SHEET_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Font 130%", widthDp = PHONE_WIDTH_DP, heightDp = SHEET_HEIGHT_MID_DP, fontScale = MID_FONT_SCALE)
+@Preview(name = "Font 200%", widthDp = PHONE_WIDTH_DP, heightDp = SHEET_HEIGHT_LARGE_DP, fontScale = LARGE_FONT_SCALE)
+@Preview(name = "360 dp", widthDp = SMALL_PHONE_WIDTH_DP, heightDp = SHEET_HEIGHT_DP)
+annotation class ProgressSheetPreviews
 
 /** The same four for the whole scrolling screen, tall enough to show every block in one frame. */
 @Retention(AnnotationRetention.BINARY)
@@ -89,12 +106,16 @@ private fun ProgressAllTimePreview() = ScreenPreview(ProgressSamples.state(Progr
 
 @ProgressScreenPreviews
 @Composable
-private fun ProgressTablePreview() = ScreenPreview(ProgressSamples.state(showTable = true))
+private fun ProgressTablePreview() =
+    ScreenPreview(ProgressSamples.state(weightTable = TableState(true), intakeTable = TableState(true)))
 
 @ProgressScreenPreviews
 @Composable
 private fun ProgressTableExpandedPreview() =
-    ScreenPreview(ProgressSamples.state(showTable = true, tableExpanded = true), NormSamples.fewWeighIns)
+    ScreenPreview(
+        ProgressSamples.state(weightTable = TableState(true, true), intakeTable = TableState(true, true)),
+        NormSamples.fewWeighIns,
+    )
 
 @ProgressScreenPreviews
 @Composable
@@ -196,15 +217,28 @@ private fun NormQuietLinesPreview() {
     }
 }
 
-@ProgressPreviews
+@ProgressSheetPreviews
 @Composable
 private fun BelowFloorSheetPreview() {
     val s = (NormSamples.floorHold()).suggestion
     SheetPreviewFrame { BelowFloorContent(s, kcal = 1_420, onSafe = {}, onSet = {}) }
 }
 
-@ProgressPreviews
+@ProgressSheetPreviews
 @Composable
 private fun NormDetailsSheetPreview() {
     SheetPreviewFrame { NormDetailsContent(NormSamples.down().suggestion, onClose = {}) }
+}
+
+@ProgressSheetPreviews
+@Composable
+private fun BelowFloorWithWarningsSheetPreview() {
+    val base = NormSamples.floorHold().suggestion
+    val option =
+        checkNotNull(base.belowFloor).copy(
+            kcal = 1_420,
+            carbG = 0,
+            warnings = listOf(PlanWarning.CarbsNegative(80), PlanWarning.RateTooAggressive(1.6, 1.0)),
+        )
+    SheetPreviewFrame { BelowFloorContent(base.copy(belowFloor = option), kcal = option.kcal, onSafe = {}, onSet = {}) }
 }

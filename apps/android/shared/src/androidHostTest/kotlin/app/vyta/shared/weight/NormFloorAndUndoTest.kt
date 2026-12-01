@@ -255,6 +255,27 @@ class NormFloorAndUndoTest : WeightDbTest() {
         }
 
     @Test
+    fun theUndoTokenCarriesTheProfileUpdatedAtOfTheSameWrite() =
+        runTest {
+            floorScenario()
+
+            val accepted = accept.acceptUndoable(proposal(), false).successOrFail()
+
+            assertEquals(assertNotNull(env.profiles.observeProfile().first()).updatedAt, accepted.profileUpdatedAt)
+        }
+
+    @Test
+    fun keepingReturnsTheNextDueDateFromTheSameRuleThatHidesTheCard() =
+        runTest {
+            floorScenario()
+
+            val due = DismissNormSuggestion(reviews, env.clock)()
+
+            assertEquals(TODAY.plus(DatePeriod(days = 7)), due)
+            assertEquals(NormSuggestionState.NotDue(due), suggest())
+        }
+
+    @Test
     fun keepingAfterUndoHidesTheProposalForAWeek() =
         runTest {
             floorScenario()

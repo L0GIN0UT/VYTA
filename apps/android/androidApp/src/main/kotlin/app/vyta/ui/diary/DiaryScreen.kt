@@ -56,7 +56,6 @@ import app.vyta.shared.presentation.diary.DiaryEvent
 import app.vyta.shared.presentation.diary.DiaryUiState
 import app.vyta.shared.presentation.diary.DiaryUndo
 import app.vyta.shared.presentation.diary.DiaryViewModel
-import app.vyta.shared.presentation.progress.ProgressViewModel
 import app.vyta.ui.components.AddFabClearance
 import app.vyta.ui.components.DOCK_FAB_FONT_SCALE
 import app.vyta.ui.components.NormCardContext
@@ -68,7 +67,7 @@ import app.vyta.ui.messages.VytaSnackbarHost
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.LocalBottomObstruction
 import app.vyta.ui.nav.VytaNavigator
-import app.vyta.ui.progress.WeighInOutcomeEffects
+import app.vyta.ui.progress.WeighInUndoEffects
 import app.vyta.ui.progress.rememberNormBinding
 import app.vyta.ui.settings.EditGoalRoute
 import app.vyta.ui.theme.VytaSpacing
@@ -98,8 +97,7 @@ fun DiaryScreen(
         effect.toSpec(resources) { viewModel.onEvent(DiaryEvent.Undo(it)) }
     }
     val norm = rememberNormBinding(snackbar)
-    // The progress view model only takes back a deleted weigh-in here (the sheet opens from the weight card).
-    WeighInOutcomeEffects(koinViewModel<ProgressViewModel>(), snackbar, onShowWeighIn = {})
+    WeighInUndoEffects(snackbar)
     val date = state.date
     val day = state.day
     val lifecycle = LocalLifecycleOwner.current.lifecycle

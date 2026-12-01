@@ -14,6 +14,7 @@ import app.vyta.shared.goals.GoalType
 import app.vyta.shared.goals.ObserveCurrentPlan
 import app.vyta.shared.goals.ObserveProfile
 import app.vyta.shared.goals.ProfileRepository
+import app.vyta.shared.goals.SavedGoal
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.Sex
 import app.vyta.shared.goals.UserProfile
@@ -71,7 +72,7 @@ private class FakeProfiles : ProfileRepository {
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
         basedOnProfileUpdatedAt: Long,
-    ): SavedPlan? = save(profile, plan)
+    ): SavedGoal? = SavedGoal(save(profile, plan), profile.updatedAt)
 
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan = plan
 }

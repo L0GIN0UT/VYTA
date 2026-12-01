@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.vyta.R
@@ -71,7 +74,9 @@ private val QuietGlyphSize = 22.dp
 private val CaretSize = 18.dp
 private val QuietMinHeight = 64.dp
 private val CaretGap = 2.dp
-private const val STACK_FONT_SCALE = 1.3f
+
+/** The side padding of a VYTA button (see `VytaButtons`); the label gets the rest of its share. */
+private val ButtonSidePadding = 24.dp
 private const val PRIMARY_WEIGHT = 1.3f
 private const val SECONDARY_WEIGHT = 1f
 
@@ -119,6 +124,8 @@ private fun ProposalCard(
     val colors = VytaTheme.colors
     val diary = context == NormCardContext.DIARY
     val hold = s.isFloorHold()
+    // A hold exists only with a below-floor option; its calculated value is the title.
+    val holdKcal = s.belowFloor?.kcal.takeIf { hold }
     val description =
         stringResource(
             R.string.norm_card_description,
@@ -132,7 +139,6 @@ private fun ProposalCard(
                 .clip(VytaShapes.Card)
                 .background(colors.surf)
                 .padding(start = CardPadding, end = CardPadding, top = VytaSpacing.M, bottom = CardPadding)
-                .semantics { contentDescription = description }
                 .testTag(NormTags.CARD),
         verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
     ) {
@@ -143,14 +149,15 @@ private fun ProposalCard(
         ) {
             Text(
                 text =
-                    if (hold) {
-                        stringResource(R.string.norm_title_floor_hold, NumberFormat.integer(s.belowFloor?.kcal ?: 0))
-                    } else {
-                        stringResource(R.string.norm_title)
-                    },
+                    holdKcal?.let { stringResource(R.string.norm_title_floor_hold, NumberFormat.integer(it)) }
+                        ?: stringResource(R.string.norm_title),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                 color = colors.ink,
-                modifier = Modifier.semantics { heading() },
+                modifier =
+                    Modifier.semantics {
+                        heading()
+                        contentDescription = description
+                    },
             )
             DetailsLink(onClick = { onEvent(NormEvent.OpenDetails) })
         }
@@ -238,7 +245,7 @@ private fun Hero(s: NormSuggestion) {
         Text(text = "→", style = MaterialTheme.typography.titleLarge, color = colors.sec)
         Text(
             text = NumberFormat.integer(s.proposedKcal),
-            style = MaterialTheme.typography.displaySmall,
+            style = MaterialTheme.typography.displayMedium,
             color = colors.ink,
         )
         Text(
@@ -256,18 +263,25 @@ private fun Buttons(
     accepting: Boolean,
     onEvent: (NormEvent) -> Unit,
 ) {
-    val stack = LocalDensity.current.fontScale >= STACK_FONT_SCALE
-    val keepText = NumberFormat.integer(s.previousKcal)
+    val keepText = stringResource(R.string.norm_keep, NumberFormat.integer(s.previousKcal))
+    val primaryText =
+        if (hold) keepText else stringResource(R.string.norm_accept, NumberFormat.integer(s.proposedKcal))
+    val secondaryText =
+        if (hold) {
+            stringResource(R.string.norm_floor_hold_below, NumberFormat.integer(s.belowFloor?.kcal ?: 0))
+        } else {
+            keepText
+        }
     val primary: @Composable (Modifier) -> Unit = { modifier ->
         if (hold) {
             VytaPrimaryButton(
-                text = stringResource(R.string.norm_keep, keepText),
+                text = primaryText,
                 onClick = { onEvent(NormEvent.Keep) },
                 modifier = modifier.testTag(NormTags.KEEP),
             )
         } else {
             VytaPrimaryButton(
-                text = stringResource(R.string.norm_accept, NumberFormat.integer(s.proposedKcal)),
+                text = primaryText,
                 onClick = { onEvent(NormEvent.Accept) },
                 enabled = !accepting,
                 modifier = modifier.testTag(NormTags.ACCEPT),
@@ -277,14 +291,14 @@ private fun Buttons(
     val secondary: @Composable (Modifier) -> Unit = { modifier ->
         if (hold) {
             VytaOutlineButton(
-                text = stringResource(R.string.norm_floor_hold_below, NumberFormat.integer(s.belowFloor?.kcal ?: 0)),
+                text = secondaryText,
                 onClick = { onEvent(NormEvent.OpenBelowFloor) },
                 size = VytaButtonSize.Large,
                 modifier = modifier.testTag(NormTags.FLOOR_OPTION),
             )
         } else {
             VytaOutlineButton(
-                text = stringResource(R.string.norm_keep, keepText),
+                text = secondaryText,
                 onClick = { onEvent(NormEvent.Keep) },
                 size = VytaButtonSize.Large,
                 enabled = !accepting,
@@ -292,22 +306,45 @@ private fun Buttons(
             )
         }
     }
-    if (stack) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
-            modifier = Modifier.padding(top = VytaSpacing.Xs),
-        ) {
-            primary(Modifier.fillMaxWidth())
-            secondary(Modifier.fillMaxWidth())
+    BoxWithConstraints(modifier = Modifier.padding(top = VytaSpacing.Xs)) {
+        val stack = rememberStackButtons(primaryText, secondaryText, constraints.maxWidth)
+        if (stack) {
+            Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+                primary(Modifier.fillMaxWidth())
+                secondary(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
+                primary(Modifier.weight(PRIMARY_WEIGHT))
+                secondary(Modifier.weight(SECONDARY_WEIGHT))
+            }
         }
-    } else {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
-            modifier = Modifier.padding(top = VytaSpacing.Xs),
-        ) {
-            primary(Modifier.weight(PRIMARY_WEIGHT))
-            secondary(Modifier.weight(SECONDARY_WEIGHT))
-        }
+    }
+}
+
+/**
+ * Side by side only while BOTH labels fit on one line in their share of the row; otherwise one under the other. It is
+ * measured, not guessed from the font scale: a 4-digit norm wraps «Принять 2 050 ккал» on a narrow phone at 100 %.
+ */
+@Composable
+private fun rememberStackButtons(
+    primaryText: String,
+    secondaryText: String,
+    rowWidthPx: Int,
+): Boolean {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val primaryStyle = MaterialTheme.typography.labelLarge
+    val secondaryStyle = MaterialTheme.typography.labelMedium
+    return remember(primaryText, secondaryText, rowWidthPx, density, primaryStyle, secondaryStyle) {
+        val padding = with(density) { ButtonSidePadding.toPx() } * 2
+        val gap = with(density) { VytaSpacing.S.toPx() }
+        val share = PRIMARY_WEIGHT + SECONDARY_WEIGHT
+        val primarySlot = (rowWidthPx - gap) * PRIMARY_WEIGHT / share
+        val secondarySlot = (rowWidthPx - gap) * SECONDARY_WEIGHT / share
+        val primaryWidth = measurer.measure(primaryText, primaryStyle, softWrap = false).size.width + padding
+        val secondaryWidth = measurer.measure(secondaryText, secondaryStyle, softWrap = false).size.width + padding
+        primaryWidth > primarySlot || secondaryWidth > secondarySlot
     }
 }
 
@@ -411,7 +448,11 @@ private fun QuietCard(card: NormCardUi, modifier: Modifier) {
                 Triple(
                     R.drawable.ic_ph_check_circle,
                     stringResource(R.string.norm_fine_with_kcal, NumberFormat.integer(card.normKcal)),
-                    stringResource(R.string.norm_fine_sub, resources.longDate(card.checkedOn)),
+                    stringResource(
+                        R.string.norm_fine_sub,
+                        resources.longDate(card.checkedOn),
+                        resources.longDate(card.nextCheckOn),
+                    ),
                 )
             }
 

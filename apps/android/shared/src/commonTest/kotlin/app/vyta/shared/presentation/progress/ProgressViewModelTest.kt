@@ -4,6 +4,7 @@
 package app.vyta.shared.presentation.progress
 
 import app.cash.turbine.test
+import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.MutableClock
 import app.vyta.shared.presentation.installTestMain
 import app.vyta.shared.presentation.removeTestMain
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -48,7 +50,6 @@ class ProgressViewModelTest {
                 ObserveWeights(weights),
                 ObserveIntakeSeries(intake, goals, clock),
                 goals,
-                LogWeight(weights, clock),
                 clock,
                 UnconfinedTestDispatcher(testScheduler),
             )
@@ -229,22 +230,22 @@ class ProgressViewModelTest {
         runTest {
             dailyWeights(10)
             val vm = viewModel()
-            assertFalse(vm.state.value.showTable)
+            assertFalse(vm.state.value.weightTable.shown)
 
-            vm.onEvent(ProgressEvent.ToggleTable)
-            vm.onEvent(ProgressEvent.ExpandTable)
-            assertTrue(vm.state.value.showTable)
-            assertTrue(vm.state.value.tableExpanded)
+            vm.onEvent(ProgressEvent.ToggleTable(ProgressTable.WEIGHT))
+            vm.onEvent(ProgressEvent.ExpandTable(ProgressTable.WEIGHT))
+            assertTrue(vm.state.value.weightTable.shown)
+            assertTrue(vm.state.value.weightTable.expanded)
             assertEquals(10, series(vm).tableRows.size)
             assertEquals(day(0), series(vm).tableRows.first().date)
 
-            vm.onEvent(ProgressEvent.CollapseTable)
-            assertTrue(vm.state.value.showTable)
-            assertFalse(vm.state.value.tableExpanded)
+            vm.onEvent(ProgressEvent.CollapseTable(ProgressTable.WEIGHT))
+            assertTrue(vm.state.value.weightTable.shown)
+            assertFalse(vm.state.value.weightTable.expanded)
 
-            vm.onEvent(ProgressEvent.ToggleTable)
-            assertFalse(vm.state.value.showTable)
-            assertFalse(vm.state.value.tableExpanded)
+            vm.onEvent(ProgressEvent.ToggleTable(ProgressTable.WEIGHT))
+            assertFalse(vm.state.value.weightTable.shown)
+            assertFalse(vm.state.value.weightTable.expanded)
         }
 
     @Test
@@ -281,21 +282,41 @@ class ProgressViewModelTest {
     @Test
     fun undoingADeleteRestoresTheExactOldValue() =
         runTest {
-            val vm = viewModel()
+            val result = UndoWeighInDelete(LogWeight(weights, clock))(WeighInUndo(day(-1), 79.7))
 
-            vm.onEvent(ProgressEvent.UndoDelete(WeighInUndo(day(-1), 79.7)))
-
+            assertIs<DomainResult.Success<*>>(result)
             assertEquals(listOf(WeightEntry(day(-1), 79.7, clock.millis, clock.millis)), weights.entries.value)
         }
 
     @Test
-    fun aFailedUndoIsReported() =
+    fun aFailedUndoIsAFailureNotACrash() =
         runTest {
+            // A date in the future is refused by the weigh-in rules.
+            val result = UndoWeighInDelete(LogWeight(weights, clock))(WeighInUndo(day(3), 79.7))
+
+            assertIs<DomainResult.Failure>(result)
+        }
+
+    @Test
+    fun noStateEverPairsTheNewPeriodWithTheOldPeriodsPoints() =
+        runTest {
+            dailyWeights(120)
             val vm = viewModel()
-            vm.effects.test {
-                // A date in the future is refused by the weigh-in rules.
-                vm.onEvent(ProgressEvent.UndoDelete(WeighInUndo(day(3), 79.7)))
-                assertEquals(ProgressEffect.UndoFailed, awaitItem())
+            vm.onEvent(ProgressEvent.SelectRange(ProgressRange.QUARTER))
+            val seen = mutableListOf<ProgressUiState>()
+            vm.state.test {
+                vm.onEvent(ProgressEvent.SelectRange(ProgressRange.QUARTER))
+                vm.onEvent(ProgressEvent.SelectRange(ProgressRange.WEEK))
+                while (seen.none { it.contentRange == ProgressRange.WEEK && it.range == ProgressRange.WEEK }) {
+                    seen +=
+                        awaitItem()
+                }
+                cancelAndIgnoreRemainingEvents()
+            }
+            seen.forEach { state ->
+                val from = state.today.minus(DatePeriod(days = checkNotNull(state.contentRange.days) - 1))
+                val points = (state.weight as? WeightChartUi.Series)?.points.orEmpty()
+                assertTrue(points.all { it.date >= from }, "content of ${state.contentRange} holds points before $from")
             }
         }
 

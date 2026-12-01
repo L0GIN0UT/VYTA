@@ -8,6 +8,7 @@ import app.vyta.shared.presentation.progress.HistoryUi
 import app.vyta.shared.presentation.progress.IntakeChartUi
 import app.vyta.shared.presentation.progress.ProgressRange
 import app.vyta.shared.presentation.progress.ProgressUiState
+import app.vyta.shared.presentation.progress.TableState
 import app.vyta.shared.presentation.progress.TargetPlacement
 import app.vyta.shared.presentation.progress.WeightChartUi
 import app.vyta.shared.presentation.progress.WeightTargetUi
@@ -169,16 +170,17 @@ internal object ProgressSamples {
         weight: WeightChartUi = weightIn(range),
         intake: IntakeChartUi = if (range.weeklyIntake) weeklyIntake() else dailyIntake(),
         history: HistoryUi = history(),
-        showTable: Boolean = false,
-        tableExpanded: Boolean = false,
+        weightTable: TableState = TableState(),
+        intakeTable: TableState = TableState(),
     ) = ProgressUiState(
         loading = false,
         range = range,
+        contentRange = range,
         today = today,
         weight = weight,
         intake = intake,
         history = history,
-        showTable = showTable,
-        tableExpanded = tableExpanded,
+        weightTable = weightTable,
+        intakeTable = intakeTable,
     )
 }

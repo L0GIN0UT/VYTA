@@ -20,7 +20,9 @@ import app.vyta.shared.sync.SyncLogger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 
 /** `DomainError.Invalid.field` of [AcceptNormSuggestion] when the proposal no longer matches today's plan. */
 const val STALE_SUGGESTION = "stale_suggestion"
@@ -79,8 +81,7 @@ class AcceptNormSuggestion(
                 suggestion.basedOnPlanUpdatedAt,
                 suggestion.basedOnProfileUpdatedAt,
             ) ?: return invalid(STALE_SUGGESTION)
-        val storedProfile = profiles.observeProfile().first() ?: return notFound("profile", "self")
-        return DomainResult.Success(AcceptedNorm(saved, storedProfile.updatedAt, current, profile))
+        return DomainResult.Success(AcceptedNorm(saved.plan, saved.profileUpdatedAt, current, profile))
     }
 
     private fun SavedPlan.adopt(
@@ -144,8 +145,8 @@ class UndoAcceptNorm(
         return if (restored == null) {
             invalid(STALE_SUGGESTION)
         } else {
-            reviews.reopen(restored.id, restored.updatedAt)
-            DomainResult.Success(restored)
+            reviews.reopen(restored.plan.id, restored.plan.updatedAt)
+            DomainResult.Success(restored.plan)
         }
     }
 }
@@ -211,5 +212,10 @@ class DismissNormSuggestion(
     private val reviews: NormReviewStore,
     private val clock: AppClock,
 ) {
-    suspend operator fun invoke() = reviews.dismiss(clock.today())
+    /** Returns the day the next check is due: the one rule for "a week from today". */
+    suspend operator fun invoke(): LocalDate {
+        val today = clock.today()
+        reviews.dismiss(today)
+        return today.plus(DatePeriod(days = NORM_REVIEW_INTERVAL_DAYS))
+    }
 }

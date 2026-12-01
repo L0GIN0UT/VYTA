@@ -1,9 +1,12 @@
+@file:Suppress("TooManyFunctions") // small text helpers of the progress screen, kept together
+
 package app.vyta.ui.progress
 
 import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import app.vyta.R
+import app.vyta.shared.format.NumberFormat
 import app.vyta.ui.profile.formatWeight
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
@@ -76,4 +79,37 @@ fun signedKcal(delta: Int): String =
         delta > 0 -> "+$delta"
         delta < 0 -> MINUS + abs(delta)
         else -> "0"
+    }
+
+/** "1 декабря, вторник": a date as it is said aloud. */
+fun Resources.spokenDate(date: LocalDate): String =
+    longDate(date) + ", " + getStringArray(R.array.progress_weekdays_full)[date.dayOfWeek.ordinal].lowercase()
+
+/** "80,2 килограмма", "81 килограмм": the unit declines by the whole number, a fraction is always "килограмма". */
+fun Resources.spokenKg(kg: Double): String {
+    val tenths = (kg * TENTHS_PER_KG).roundToLong()
+    val whole = tenths % TENTHS_PER_KG.toLong() == 0L
+    val count = if (whole) (tenths / TENTHS_PER_KG.toLong()).toInt() else FRACTION_COUNT
+    return getQuantityString(R.plurals.spoken_kilograms, count, formatWeight(kg))
+}
+
+/** Any count that selects the "few/other" form, which is what fractions use. */
+private const val FRACTION_COUNT = 2
+
+/** "1 декабря, вторник: 2 310 килокалорий, норма 2 200", or "день ещё идёт" for the unfinished one. */
+fun Resources.intakeRowSpoken(
+    date: String,
+    kcal: Int,
+    norm: Int?,
+    inProgress: Boolean,
+): String =
+    if (inProgress) {
+        getString(R.string.progress_table_intake_row_in_progress_spoken, date)
+    } else {
+        val eaten = getQuantityString(R.plurals.spoken_kcal, kcal, NumberFormat.integer(kcal))
+        if (norm == null) {
+            getString(R.string.progress_table_intake_row_spoken_no_norm, date, eaten)
+        } else {
+            getString(R.string.progress_table_intake_row_spoken, date, eaten, NumberFormat.integer(norm))
+        }
     }

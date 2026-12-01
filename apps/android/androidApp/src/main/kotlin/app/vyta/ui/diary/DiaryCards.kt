@@ -171,7 +171,7 @@ internal fun WeightCard(weight: WeightEntry?, onRecord: () -> Unit) {
                 color = VytaTheme.colors.ink,
             )
             Icon(
-                painter = painterResource(R.drawable.ic_ph_pencil_simple),
+                painter = painterResource(R.drawable.ic_ph_check_circle),
                 contentDescription = null,
                 tint = VytaTheme.colors.accentText,
                 modifier = Modifier.size(IconSize),

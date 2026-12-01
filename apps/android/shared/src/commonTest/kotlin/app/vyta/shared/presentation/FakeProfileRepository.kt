@@ -1,6 +1,7 @@
 package app.vyta.shared.presentation
 
 import app.vyta.shared.goals.ProfileRepository
+import app.vyta.shared.goals.SavedGoal
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -33,12 +34,12 @@ class FakeProfileRepository : ProfileRepository {
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
         basedOnProfileUpdatedAt: Long,
-    ): SavedPlan? {
+    ): SavedGoal? {
         val current = this.plan.value
         return if (current?.id == basedOnPlanId &&
             current.updatedAt == basedOnPlanUpdatedAt
         ) {
-            save(profile, plan)
+            SavedGoal(save(profile, plan), profile.updatedAt)
         } else {
             null
         }

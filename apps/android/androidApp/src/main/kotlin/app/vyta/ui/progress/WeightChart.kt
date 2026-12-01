@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,6 +60,12 @@ private val GapChipCorner = 10.dp
 private val HaloRadius = 7.dp
 private val MarkerRadius = 4.5.dp
 private val TargetStroke = 1.5.dp
+private val LabelInset = 4.dp
+private val LabelNudge = 2.dp
+private val DashOn = 5.dp
+private val DashOff = 4.dp
+private val GapChipPadY = 1.dp
+private val HairlineStroke = 1.dp
 
 /** The days a chart spans: the chosen period, or from the first weigh-in for "Всё"; always at least two. */
 internal fun weightWindowStart(
@@ -90,7 +98,9 @@ internal fun WeightChart(
     val line = VytaTheme.colors.line
     val fontScale = LocalDensity.current.fontScale
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.label)
+    val baseStyle = MaterialTheme.typography.labelSmall
+    val labelStyle = remember(baseStyle, colors.label) { baseStyle.copy(color = colors.label) }
+    val yTexts = remember(data.ticks) { data.ticks.values.map { formatWeight(it) } }
     val from = weightWindowStart(range, today, data.points.first().date)
     val total = from.daysUntil(today) + 1
     val targetText = data.target?.let { targetLabel(resources, it) }
@@ -109,10 +119,11 @@ internal fun WeightChart(
             modifier
                 .fillMaxWidth()
                 .height(chartHeight(WeightChartHeight, fontScale))
+                .clipToBounds()
                 .testTag(ProgressTags.WEIGHT_CHART)
                 .clearAndSetSemantics { contentDescription = description },
     ) {
-        val yLabels = data.ticks.values.map { measurer.measure(formatWeight(it), labelStyle) }
+        val yLabels = yTexts.map { measurer.measure(it, labelStyle) }
         val xHeight = measurer.measure("0", labelStyle).size.height
         val gutter = (yLabels.maxOfOrNull { it.size.width } ?: 0) + GutterGap.toPx()
         val plot =
@@ -228,7 +239,7 @@ private fun DrawScope.drawTarget(
     points: List<WeightPoint>,
 ) {
     val layout = measurer.measure(text, style)
-    val inset = 4.dp.toPx()
+    val inset = LabelInset.toPx()
     when (val placement = target.placement) {
         is TargetPlacement.Line -> {
             val y = yOf(target.kg)
@@ -237,18 +248,24 @@ private fun DrawScope.drawTarget(
                 Offset(plot.left, y),
                 Offset(plot.right, y),
                 strokeWidth = TargetStroke.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx())),
             )
             // The label goes to the end of the line where the weigh-ins are farther from it.
             val atStart =
                 distance(points.take(NEAR_POINTS), target.kg) > distance(points.takeLast(NEAR_POINTS), target.kg)
-            val x = if (atStart) plot.left + 2.dp.toPx() else plot.right - layout.size.width - inset
-            drawLabelBackground(layout, x, y - layout.size.height - 2.dp.toPx(), halo)
-            drawLabelAt(layout, x, y - layout.size.height - 2.dp.toPx(), LabelAnchor.START)
+            val x = if (atStart) plot.left + LabelNudge.toPx() else plot.right - layout.size.width - inset
+            drawLabelBackground(layout, x, y - layout.size.height - LabelNudge.toPx(), halo)
+            drawLabelAt(layout, x, y - layout.size.height - LabelNudge.toPx(), LabelAnchor.START)
         }
 
         is TargetPlacement.Edge -> {
-            val y = if (placement.above) plot.top + 2.dp.toPx() else plot.bottom - layout.size.height - 2.dp.toPx()
+            val y =
+                if (placement.above) {
+                    plot.top + LabelNudge.toPx()
+                } else {
+                    plot.bottom - layout.size.height -
+                        LabelNudge.toPx()
+                }
             drawLabelBackground(layout, plot.left + inset, y, halo)
             drawLabelAt(layout, plot.left + inset, y, LabelAnchor.START)
         }
@@ -264,7 +281,7 @@ private fun DrawScope.drawLabelBackground(
     y: Float,
     color: Color,
 ) {
-    val pad = 4.dp.toPx()
+    val pad = LabelInset.toPx()
     drawRoundRect(
         color,
         topLeft = Offset(x - pad, y),
@@ -281,12 +298,14 @@ private fun DrawScope.drawGapChip(
     border: Color,
 ) {
     val padX = GapChipPadding.toPx()
-    val padY = 1.dp.toPx()
+    val padY = GapChipPadY.toPx()
     val width = layout.size.width + 2 * padX
     val height = layout.size.height + 2 * padY
-    val topLeft = Offset((centerX - width / 2f).coerceAtLeast(0f), centerY - height / 2f)
+    // Kept inside the canvas at both ends: a break at the very edge must not push its chip out of the picture.
+    val left = (centerX - width / 2f).coerceIn(0f, (size.width - width).coerceAtLeast(0f))
+    val topLeft = Offset(left, centerY - height / 2f)
     val radius = CornerRadius(GapChipCorner.toPx())
     drawRoundRect(fill, topLeft, Size(width, height), radius)
-    drawRoundRect(border, topLeft, Size(width, height), radius, style = Stroke(1.dp.toPx()))
+    drawRoundRect(border, topLeft, Size(width, height), radius, style = Stroke(HairlineStroke.toPx()))
     drawText(layout, topLeft = Offset(topLeft.x + padX, topLeft.y + padY))
 }

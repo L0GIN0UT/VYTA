@@ -118,6 +118,7 @@ class SuggestNorm(
                         bmr,
                         trendKg,
                         profile.updatedAt,
+                        profile.sex,
                         belowFloor = {
                             val free = recompute(allowBelowFloor = true)
                             belowFloorOption(result, free, plan, trendKg, profile.sex, bmr)
@@ -176,6 +177,7 @@ class SuggestNorm(
         bmr: Double,
         trendKg: Double,
         profileUpdatedAt: Long,
+        sex: Sex,
         belowFloor: () -> BelowFloorOption?,
     ): NormSuggestionState {
         val floorOption = if (floorApplied(result)) belowFloor() else null
@@ -217,6 +219,7 @@ class SuggestNorm(
                     tdeePrevious = result.tdeePrevious,
                     tdeeSmoothed = result.tdeeSmoothed,
                     rateKgPerWeek = plan.rateKgPerWeek,
+                    floorKcal = config.displayFloorKcal(sex, bmr),
                     belowFloor = floorOption,
                 ),
             )

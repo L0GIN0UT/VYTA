@@ -64,6 +64,13 @@
   <string name="progress_day_month_weekday">%1$d&#160;%2$s · %3$s</string>
   <string name="progress_date_range">%1$s–%2$s</string>
   <string name="progress_today_short">сегодня</string>
+  <string name="progress_this_week">эта неделя</string>
+  <plurals name="spoken_kilograms">
+    <item quantity="one">%s килограмм</item>
+    <item quantity="few">%s килограмма</item>
+    <item quantity="many">%s килограммов</item>
+    <item quantity="other">%s килограмма</item>
+  </plurals>
 
   <!-- Weight block -->
   <string name="progress_weight_label_trend">Вес по тренду</string>
@@ -165,12 +172,16 @@
   <string name="progress_table_weeks_total">Все недели · %1$d</string>
   <string name="progress_table_show_all">Показать все %1$d</string>
   <string name="progress_table_collapse">Свернуть</string>
+  <string name="progress_table_weight_row_spoken">%1$s: вес %2$s, тренд %3$s</string>
+  <string name="progress_table_intake_row_spoken">%1$s: %2$s, норма %3$s</string>
+  <string name="progress_table_intake_row_spoken_no_norm">%1$s: %2$s</string>
+  <string name="progress_table_intake_row_in_progress_spoken">%1$s: день ещё идёт</string>
   <string name="progress_table_in_progress">идёт</string>
   <string name="progress_table_no_data">—</string>
 
   <!-- History -->
   <string name="progress_history_title">История взвешиваний</string>
-  <string name="progress_history_row_description">%1$s, %2$s килограммов, изменить</string>
+  <string name="progress_history_row_description">%1$s, %2$s, изменить</string>
   <string name="progress_history_all">Все взвешивания · %1$d</string>
   <string name="progress_history_kg">кг</string>
 
@@ -191,7 +202,6 @@
   <string name="weigh_in_consequence_starts">Тренд начнётся с %1$s&#160;кг</string>
   <string name="weigh_in_consequence_moves">Тренд %1$s → %2$s&#160;кг</string>
   <string name="weigh_in_consequence_unchanged">Тренд не изменится: %1$s&#160;кг</string>
-  <string name="weigh_in_range_error">Вес — от %1$s до %2$s&#160;кг</string>
   <string name="weigh_in_secondary_replaces">Заменит %1$s&#160;кг</string>
   <string name="weigh_in_secondary_diff">%1$s&#160;кг к прошлому взвешиванию (%2$s · %3$s)</string>
   <string name="weigh_in_jump_more">Это на %1$s&#160;кг больше прошлого раза — всё верно?</string>
@@ -221,14 +231,14 @@
   <string name="norm_reason_floor">Расчёт даёт %1$s&#160;ккал — ниже %2$s не опускаем</string>
   <string name="norm_reason_floor_hold">Ниже %1$s&#160;ккал норму не опускаем — оставляем %1$s</string>
   <string name="norm_macros">Б&#160;%1$d · Ж&#160;%2$d · У&#160;%3$d&#160;г</string>
-  <string name="norm_why">За %1$s: в среднем %2$s&#160;ккал по %3$s, вес по тренду %4$s&#160;кг → расход ≈&#160;%5$s&#160;ккал</string>
+  <string name="norm_why">За %1$s: в среднем %2$s&#160;ккал по %3$s, вес по тренду %4$s&#160;кг за %5$s → расход ≈&#160;%6$s&#160;ккал</string>
   <plurals name="norm_complete_days_dative">
     <item quantity="one">%d&#160;полному дню</item>
     <item quantity="few">%d&#160;полным дням</item>
     <item quantity="many">%d&#160;полным дням</item>
     <item quantity="other">%d&#160;полного дня</item>
   </plurals>
-  <string name="norm_why_limit">%1$s Меняем плавно — не больше %2$d в&#160;неделю</string>
+  <string name="norm_why_limit">%1$s Не больше %2$d&#160;ккал в&#160;неделю.</string>
   <string name="norm_accept">Принять %1$s&#160;ккал</string>
   <string name="norm_keep">Оставить %1$s</string>
   <string name="norm_floor_hold_below">Ниже: %1$s…</string>
@@ -273,7 +283,7 @@
   <string name="norm_next_check_sub">Проверяем раз в неделю по весу и дневнику</string>
   <string name="norm_fine">Норма подходит</string>
   <string name="norm_fine_with_kcal">Норма подходит — %1$s&#160;ккал</string>
-  <string name="norm_fine_sub">Проверили %1$s: данные подтверждают норму</string>
+  <string name="norm_fine_sub">Проверили %1$s, следующая — %2$s</string>
 
   <!-- Snackbars of the card -->
   <string name="norm_snack_accepted">Норма %1$s&#160;ккал — с сегодняшнего дня</string>
@@ -291,7 +301,7 @@
   <string name="norm_floor_body">Это ниже %1$s&#160;ккал — границы, ниже которой мы норму сами не предлагаем. Выбор за вами: остаток дня и макросы будем считать от %2$s.</string>
   <string name="norm_floor_change_label">Сейчас → с сегодняшнего дня</string>
   <string name="norm_floor_change_value">%1$s → %2$s</string>
-  <string name="norm_floor_carbs_warning">Белок и жиры при такой норме занимают больше калорий, чем в ней есть, — углеводов в расчёте не остаётся (не хватает %1$s&#160;ккал). Можно выбрать норму повыше или мягче темп.</string>
+  <string name="norm_floor_carbs_warning">При %1$s&#160;ккал белок и жиры занимают всю норму — на углеводы не остаётся (не хватает %2$s&#160;ккал). Можно выбрать норму выше или темп мягче.</string>
   <string name="norm_floor_rate_warning">Темп при такой норме быстрый для вашего веса.</string>
   <string name="norm_floor_keep">Оставить %1$s</string>
   <string name="norm_floor_set">Поставить %1$s</string>
@@ -321,7 +331,10 @@
   <string name="norm_details_bmr">Обмен в покое</string>
   <string name="norm_details_bmr_value">%1$s&#160;ккал · по весу %2$s&#160;кг</string>
   <string name="norm_details_result">Новая норма</string>
-  <string name="norm_details_result_value">%1$s %2$s ≈ %3$s&#160;ккал (было %4$s)</string>
+  <string name="norm_details_result_value">%1$s %2$s %3$s = %4$s&#160;ккал (было %5$s)</string>
+  <string name="norm_details_result_floor">%1$s %2$s %3$s = %4$s → %5$s&#160;ккал (%6$s)</string>
+  <string name="norm_details_floor_note">нижняя граница</string>
+  <string name="norm_details_floor_note_hard">нижняя граница; меньше %1$s&#160;ккал мы не предлагаем</string>
   <string name="norm_details_limits">Ограничения</string>
   <string name="norm_limit_weekly_applied">Не больше %1$d ккал за неделю — применено</string>
   <string name="norm_limit_weekly_free">Не больше %1$d ккал за неделю — не затронуто</string>
@@ -329,9 +342,10 @@
   <string name="norm_limit_bmr_free">Допустимый расход — не затронуто</string>
   <string name="norm_limit_bmr_range">%1$s–%2$s ккал (обмен в покое × %3$s–%4$s)</string>
   <string name="norm_limit_floor_applied">Нижняя граница нормы — применено</string>
-  <string name="norm_limit_floor_applied_sub">Расчёт дал %1$s ккал, взяли %2$s</string>
+  <string name="norm_limit_floor_applied_sub">Расчёт дал %2$s ккал, взяли %1$s</string>
+  <string name="norm_limit_floor_applied_hard_sub">%1$s ккал, ниже сами не опускаем; можно поставить не ниже %2$s</string>
   <string name="norm_limit_floor_free">Нижняя граница нормы — не затронуто</string>
-  <string name="norm_limit_floor_free_sub">Ниже границы мы норму сами не опускаем</string>
+  <string name="norm_limit_floor_free_sub">%1$s ккал, ниже сами не опускаем</string>
   <string name="norm_details_close">Понятно</string>
   <string name="norm_details_applied">применено</string>
   <string name="norm_details_not_applied">не затронуто</string>
@@ -343,7 +357,7 @@
   <string name="diary_weight_edit">Изменить вес</string>
 
   <!-- Profile line -->
-  <string name="profile_weight_at_plan">Вес при расчёте %1$s&#160;кг · %2$s</string>
-  <string name="profile_weight_at_plan_undated">Вес при расчёте %1$s&#160;кг</string>
+  <string name="profile_weight_at_plan">Вес при расчёте %1$s · %2$s</string>
+  <string name="profile_weight_at_plan_undated">Вес при расчёте %1$s</string>
   <string name="profile_weight_at_plan_description">Вес при расчёте %1$s килограммов, открыть прогресс</string>
 </resources>

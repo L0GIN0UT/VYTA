@@ -7,6 +7,7 @@ import app.vyta.shared.common.nextUpdatedAt
 import app.vyta.shared.common.today
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.ProfileRepository
+import app.vyta.shared.goals.SavedGoal
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.Sex
 import app.vyta.shared.goals.UserProfile
@@ -63,13 +64,13 @@ internal class FakeGoals : ProfileRepository {
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
         basedOnProfileUpdatedAt: Long,
-    ): SavedPlan? {
+    ): SavedGoal? {
         val current = plans.value.lastOrNull { it.validFrom <= plan.validFrom }
         val fresh =
             current?.id == basedOnPlanId &&
                 current.updatedAt == basedOnPlanUpdatedAt &&
                 this.profile.value?.updatedAt == basedOnProfileUpdatedAt
-        return if (fresh) save(profile, plan) else null
+        return if (fresh) SavedGoal(save(profile, plan), this.profile.value?.updatedAt ?: profile.updatedAt) else null
     }
 }
 

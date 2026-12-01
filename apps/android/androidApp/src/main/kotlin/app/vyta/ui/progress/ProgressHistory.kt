@@ -108,7 +108,7 @@ private fun HistoryRowItem(row: HistoryRow, onClick: () -> Unit) {
         stringResource(
             R.string.progress_history_row_description,
             resources.rowDate(row.date, true),
-            formatWeight(row.weightKg),
+            resources.spokenKg(row.weightKg),
         )
     FlowRow(
         modifier =

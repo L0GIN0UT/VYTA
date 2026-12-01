@@ -16,7 +16,9 @@ import app.vyta.shared.presentation.progress.NormCardUi
 import app.vyta.shared.presentation.progress.NormEvent
 import app.vyta.shared.presentation.progress.ProgressEvent
 import app.vyta.shared.presentation.progress.ProgressRange
+import app.vyta.shared.presentation.progress.ProgressTable
 import app.vyta.shared.presentation.progress.ProgressUiState
+import app.vyta.shared.presentation.progress.TableState
 import app.vyta.shared.presentation.progress.WeightChartUi
 import app.vyta.shared.weight.WeightPoint
 import app.vyta.ui.components.NormTags
@@ -175,7 +177,7 @@ class ProgressScreenTest {
 
     @Test
     fun theTableToggleSwapsTheChartsForTablesAndShowsSixRowsFirst() {
-        val state = ProgressSamples.state(showTable = true)
+        val state = ProgressSamples.state(weightTable = TableState(true), intakeTable = TableState(true))
         show(state)
 
         compose.onAllNodesWithTag(ProgressTags.WEIGHT_CHART).assertCountEquals(0)
@@ -187,35 +189,83 @@ class ProgressScreenTest {
             assertTrue(exists(ProgressTags.tableRow(table, ProgressUiState.TABLE_PREVIEW_ROWS - 1)), table)
             assertTrue(!exists(ProgressTags.tableRow(table, ProgressUiState.TABLE_PREVIEW_ROWS)), table)
         }
-        assertEquals(2, compose.onAllNodesWithTag(ProgressTags.TABLE_MORE).fetchSemanticsNodes().size)
+        assertTrue(exists(ProgressTags.tableMore(ProgressTags.WEIGHT_TABLE)))
+        assertTrue(exists(ProgressTags.tableMore(ProgressTags.INTAKE_TABLE)))
     }
 
     @Test
     fun showAllExpandsTheTableAndThenTheButtonIsGone() {
-        show(ProgressSamples.state(showTable = true))
+        show(ProgressSamples.state(weightTable = TableState(true), intakeTable = TableState(true)))
 
-        compose.onAllNodesWithTag(ProgressTags.TABLE_MORE)[0].performScrollTo().performClick()
+        compose.onNodeWithTag(ProgressTags.tableMore(ProgressTags.WEIGHT_TABLE)).performScrollTo().performClick()
 
-        assertEquals(listOf<ProgressEvent>(ProgressEvent.ExpandTable), events)
+        assertEquals(listOf<ProgressEvent>(ProgressEvent.ExpandTable(ProgressTable.WEIGHT)), events)
     }
 
     @Test
     fun anExpandedTableOffersCollapseInsteadOfMore() {
-        show(ProgressSamples.state(showTable = true, tableExpanded = true))
+        show(ProgressSamples.state(weightTable = TableState(true, true), intakeTable = TableState(true, true)))
 
-        compose.onAllNodesWithTag(ProgressTags.TABLE_MORE).assertCountEquals(0)
-        compose.onAllNodesWithTag(ProgressTags.TABLE_LESS)[0].performScrollTo().performClick()
+        compose.onAllNodesWithTag(ProgressTags.tableMore(ProgressTags.WEIGHT_TABLE)).assertCountEquals(0)
+        compose.onNodeWithTag(ProgressTags.tableLess(ProgressTags.WEIGHT_TABLE)).performScrollTo().performClick()
 
-        assertEquals(listOf<ProgressEvent>(ProgressEvent.CollapseTable), events)
+        assertEquals(listOf<ProgressEvent>(ProgressEvent.CollapseTable(ProgressTable.WEIGHT)), events)
+    }
+
+    @Test
+    fun eachCardHasItsOwnToggleAndAnEmptyCardHasNone() {
+        show(
+            ProgressSamples.state(
+                weight = WeightChartUi.Empty(profileWeightKg = 80.4),
+                intake = IntakeChartUi.Empty,
+                history = HistoryUi(),
+            ),
+        )
+
+        assertTrue(!exists(ProgressTags.tableToggle(ProgressTable.WEIGHT)))
+        assertTrue(!exists(ProgressTags.tableToggle(ProgressTable.INTAKE)))
+    }
+
+    @Test
+    fun aTableOfOneCardLeavesTheOtherCardsChartAlone() {
+        show(ProgressSamples.state(weightTable = TableState(shown = true)))
+
+        assertTrue(exists(ProgressTags.WEIGHT_TABLE))
+        assertTrue(!exists(ProgressTags.WEIGHT_CHART))
+        assertTrue(exists(ProgressTags.INTAKE_CHART))
+        assertTrue(!exists(ProgressTags.INTAKE_TABLE))
+    }
+
+    @Test
+    fun aTableRowIsOneNodeThatSaysDateWeightAndTrendAloud() {
+        val state = ProgressSamples.state(weightTable = TableState(shown = true))
+        show(state)
+        val first = (state.weight as WeightChartUi.Series).tableRows.first()
+
+        val spoken =
+            compose
+                .onNodeWithTag(ProgressTags.tableRow(ProgressTags.WEIGHT_TABLE, 0))
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.ContentDescription]
+                .joinToString()
+
+        assertTrue(formatWeight(first.weightKg) in spoken && formatWeight(first.trendKg) in spoken, spoken)
     }
 
     @Test
     fun theTableToggleSendsItsEvent() {
         show(ProgressSamples.state())
 
-        compose.onNodeWithTag(ProgressTags.TABLE_TOGGLE).performScrollTo().performClick()
+        compose.onNodeWithTag(ProgressTags.tableToggle(ProgressTable.INTAKE)).performScrollTo().performClick()
+        compose.onNodeWithTag(ProgressTags.tableToggle(ProgressTable.WEIGHT)).performScrollTo().performClick()
 
-        assertEquals(listOf<ProgressEvent>(ProgressEvent.ToggleTable), events)
+        assertEquals(
+            listOf<ProgressEvent>(
+                ProgressEvent.ToggleTable(ProgressTable.INTAKE),
+                ProgressEvent.ToggleTable(ProgressTable.WEIGHT),
+            ),
+            events,
+        )
     }
 
     @Test
@@ -258,8 +308,8 @@ class ProgressScreenTest {
         assertEquals(
             listOf(
                 ProgressEvent.SelectRange(ProgressRange.ALL),
-                ProgressEvent.ToggleTable,
-                ProgressEvent.ExpandTable,
+                ProgressEvent.ToggleTable(ProgressTable.WEIGHT),
+                ProgressEvent.ExpandTable(ProgressTable.WEIGHT),
             ),
             events,
         )
@@ -296,7 +346,7 @@ class ProgressScreenTest {
     @Test
     fun whatIsNotOnScreenIsNotInTheChartCanvasButInTheTable() {
         // The table is the alternative to the picture: every weigh-in of the period is in it.
-        val state = ProgressSamples.state(showTable = true, tableExpanded = true)
+        val state = ProgressSamples.state(weightTable = TableState(true, true), intakeTable = TableState(true, true))
         val series = state.weight as WeightChartUi.Series
         show(state)
 

@@ -5,14 +5,17 @@ import androidx.test.core.app.ApplicationProvider
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.goals.InsufficientReason
 import app.vyta.ui.progress.NormSamples
+import app.vyta.ui.progress.spokenKg
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.math.roundToInt
 import kotlin.test.assertTrue
 
 /** The texts of the norm card are built from the numbers of the proposal, so they must say what the maths used. */
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "ru")
 class NormTextsTest {
     private val resources = ApplicationProvider.getApplicationContext<Context>().resources
 
@@ -35,5 +38,60 @@ class NormTextsTest {
             resources.insufficientTitle(InsufficientReason.TooFewWeighIns(found = 2, required = 4), windowDays = 14)
 
         assertTrue("14" in text && "2" in text && "4" in text, text)
+    }
+
+    @Test
+    fun theWhyLineKeepsTheWindowAndTheSpanApart() {
+        val s = NormSamples.down().suggestion
+
+        val line = resources.normWhy(s, weeklyLimitKcal = 150)
+
+        // "За 14 дней ... за 13 дней": the window the average covers, the span the weight change was divided by.
+        assertTrue(s.windowDays().toString() in line && s.trendSpanDays.toString() in line, line)
+    }
+
+    @Test
+    fun theWeeklyLimitIsNamedInTheWhyLineOnlyWhenTheReasonLineDoesNotSayIt() {
+        val limited = NormSamples.down().suggestion
+        val flooredToo = NormSamples.floor().suggestion.copy(reasons = limited.reasons)
+
+        assertTrue("150" !in resources.normWhy(limited, 150), "the reason line already says «меняем плавно»")
+        assertTrue("150" in resources.normWhy(flooredToo, 150), "another reason took the line, so the limit is named")
+    }
+
+    @Test
+    fun theNewNormShowsItsArithmetic() {
+        val s = NormSamples.down().suggestion
+
+        val line = resources.newNormLine(s, dailyDelta = -550)
+
+        val expected = "${NumberFormat.integer(2_600)} − 550 = ${NumberFormat.integer(2_050)}"
+        assertTrue(line.startsWith(expected), line)
+    }
+
+    @Test
+    fun whenTheFloorChangedTheResultTheLineSaysSo() {
+        // 1 970 - 550 = 1 420 calculated; the floor 1 500 is what the proposal says.
+        val s = NormSamples.floor().suggestion.copy(tdeeNew = 1_970.0)
+
+        val line = resources.newNormLine(s, dailyDelta = -550)
+
+        assertTrue(NumberFormat.integer(1_420) in line && NumberFormat.integer(1_500) in line && "→" in line, line)
+    }
+
+    @Test
+    fun belowTheHardMinimumTheLineNamesIt() {
+        val s = NormSamples.floor().suggestion.copy(tdeeNew = 1_450.0)
+
+        val line = resources.newNormLine(s, dailyDelta = -550)
+
+        assertTrue(NumberFormat.integer(1_000) in line, line)
+    }
+
+    @Test
+    fun aDecimalWeightIsSpokenInTheGenitiveSingularAndAWholeOneDeclines() {
+        assertTrue(resources.spokenKg(80.2).endsWith("килограмма"), resources.spokenKg(80.2))
+        assertTrue(resources.spokenKg(81.0).endsWith("килограмм"), resources.spokenKg(81.0))
+        assertTrue(resources.spokenKg(85.0).endsWith("килограммов"), resources.spokenKg(85.0))
     }
 }

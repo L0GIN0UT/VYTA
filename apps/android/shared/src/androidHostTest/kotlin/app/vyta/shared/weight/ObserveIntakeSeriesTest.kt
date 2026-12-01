@@ -141,6 +141,28 @@ class ObserveIntakeSeriesTest : WeightDbTest() {
         }
 
     @Test
+    fun anUnreadableSnapshotIsLoggedOncePerDayNotOnEveryEmission() =
+        runTest {
+            val f = hundredKcalFood()
+            env.driver.execute(
+                null,
+                "INSERT INTO diary_entries (id, date, meal_slot, food_id, grams, nutrients_snapshot, status, " +
+                    "created_at, updated_at) VALUES ('bad-1', '2026-03-09', 'lunch', '$f', 100, 'secret-payload', " +
+                    "'confirmed', 1, 1)",
+                0,
+            )
+            series(from, to).test {
+                awaitItem()
+                add(f, 900.0, to) // another emission re-reads the unreadable row
+                var latest = awaitItem()
+                while (latest[2].eatenKcal == null) latest = awaitItem()
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            assertEquals(1, logger.messages.count { "2026-03-09" in it })
+        }
+
+    @Test
     fun theSeriesFollowsNewEntriesWithoutRestart() =
         runTest {
             val f = hundredKcalFood()

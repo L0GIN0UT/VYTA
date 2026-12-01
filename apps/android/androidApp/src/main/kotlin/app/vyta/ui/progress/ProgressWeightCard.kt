@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.presentation.progress.ProgressEvent
+import app.vyta.shared.presentation.progress.ProgressTable
 import app.vyta.shared.presentation.progress.ProgressUiState
 import app.vyta.shared.presentation.progress.TargetPlacement
 import app.vyta.shared.presentation.progress.WeightChartUi
@@ -108,6 +111,14 @@ internal fun WeightBlock(state: ProgressUiState, onEvent: (ProgressEvent) -> Uni
             is WeightChartUi.OutOfRange -> Note(stringResource(R.string.progress_out_of_range))
             else -> WeightBody(state, chart, onEvent)
         }
+        // A table only exists for a series of weigh-ins; an empty or single card has nothing to switch to.
+        if (chart is WeightChartUi.Series) {
+            TableToggle(
+                showTable = state.weightTable.shown,
+                tag = ProgressTags.tableToggle(ProgressTable.WEIGHT),
+                onToggle = { onEvent(ProgressEvent.ToggleTable(ProgressTable.WEIGHT)) },
+            )
+        }
     }
 }
 
@@ -153,7 +164,7 @@ private fun WeightLines(
 ) {
     val change =
         (chart as? WeightChartUi.Series)?.let {
-            resources.changeText(it.change, state.range, it.gaps.isNotEmpty())
+            resources.changeText(it.change, state.contentRange, it.gaps.isNotEmpty())
         }
     val last = chart.lastPoint()
     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -196,7 +207,8 @@ private fun WeightBody(
     onEvent: (ProgressEvent) -> Unit,
 ) {
     val resources = LocalResources.current
-    PeriodFade(target = Triple(chart, state.range, state.showTable)) { (shown, range, table) ->
+    PeriodFade(target = Triple(chart, state.contentRange, state.weightTable.shown)) { (shown, range, table) ->
+        val hasGap = (shown as? WeightChartUi.Series)?.gaps?.isNotEmpty() == true
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.M - 2.dp)) {
             if (table) {
                 (shown as? WeightChartUi.Series)?.let { WeightTable(it, state, onEvent) }
@@ -209,11 +221,7 @@ private fun WeightBody(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (shown is WeightChartUi.Single) Note(stringResource(R.string.progress_note_single))
-                if (shown is WeightChartUi.Series &&
-                    shown.gaps.isNotEmpty()
-                ) {
-                    Note(stringResource(R.string.progress_note_gap))
-                }
+                if (hasGap) Note(stringResource(R.string.progress_note_gap))
                 WeightLegend(shown)
             }
         }
@@ -315,8 +323,14 @@ private fun WeightLegend(chart: WeightChartUi) {
 
 @Composable
 internal fun LegendItem(label: String, mark: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        mark()
+    val lineHeight =
+        with(LocalDensity.current) {
+            MaterialTheme.typography.labelSmall.lineHeight
+                .toDp()
+        }
+    // The mark sits centred on the FIRST line of the label, however many lines the label takes at a large font.
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+        Box(modifier = Modifier.height(lineHeight), contentAlignment = Alignment.Center) { mark() }
         Text(text = label, style = MaterialTheme.typography.labelSmall, color = VytaTheme.colors.sec)
     }
 }

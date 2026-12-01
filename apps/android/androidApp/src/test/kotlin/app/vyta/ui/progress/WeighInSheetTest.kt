@@ -104,12 +104,19 @@ class WeighInSheetTest {
     }
 
     @Test
-    fun withoutAValidWeightSavingIsOff() {
-        show(state(weight = null).copy(input = "28"))
+    fun withoutAWeightSavingIsOff() {
+        show(state(weight = null))
 
         compose.onNodeWithTag(WeighInTags.SAVE).assertIsNotEnabled()
-        // The reason is said in words next to the number, not by the colour of the field.
-        compose.onNodeWithTag(WeighInTags.CONSEQUENCE).assertExists()
+    }
+
+    @Test
+    fun whileADeleteIsInFlightDeleteAndSaveAreOff() {
+        val existing = WeightEntry(LocalDate(2026, 11, 25), 80.4, 0L, 0L)
+        show(state(date = existing.date).copy(existing = existing, deleting = true), fixedDate = true)
+
+        compose.onNodeWithTag(WeighInTags.DELETE).assertIsNotEnabled()
+        compose.onNodeWithTag(WeighInTags.SAVE).assertIsNotEnabled()
     }
 
     @Test

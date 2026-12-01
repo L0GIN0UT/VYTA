@@ -34,6 +34,7 @@ import app.vyta.shared.presentation.progress.NormCardUi
 import app.vyta.shared.presentation.progress.NormEvent
 import app.vyta.shared.presentation.progress.ProgressEvent
 import app.vyta.shared.presentation.progress.ProgressRange
+import app.vyta.shared.presentation.progress.ProgressTable
 import app.vyta.shared.presentation.progress.ProgressUiState
 import app.vyta.ui.components.NormCardContext
 import app.vyta.ui.components.NormSuggestionCard
@@ -111,8 +112,8 @@ fun ProgressContent(
                         onAll = {
                             // All weigh-ins: the whole history as the table of the weight block, expanded, on top.
                             onEvent(ProgressEvent.SelectRange(ProgressRange.ALL))
-                            if (!state.showTable) onEvent(ProgressEvent.ToggleTable)
-                            onEvent(ProgressEvent.ExpandTable)
+                            if (!state.weightTable.shown) onEvent(ProgressEvent.ToggleTable(ProgressTable.WEIGHT))
+                            onEvent(ProgressEvent.ExpandTable(ProgressTable.WEIGHT))
                             scope.launch { scroll.animateScrollTo(0) }
                         },
                     )

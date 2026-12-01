@@ -39,8 +39,6 @@ private const val TENTH = 10.0
 /** [JUMP_CONFIRM_KG] in tenths, so the comparison is exact integer arithmetic. */
 private const val JUMP_CONFIRM_TENTHS = 30
 
-private val WEIGHT_TEXT = Regex("""\d{1,3}([.,]\d{0,2})?""")
-
 /**
  * The weigh-in sheet: a date (today, yesterday or any past day), a weight in 0,1 kg steps (stepper or typed) and what
  * saving will do to the trend. The first number is the weigh-in already stored for that day, else the last weigh-in,
@@ -93,7 +91,7 @@ class WeighInSheetViewModel(
             is WeighInEvent.PickDate -> setDate(event.date)
             WeighInEvent.Increase -> step(1)
             WeighInEvent.Decrease -> step(-1)
-            is WeighInEvent.TextChanged -> typed(event.text)
+            is WeighInEvent.Typed -> typed(event.kg)
             WeighInEvent.Save -> save(confirmed = false)
             WeighInEvent.ConfirmJump -> save(confirmed = true)
             WeighInEvent.DismissJump -> mutableState.update { it.copy(jumpWarning = null) }
@@ -116,7 +114,7 @@ class WeighInSheetViewModel(
                     jumpWarning = null,
                     error = null,
                 )
-            derive(if (touched) moved else prefilled(moved))
+            derive(if (!touched) prefilled(moved) else moved)
         }
     }
 
@@ -128,7 +126,6 @@ class WeighInSheetViewModel(
             derive(
                 it.copy(
                     weightKg = next.coerceIn(WeighInUiState.MIN_KG, WeighInUiState.MAX_KG),
-                    input = null,
                     jumpWarning = null,
                     error = null,
                 ),
@@ -136,10 +133,11 @@ class WeighInSheetViewModel(
         }
     }
 
-    private fun typed(text: String) {
+    private fun typed(kg: Double) {
+        if (!kg.isFinite()) return
         touched = true
-        val parsed = parse(text)
-        mutableState.update { derive(it.copy(weightKg = parsed, input = text, jumpWarning = null, error = null)) }
+        val value = roundToStep(kg).coerceIn(WeighInUiState.MIN_KG, WeighInUiState.MAX_KG)
+        mutableState.update { derive(it.copy(weightKg = value, jumpWarning = null, error = null)) }
     }
 
     private fun save(confirmed: Boolean) {
@@ -168,6 +166,12 @@ class WeighInSheetViewModel(
 
     private fun delete() {
         val existing = state.value.existing ?: return
+        // Atomic: a second tap before the first delete finished finds the flag taken and does nothing.
+        while (true) {
+            val current = mutableState.value
+            if (current.deleting) return
+            if (mutableState.compareAndSet(current, current.copy(deleting = true))) break
+        }
         viewModelScope.launch {
             when (deleteWeight(existing.date)) {
                 is DomainResult.Success -> {
@@ -175,7 +179,7 @@ class WeighInSheetViewModel(
                 }
 
                 is DomainResult.Failure -> {
-                    mutableState.update { it.copy(error = WeighInError.DELETE_FAILED) }
+                    mutableState.update { it.copy(deleting = false, error = WeighInError.DELETE_FAILED) }
                 }
             }
         }
@@ -187,10 +191,10 @@ class WeighInSheetViewModel(
         val last = entries.lastOrNull()
         val profile = profileKg
         return when {
-            own != null -> s.copy(weightKg = own.weightKg, input = null, prefill = WeightPrefill.EXISTING)
-            last != null -> s.copy(weightKg = last.weightKg, input = null, prefill = WeightPrefill.LAST_WEIGH_IN)
-            profile != null -> s.copy(weightKg = roundToStep(profile), input = null, prefill = WeightPrefill.PROFILE)
-            else -> s.copy(weightKg = null, input = null, prefill = WeightPrefill.NONE)
+            own != null -> s.copy(weightKg = own.weightKg, prefill = WeightPrefill.EXISTING)
+            last != null -> s.copy(weightKg = last.weightKg, prefill = WeightPrefill.LAST_WEIGH_IN)
+            profile != null -> s.copy(weightKg = roundToStep(profile), prefill = WeightPrefill.PROFILE)
+            else -> s.copy(weightKg = null, prefill = WeightPrefill.NONE)
         }
     }
 
@@ -251,13 +255,6 @@ class WeighInSheetViewModel(
     }
 
     private fun tenths(kg: Double): Int = round(kg * TENTH).toInt()
-
-    /** Null for text that is not a weight, or one outside 30..300 kg; a valid one is rounded to 0,1 kg. */
-    private fun parse(text: String): Double? {
-        val trimmed = text.trim()
-        val value = if (WEIGHT_TEXT.matches(trimmed)) trimmed.replace(',', '.').toDoubleOrNull() else null
-        return value?.let(::roundToStep)?.takeIf { it >= WeighInUiState.MIN_KG && it <= WeighInUiState.MAX_KG }
-    }
 
     private fun LocalDate.isAllowed(today: LocalDate) = this <= today && this >= LogWeight.MIN_WEIGH_IN_DATE
 

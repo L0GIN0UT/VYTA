@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
@@ -66,10 +67,7 @@ class DefaultNormSuggestionGateway(
 
     override suspend fun undo(accepted: AcceptedNorm): DomainResult<SavedPlan> = undo.invoke(accepted)
 
-    override suspend fun keep(): LocalDate {
-        dismiss()
-        return clock.today().plus(DatePeriod(days = NORM_REVIEW_INTERVAL_DAYS))
-    }
+    override suspend fun keep(): LocalDate = dismiss()
 }
 
 /**
@@ -90,6 +88,26 @@ class NormSuggestionViewModel(
 
     private val refresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /** The proposal an accept or keep is in flight (or done) for; its buttons stay off until another card shows. */
+    private var lockedOn: NormSuggestion? = null
+
+    /** Takes the in-flight lock atomically: a second tap before the first finished finds it taken. */
+    private fun tryLock(proposal: NormSuggestion): Boolean {
+        while (true) {
+            val current = local.value
+            if (current.accepting) return false
+            if (local.compareAndSet(current, current.copy(accepting = true))) {
+                lockedOn = proposal
+                return true
+            }
+        }
+    }
+
+    private fun release() {
+        lockedOn = null
+        local.update { it.copy(accepting = false) }
+    }
+
     /** Live only while observed: the recomputation stops with the screen, like the other state flows. */
     val state: StateFlow<NormSuggestionUiState> =
         combine(cards(), local, eatenToday()) { card, flags, eaten ->
@@ -102,7 +120,14 @@ class NormSuggestionViewModel(
     val effects: Flow<NormEffect> = effectChannel.receiveAsFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun cards(): Flow<NormCardUi> = triggers().mapLatest { evaluate() }
+    private fun cards(): Flow<NormCardUi> =
+        triggers()
+            .mapLatest { evaluate() }
+            .onEach { card ->
+                // The in-flight lock holds until a different card arrives: the plan or the review changed.
+                val locked = lockedOn
+                if (locked != null && (card as? NormCardUi.Proposal)?.suggestion != locked) release()
+            }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun triggers(): Flow<Unit> {
@@ -137,11 +162,29 @@ class NormSuggestionViewModel(
 
     private suspend fun evaluate(): NormCardUi =
         when (val result = gateway.current()) {
-            NormSuggestionState.NoPlan, NormSuggestionState.Invalid -> NormCardUi.Hidden
-            is NormSuggestionState.NotDue -> NormCardUi.NextCheck(result.dueOn)
-            is NormSuggestionState.Insufficient -> NormCardUi.Insufficient(result.reason, GoalsConfig().windowDays)
-            is NormSuggestionState.Unchanged -> NormCardUi.Fine(result.currentKcal, result.checkedOn)
-            is NormSuggestionState.Proposal -> NormCardUi.Proposal(result.suggestion, eatenTodayKcal = null)
+            NormSuggestionState.NoPlan, NormSuggestionState.Invalid -> {
+                NormCardUi.Hidden
+            }
+
+            is NormSuggestionState.NotDue -> {
+                NormCardUi.NextCheck(result.dueOn)
+            }
+
+            is NormSuggestionState.Insufficient -> {
+                NormCardUi.Insufficient(result.reason, GoalsConfig().windowDays)
+            }
+
+            is NormSuggestionState.Unchanged -> {
+                NormCardUi.Fine(
+                    result.currentKcal,
+                    result.checkedOn,
+                    result.checkedOn.plus(DatePeriod(days = NORM_REVIEW_INTERVAL_DAYS)),
+                )
+            }
+
+            is NormSuggestionState.Proposal -> {
+                NormCardUi.Proposal(result.suggestion, eatenTodayKcal = null)
+            }
         }
 
     fun onEvent(event: NormEvent) {
@@ -166,16 +209,17 @@ class NormSuggestionViewModel(
     private fun belowFloorConfirmable(current: NormSuggestionUiState, proposal: NormCardUi.Proposal): Boolean =
         current.belowFloorOpen && proposal.suggestion.belowFloor != null
 
+    @Suppress("ReturnCount") // three guards, each a one-line early exit
     private fun accept(allowBelowFloor: Boolean) {
         val current = state.value
         val proposal = current.card as? NormCardUi.Proposal ?: return
         // Below the floor only through the confirmation sheet, and only when the domain offered that option.
-        if (current.accepting || (allowBelowFloor && !belowFloorConfirmable(current, proposal))) return
-        local.update { it.copy(accepting = true) }
+        if (allowBelowFloor && !belowFloorConfirmable(current, proposal)) return
+        if (!tryLock(proposal.suggestion)) return
         viewModelScope.launch {
             when (val result = gateway.accept(proposal.suggestion, allowBelowFloor)) {
                 is DomainResult.Success -> {
-                    local.update { it.copy(accepting = false, belowFloorOpen = false, notice = null) }
+                    local.update { it.copy(belowFloorOpen = false, notice = null) }
                     val plan = result.value.plan
                     effectChannel.send(NormEffect.Accepted(plan.kcalTarget, plan.belowFloorConfirmed, result.value))
                     refresh.tryEmit(Unit)
@@ -190,6 +234,7 @@ class NormSuggestionViewModel(
 
     private suspend fun onAcceptFailed(error: DomainError) {
         val stale = error is DomainError.Invalid && error.field == STALE_SUGGESTION
+        lockedOn = null
         local.update {
             it.copy(
                 accepting = false,
@@ -201,7 +246,8 @@ class NormSuggestionViewModel(
     }
 
     private fun keep() {
-        if (state.value.card !is NormCardUi.Proposal) return
+        val proposal = state.value.card as? NormCardUi.Proposal ?: return
+        if (!tryLock(proposal.suggestion)) return
         viewModelScope.launch {
             val next = gateway.keep()
             local.update { it.copy(belowFloorOpen = false) }

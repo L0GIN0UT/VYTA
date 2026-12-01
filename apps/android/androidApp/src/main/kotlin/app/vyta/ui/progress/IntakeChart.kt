@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -42,13 +44,15 @@ internal class IntakeBar(
     val target: Int?,
     val current: Boolean,
     val date: LocalDate,
+    /** A week (the weekly chart), not a day: the last bar is then "эта неделя", not "сегодня". */
+    val weekly: Boolean = false,
 )
 
 internal fun IntakeChartUi.Daily.bars(): List<IntakeBar> =
     days.map { IntakeBar(it.eatenKcal, it.targetKcal, it.isToday, it.date) }
 
 internal fun IntakeChartUi.Weekly.bars(): List<IntakeBar> =
-    weeks.map { IntakeBar(it.avgKcal, it.targetKcal, it.isCurrent, it.weekStart) }
+    weeks.map { IntakeBar(it.avgKcal, it.targetKcal, it.isCurrent, it.weekStart, weekly = true) }
 
 private val MaxBarWidth = 20.dp
 private val MinBarWidth = 1.8.dp
@@ -82,17 +86,22 @@ internal fun IntakeChart(
     val colors = VytaTheme.colors.chart
     val fontScale = LocalDensity.current.fontScale
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.label)
+    val baseStyle = MaterialTheme.typography.labelSmall
+    val labelStyle = remember(baseStyle, colors.label) { baseStyle.copy(color = colors.label) }
+    val lastLabel =
+        resources.getString(
+            if (bars.lastOrNull()?.weekly ==
+                true
+            ) {
+                R.string.progress_this_week
+            } else {
+                R.string.progress_today_short
+            },
+        )
     val xLabels =
         xLabelIndexes(bars.size, fontScale).map { index ->
-            index to
-                if (index ==
-                    bars.lastIndex
-                ) {
-                    resources.getString(R.string.progress_today_short)
-                } else {
-                    resources.shortDate(bars[index].date)
-                }
+            val label = if (index == bars.lastIndex) lastLabel else resources.shortDate(bars[index].date)
+            index to label
         }
     val clipped = axis.clipped.filter { it.labelled }
     Canvas(
@@ -100,6 +109,7 @@ internal fun IntakeChart(
             modifier
                 .fillMaxWidth()
                 .height(chartHeight(IntakeChartHeight, fontScale))
+                .clipToBounds()
                 .testTag(ProgressTags.INTAKE_CHART)
                 .clearAndSetSemantics { contentDescription = description },
     ) {

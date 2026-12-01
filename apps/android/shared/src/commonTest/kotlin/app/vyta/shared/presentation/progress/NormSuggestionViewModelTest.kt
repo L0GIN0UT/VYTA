@@ -24,6 +24,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.plus
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -80,6 +82,7 @@ class NormSuggestionViewModelTest {
         trendEndKg = 80.4,
         completeDays = 13,
         weighInsInWindow = 9,
+        floorKcal = 1500,
         trendSpanDays = 13,
         tdeePrevious = 2250.0,
         tdeeSmoothed = 2265.0,
@@ -100,7 +103,8 @@ class NormSuggestionViewModelTest {
                     NormSuggestionState.NoPlan to NormCardUi.Hidden,
                     NormSuggestionState.Invalid to NormCardUi.Hidden,
                     NormSuggestionState.NotDue(day(5)) to NormCardUi.NextCheck(day(5)),
-                    NormSuggestionState.Unchanged(2200, TODAY) to NormCardUi.Fine(2200, TODAY),
+                    NormSuggestionState.Unchanged(2200, TODAY) to
+                        NormCardUi.Fine(2200, TODAY, TODAY.plus(DatePeriod(days = 7))),
                     NormSuggestionState.Insufficient(InsufficientReason.TooFewWeighIns(2, 4)) to
                         NormCardUi.Insufficient(InsufficientReason.TooFewWeighIns(2, 4), windowDays = 14),
                 )
@@ -170,7 +174,10 @@ class NormSuggestionViewModelTest {
             val shown = suggestion(proposed = 2050)
             gateway.state = NormSuggestionState.Proposal(shown)
             val plan = aPlan().copy(kcalTarget = 2050)
-            gateway.acceptResult = { _, _ -> DomainResult.Success(accepted(plan)) }
+            gateway.acceptResult = { _, _ ->
+                gateway.state = NormSuggestionState.NotDue(day(7))
+                DomainResult.Success(accepted(plan))
+            }
             val vm = viewModel()
 
             vm.effects.test {
@@ -185,7 +192,7 @@ class NormSuggestionViewModelTest {
         }
 
     @Test
-    fun aSecondTapWhileAcceptingDoesNothing() =
+    fun aDoubleTapOnAcceptSavesOnceAndTheButtonStaysOffUntilAnotherCardArrives() =
         runTest {
             gateway.state = NormSuggestionState.Proposal(suggestion())
             gateway.acceptResult = { _, _ -> DomainResult.Success(accepted(aPlan())) }
@@ -193,9 +200,31 @@ class NormSuggestionViewModelTest {
 
             vm.onEvent(NormEvent.Accept)
             vm.onEvent(NormEvent.Accept)
+            runCurrent()
 
-            // Unconfined: the first accept already finished and refreshed; the second was a fresh proposal call.
-            assertTrue(gateway.accepts.size in 1..2)
+            assertEquals(1, gateway.accepts.size)
+            // The card is still the same proposal (the fake does not move on): the lock holds.
+            assertTrue(vm.state.value.accepting)
+
+            gateway.state = NormSuggestionState.NotDue(day(7))
+            weights.seed(day(-1) to 80.0)
+            advanceTimeBy(NORM_RECOMPUTE_DEBOUNCE_MILLIS + 1)
+            runCurrent()
+
+            assertFalse(vm.state.value.accepting)
+        }
+
+    @Test
+    fun aDoubleTapOnKeepKeepsOnce() =
+        runTest {
+            gateway.state = NormSuggestionState.Proposal(suggestion())
+            val vm = viewModel()
+
+            vm.onEvent(NormEvent.Keep)
+            vm.onEvent(NormEvent.Keep)
+            runCurrent()
+
+            assertEquals(1, gateway.keeps)
         }
 
     @Test

@@ -39,6 +39,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.vyta.R
@@ -276,12 +279,26 @@ private fun WeightLine(plan: PlanSummary, onOpenProgress: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The weight is the number of the line: ink and semibold; the words around it are quiet.
+        val shown = resources.getString(R.string.progress_weight_value, value)
+        val full =
+            if (day != null) {
+                stringResource(R.string.profile_weight_at_plan, shown, resources.shortDate(day))
+            } else {
+                stringResource(R.string.profile_weight_at_plan_undated, shown)
+            }
+        val start = full.indexOf(shown)
         Text(
             text =
-                if (day != null) {
-                    stringResource(R.string.profile_weight_at_plan, value, resources.shortDate(day))
-                } else {
-                    stringResource(R.string.profile_weight_at_plan_undated, value)
+                buildAnnotatedString {
+                    append(full)
+                    if (start >= 0) {
+                        addStyle(
+                            SpanStyle(color = colors.ink, fontWeight = FontWeight.SemiBold),
+                            start,
+                            start + shown.length,
+                        )
+                    }
                 },
             style = MaterialTheme.typography.bodySmall,
             color = colors.sec,

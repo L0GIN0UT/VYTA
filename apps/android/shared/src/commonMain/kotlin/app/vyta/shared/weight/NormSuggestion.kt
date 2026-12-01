@@ -67,6 +67,8 @@ data class NormSuggestion(
     val tdeePrevious: Double,
     val tdeeSmoothed: Double,
     val rateKgPerWeek: Double,
+    /** The calorie floor of this user (sex and BMR), shown among the limits even when it did not apply. */
+    val floorKcal: Int,
     /** Set only when the calorie floor raised the target: what the data really calls for, to be chosen explicitly. */
     val belowFloor: BelowFloorOption? = null,
 )

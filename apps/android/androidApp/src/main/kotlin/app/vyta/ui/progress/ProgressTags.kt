@@ -1,6 +1,7 @@
 package app.vyta.ui.progress
 
 import app.vyta.shared.presentation.progress.ProgressRange
+import app.vyta.shared.presentation.progress.ProgressTable
 import kotlinx.datetime.LocalDate
 
 /** Test tags of the progress screen and its weigh-in sheet; tests find nodes by these, never by Russian copy. */
@@ -17,15 +18,18 @@ object ProgressTags {
     const val INTAKE_CARD = "progress_intake_card"
     const val INTAKE_CHART = "progress_intake_chart"
     const val INTAKE_EMPTY = "progress_intake_empty"
-    const val TABLE_TOGGLE = "progress_table_toggle"
     const val WEIGHT_TABLE = "progress_weight_table"
     const val INTAKE_TABLE = "progress_intake_table"
-    const val TABLE_MORE = "progress_table_more"
-    const val TABLE_LESS = "progress_table_less"
     const val HISTORY = "progress_history"
     const val HISTORY_ALL = "progress_history_all"
 
     fun range(range: ProgressRange) = "progress_range_${range.name.lowercase()}"
+
+    fun tableToggle(table: ProgressTable) = "progress_table_toggle_${table.name.lowercase()}"
+
+    fun tableMore(table: String) = "${table}_more"
+
+    fun tableLess(table: String) = "${table}_less"
 
     fun tableRow(table: String, index: Int) = "${table}_row_$index"
 

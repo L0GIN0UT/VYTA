@@ -91,6 +91,13 @@ class SqlDelightIntakeSeriesSource(
 ) : IntakeSeriesSource {
     private val queries get() = database.weightQueries
 
+    /** Failures already logged (per date and kind): a live query re-reads the same row on every emission. */
+    private val logged = mutableSetOf<String>()
+
+    private fun warnOnce(date: String, kind: String) {
+        if (logged.add("$date:$kind")) logger.warn("intake series: $kind in a nutrient snapshot on $date")
+    }
+
     override fun observe(from: LocalDate, to: LocalDate): Flow<List<LoggedIntake>> =
         combine(
             queries.selectConfirmedSnapshotsBetween(from.toString(), to.toString()).asFlow().mapToList(dispatcher),
@@ -122,14 +129,14 @@ class SqlDelightIntakeSeriesSource(
             if (kcal != null && kcal.isFinite() && kcal >= 0.0) {
                 kcal
             } else {
-                logger.warn("intake series: missing or invalid kcal in a nutrient snapshot on $date")
+                warnOnce(date, "missing or invalid kcal")
                 null
             }
         } catch (e: SerializationException) {
-            logger.warn("intake series: unreadable nutrient snapshot on $date: ${e::class.simpleName}")
+            warnOnce(date, "unreadable (${e::class.simpleName})")
             null
         } catch (e: IllegalArgumentException) {
-            logger.warn("intake series: unreadable nutrient snapshot on $date: ${e::class.simpleName}")
+            warnOnce(date, "unreadable (${e::class.simpleName})")
             null
         }
 }

@@ -3,13 +3,11 @@ package app.vyta.shared.presentation.progress
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.vyta.shared.common.AppClock
-import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.today
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.todayFlow
 import app.vyta.shared.weight.DayIntake
-import app.vyta.shared.weight.LogWeight
 import app.vyta.shared.weight.ObserveIntakeSeries
 import app.vyta.shared.weight.ObserveWeights
 import app.vyta.shared.weight.WeightEntry
@@ -27,7 +25,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
@@ -42,8 +39,8 @@ private class Inputs(
 )
 
 private data class ViewFlags(
-    val showTable: Boolean = false,
-    val tableExpanded: Boolean = false,
+    val weight: TableState = TableState(),
+    val intake: TableState = TableState(),
 )
 
 /**
@@ -56,7 +53,6 @@ class ProgressViewModel(
     private val observeWeights: ObserveWeights,
     private val observeIntake: ObserveIntakeSeries,
     private val profiles: ProfileRepository,
-    private val logWeight: LogWeight,
     private val clock: AppClock,
     /** Where the chart maths runs, off the main thread. */
     private val compute: CoroutineDispatcher,
@@ -71,12 +67,13 @@ class ProgressViewModel(
             ProgressUiState(
                 loading = false,
                 range = range,
+                contentRange = content.range,
                 today = content.today,
                 weight = content.weight,
                 intake = content.intake,
                 history = content.history,
-                showTable = flags.showTable,
-                tableExpanded = flags.tableExpanded,
+                weightTable = flags.weight,
+                intakeTable = flags.intake,
             )
         }.stateIn(
             viewModelScope,
@@ -85,6 +82,7 @@ class ProgressViewModel(
         )
 
     private class Content(
+        val range: ProgressRange,
         val today: LocalDate,
         val weight: WeightChartUi,
         val intake: IntakeChartUi,
@@ -108,6 +106,7 @@ class ProgressViewModel(
     private fun build(inputs: Inputs, days: List<DayIntake>): Content {
         val plan = inputs.plans.lastOrNull { it.validFrom <= inputs.today }
         return Content(
+            range = inputs.range,
             today = inputs.today,
             weight =
                 ProgressBuilder.weight(
@@ -126,18 +125,15 @@ class ProgressViewModel(
         when (event) {
             is ProgressEvent.SelectRange -> range.value = event.range
             is ProgressEvent.OpenWeighIn -> effectChannel.trySend(ProgressEffect.ShowWeighIn(event.date))
-            ProgressEvent.ToggleTable -> flags.update { ViewFlags(showTable = !it.showTable) }
-            ProgressEvent.ExpandTable -> flags.update { it.copy(tableExpanded = true) }
-            ProgressEvent.CollapseTable -> flags.update { it.copy(tableExpanded = false) }
-            is ProgressEvent.UndoDelete -> undoDelete(event.undo)
+            is ProgressEvent.ToggleTable -> flags.update { it.with(event.table) { TableState(shown = !shown) } }
+            is ProgressEvent.ExpandTable -> flags.update { it.with(event.table) { copy(expanded = true) } }
+            is ProgressEvent.CollapseTable -> flags.update { it.with(event.table) { copy(expanded = false) } }
         }
     }
 
-    /** Re-logs the exact old value; the date and range rules of [LogWeight] still apply. */
-    private fun undoDelete(undo: WeighInUndo) {
-        viewModelScope.launch {
-            val result = logWeight(undo.date, undo.weightKg)
-            if (result is DomainResult.Failure) effectChannel.send(ProgressEffect.UndoFailed)
+    private fun ViewFlags.with(table: ProgressTable, change: TableState.() -> TableState): ViewFlags =
+        when (table) {
+            ProgressTable.WEIGHT -> copy(weight = weight.change())
+            ProgressTable.INTAKE -> copy(intake = intake.change())
         }
-    }
 }

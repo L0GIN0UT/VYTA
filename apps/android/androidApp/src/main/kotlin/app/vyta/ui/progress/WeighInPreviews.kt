@@ -37,16 +37,16 @@ private fun SheetPreview(state: WeighInUiState, fixedDate: Boolean = false) {
     VytaTheme { SheetPreviewFrame { WeighInSheetBody(state, fixedDate, onEvent = {}) } }
 }
 
-@ProgressPreviews
+@ProgressSheetPreviews
 @Composable
 private fun WeighInNewPreview() = SheetPreview(base())
 
-@ProgressPreviews
+@ProgressSheetPreviews
 @Composable
 private fun WeighInPastDayPreview() =
     SheetPreview(base(weight = 80.0, date = LocalDate(2026, 11, 28), choice = DateChoice.OTHER))
 
-@ProgressPreviews
+@ProgressSheetPreviews
 @Composable
 private fun WeighInEditPreview() {
     val existing = WeightEntry(LocalDate(2026, 11, 25), 80.4, 0L, 0L)
@@ -60,16 +60,11 @@ private fun WeighInEditPreview() {
     )
 }
 
-@ProgressPreviews
+@ProgressSheetPreviews
 @Composable
 private fun WeighInJumpPreview() = SheetPreview(base(weight = 84.3).copy(jumpWarning = JumpWarning(80.1, 4.2)))
 
-@ProgressPreviews
-@Composable
-private fun WeighInInvalidPreview() =
-    SheetPreview(base(weight = null).copy(input = "28", consequence = TrendConsequence.None, secondary = null))
-
-@ProgressPreviews
+@ProgressSheetPreviews
 @Composable
 private fun WeighInFirstPreview() =
     SheetPreview(
