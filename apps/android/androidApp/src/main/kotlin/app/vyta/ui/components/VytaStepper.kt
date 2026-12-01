@@ -442,7 +442,8 @@ private fun ValueField(
     val numberBox: @Composable (Modifier) -> Unit = { m ->
         Box(modifier = m, contentAlignment = Alignment.CenterEnd) { number(style) }
     }
-    BoxWithConstraints(modifier = modifier.then(border)) {
+    // Centred: the field is taller (48 dp minimum) than one line of the value, and the value must sit in its middle.
+    BoxWithConstraints(modifier = modifier.then(border), contentAlignment = Alignment.Center) {
         val unitMax = (maxWidth - VytaSpacing.M * 2 - floor - HeroUnitGap).coerceAtLeast(0.dp)
         // The longest word of the unit must fit beside the number; if not, the unit goes under it (same rule while
         // idle and typing, so nothing moves between the two).
