@@ -103,6 +103,14 @@ sealed interface TdeeResult {
         val limitedByBmrRange: Boolean,
         val bmrBoundOverrodeWeeklyLimit: Boolean,
         val requiresConfirmation: Boolean,
+        /** Evidence of the window, for the "why" line: mean kcal of the complete days (unrounded). */
+        val avgIntakeKcal: Double,
+        /** Trend weight on the first and the last in-window weigh-in day. */
+        val trendStartKg: Double,
+        val trendEndKg: Double,
+        val completeDays: Int,
+        /** Distinct days with a weigh-in inside the window. */
+        val weighInsInWindow: Int,
     ) : TdeeResult
 
     /** The norm stays unchanged; [reason] is shown to the user. */
@@ -222,6 +230,11 @@ object AdaptiveTdee {
             limitedByBmrRange = differsMaterially(stepLimited, finalTdee),
             bmrBoundOverrodeWeeklyLimit = overrode,
             requiresConfirmation = decision.warnings.isNotEmpty() || overrode || bigTargetMove,
+            avgIntakeKcal = avgIntake,
+            trendStartKg = trend.getValue(startDay),
+            trendEndKg = trend.getValue(endDay),
+            completeDays = completeDays.size,
+            weighInsInWindow = weighInDays.size,
         )
     }
 

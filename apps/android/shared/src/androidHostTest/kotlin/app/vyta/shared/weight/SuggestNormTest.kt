@@ -628,6 +628,11 @@ class SuggestNormTest : WeightDbTest() {
                     emptyList(),
                     emptyList(),
                     false,
+                    avgIntakeKcal = 2000.0,
+                    trendStartKg = 80.0,
+                    trendEndKg = 80.0,
+                    completeDays = 14,
+                    weighInsInWindow = 14,
                 )
 
             assertIs<DomainError.NotFound>(assertIs<DomainResult.Failure>(accept(s)).error)

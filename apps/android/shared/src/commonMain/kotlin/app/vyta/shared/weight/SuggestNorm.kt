@@ -11,6 +11,7 @@ import app.vyta.shared.goals.PlanCalculator
 import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavedPlan
+import app.vyta.shared.goals.Sex
 import app.vyta.shared.goals.TdeeResult
 import app.vyta.shared.goals.UserProfile
 import app.vyta.shared.goals.WeightTrend
@@ -36,8 +37,8 @@ private const val MAX_RUN_GAP_DAYS = 7
  * - The window ends YESTERDAY: today's diary is still being filled in and would pull the average down.
  * - BMR is recomputed from the trend weight at the window end and today's age.
  * - The plan's `tdee` is the previous TDEE; its `kcalTarget` and pace are kept. The plan's `belowFloorConfirmed` is
- *   NOT inherited: a proposal never goes below the calorie floor on its own (UI note: "keep below the floor" is an
- *   explicit choice per proposal).
+ *   NOT inherited: a proposal never goes below the calorie floor on its own. When the floor applied, the proposal
+ *   also carries [NormSuggestion.belowFloor], the calculated value, which only an explicit confirmation can accept.
  * - The trend must have warmed up (first-ever weigh-in at least [GoalsConfig.trendWarmUpDays] before the window) and
  *   the in-window weigh-ins must span [GoalsConfig.minWeighInSpanDays] days, otherwise the answer is
  *   [NormSuggestionState.Insufficient].
@@ -69,7 +70,8 @@ class SuggestNorm(
     ): NormSuggestionState {
         val since = listOfNotNull(plan.validFrom, reviews.lastDismissedOn()).max()
         val dueOn = since.plus(DatePeriod(days = NORM_REVIEW_INTERVAL_DAYS))
-        if (today < dueOn) return NormSuggestionState.NotDue(dueOn)
+        // An undone accept puts the proposal back at once, whatever the date of the restored plan.
+        if (today < dueOn && !reviews.isReopenedFor(plan.id, plan.updatedAt)) return NormSuggestionState.NotDue(dueOn)
 
         val windowEnd = today.minus(DatePeriod(days = 1))
         val windowStart = windowEnd.minus(DatePeriod(days = config.windowDays - 1))
@@ -80,19 +82,23 @@ class SuggestNorm(
                 ?: return NormSuggestionState.Insufficient(InsufficientReason.TooFewWeighIns(0, config.minWeighIns))
 
         val bmr = Bmr.mifflinStJeor(profile.sex, profile.ageOn(today), profile.heightCm, trendKg)
-        val result =
+        val diary = intake.days(windowStart, windowEnd)
+
+        fun recompute(allowBelowFloor: Boolean) =
             AdaptiveTdee.recompute(
                 weighIns = weighIns,
-                diary = intake.days(windowStart, windowEnd),
+                diary = diary,
                 windowEndDay = windowEnd.epochDay(),
                 previousTdee = plan.tdee,
                 bmr = bmr,
                 sex = profile.sex,
                 rateKgPerWeek = plan.rateKgPerWeek,
                 previousTargetKcal = plan.kcalTarget,
-                allowBelowFloor = false,
+                allowBelowFloor = allowBelowFloor,
                 config = config,
             )
+
+        val result = recompute(allowBelowFloor = false)
         return when (result) {
             is TdeeResult.Insufficient -> {
                 NormSuggestionState.Insufficient(result.reason)
@@ -104,7 +110,19 @@ class SuggestNorm(
 
             is TdeeResult.Updated -> {
                 dataQualityGap(entries, windowStart)?.let { NormSuggestionState.Insufficient(it) }
-                    ?: proposal(result, plan, today, windowStart to windowEnd, bmr, trendKg, profile.updatedAt)
+                    ?: proposal(
+                        result,
+                        plan,
+                        today,
+                        windowStart to windowEnd,
+                        bmr,
+                        trendKg,
+                        profile.updatedAt,
+                        belowFloor = {
+                            val free = recompute(allowBelowFloor = true)
+                            belowFloorOption(result, free, plan, trendKg, profile.sex, bmr)
+                        },
+                    )
             }
         }
     }
@@ -158,6 +176,7 @@ class SuggestNorm(
         bmr: Double,
         trendKg: Double,
         profileUpdatedAt: Long,
+        belowFloor: () -> BelowFloorOption?,
     ): NormSuggestionState =
         if (result.proposedTargetKcal == plan.kcalTarget) {
             NormSuggestionState.Unchanged
@@ -185,9 +204,43 @@ class SuggestNorm(
                     reasons = reasonsOf(result, plan),
                     warnings = result.warnings + extraWarnings,
                     requiresConfirmation = result.requiresConfirmation || extraWarnings.isNotEmpty(),
+                    avgIntakeKcal = result.avgIntakeKcal,
+                    trendStartKg = result.trendStartKg,
+                    trendEndKg = result.trendEndKg,
+                    completeDays = result.completeDays,
+                    weighInsInWindow = result.weighInsInWindow,
+                    belowFloor = if (floorApplied(result)) belowFloor() else null,
                 ),
             )
         }
+
+    private fun floorApplied(result: TdeeResult.Updated): Boolean =
+        result.warnings.any { it is PlanWarning.BelowFloor && it.clamped }
+
+    /**
+     * What the same data calls for when the floor is not applied (still bounded by the absolute minimum). Null when it
+     * is not lower than the clamped proposal, or when the second run does not produce a result.
+     */
+    @Suppress("LongParameterList")
+    private fun belowFloorOption(
+        clamped: TdeeResult.Updated,
+        free: TdeeResult,
+        plan: SavedPlan,
+        trendKg: Double,
+        sex: Sex,
+        bmr: Double,
+    ): BelowFloorOption? {
+        val calculated = (free as? TdeeResult.Updated)?.proposedTargetKcal ?: return null
+        if (calculated >= clamped.proposedTargetKcal) return null
+        val split = MacroSplit.of(calculated, roundToStep(trendKg), plan.macros, config)
+        return BelowFloorOption(
+            kcal = calculated,
+            floorKcal = config.displayFloorKcal(sex, bmr),
+            proteinG = split.proteinG,
+            fatG = split.fatG,
+            carbG = split.carbG,
+        )
+    }
 
     private fun reasonsOf(result: TdeeResult.Updated, plan: SavedPlan): List<NormReason> =
         buildList {

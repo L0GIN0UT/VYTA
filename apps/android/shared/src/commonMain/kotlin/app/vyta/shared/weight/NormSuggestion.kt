@@ -55,6 +55,28 @@ data class NormSuggestion(
     val warnings: List<PlanWarning>,
     /** True when auto-accept must stay off for this proposal (floor hit, BMR bound beat the limit, big move). */
     val requiresConfirmation: Boolean,
+    /** Evidence of the window for the "why" line and "Подробнее": see [app.vyta.shared.goals.TdeeResult.Updated]. */
+    val avgIntakeKcal: Double,
+    val trendStartKg: Double,
+    val trendEndKg: Double,
+    val completeDays: Int,
+    val weighInsInWindow: Int,
+    /** Set only when the calorie floor raised the target: what the data really calls for, to be chosen explicitly. */
+    val belowFloor: BelowFloorOption? = null,
+)
+
+/**
+ * The calculated norm under the calorie floor, offered only through an explicit confirmation (ADR-0015).
+ * [kcal] is never below the absolute minimum (`GoalsConfig.hardMinKcal`). The macro grams are those of [kcal], computed
+ * by the same split as the proposal, so accepting it saves exactly what the confirmation sheet showed.
+ */
+data class BelowFloorOption(
+    val kcal: Int,
+    /** The floor the proposal was raised to (the safe choice). */
+    val floorKcal: Int,
+    val proteinG: Int,
+    val fatG: Int,
+    val carbG: Int,
 )
 
 /** What the weekly check found; [Proposal] is the only state that asks the user for a decision. */

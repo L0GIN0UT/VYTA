@@ -164,6 +164,7 @@ class SqlDelightLocalDataGuard(
             if (keepNotBefore) wipeSyncStateKeepingNotBefore() else wipeSyncState()
         }
         database.appMetaQueries.deleteKey(NORM_DISMISSED_KEY)
+        database.appMetaQueries.deleteKey(NORM_REOPENED_KEY)
         database.mealSlotQueries.seedDefaults()
     }
 }
@@ -173,6 +174,9 @@ internal const val OWNER_KEY = "owner_user_id"
 
 /** `app_meta` key of the day the user last declined a norm proposal (ADR-0015); local only, wiped with the data. */
 internal const val NORM_DISMISSED_KEY = "norm_suggestion_dismissed_on"
+
+/** `app_meta` key of the plan row (`id:updatedAt`) whose norm review was reopened by an undone accept; local only. */
+internal const val NORM_REOPENED_KEY = "norm_suggestion_reopened_for"
 
 /** `app_meta` key set while a sign-out wipe has not finished. */
 internal const val WIPE_PENDING_KEY = "wipe_pending"

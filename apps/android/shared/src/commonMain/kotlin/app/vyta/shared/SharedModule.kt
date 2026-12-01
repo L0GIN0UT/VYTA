@@ -57,13 +57,17 @@ import app.vyta.shared.weight.AcceptNormSuggestion
 import app.vyta.shared.weight.DeleteWeight
 import app.vyta.shared.weight.DismissNormSuggestion
 import app.vyta.shared.weight.IntakeHistory
+import app.vyta.shared.weight.IntakeSeriesSource
 import app.vyta.shared.weight.LogWeight
 import app.vyta.shared.weight.NormReviewStore
+import app.vyta.shared.weight.ObserveIntakeSeries
 import app.vyta.shared.weight.ObserveWeights
 import app.vyta.shared.weight.SqlDelightIntakeHistory
+import app.vyta.shared.weight.SqlDelightIntakeSeriesSource
 import app.vyta.shared.weight.SqlDelightNormReviewStore
 import app.vyta.shared.weight.SqlDelightWeightRepository
 import app.vyta.shared.weight.SuggestNorm
+import app.vyta.shared.weight.UndoAcceptNorm
 import app.vyta.shared.weight.WeightRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -134,6 +138,9 @@ val sharedModule =
         factory { SavePlan(get(), get(), get()) }
         single<WeightRepository> { SqlDelightWeightRepository(get(), get(), get(), get(DbDispatcher)) }
         single<IntakeHistory> { SqlDelightIntakeHistory(get(), get(DbDispatcher), get()) }
+        single<IntakeSeriesSource> { SqlDelightIntakeSeriesSource(get(), get(DbDispatcher), get()) }
+        factory { ObserveIntakeSeries(get(), get(), get()) }
+        factory { UndoAcceptNorm(get(), get(), get()) }
         single<NormReviewStore> { SqlDelightNormReviewStore(get(), get(DbDispatcher), get()) }
         factory { LogWeight(get(), get()) }
         factory { DeleteWeight(get()) }
