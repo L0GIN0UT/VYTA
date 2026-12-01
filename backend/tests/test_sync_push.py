@@ -215,7 +215,7 @@ async def test_unknown_entity_and_unsupported_delete_are_rejected(
     results = await push_ok(
         api,
         alice_h,
-        op("weight_entry", new_id(), {"x": 1}),
+        op("photo_draft", new_id(), {"x": 1}),
         food_op(f, op_type="delete"),
         op("meal_slot", "breakfast", meal_slot(), op_type="delete"),
         op("diary_day", DAY, diary_day(), op_type="delete"),
@@ -440,7 +440,7 @@ async def test_unknown_entity_and_op_id_reuse_are_not_journaled(
 ) -> None:
     e = entry()
     original = entry_op(e)
-    await push_ok(api, alice_h, original, op("weight_entry", new_id(), {"x": 1}))
+    await push_ok(api, alice_h, original, op("photo_draft", new_id(), {"x": 1}))
     assert await count_rows(api_app, "sync_ops") == 1
     reused = {**original, "payload": {**e, "grams": 9.0, "updated_at": T0 + 1}}
     await push_ok(api, alice_h, reused)

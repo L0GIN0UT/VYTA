@@ -205,7 +205,7 @@ class ScannerScreenTest {
     fun aFoundProductShowsItsCardAndRecordsOrOpensItsDetailsInPlace() {
         show(granted(ScannerSheet.Found("4607012345677", foundCard())))
         assertShown(ScannerTags.SHEET_FOUND)
-        assertShown(FoodTags.SOURCE_CHIP)
+        assertShown(FoodTags.SOURCE_LINE)
 
         tap(FoodTags.PRODUCT_RECORD)
         tapInSheet(FoodTags.PRODUCT_DETAILS)

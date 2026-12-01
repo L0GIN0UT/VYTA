@@ -102,6 +102,14 @@ class CatalogContractTest {
         runTest {
             val ids = success(api(body = fixture("foods-by-ids.json")).byIds(listOf("a", "b")))
             assertTrue(ids.foods.isNotEmpty())
+            val reference = ids.foods.single { it.source == "reference" && it.medianCount == null }
+            assertEquals("Гречка отварная", reference.name)
+            assertEquals(FoodSource.REFERENCE, FoodSource.fromDb(reference.source))
+            assertEquals(null, reference.attribution)
+            assertEquals(null, reference.medianCount)
+            val median = ids.foods.single { it.medianCount != null }
+            assertEquals(77, median.medianCount)
+            assertEquals("ODbL-1.0", median.attribution?.license) // derived from Open Food Facts
             assertTrue(ids.missing.isNotEmpty())
             val page = success(api(body = fixture("search.json")).search("овсян", 20))
             assertEquals("Овсяная каша", page.foods.single().name)

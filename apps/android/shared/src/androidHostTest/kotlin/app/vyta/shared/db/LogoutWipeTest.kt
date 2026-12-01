@@ -73,6 +73,80 @@ class LogoutWipeTest : DbTest() {
             )
         }
 
+    private suspend fun weighedAndDismissed() {
+        val clock = env.clock
+        val weights =
+            app.vyta.shared.weight.SqlDelightWeightRepository(
+                env.database,
+                OutboxWriter(env.database.outboxQueries, env.ids, clock),
+                clock,
+                kotlinx.coroutines.Dispatchers.Unconfined,
+            )
+        weights.upsert(DAY, 80.0)
+        weights.upsert(YESTERDAY, 80.5)
+        weights.delete(YESTERDAY)
+        env.database.appMetaQueries.upsert(NORM_DISMISSED_KEY, "2026-03-09")
+    }
+
+    private fun weightRows() =
+        env.database.weightQueries
+            .selectAnyByDate(DAY.toString())
+            .executeAsOneOrNull()
+
+    private fun dismissal() =
+        env.database.appMetaQueries
+            .selectValue(NORM_DISMISSED_KEY)
+            .executeAsOneOrNull()
+
+    @Test
+    fun signingOutWipesWeighInsTombstonesAndTheDismissalDate() =
+        runTest {
+            env.guard.onLogin("user-a")
+            weighedAndDismissed()
+            assertTrue(weightRows() != null && dismissal() != null)
+
+            env.guard.onLogout()
+
+            assertNull(weightRows())
+            assertNull(
+                env.database.weightQueries
+                    .selectAnyByDate(YESTERDAY.toString())
+                    .executeAsOneOrNull(),
+            )
+            assertNull(dismissal())
+            assertTrue(env.outbox().isEmpty())
+        }
+
+    @Test
+    fun aDifferentUserSigningInWipesWeighInsAndTheDismissalDate() =
+        runTest {
+            env.guard.onLogin("user-a")
+            weighedAndDismissed()
+
+            assertEquals(LoginDataOutcome.WIPED, env.guard.onLogin("someone-else"))
+
+            assertNull(weightRows())
+            assertNull(dismissal())
+        }
+
+    @Test
+    fun aWipeThatFailsAtTheDismissalKeyRollsTheWeighInsBack() =
+        runTest {
+            env.guard.onLogin("user-a")
+            weighedAndDismissed()
+            env.driver.execute(
+                null,
+                "CREATE TRIGGER fail_wipe BEFORE DELETE ON app_meta BEGIN SELECT RAISE(ABORT, 'boom'); END",
+                0,
+            )
+
+            runCatching { env.guard.onLogout() }
+
+            // The weigh-ins are wiped before the dismissal key; it is one transaction, so nothing stays half-wiped.
+            assertTrue(weightRows() != null)
+            assertEquals("2026-03-09", dismissal())
+        }
+
     @Test
     fun signingOutOfflineStillWipesTheSyncedData() =
         runTest {

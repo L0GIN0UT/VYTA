@@ -12,6 +12,8 @@ import app.vyta.shared.food.RecipePayload
 import app.vyta.shared.goals.GoalPlanPayload
 import app.vyta.shared.goals.ProfilePayload
 import app.vyta.shared.goals.toPayload
+import app.vyta.shared.weight.WeightEntryPayload
+import app.vyta.shared.weight.toPayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.KSerializer
@@ -58,6 +60,7 @@ class PullContractTest : DbTest() {
                     "meal_slot",
                     "profile",
                     "goal_plan",
+                    "weight_entry",
                 ),
                 changes
                     .map {
@@ -143,6 +146,15 @@ class PullContractTest : DbTest() {
                     expected,
                     env.database.profileQueries
                         .selectPlanByValidFrom(expected.validFrom)
+                        .executeAsOne()
+                        .toPayload(),
+                )
+            }
+            payload(changes, "weight_entry", WeightEntryPayload.serializer()).forEach { expected ->
+                assertEquals(
+                    expected,
+                    env.database.weightQueries
+                        .selectAnyByDate(expected.date)
                         .executeAsOne()
                         .toPayload(),
                 )

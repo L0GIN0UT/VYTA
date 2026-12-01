@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.food.Nutrients
+import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ProductCardUiState
@@ -113,7 +115,10 @@ internal fun PortionDetails(
             enter = if (reduceMotion) EnterTransition.None else expandVertically(spring()) + fadeIn(spring()),
             exit = if (reduceMotion) ExitTransition.None else shrinkVertically(spring()) + fadeOut(spring()),
         ) {
-            DetailsGrid(detailCells(state.per100, state.gtin, withMacros), withMacros)
+            Column {
+                if (state.source == CardSource.OFF_MEDIAN) MedianHow(state.medianCount ?: 0)
+                DetailsGrid(detailCells(state.per100, state.gtin, withMacros), withMacros)
+            }
         }
     }
 }
@@ -203,13 +208,21 @@ internal fun SourceLine(
                 stringResource(R.string.source_off_attribution) to FoodTags.OFF_ATTRIBUTION
             }
 
+            CardSource.OFF_MEDIAN -> {
+                stringResource(R.string.source_off_median_attribution) to FoodTags.OFF_ATTRIBUTION
+            }
+
             CardSource.VYTA_CATALOG -> {
-                stringResource(R.string.source_vyta_line) to FoodTags.SOURCE_CHIP
+                stringResource(R.string.source_vyta_line) to FoodTags.SOURCE_LINE
+            }
+
+            CardSource.REFERENCE -> {
+                stringResource(R.string.source_vyta_reference_line) to FoodTags.SOURCE_LINE
             }
 
             CardSource.OWN -> {
                 if (!showOwn) return
-                stringResource(R.string.scanner_found_own) to FoodTags.SOURCE_CHIP
+                stringResource(R.string.scanner_found_own) to FoodTags.SOURCE_LINE
             }
         }
     Text(
@@ -217,5 +230,20 @@ internal fun SourceLine(
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
         modifier = modifier.padding(horizontal = VytaSpacing.Xs).testTag(tag),
+    )
+}
+
+/** How a median food was computed (ADR-0014 D7), the first thing the "Подробнее" block says. */
+@Composable
+private fun MedianHow(count: Int) {
+    Text(
+        pluralStringResource(R.plurals.source_off_median_how, count, NumberFormat.integer(count)),
+        style = MaterialTheme.typography.bodySmall,
+        color = VytaTheme.colors.sec,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S)
+                .testTag(FoodTags.MEDIAN_HOW),
     )
 }

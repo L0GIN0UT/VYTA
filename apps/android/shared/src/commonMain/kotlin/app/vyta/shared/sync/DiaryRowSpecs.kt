@@ -145,4 +145,5 @@ internal fun entityAppliers(): Map<String, EntityApplier> =
         MealSlotRowSpec.applier(),
         ProfileRowSpec.applier(),
         GoalPlanRowSpec.applier(),
+        WeightEntryRowSpec.applier(),
     )

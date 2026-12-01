@@ -36,13 +36,16 @@ private val mealSlots =
         SlotOption(MealSlotKeys.SNACK, "Перекус"),
     )
 
+@Suppress("LongParameterList") // preview fixture: every knob is a defaulted state field
 private fun card(
     source: CardSource? = null,
     sharing: SharingState? = null,
     dialog: SharingDialog? = null,
-    brand: String = "Мистраль",
+    brand: String? = "Мистраль",
+    name: String = "Гречка ядрица, сухая",
+    medianCount: Int? = null,
 ) = ProductCardUiState.Ready(
-    name = "Гречка ядрица, сухая",
+    name = name,
     brand = brand,
     per100 = grechka,
     isFavorite = false,
@@ -61,6 +64,7 @@ private fun card(
     saving = false,
     error = null,
     source = source,
+    medianCount = medianCount,
     sharing = sharing,
     sharingDialog = dialog,
 )
@@ -73,6 +77,21 @@ private fun CardPreviewOf(state: ProductCardUiState) {
 @VytaPreviews
 @Composable
 private fun ProductSourceVytaPreview() = CardPreviewOf(card(source = CardSource.VYTA_CATALOG))
+
+@VytaPreviews
+@Composable
+private fun ProductSourceReferencePreview() = CardPreviewOf(card(source = CardSource.REFERENCE, brand = null))
+
+@VytaPreviews
+@Composable
+private fun ProductSourceOffMedianPreview() =
+    CardPreviewOf(card(source = CardSource.OFF_MEDIAN, name = "Ряженка 4 %", brand = null, medianCount = 37))
+
+/** Worst case: a five-digit-looking count (1 284) at 200% font scale wraps the chip over two lines. */
+@VytaPreviews
+@Composable
+private fun ProductSourceOffMedianLargeCountPreview() =
+    CardPreviewOf(card(source = CardSource.OFF_MEDIAN, name = "Творог 5 %", brand = null, medianCount = 1284))
 
 @VytaPreviews
 @Composable

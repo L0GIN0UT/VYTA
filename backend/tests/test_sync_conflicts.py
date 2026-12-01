@@ -317,7 +317,7 @@ async def test_rejections_that_never_reach_a_row_have_no_current(
     await push_ok(api, alice_h, original)
     reused = {**original, "payload": {**e, "grams": 9.0, "updated_at": T0 + 1}}
     spoofed = {**entry_op(at(e, T0 + 2)), "entity": "diary\x00entry"}
-    unknown = op("weight_entry", e["id"], {"x": 1})
+    unknown = op("photo_draft", e["id"], {"x": 1})
     results = await push_ok(api, alice_h, reused, unknown)
     assert [r["code"] for r in results] == ["op_id_reused", "unknown_entity"]
     assert all("current" not in r for r in results)

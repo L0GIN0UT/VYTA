@@ -32,13 +32,17 @@ SUM_EPSILON_G = 0.5
 MAX_UNIT_GRAMS = 2000
 MAX_GTIN_LENGTH = 32
 GTIN14_LENGTH = 14
+MAX_SYNONYMS_LENGTH = 400
+MAX_EXTERNAL_ID_LENGTH = 64
 
 # Generated columns (computed by Postgres, never written by the app).
 # gtin14: any 8..14-digit gtin zero-padded to 14, so EAN-13 / UPC-A / GTIN-14 forms of one code
-# match. search_text: lower-cased "name brand" with e-diaeresis folded to e (ё/е are interchangeable
-# in Russian text). search_vector: Russian full-text vector over search_text.
+# match. search_text: lower-cased "name brand synonyms" with e-diaeresis folded to e (ё/е are
+# interchangeable in Russian text). search_vector: Russian full-text vector over search_text.
 GTIN14_EXPR = f"CASE WHEN gtin ~ '^[0-9]{{8,14}}$' THEN lpad(gtin, {GTIN14_LENGTH}, '0') END"
-SEARCH_TEXT_EXPR = "replace(lower(name || ' ' || coalesce(brand, '')), 'ё', 'е')"
+SEARCH_TEXT_EXPR = (
+    "replace(lower(name || ' ' || coalesce(brand, '') || coalesce(' ' || synonyms, '')), 'ё', 'е')"
+)
 # A generated column cannot reference another generated column: repeat the text expression.
 SEARCH_VECTOR_EXPR = f"to_tsvector('russian'::regconfig, {SEARCH_TEXT_EXPR})"
 
@@ -47,6 +51,8 @@ class FoodSource(enum.StrEnum):
     OFF = "off"
     USER = "user"
     ADMIN = "admin"
+    # Curated generic foods imported offline from an open reference dataset (ADR-0014).
+    REFERENCE = "reference"
 
 
 class FoodStatus(enum.StrEnum):
@@ -97,6 +103,16 @@ class Food(Base):
         CheckConstraint(
             "source <> 'off' OR (created_by IS NULL AND server_seq IS NULL)", name="off_unowned"
         ),
+        # ADR-0014: reference foods are imported by the operator: unowned, not synced, and always
+        # carry the id they have in the source dataset (the upsert key).
+        CheckConstraint(
+            "source <> 'reference' OR "
+            "(created_by IS NULL AND server_seq IS NULL AND external_id IS NOT NULL)",
+            name="reference_shape",
+        ),
+        CheckConstraint(
+            "external_id IS NULL OR source = 'reference'", name="external_id_reference"
+        ),
         # ADR-0013: only user foods can be private or offered for sharing.
         CheckConstraint("status <> 'private' OR source = 'user'", name="private_is_user"),
         CheckConstraint("NOT share_requested OR source = 'user'", name="share_requested_is_user"),
@@ -126,6 +142,12 @@ class Food(Base):
             "gtin14",
             unique=True,
             postgresql_where=text("source = 'off'"),
+        ),
+        Index(
+            "uq_foods_reference_external_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text("source = 'reference'"),
         ),
         Index(
             "ix_foods_search_text_trgm",
@@ -191,6 +213,10 @@ class Food(Base):
     share_requested: Mapped[bool] = mapped_column(
         Boolean, server_default=text("false"), default=False
     )
+    # Alternative names and spellings searched together with name and brand (reference foods).
+    synonyms: Mapped[str | None] = mapped_column(String(MAX_SYNONYMS_LENGTH))
+    # Id in the source dataset, "<dataset>:<id>" (reference foods only), e.g. "usda:171000".
+    external_id: Mapped[str | None] = mapped_column(String(MAX_EXTERNAL_ID_LENGTH))
     # Epoch ms; set when a moderator fixed the row by hand: refresh must not overwrite it.
     locked_at: Mapped[int | None] = mapped_column(BigInteger)
 
