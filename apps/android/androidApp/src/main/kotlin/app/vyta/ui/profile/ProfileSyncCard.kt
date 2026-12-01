@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -236,12 +237,20 @@ private fun SyncRowButton(
             .testTag(ProfileTags.SYNC_PRIMARY)
     if (busy) {
         val angle = rememberVytaSpinAngle()
-        Box(modifier.padding(horizontal = VytaSpacing.M), contentAlignment = Alignment.Center) {
+        // In place of the refresh arrow the spinner takes the arrow's box and size, so nothing moves or shrinks.
+        val refresh = action != SyncAction.Send
+        Box(
+            modifier.padding(if (refresh) PaddingValues(VytaSpacing.M) else PaddingValues(horizontal = VytaSpacing.M)),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
                 painter = painterResource(R.drawable.ic_ph_spinner),
                 contentDescription = stringResource(R.string.sync_syncing),
                 tint = colors.accentText,
-                modifier = Modifier.size(QuietSpinnerSize).graphicsLayer { rotationZ = angle.value },
+                modifier =
+                    Modifier
+                        .size(if (refresh) RowIcon else QuietSpinnerSize)
+                        .graphicsLayer { rotationZ = angle.value },
             )
         }
     } else if (action == SyncAction.Send) {

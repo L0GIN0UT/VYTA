@@ -258,10 +258,13 @@ private fun WeightRow(state: EditAboutUiState, onOpenProgress: () -> Unit) {
                 stringResource(
                     if (clean) R.string.edit_about_weight_link else R.string.edit_about_weight_link_dirty,
                 ),
-            style = MaterialTheme.typography.labelLarge,
+            // Only the live link looks like one; the "after saving" note is a quiet caption, not a big grey button.
+            style = if (clean) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
             color = if (clean) colors.accentText else colors.sec,
             modifier =
                 Modifier
+                    // Air under the line: a wrapped note must not touch the card's bottom edge.
+                    .padding(bottom = VytaSpacing.S)
                     .heightIn(min = VytaSpacing.MinTouchTarget)
                     .let { if (clean) it.clickable(role = Role.Button, onClick = onOpenProgress) else it }
                     .wrapContentHeight(Alignment.CenterVertically)
