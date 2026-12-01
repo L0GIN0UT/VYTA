@@ -449,7 +449,7 @@ private fun ValueField(
         val longestWord =
             remember(unit, unitStyle, density) {
                 with(density) {
-                    unit.split(' ', ' ').maxOfOrNull {
+                    unit.split(' ').maxOfOrNull {
                         measurer
                             .measure(it, unitStyle, softWrap = false, maxLines = 1)
                             .size.width

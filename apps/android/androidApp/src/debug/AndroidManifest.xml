@@ -2,11 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- Debug only: cleartext allowed solely for the emulator loopback host and localhost. -->
   <application android:networkSecurityConfig="@xml/network_security_config">
-    <!-- Debug only: design-system gallery, never shipped in release builds. -->
+    <!-- Debug only: design-system gallery, never shipped in release builds. Own task, so its launcher icon never
+         brings the app task forward (and vice versa). -->
     <activity
       android:name=".ui.showcase.DesignShowcaseActivity"
       android:exported="true"
       android:icon="@drawable/ic_showcase_launcher"
+      android:taskAffinity="app.vyta.showcase"
       android:label="@string/showcase_launcher_label">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

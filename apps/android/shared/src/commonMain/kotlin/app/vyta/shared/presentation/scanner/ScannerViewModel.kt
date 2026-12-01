@@ -465,7 +465,7 @@ class ScannerViewModel(
                 m.access == CameraAccess.GRANTED && !m.cameraError && manual == null && m.sheet == SheetModel.None,
             context =
                 ScanContext(
-                    slotName = scanSlot?.let { key -> context.slots.firstOrNull { it.key == key }?.name },
+                    slotName = context.slots.firstOrNull { it.key == scanSlot }?.name,
                     date = args.date,
                     today = clock.today(),
                 ),

@@ -94,6 +94,17 @@ class ManualFoodViewModelTest : DbTest() {
         }
 
     @Test
+    fun aScannerDraftUnderReviewIsSavedAsAPrivateFood() =
+        runTest {
+            val prefill = ManualFoodPrefill(name = "Хлебцы", gtin = "4607098765437", kcal = "310")
+            val vm = ManualFoodViewModel(ManualFoodArgs(null, prefill = prefill, review = true), env.saveFood, settings)
+            backgroundScope.launch { vm.state.collect {} }
+            runCurrent()
+
+            assertEquals(false, vm.state.value.shareRequested, "data that failed the checks is never shared by default")
+        }
+
+    @Test
     fun savingAnEmptyFormMarksTheRequiredFieldsAndStoresNothing() =
         runTest {
             val vm = viewModel()

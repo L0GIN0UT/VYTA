@@ -151,7 +151,7 @@ fun ManualFoodScreen(
             state.formError?.let { FormErrorBanner(it) }
             DetailsSection(state, onEvent, requesters)
             UnitsSection(state, onEvent, requesters)
-            ShareSwitch(state.shareRequested, { onEvent(ManualFoodEvent.ShareChanged(it)) })
+            if (!state.review) ShareSwitch(state.shareRequested, { onEvent(ManualFoodEvent.ShareChanged(it)) })
         }
         SaveBar(state, onEvent)
     }

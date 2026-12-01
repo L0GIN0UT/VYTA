@@ -203,7 +203,8 @@ private data class Model(
     val mismatch: KcalMismatchPrompt? = null,
     val saving: Boolean = false,
     val failedSaves: Int = 0,
-    /** On for a new food (ADR-0013): the visible, explained switch is the consent. Editing shows the stored value. */
+    /** On for a new food (ADR-0013): the visible, explained switch is the consent. Editing shows the stored value; a
+     * scanner draft under review (data that failed the automatic checks) is always private (product-spec §3.5). */
     val shareRequested: Boolean = true,
 )
 
@@ -216,7 +217,7 @@ class ManualFoodViewModel(
 ) : ViewModel() {
     private val formFlow = MutableStateFlow(initialForm(args))
     private val editorFlow = MutableStateFlow<UnitEditor?>(null)
-    private val model = MutableStateFlow(Model())
+    private val model = MutableStateFlow(Model(shareRequested = !args.review))
     private val detailsSetting = settings.settings.map { it.alwaysShowDetailedNutrients }
     private val effectChannel = Channel<ManualFoodEffect>(Channel.BUFFERED)
 
