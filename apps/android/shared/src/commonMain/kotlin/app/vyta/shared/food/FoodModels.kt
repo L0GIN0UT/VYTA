@@ -6,6 +6,9 @@ enum class FoodSource(
     OFF("off"),
     USER("user"),
     ADMIN("admin"),
+
+    /** "Базовые продукты": curated generic foods of the shared catalog (ADR-0014). Read-only, never owned. */
+    REFERENCE("reference"),
     ;
 
     companion object {
@@ -64,6 +67,8 @@ data class Food(
     val cachedAt: Long? = null,
     /** `ETag` of the last by-GTIN answer for a cached food, used to revalidate cheaply. */
     val catalogEtag: String? = null,
+    /** Products behind a median reference food (derived from Open Food Facts, ODbL); null otherwise. */
+    val medianCount: Int? = null,
 ) {
     /** A food the user made (not a cached catalog copy): the only kind that is edited in place and synced. */
     val isUserMade: Boolean get() = origin == FoodOrigin.LOCAL && source == FoodSource.USER

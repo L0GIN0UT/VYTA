@@ -32,7 +32,7 @@ class AdminFood(BaseModel):
     brand: str | None
     gtin: str | None
     per100: Per100
-    source: Literal["off", "user", "admin"]
+    source: Literal["off", "user", "admin", "reference"]
     status: AdminFoodStatus
     quality_flags: list[str]
     created_at: int

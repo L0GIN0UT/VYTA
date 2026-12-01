@@ -292,6 +292,7 @@ private fun Food.toRow() =
         cached_at = cachedAt,
         catalog_etag = catalogEtag,
         gtin14 = Gtin.gtin14OrNull(gtin),
+        median_count = medianCount?.toLong(),
     )
 
 /** A pulled row always has the flag; an outgoing one only when [sendShare]. */
@@ -325,6 +326,7 @@ internal fun Foods.toDomain() =
         origin = FoodOrigin.fromDb(origin),
         cachedAt = cached_at,
         catalogEtag = catalog_etag,
+        medianCount = median_count?.toInt(),
     )
 
 private fun Food_units.toDomain() = FoodUnit(id, food_id, name, grams)

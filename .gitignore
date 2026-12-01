@@ -35,4 +35,8 @@ captures/
 *.log
 
 # Backend local data (deletion ledger, backups)
-backend/data/
+backend/data/*
+# the reviewed seed mapping is source, not runtime data (ADR-0014)
+!backend/data/catalog_seed/
+backend/data/catalog_seed/*
+!backend/data/catalog_seed/*.csv

@@ -38,8 +38,29 @@
 
   <!-- Sources shown on a product card -->
   <string name="source_vyta_catalog">Каталог VYTA</string>
+  <string name="source_vyta_reference">Базовые продукты VYTA</string>
+  <!-- Median of Open Food Facts products (ODbL): dative after "по", number and word kept together -->
+  <plurals name="source_off_median">
+    <item quantity="one">Среднее по %s&#160;товару</item>
+    <item quantity="few">Среднее по %s&#160;товарам</item>
+    <item quantity="many">Среднее по %s&#160;товарам</item>
+    <item quantity="other">Среднее по %s&#160;товарам</item>
+  </plurals>
+  <plurals name="source_off_median_spoken">
+    <item quantity="one">Среднее по %s товару из Open Food Facts</item>
+    <item quantity="few">Среднее по %s товарам из Open Food Facts</item>
+    <item quantity="many">Среднее по %s товарам из Open Food Facts</item>
+    <item quantity="other">Среднее по %s товарам из Open Food Facts</item>
+  </plurals>
+  <plurals name="source_off_median_how">
+    <item quantity="one">Как посчитано — медиана по %s&#160;товару из Open Food Facts</item>
+    <item quantity="few">Как посчитано — медиана по %s&#160;товарам из Open Food Facts</item>
+    <item quantity="many">Как посчитано — медиана по %s&#160;товарам из Open Food Facts</item>
+    <item quantity="other">Как посчитано — медиана по %s&#160;товарам из Open Food Facts</item>
+  </plurals>
   <string name="source_open_food_facts">Open Food Facts</string>
   <string name="source_off_attribution">Данные: Open Food Facts (ODbL)</string>
+  <string name="source_off_median_attribution">Рассчитано по данным Open Food Facts (ODbL)</string>
 
   <!-- Search: catalog section -->
   <string name="search_catalog_heading">Каталог</string>

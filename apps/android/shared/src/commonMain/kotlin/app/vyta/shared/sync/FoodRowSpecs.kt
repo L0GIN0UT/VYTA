@@ -64,6 +64,7 @@ internal object FoodRowSpec : RowSpec<FoodPayload> {
                 cached_at = null,
                 catalog_etag = null,
                 gtin14 = Gtin.gtin14OrNull(row.gtin),
+                median_count = null,
             ),
         )
     }

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -198,14 +199,18 @@ private fun ColumnScope.ReadyContent(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
             Header(state)
-            state.source?.let { SourceChip(it) }
+            state.source?.let { SourceChip(it, medianCount = state.medianCount) }
         }
         PerHundredTiles(state.per100)
         PortionCard(state, onEvent)
         SlotPicker(state, onEvent)
         Details(state, onEvent)
         state.sharing?.let { OwnSharingCard(it, onEvent, onEdit) }
-        if (state.source == CardSource.OPEN_FOOD_FACTS) OffAttribution(Modifier.padding(horizontal = VytaSpacing.S))
+        when (state.source) {
+            CardSource.OPEN_FOOD_FACTS -> OffAttribution(Modifier.padding(horizontal = VytaSpacing.S))
+            CardSource.OFF_MEDIAN -> OffAttribution(Modifier.padding(horizontal = VytaSpacing.S), median = true)
+            else -> Unit
+        }
     }
     BottomBar(state, onEvent)
 }
@@ -499,12 +504,24 @@ private fun Details(state: ProductCardUiState.Ready, onEvent: (ProductCardEvent)
         ) {
             val nutrients = state.preview?.nutrients
             Column(Modifier.padding(start = VytaSpacing.L, end = VytaSpacing.L, bottom = VytaSpacing.M)) {
+                if (state.source == CardSource.OFF_MEDIAN) MedianHow(state.medianCount ?: 0)
                 DetailRow(R.string.product_fiber, nutrients?.fiber, nutrients != null)
                 DetailRow(R.string.product_sugar, nutrients?.sugar, nutrients != null)
                 DetailRow(R.string.product_salt, nutrients?.salt, nutrients != null)
             }
         }
     }
+}
+
+/** How a median food was computed (ADR-0014 D7), the first thing the "Подробнее" block says. */
+@Composable
+private fun MedianHow(count: Int) {
+    Text(
+        pluralStringResource(R.plurals.source_off_median_how, count, NumberFormat.integer(count)),
+        style = MaterialTheme.typography.bodySmall,
+        color = VytaTheme.colors.sec,
+        modifier = Modifier.fillMaxWidth().padding(vertical = VytaSpacing.S).testTag(FoodTags.MEDIAN_HOW),
+    )
 }
 
 @Composable
