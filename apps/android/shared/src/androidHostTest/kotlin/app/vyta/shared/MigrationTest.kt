@@ -5,6 +5,7 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.vyta.shared.common.MutableClock
 import app.vyta.shared.common.UuidV7Generator
+import app.vyta.shared.db.OutboxEntity
 import app.vyta.shared.db.ProfileOutboxBackfill
 import app.vyta.shared.db.VytaDatabase
 import app.vyta.shared.db.clampPendingOutboxPayloads
@@ -35,6 +36,7 @@ class MigrationTest {
             "goal_plans",
             "pending_lookups",
             "catalog_missing",
+            "weight_entries",
         )
 
     private fun JdbcSqliteDriver.tables(): Set<String> =
@@ -501,11 +503,69 @@ class MigrationTest {
     }
 
     @Test
+    fun migratingV7ToV8KeepsTheOutboxAndAddsWeightEntries() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, 7)
+        val old = VytaDatabase(driver).outboxQueries
+        old.insertOp("op-1", "food", "f1", "upsert", "{}", 1L)
+        old.insertOp("op-2", "goal_plan", "2026-03-10", "upsert", "{}", 2L)
+        old.markDeadWithError("validation_error", "op-2")
+        old.recordFailure("boom", "op-1")
+
+        VytaDatabase.Schema.migrate(driver, 7, 8)
+
+        val db = VytaDatabase(driver)
+        val rows = db.outboxQueries.selectAll(10).executeAsList()
+        assertEquals(listOf("op-1", "op-2"), rows.map { it.op_id })
+        assertEquals(listOf("pending", "dead"), rows.map { it.status })
+        assertEquals(1L, rows[0].attempts)
+        db.outboxQueries.insertOp("op-3", "weight_entry", "2026-03-10", "upsert", "{}", 3L)
+        assertTrue(runCatching { db.outboxQueries.insertOp("op-4", "nope", "x", "upsert", "{}", 4L) }.isFailure)
+        assertTrue("outbox_entity_idx" in driver.indexes())
+        assertEquals(emptyList(), db.weightQueries.selectLive().executeAsList())
+        driver.close()
+    }
+
+    @Test
+    fun afterTheFullMigrationChainTheOutboxAcceptsEveryEntityOfTheCode() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
+        VytaDatabase.Schema.migrate(driver, 1, VytaDatabase.Schema.version)
+        val outbox = VytaDatabase(driver).outboxQueries
+
+        OutboxEntity.entries.forEachIndexed { i, entity ->
+            outbox.insertOp("op-$i", entity.dbValue, "id-$i", "upsert", "{}", i.toLong())
+        }
+
+        assertEquals(OutboxEntity.entries.size, outbox.selectAll(100).executeAsList().size)
+        driver.close()
+    }
+
+    @Test
+    fun weightEntriesRejectValuesOutsideTheBounds() {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        VytaDatabase.Schema.create(driver)
+        val insert = "INSERT INTO weight_entries VALUES (%s)"
+        val bad =
+            listOf(
+                "'2026-03-10', 29.9, 1, 1, NULL",
+                "'2026-03-10', 300.1, 1, 1, NULL",
+                "'10.03.2026', 80, 1, 1, NULL",
+                "'2026-03-10', 80, 2, 1, NULL",
+                "'2026-03-10', 80, 1, 2, 1",
+            )
+        bad.forEach { assertTrue(runCatching { driver.execute(null, insert.format(it), 0) }.isFailure, it) }
+        driver.execute(null, insert.format("'2026-03-10', 80, 1, 2, 2"), 0)
+        driver.close()
+    }
+
+    @Test
     fun freshCreateProducesAllTablesAtCurrentVersion() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
         assertEquals(expectedTables, driver.tables())
-        assertEquals(7L, VytaDatabase.Schema.version)
+        assertEquals(8L, VytaDatabase.Schema.version)
         assertTrue("outbox_entity_idx" in driver.indexes())
         driver.close()
     }

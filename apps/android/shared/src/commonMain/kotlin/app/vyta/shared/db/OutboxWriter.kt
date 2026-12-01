@@ -37,6 +37,7 @@ enum class OutboxEntity(
     MEAL_SLOT("meal_slot"),
     PROFILE("profile"),
     GOAL_PLAN("goal_plan"),
+    WEIGHT_ENTRY("weight_entry"),
 }
 
 /** `delete` for a tombstoned row, `upsert` otherwise. */

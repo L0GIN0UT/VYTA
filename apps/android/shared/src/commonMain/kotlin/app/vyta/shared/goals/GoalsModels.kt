@@ -136,6 +136,13 @@ data class GoalsConfig(
     val maxWeeklyChangeKcal: Double = 150.0,
     val tdeeMinBmrMultiplier: Double = 1.1,
     val tdeeMaxBmrMultiplier: Double = 2.5,
+    /**
+     * The trend needs about 1/alpha = 10 days of history before the first in-window weigh-in, otherwise the EMA is
+     * still pulled towards its first value and the observed TDEE is biased (ADR-0015 D3).
+     */
+    val trendWarmUpDays: Int = 10,
+    /** First and last in-window weigh-in must be at least this far apart: a short span amplifies scale noise. */
+    val minWeighInSpanDays: Int = 7,
     val hardMinKcal: Int = 1000,
     /** Hard bound of the requested pace (kg/week); beyond it a plan is refused. The 1 % and 0.5 % limits only warn. */
     val maxCutKgPerWeek: Double = 1.5,
@@ -153,6 +160,9 @@ data class GoalsConfig(
             "BMR multipliers must satisfy 0 < min <= max"
         }
         require(hardMinKcal > 0) { "hardMinKcal must be positive" }
+        require(
+            trendWarmUpDays >= 0 && minWeighInSpanDays >= 1,
+        ) { "warm-up and span days must be non-negative / positive" }
         require(minCompleteDays >= 1) { "minCompleteDays must be >= 1" }
         require(maxCutKgPerWeek > 0.0 && maxGainKgPerWeek > 0.0) { "pace bounds must be positive" }
     }

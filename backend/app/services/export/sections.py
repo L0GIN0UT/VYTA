@@ -37,6 +37,7 @@ EXPORTED_TABLES: dict[str, str] = {
     "meal_slots": "meal_slots",
     "user_profiles": "profile",
     "goal_plans": "goal_plans",
+    "weight_entries": "weight_entries",
     "invites": "invites_created",
 }
 
@@ -112,5 +113,6 @@ SECTIONS: tuple[ExportSection, ...] = (
     # A list like every section: zero or one element.
     _synced_section("profile", "profile", "user_id"),
     _synced_section("goal_plans", "goal_plan", "user_id", order_by="valid_from"),
+    _synced_section("weight_entries", "weight_entry", "user_id", order_by="date"),
     ExportSection("invites_created", _invites_statement, _invite_json),
 )

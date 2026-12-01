@@ -10,6 +10,7 @@ from tests.sync_support import (
     JSON,
     PLAN_DAY,
     T0,
+    WEIGH_DAY,
     diary_day,
     entry,
     entry_op,
@@ -28,6 +29,7 @@ from tests.sync_support import (
     tombstone,
     unit,
     water,
+    weight_entry,
 )
 
 Headers = dict[str, str]
@@ -46,6 +48,7 @@ def _per_user_ops() -> list[tuple[str, str, JSON]]:
         ("meal_slot", "breakfast", meal_slot()),
         ("profile", "self", profile()),
         ("goal_plan", PLAN_DAY, goal_plan()),
+        ("weight_entry", WEIGH_DAY, weight_entry()),
     ]
 
 

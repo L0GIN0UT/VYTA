@@ -17,7 +17,8 @@ KEEP_MIN="${BACKUP_KEEP_MIN:-3}"
 STATE_DIR="$BACKUP_DIR/.state"
 # Tables whose rows must be readable after a restore (and whose counts are compared).
 CORE_TABLES=(users refresh_tokens invites foods food_units favorites recipes recipe_items
-  diary_entries diary_days water_entries meal_slots user_sync_state sync_ops server_state)
+  diary_entries diary_days water_entries meal_slots user_profiles goal_plans weight_entries user_sync_state
+  sync_ops server_state)
 TIMESTAMP_PATTERN='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
 
 if [ -z "${PGPASSWORD:-}" ] && [ -n "${BACKUP_DB_PASSWORD_FILE:-}" ]; then

@@ -51,7 +51,8 @@ interface LocalDataGuard {
 
     /**
      * Call on sign-out: wipes everything the server holds a copy of (diary, foods, recipes, favourites, meal slots,
-     * the profile and goal plans, the outbox and the sync state) so the phone keeps no data of the account. Only the
+     * the profile and goal plans, the weigh-ins, the outbox and the sync state) so the phone keeps no data of the
+     * account. Only the
      * owner stays, so a different user still triggers the full wipe of [onLogin], and the server's `not_before`
      * pause. Works offline. If the
      * wipe fails, the marker stays and [finishPendingWipe] repeats it on the next start and before the next [onLogin].
@@ -152,14 +153,19 @@ class SqlDelightLocalDataGuard(
             wipeMealSlots()
             wipeGoalPlans()
             wipeProfile()
+            wipeWeight()
             if (keepNotBefore) wipeSyncStateKeepingNotBefore() else wipeSyncState()
         }
+        database.appMetaQueries.deleteKey(NORM_DISMISSED_KEY)
         database.mealSlotQueries.seedDefaults()
     }
 }
 
 /** `app_meta` key holding the user id that owns the local data. */
 internal const val OWNER_KEY = "owner_user_id"
+
+/** `app_meta` key of the day the user last declined a norm proposal (ADR-0015); local only, wiped with the data. */
+internal const val NORM_DISMISSED_KEY = "norm_suggestion_dismissed_on"
 
 /** `app_meta` key set while a sign-out wipe has not finished. */
 internal const val WIPE_PENDING_KEY = "wipe_pending"

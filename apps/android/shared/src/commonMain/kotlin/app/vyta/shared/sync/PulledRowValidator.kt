@@ -14,9 +14,13 @@ import app.vyta.shared.food.NutrientPlausibility
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.RecipeItemPayload
 import app.vyta.shared.food.RecipePayload
+import app.vyta.shared.goals.BodyProfile
 import app.vyta.shared.goals.GoalPlanPayload
+import app.vyta.shared.goals.GoalsLimits
 import app.vyta.shared.goals.ProfilePayload
+import app.vyta.shared.goals.isInRange
 import app.vyta.shared.goals.isWithinBounds
+import app.vyta.shared.weight.WeightEntryPayload
 import kotlinx.datetime.LocalDate
 
 private const val MAX_MINUTE_OF_DAY = 1439
@@ -29,6 +33,7 @@ private val DATE_SHAPE = Regex("""\d{4}-\d{2}-\d{2}""")
  * Mirrors the local CHECK constraints (and the server limits) for rows coming from the server. A row that
  * fails here would crash the whole page transaction in SQLite, so it is skipped and logged instead.
  */
+@Suppress("TooManyFunctions")
 internal object PulledRowValidator {
     fun food(row: FoodPayload): Boolean =
         validName(row.name) &&
@@ -71,6 +76,13 @@ internal object PulledRowValidator {
     fun profile(row: ProfilePayload): Boolean = row.isWithinBounds()
 
     fun goalPlan(row: GoalPlanPayload): Boolean = row.isWithinBounds()
+
+    fun weightEntry(row: WeightEntryPayload): Boolean =
+        validDate(row.date) &&
+            LocalDate.parse(row.date) >= GoalsLimits.MIN_DATE &&
+            row.weightKg.isInRange(BodyProfile.MIN_WEIGHT_KG, BodyProfile.MAX_WEIGHT_KG) &&
+            row.updatedAt >= row.createdAt &&
+            (row.deletedAt == null || row.deletedAt == row.updatedAt)
 
     fun mealSlot(row: MealSlotPayload): Boolean =
         validKey(row.key) && isValidName(row.name, Limits.MAX_MEAL_SLOT_NAME_LENGTH) &&

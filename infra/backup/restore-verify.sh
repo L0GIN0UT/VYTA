@@ -86,6 +86,7 @@ violations=$(local_psql -d verify -c "
       SELECT user_id, server_seq FROM diary_entries
       UNION ALL SELECT user_id, server_seq FROM diary_days
       UNION ALL SELECT user_id, server_seq FROM water_entries
+      UNION ALL SELECT user_id, server_seq FROM weight_entries
       UNION ALL SELECT user_id, server_seq FROM meal_slots
       UNION ALL SELECT user_id, server_seq FROM favorites
       UNION ALL SELECT user_id, server_seq FROM recipes

@@ -41,7 +41,7 @@ async def export_data(
     settings: SettingsDep,
     clock: ClockDep,
     export_format: Annotated[Literal["json", "csv"], Query(alias="format")] = "json",
-    dataset: Annotated[Literal["diary", "water"] | None, Query()] = None,
+    dataset: Annotated[Literal["diary", "water", "weight"] | None, Query()] = None,
 ) -> StreamingResponse:
     """The caller's own data; the owner is always the authenticated user."""
     if (export_format == "csv") != (dataset is not None):

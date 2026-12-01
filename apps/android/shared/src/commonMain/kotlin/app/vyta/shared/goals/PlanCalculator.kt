@@ -170,11 +170,8 @@ object PlanCalculator {
         warnings += decision.warnings
         val target = decision.targetKcal
 
-        val protein = macros.proteinGPerKg * profile.weightKg
-        val fat = macros.fatGPerKg * profile.weightKg
-        val carbKcal = target - protein * config.kcalPerGramProtein - fat * config.kcalPerGramFat
-        val carbs = carbKcal / config.kcalPerGramCarb
-        if (carbs < 0.0) warnings += PlanWarning.CarbsNegative(shortfallKcal = (-carbKcal).roundToInt())
+        val split = MacroSplit.of(target, profile.weightKg, macros, config)
+        split.warning?.let(warnings::add)
 
         return PlanResult.Success(
             Plan(
@@ -183,15 +180,15 @@ object PlanCalculator {
                 tdee = tdee,
                 dailyDeltaKcal = delta,
                 kcalTarget = target,
-                proteinG = protein.roundToInt(),
-                fatG = fat.roundToInt(),
-                carbG = maxOf(0.0, carbs).roundToInt(),
+                proteinG = split.proteinG,
+                fatG = split.fatG,
+                carbG = split.carbG,
                 warnings = warnings,
             ),
         )
     }
 
-    private fun rateWarning(
+    internal fun rateWarning(
         weightKg: Double,
         rate: Double,
         config: GoalsConfig,

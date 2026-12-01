@@ -11,6 +11,7 @@ from tests.catalog_support import insert_food, user_id_of
 from tests.conftest import MutableClock, make_settings
 from tests.helpers import PASSWORD, make_invite, make_user
 from tests.sync_support import (
+    T0,
     diary_day,
     entry,
     entry_op,
@@ -29,6 +30,8 @@ from tests.sync_support import (
     tombstone,
     unit,
     water,
+    weight_entry,
+    weight_op,
 )
 
 Headers = dict[str, str]
@@ -62,6 +65,10 @@ async def seed(api: httpx.AsyncClient, headers: Headers) -> JSON:
         profile_op(),
         goal_plan_op(goal_plan("2026-03-01")),
         goal_plan_op(goal_plan("2026-01-01")),
+        weight_op(weight_entry("2026-03-02", weight_kg=81.9)),
+        weight_op(weight_entry("2026-03-01")),
+        weight_op(weight_entry("2026-02-01", weight_kg=90.0)),
+        weight_op(tombstone(weight_entry("2026-02-01", weight_kg=90.0), T0 + 5), op_type="delete"),
     )
     return {"food": f, "entry": e, "dead": dead, "water": w}
 
@@ -105,6 +112,10 @@ async def test_json_export_has_every_section_and_a_matching_end_marker(
     assert body["profile"] == [profile()]
     plans = body["goal_plans"]
     assert [x["valid_from"] for x in plans] == ["2026-01-01", "2026-03-01"]
+    assert [(x["date"], x["weight_kg"]) for x in body["weight_entries"]] == [
+        ("2026-03-01", 82.4),
+        ("2026-03-02", 81.9),
+    ]  # ordered by date; the deleted day is not exported
     assert plans[0]["target_weight_kg"] == 75.0 and plans[0]["below_floor_confirmed"] is False
 
 
@@ -218,6 +229,24 @@ async def test_csv_water_and_isolation(
     assert lines[0] == "date;ml;created_at"
     assert len(lines) == 2 and lines[1].startswith("2026-03-10;300;")
     assert "999" not in resp.text
+
+
+async def test_csv_weight_and_isolation(
+    api: httpx.AsyncClient, alice_h: Headers, bob_h: Headers
+) -> None:
+    await push_ok(
+        api,
+        alice_h,
+        weight_op(weight_entry("2026-03-02", weight_kg=81.94)),
+        weight_op(weight_entry("2026-03-01", weight_kg=82.4)),
+        weight_op(weight_entry("2026-02-01", weight_kg=90.0)),
+        weight_op(tombstone(weight_entry("2026-02-01", weight_kg=90.0), T0 + 5), op_type="delete"),
+    )
+    await push_ok(api, bob_h, weight_op(weight_entry(weight_kg=123.0)))
+    resp = await api.get("/v1/me/export?format=csv&dataset=weight", headers=alice_h)
+    lines = [x for x in resp.content.decode("utf-8-sig").split("\r\n") if x]
+    assert lines == ["date;weight_kg", "2026-03-01;82.4", "2026-03-02;81.9"]
+    assert "123" not in resp.text
 
 
 async def test_large_export_is_batched_and_complete(

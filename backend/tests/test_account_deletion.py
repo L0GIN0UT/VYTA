@@ -29,6 +29,7 @@ from tests.sync_support import (
     push,
     push_ok,
     water,
+    weight_op,
 )
 
 Headers = dict[str, str]
@@ -70,6 +71,7 @@ async def populate(
         food_op(f),
         profile_op(),
         goal_plan_op(goal_plan()),
+        weight_op(),
         entry_op(entry(food_id=f["id"])),
         {
             "op_id": str(uuid.uuid4()),
@@ -144,6 +146,7 @@ async def test_deletion_removes_everything_and_anonymises_approved_foods(
     before = await user_tables_counts(api_app, alice)
     assert before["foods.created_by"] == 2 and before["email_codes.user_id"] == 1
     assert before["user_profiles.user_id"] == 1 and before["goal_plans.user_id"] == 1
+    assert before["weight_entries.user_id"] == 1
 
     resp = await delete(api, alice_h)
     assert resp.status_code == 204

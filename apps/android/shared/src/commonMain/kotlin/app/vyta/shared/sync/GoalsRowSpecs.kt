@@ -6,6 +6,8 @@ import app.vyta.shared.goals.GoalPlanPayload
 import app.vyta.shared.goals.PROFILE_ENTITY_ID
 import app.vyta.shared.goals.ProfilePayload
 import app.vyta.shared.goals.toRow
+import app.vyta.shared.weight.WeightEntryPayload
+import app.vyta.shared.weight.toRow
 import kotlinx.serialization.KSerializer
 
 /** The singleton profile: one row, `entity_id` is always "self". Never tombstoned. */
@@ -57,5 +59,31 @@ internal object GoalPlanRowSpec : RowSpec<GoalPlanPayload> {
 
     override fun write(context: ApplyContext, row: GoalPlanPayload) {
         context.database.profileQueries.upsertPlan(row.toRow())
+    }
+}
+
+/**
+ * A weigh-in keyed by its day. Plain last-write-wins in both directions (see `shouldApply`): the server revives a
+ * tombstoned day when a later weigh-in arrives, so the local row follows the newer of the two.
+ */
+internal object WeightEntryRowSpec : RowSpec<WeightEntryPayload> {
+    override val entity = OutboxEntity.WEIGHT_ENTRY
+    override val serializer: KSerializer<WeightEntryPayload> = WeightEntryPayload.serializer()
+
+    override fun key(row: WeightEntryPayload) = row.date
+
+    override fun updatedAt(row: WeightEntryPayload) = row.updatedAt
+
+    override fun deletedAt(row: WeightEntryPayload) = row.deletedAt
+
+    override fun isValid(row: WeightEntryPayload) = PulledRowValidator.weightEntry(row)
+
+    override fun local(database: VytaDatabase, row: WeightEntryPayload) =
+        database.weightQueries.selectAnyByDate(row.date).executeAsOneOrNull()?.let {
+            LocalVersion(it.updated_at, it.deleted_at)
+        }
+
+    override fun write(context: ApplyContext, row: WeightEntryPayload) {
+        context.database.weightQueries.upsertWeight(row.toRow())
     }
 }

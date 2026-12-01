@@ -245,6 +245,29 @@
         "created_at": 1764000080000,
         "updated_at": 1764000080000
       }
+    },
+    {
+      "entity": "weight_entry",
+      "entity_id": "2025-11-23",
+      "op_id": "019ab697-e810-7b10-8c10-a1000000001b",
+      "data": {
+        "date": "2025-11-23",
+        "weight_kg": 82.9,
+        "created_at": 1764000150000,
+        "updated_at": 1764000160000,
+        "deleted_at": 1764000160000
+      }
+    },
+    {
+      "entity": "weight_entry",
+      "entity_id": "2025-11-24",
+      "op_id": "019ab697-e810-7b10-8c10-a1000000001a",
+      "data": {
+        "date": "2025-11-24",
+        "weight_kg": 82.4,
+        "created_at": 1764000140000,
+        "updated_at": 1764000140000
+      }
     }
   ]
 }
