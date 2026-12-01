@@ -3,12 +3,13 @@
 package app.vyta.ui.settings
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -38,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -78,6 +83,7 @@ object RemindersTags {
 }
 
 private val RowMin = 64.dp
+private val TimeIconSize = 18.dp
 private const val MINUTES_PER_HOUR = 60
 private const val ALPHA_OFF = 0.45f
 
@@ -220,7 +226,6 @@ private fun ReminderLine(
     onEvent: (RemindersEvent) -> Unit,
 ) {
     val colors = VytaTheme.colors
-    val context = LocalContext.current
     val timeText = timeText(row.minuteOfDay)
     // At large fonts the name, the time and the switch cannot share a line: they wrap under each other.
     FlowRow(
@@ -246,21 +251,46 @@ private fun ReminderLine(
             )
         }
         val describe = stringResource(R.string.reminders_time_description, name, timeText)
-        Text(
-            text = timeText,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (row.enabled) colors.ink else colors.sec,
+        var picking by rememberSaveable { mutableStateOf(false) }
+        // A bordered chip with a clock: it reads as something to tap, not as a plain label.
+        Row(
             modifier =
                 Modifier
                     .heightIn(min = VytaSpacing.MinTouchTarget)
                     .clip(VytaShapes.Chip)
-                    .clickable(
-                        role = Role.Button,
-                    ) { pickTime(context, row.minuteOfDay) { onEvent(RemindersEvent.SetTime(row.id, it)) } }
-                    .padding(horizontal = VytaSpacing.S, vertical = VytaSpacing.M)
-                    .semantics { contentDescription = describe }
+                    .clickable(role = Role.Button) { picking = true }
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .border(1.dp, colors.line, VytaShapes.Chip)
+                    .background(colors.surf2, VytaShapes.Chip)
+                    .padding(horizontal = VytaSpacing.M, vertical = VytaSpacing.S)
+                    .semantics(mergeDescendants = true) { contentDescription = describe }
                     .testTag(RemindersTags.time(row.id)),
-        )
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_clock),
+                contentDescription = null,
+                tint = colors.sec,
+                modifier = Modifier.size(TimeIconSize),
+            )
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (row.enabled) colors.ink else colors.sec,
+            )
+        }
+        if (picking) {
+            ReminderTimeSheet(
+                title = name,
+                initialMinuteOfDay = row.minuteOfDay,
+                onSave = {
+                    picking = false
+                    onEvent(RemindersEvent.SetTime(row.id, it))
+                },
+                onDismiss = { picking = false },
+            )
+        }
         Row(
             modifier =
                 Modifier
@@ -301,20 +331,6 @@ private fun ReminderLine(
 /** "9:00", "13:30": no leading zero on the hour, like the rest of the app. */
 internal fun timeText(minuteOfDay: Int): String =
     "${minuteOfDay / MINUTES_PER_HOUR}:${(minuteOfDay % MINUTES_PER_HOUR).toString().padStart(2, '0')}"
-
-private fun pickTime(
-    context: android.content.Context,
-    minuteOfDay: Int,
-    onPicked: (Int) -> Unit,
-) {
-    TimePickerDialog(
-        context,
-        { _, hour, minute -> onPicked(hour * MINUTES_PER_HOUR + minute) },
-        minuteOfDay / MINUTES_PER_HOUR,
-        minuteOfDay % MINUTES_PER_HOUR,
-        true,
-    ).show()
-}
 
 @Suppress("MagicNumber") // sample data of the previews
 private val previewState =
