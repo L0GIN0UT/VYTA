@@ -39,7 +39,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.vyta.R
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.minuteOfDay
@@ -90,11 +93,15 @@ fun DiaryScreen(
     }
     val date = state.date
     val day = state.day
-    val minuteOfDay by produceState(clock.minuteOfDay(), clock) {
-        // Ticks, so the evening parts (close-day row, protein hint) appear at 18:00 without any other recomposition.
-        while (true) {
-            delay(MINUTE_TICK_MILLIS)
-            value = clock.minuteOfDay()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val minuteOfDay by produceState(clock.minuteOfDay(), clock, lifecycle) {
+        // Ticks only while the screen is visible, so the evening parts (close-day row, protein hint) appear at 18:00
+        // without any other recomposition and nothing runs in the background.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = clock.minuteOfDay()
+                delay(MINUTE_TICK_MILLIS)
+            }
         }
     }
     // The meal is decided when the user taps, from what the day holds then: the next empty one by time.
@@ -160,10 +167,8 @@ fun DiaryContent(
                 modifier = Modifier.padding(horizontal = VytaSpacing.Screen, vertical = VytaSpacing.S),
             )
             Box(modifier = Modifier.weight(1f)) {
-                DiaryList(state, day, listState, onEvent, navigation, minuteOfDay, useFab, onCalendar = {
-                    showCalendar =
-                        true
-                })
+                val openCalendar = { showCalendar = true }
+                DiaryList(state, day, listState, onEvent, navigation, minuteOfDay, useFab, onCalendar = openCalendar)
                 CompactSummaryHost(visible = summaryHidden && day != null) {
                     if (day != null) {
                         CompactSummary(

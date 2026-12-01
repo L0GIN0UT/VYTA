@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -53,7 +54,6 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -98,13 +98,13 @@ private val ButtonBorderWidth = 1.dp
 private val ErrorBorderWidth = 2.dp
 private val FormRowHeight = 80.dp
 
-/** Screen margins (2 x 16) plus the form row padding (2 x 16): the width a form row cannot use. */
-private val FormRowChrome = 64.dp
-
 /** Two 48 dp buttons and the gaps around the value. */
 private val StepperControlsWidth = 96.dp + 24.dp
 private val FormValueWidth = 128.dp
 private const val UNIT_SCALE = 0.78f
+
+/** The widest value a list stepper accepts (up to 10 250 g): the number box is as wide as this. */
+private const val WIDEST_COMPACT_VALUE = "88\u00A0888"
 private val FormValueSize = 32.sp
 
 /**
@@ -178,86 +178,89 @@ fun VytaStepper(
     val formRow = showLabel && !hero
     // Inline when the label fits next to the controls on one line, otherwise it gets its own line.
     val labelWidth = rememberLabelWidth(label, formRow)
-    val availableWidth = LocalConfiguration.current.screenWidthDp.dp - FormRowChrome
-    val stacked = formRow && labelWidth > availableWidth - FormValueWidth - StepperControlsWidth
-    val controls: @Composable RowScope.() -> Unit = {
-        StepperButton(
-            icon = R.drawable.ic_ph_minus,
-            description = decrementDescription,
-            hero = hero,
-            enabled = canDecrement && !editing,
-            onClick = onDecrement,
-        )
-        val valueModifier =
-            valueSemantics.then(if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f))
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // The row's own width (not the screen's) decides: inside a sheet or a card it is narrower than the window.
+        val availableWidth = maxWidth - VytaSpacing.L * 2
+        val stacked = formRow && labelWidth > availableWidth - FormValueWidth - StepperControlsWidth
+        val controls: @Composable RowScope.() -> Unit = {
+            StepperButton(
+                icon = R.drawable.ic_ph_minus,
+                description = decrementDescription,
+                hero = hero,
+                enabled = canDecrement && !editing,
+                onClick = onDecrement,
+            )
+            val valueModifier =
+                valueSemantics.then(if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f))
+            when {
+                editing && typing != null -> {
+                    StepperValueEditor(
+                        label = label,
+                        initialText = StepperInput.editableText(valueText),
+                        unit = unit,
+                        hero = hero,
+                        formRow = formRow,
+                        typing = typing,
+                        onDone = { editing = false },
+                        modifier = if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f),
+                    )
+                }
+
+                formRow -> {
+                    FormValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
+                }
+
+                hero -> {
+                    HeroValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
+                }
+
+                else -> {
+                    CompactValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }), error)
+                }
+            }
+            StepperButton(
+                icon = R.drawable.ic_ph_plus,
+                description = incrementDescription,
+                hero = hero,
+                enabled = canIncrement && !editing,
+                onClick = onIncrement,
+            )
+        }
+        val arrangement = if (hero) Arrangement.SpaceBetween else Arrangement.spacedBy(VytaSpacing.S)
         when {
-            editing && typing != null -> {
-                StepperValueEditor(
-                    label = label,
-                    initialText = StepperInput.editableText(valueText),
-                    unit = unit,
-                    hero = hero,
-                    formRow = formRow,
-                    typing = typing,
-                    onDone = { editing = false },
-                    modifier = if (formRow && !stacked) Modifier.width(FormValueWidth) else Modifier.weight(1f),
-                )
+            stacked -> {
+                // Large fonts: the label gets its own line, so neither it nor the value is squeezed or broken.
+                Column(
+                    modifier = Modifier.fillMaxWidth().formSurface(),
+                    verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+                ) {
+                    FormLabel(label, Modifier.fillMaxWidth())
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { controls() }
+                }
             }
 
             formRow -> {
-                FormValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
-            }
-
-            hero -> {
-                HeroValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }))
+                Row(
+                    modifier = Modifier.fillMaxWidth().formSurface(),
+                    horizontalArrangement = arrangement,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FormLabel(label, Modifier.weight(1f))
+                    controls()
+                }
             }
 
             else -> {
-                CompactValue(valueText, unit, valueModifier.then(typing.tapToType { editing = true }), error)
-            }
-        }
-        StepperButton(
-            icon = R.drawable.ic_ph_plus,
-            description = incrementDescription,
-            hero = hero,
-            enabled = canIncrement && !editing,
-            onClick = onIncrement,
-        )
-    }
-    val arrangement = if (hero) Arrangement.SpaceBetween else Arrangement.spacedBy(VytaSpacing.S)
-    when {
-        stacked -> {
-            // Large fonts: the label gets its own line, so neither it nor the value is squeezed or broken.
-            Column(
-                modifier = modifier.fillMaxWidth().formSurface(),
-                verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
-            ) {
-                FormLabel(label, Modifier.fillMaxWidth())
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = arrangement,
                     verticalAlignment = Alignment.CenterVertically,
                 ) { controls() }
             }
-        }
-
-        formRow -> {
-            Row(
-                modifier = modifier.fillMaxWidth().formSurface(),
-                horizontalArrangement = arrangement,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FormLabel(label, Modifier.weight(1f))
-                controls()
-            }
-        }
-
-        else -> {
-            Row(
-                modifier = modifier.fillMaxWidth(),
-                horizontalArrangement = arrangement,
-                verticalAlignment = Alignment.CenterVertically,
-            ) { controls() }
         }
     }
 }
@@ -371,6 +374,7 @@ private fun CompactValue(
         modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
         borderColor = if (error) colors.error else colors.line,
         borderWidth = if (error) ErrorBorderWidth else FieldBorderWidth,
+        reserveText = WIDEST_COMPACT_VALUE,
     ) { style -> Text(valueText, style = style, color = colors.ink, maxLines = 1, softWrap = false) }
 }
 
@@ -395,14 +399,34 @@ private fun ValueField(
     modifier: Modifier,
     borderColor: Color?,
     borderWidth: Dp = FieldBorderWidth,
+    reserveText: String? = null,
     number: @Composable (TextStyle) -> Unit,
 ) {
+    // With a reserved width the number sits end-aligned in a box as wide as the widest accepted value, and the box
+    // plus the unit are centred in the field: it looks centred and still does not move while typing.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val reserved: Dp? =
+        reserveText?.let { text ->
+            remember(text, style, density) {
+                with(density) {
+                    measurer
+                        .measure(text, style, softWrap = false, maxLines = 1)
+                        .size.width
+                        .toDp()
+                }
+            }
+        }
     val border = if (borderColor == null) Modifier else Modifier.border(borderWidth, borderColor, VytaShapes.Control)
     Row(
         modifier = modifier.then(border).padding(horizontal = VytaSpacing.M),
+        horizontalArrangement = if (reserved != null) Arrangement.Center else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { number(style) }
+        Box(
+            modifier = if (reserved != null) Modifier.width(reserved) else Modifier.weight(1f),
+            contentAlignment = Alignment.CenterEnd,
+        ) { number(style) }
         if (unit.isNotEmpty()) {
             Spacer(Modifier.width(HeroUnitGap))
             Text(
@@ -473,6 +497,7 @@ private fun StepperValueEditor(
                     style = style,
                     modifier = Modifier.fillMaxWidth().heightIn(min = VytaSpacing.ButtonMedium),
                     borderColor = colors.accent,
+                    reserveText = if (formRow) null else WIDEST_COMPACT_VALUE,
                 ) { inner() }
             }
         },

@@ -79,7 +79,7 @@ private fun ManualFoodPhonePreview() {
     VytaTheme {
         ManualFoodScreen(
             manual(
-                form = filled.copy(kcal = "280"),
+                form = filled.copy(kcal = "280", gtin = "460709876"),
                 errors = mapOf(ManualFoodField.GTIN to FieldError.GTIN_LENGTH),
                 details = true,
                 units = listOf(ManualUnit("ломтик", 30.0), ManualUnit("упаковка", 150.0)),

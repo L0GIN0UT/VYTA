@@ -205,8 +205,21 @@ internal fun DiaryHeader(
     }
     // The title row is as high as the icons (48 dp) and the title is centred in it, so on every day the title and
     // the icons share one line; the weekday and "К сегодня" hang below. Tapping the title opens the calendar.
-    val titles: @Composable () -> Unit = {
-        Column {
+    val title: @Composable () -> Unit = {
+        Row(
+            modifier =
+                Modifier
+                    .heightIn(min = VytaSpacing.MinTouchTarget)
+                    .clip(VytaShapes.Control)
+                    .clickable(
+                        onClickLabel = stringResource(R.string.diary_open_calendar),
+                        role = Role.Button,
+                        onClick = onCalendar,
+                    ).semantics { heading() }
+                    .testTag(DiaryTags.TITLE),
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = dayTitle(state),
                 // A long date ("30 ноября 2026") shrinks to 20 sp before it wraps, and wraps to two lines at most.
@@ -214,36 +227,36 @@ internal fun DiaryHeader(
                 color = VytaTheme.colors.ink,
                 maxLines = 2,
                 autoSize = TextAutoSize.StepBased(minFontSize = TitleMinSize, maxFontSize = TitleMaxSize),
-                modifier =
-                    Modifier
-                        .heightIn(min = VytaSpacing.MinTouchTarget)
-                        .clip(VytaShapes.Control)
-                        .clickable(
-                            onClickLabel = stringResource(R.string.diary_open_calendar),
-                            role = Role.Button,
-                            onClick = onCalendar,
-                        ).wrapContentHeight(Alignment.CenterVertically)
-                        .semantics { heading() }
-                        .testTag(DiaryTags.TITLE),
+                modifier = Modifier.weight(1f, fill = false),
             )
-            Text(
-                text = daySubtitle(state),
-                style = MaterialTheme.typography.bodyMedium,
-                color = VytaTheme.colors.sec,
+            // The calendar cue: the date is a button.
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_caret_down),
+                contentDescription = null,
+                tint = VytaTheme.colors.sec,
+                modifier = Modifier.size(TitleCaretSize),
             )
-            if (state.daysFromToday != 0) TodayAction(onToday, Modifier.offset(x = -VytaSpacing.M))
         }
     }
-    FitRow(
-        modifier = modifier.fillMaxWidth().padding(start = VytaSpacing.Xl, end = VytaSpacing.S),
-        mode = FitRowMode.LeadingFill,
-        horizontalGap = 0.dp,
-        verticalGap = 0.dp,
-        minLeadingWidth = MinTitleWidth,
-        verticalAlignment = Alignment.Top,
-    ) {
-        titles()
-        controls()
+    Column(modifier = modifier.fillMaxWidth().padding(start = VytaSpacing.Xl, end = VytaSpacing.S)) {
+        FitRow(
+            modifier = Modifier.fillMaxWidth(),
+            mode = FitRowMode.LeadingFill,
+            horizontalGap = 0.dp,
+            verticalGap = 0.dp,
+            minLeadingWidth = MinTitleWidth,
+            verticalAlignment = Alignment.Top,
+        ) {
+            title()
+            controls()
+        }
+        // The weekday spans the full width under the title row, whatever the controls take.
+        Text(
+            text = daySubtitle(state),
+            style = MaterialTheme.typography.bodyMedium,
+            color = VytaTheme.colors.sec,
+        )
+        if (state.daysFromToday != 0) TodayAction(onToday, Modifier.offset(x = -VytaSpacing.M))
     }
 }
 
@@ -294,6 +307,7 @@ private fun DayMenuItem(
 }
 
 private val MinTitleWidth = 150.dp
+private val TitleCaretSize = 12.dp
 private val TitleMinSize = 20.sp
 private val TitleMaxSize = 26.sp
 private val TitleLineHeight = 1.15.em
