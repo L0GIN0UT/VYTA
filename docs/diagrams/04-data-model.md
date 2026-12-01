@@ -418,7 +418,7 @@ erDiagram
 
 ## Сервер: вес (есть, 4.6)
 
-Миграция `20261130_0010_weight_entries` ([docs/api/sync.md](../api/sync.md)). Одна строка на пользователя и локальный день; ключ — дата, поэтому tombstone оживает более новым взвешиванием (чистый LWW, как у `favorites`). CHECK зеркалят клиента.
+Миграция `20261130_0011_weight_entries` ([docs/api/sync.md](../api/sync.md)). Одна строка на пользователя и локальный день; ключ — дата, поэтому tombstone оживает более новым взвешиванием (чистый LWW, как у `favorites`). CHECK зеркалят клиента.
 
 ```mermaid
 erDiagram
@@ -438,7 +438,7 @@ erDiagram
 
 ### Вес на клиенте (синхронизируется)
 
-Схема версии 7 (`6.sqm`). Строки уходят в outbox как `weight_entry` (`entity_id = date`); `LocalDataGuard` стирает таблицу при выходе и при входе другого пользователя.
+Схема версии 8 (`7.sqm`). Строки уходят в outbox как `weight_entry` (`entity_id = date`); `LocalDataGuard` стирает таблицу при выходе и при входе другого пользователя.
 
 ```mermaid
 erDiagram

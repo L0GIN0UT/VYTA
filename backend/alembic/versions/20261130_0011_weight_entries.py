@@ -1,11 +1,11 @@
-"""weight entries: one synced weigh-in per user and local day (slice 4.6, ADR-0014)
+"""weight entries: one synced weigh-in per user and local day (slice 4.6, ADR-0015)
 
 Additive only: one new per-user synced table. Downgrade drops it (destructive: the synced weight
 history is lost; clients re-push it only while their outbox still holds it, so downgrade only to
 roll back the same release).
 
-Revision ID: 0010
-Revises: 0009
+Revision ID: 0011
+Revises: 0010
 Create Date: 2026-11-30
 """
 
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0010"
-down_revision: str | None = "0009"
+revision: str = "0011"
+down_revision: str | None = "0010"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

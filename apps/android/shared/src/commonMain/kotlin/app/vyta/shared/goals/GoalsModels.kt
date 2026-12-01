@@ -138,7 +138,7 @@ data class GoalsConfig(
     val tdeeMaxBmrMultiplier: Double = 2.5,
     /**
      * The trend needs about 1/alpha = 10 days of history before the first in-window weigh-in, otherwise the EMA is
-     * still pulled towards its first value and the observed TDEE is biased (ADR-0014 D3).
+     * still pulled towards its first value and the observed TDEE is biased (ADR-0015 D3).
      */
     val trendWarmUpDays: Int = 10,
     /** First and last in-window weigh-in must be at least this far apart: a short span amplifies scale noise. */

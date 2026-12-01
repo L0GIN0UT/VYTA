@@ -503,17 +503,17 @@ class MigrationTest {
     }
 
     @Test
-    fun migratingV6ToV7KeepsTheOutboxAndAddsWeightEntries() {
+    fun migratingV7ToV8KeepsTheOutboxAndAddsWeightEntries() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         driver.execute(null, "CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)", 0)
-        VytaDatabase.Schema.migrate(driver, 1, 6)
+        VytaDatabase.Schema.migrate(driver, 1, 7)
         val old = VytaDatabase(driver).outboxQueries
         old.insertOp("op-1", "food", "f1", "upsert", "{}", 1L)
         old.insertOp("op-2", "goal_plan", "2026-03-10", "upsert", "{}", 2L)
         old.markDeadWithError("validation_error", "op-2")
         old.recordFailure("boom", "op-1")
 
-        VytaDatabase.Schema.migrate(driver, 6, 7)
+        VytaDatabase.Schema.migrate(driver, 7, 8)
 
         val db = VytaDatabase(driver)
         val rows = db.outboxQueries.selectAll(10).executeAsList()
@@ -565,7 +565,7 @@ class MigrationTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         VytaDatabase.Schema.create(driver)
         assertEquals(expectedTables, driver.tables())
-        assertEquals(7L, VytaDatabase.Schema.version)
+        assertEquals(8L, VytaDatabase.Schema.version)
         assertTrue("outbox_entity_idx" in driver.indexes())
         driver.close()
     }

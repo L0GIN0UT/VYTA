@@ -28,7 +28,7 @@ const val NORM_REVIEW_INTERVAL_DAYS = 7
 private const val MAX_RUN_GAP_DAYS = 7
 
 /**
- * The weekly adaptive-TDEE check (docs/product-spec.md 3.1, ADR-0014). It reads the weigh-ins, the diary and the
+ * The weekly adaptive-TDEE check (docs/product-spec.md 3.1, ADR-0015). It reads the weigh-ins, the diary and the
  * current plan, runs the pure [AdaptiveTdee.recompute] and answers with a [NormSuggestionState]. It writes nothing:
  * the result is a proposal that only [AcceptNormSuggestion] turns into a plan.
  *
@@ -111,9 +111,11 @@ class SuggestNorm(
 
     /** Warm-up of the EMA and span of the in-window weigh-ins; null when the data is good enough. */
     private fun dataQualityGap(entries: List<WeightEntry>, windowStart: LocalDate): InsufficientReason? {
-        val warmUpDays = windowStart.toEpochDays() - currentRunStart(entries, windowStart).toEpochDays()
         val inWindow = entries.filter { it.date >= windowStart }.map { it.date.toEpochDays() }
-        val spanDays = if (inWindow.isEmpty()) 0 else inWindow.max() - inWindow.min()
+        // No weigh-in in the window: nothing to warm up from (the pure check normally catches this first).
+        val runStart = currentRunStart(entries, windowStart) ?: return InsufficientReason.TrendWarmingUp(0, config.trendWarmUpDays)
+        val warmUpDays = windowStart.toEpochDays() - runStart.toEpochDays()
+        val spanDays = inWindow.max() - inWindow.min()
         return when {
             warmUpDays < config.trendWarmUpDays -> {
                 InsufficientReason.TrendWarmingUp(maxOf(0L, warmUpDays).toInt(), config.trendWarmUpDays)
@@ -132,10 +134,11 @@ class SuggestNorm(
     /**
      * Start of the weighing run that leads into the window: from the first in-window weigh-in walk back while the gap
      * to the previous weigh-in is at most [MAX_RUN_GAP_DAYS]. An old lone weigh-in followed by a long silence does not
-     * warm the EMA up: it would only be a stale starting value.
+     * warm the EMA up: it would only be a stale starting value. Null when no weigh-in lies in the window.
      */
-    private fun currentRunStart(entries: List<WeightEntry>, windowStart: LocalDate): LocalDate {
+    private fun currentRunStart(entries: List<WeightEntry>, windowStart: LocalDate): LocalDate? {
         val firstInWindow = entries.indexOfFirst { it.date >= windowStart }
+        if (firstInWindow < 0) return null
         var start = entries[firstInWindow].date
         for (i in firstInWindow - 1 downTo 0) {
             if (start.toEpochDays() - entries[i].date.toEpochDays() > MAX_RUN_GAP_DAYS) break

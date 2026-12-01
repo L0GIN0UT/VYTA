@@ -164,7 +164,7 @@ class SqlDelightLocalDataGuard(
 /** `app_meta` key holding the user id that owns the local data. */
 internal const val OWNER_KEY = "owner_user_id"
 
-/** `app_meta` key of the day the user last declined a norm proposal (ADR-0014); local only, wiped with the data. */
+/** `app_meta` key of the day the user last declined a norm proposal (ADR-0015); local only, wiped with the data. */
 internal const val NORM_DISMISSED_KEY = "norm_suggestion_dismissed_on"
 
 /** `app_meta` key set while a sign-out wipe has not finished. */
