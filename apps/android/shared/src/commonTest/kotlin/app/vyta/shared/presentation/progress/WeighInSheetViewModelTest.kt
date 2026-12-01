@@ -106,7 +106,7 @@ class WeighInSheetViewModelTest {
     // ---- bounds and rounding ----
 
     @Test
-    fun theStepperMovesByAHundredthOfAKilogramTenthsAndStopsAtTheBounds() =
+    fun theStepperMovesByATenthOfAKilogramAndStopsAtTheBounds() =
         runTest {
             weights.seed(day(-1) to 30.1)
             val vm = vm()
