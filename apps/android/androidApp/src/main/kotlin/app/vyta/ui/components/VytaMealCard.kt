@@ -11,15 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,15 +39,17 @@ import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 
-private val CardPaddingVertical = 14.dp
+private val CardPaddingBottom = 12.dp
+private val LineGap = 4.dp
+private val AddTargetReserve = 56.dp
+private val AddCircleSize = 36.dp
+private val AddIconSize = 20.dp
 private val CardPaddingStart = 16.dp
-private val CardGap = 10.dp
-private val EmptyBorder = 1.5.dp
+private val EmptyBorder = 1.dp
 private val TextActionPadding = 16.dp
 private val RepeatPaddingHorizontal = 14.dp
 private val RepeatIconSize = 20.dp
-private const val STACK_FONT_SCALE = 1.3f
-private const val STACK_WIDTH_DP = 360
+private val MinTextWidth = 120.dp
 
 @Composable
 internal fun MealTitle(title: String, time: String) {
@@ -67,10 +69,18 @@ internal fun MealTitle(title: String, time: String) {
     )
 }
 
+/** One logged item of a meal: the name (up to two lines) and its quantity ("250 г") aligned to the end. */
+@Immutable
+data class VytaMealLine(
+    val name: String,
+    val quantity: String,
+)
+
 /**
- * Confirmed meal: surface card with title, time, total kcal and the logged items as chips.
- * The whole card is one tap target (opens the meal editor); [description] is the full spoken summary
- * and replaces the children's semantics so nothing is announced twice; [clickLabel] names the action ("Изменить").
+ * Confirmed meal: surface card with title, time, total kcal and the logged items as lines (name left, quantity
+ * right). The card body is one tap target (opens the meal editor); [description] is its full spoken summary and
+ * replaces the children's semantics so nothing is announced twice. The round "+" in the header is its own 48 dp
+ * target that adds to this meal ([addDescription] names it), so a filled meal is never a dead end.
  */
 @Composable
 fun VytaMealCard(
@@ -78,36 +88,99 @@ fun VytaMealCard(
     time: String,
     kcal: Int,
     kcalUnit: String,
-    items: List<String>,
+    lines: List<VytaMealLine>,
     description: String,
     clickLabel: String,
+    onClick: () -> Unit,
+    addDescription: String,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VytaTheme.colors
+    Box(modifier = modifier.fillMaxWidth().clip(VytaShapes.Card).background(colors.surf)) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
+                    .clearAndSetSemantics {
+                        contentDescription = description
+                        role = Role.Button
+                    }.padding(bottom = CardPaddingBottom),
+            verticalArrangement = Arrangement.spacedBy(LineGap),
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = VytaSpacing.MinTouchTarget)
+                        .padding(start = CardPaddingStart, end = AddTargetReserve),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) { MealTitle(title, time) }
+                VytaNumberText(value = kcal, unit = kcalUnit)
+            }
+            lines.forEach { MealLineRow(it) }
+        }
+        AddCircle(
+            description = addDescription,
+            onClick = onAdd,
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = VytaSpacing.Xs),
+        )
+    }
+}
+
+@Composable
+private fun MealLineRow(line: VytaMealLine) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = CardPaddingStart),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = line.name,
+            style = MaterialTheme.typography.bodyMedium,
+            color = VytaTheme.colors.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = line.quantity,
+            style = MaterialTheme.typography.bodyMedium,
+            color = VytaTheme.colors.sec,
+        )
+    }
+}
+
+/** The 36 dp soft-accent "+" inside a 48 dp touch target. */
+@Composable
+private fun AddCircle(
+    description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = VytaTheme.colors
-    Column(
+    Box(
         modifier =
             modifier
-                .fillMaxWidth()
-                .clip(VytaShapes.Card)
-                .background(colors.surf)
-                .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    role = Role.Button
-                }.padding(vertical = CardPaddingVertical, horizontal = CardPaddingStart),
-        verticalArrangement = Arrangement.spacedBy(CardGap),
+                .size(VytaSpacing.MinTouchTarget)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.size(AddCircleSize).clip(CircleShape).background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(modifier = Modifier.weight(1f)) { MealTitle(title, time) }
-            VytaNumberText(value = kcal, unit = kcalUnit)
-        }
-        if (items.isNotEmpty()) {
-            VytaChipRow { items.forEach { VytaChip(it) } }
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_plus),
+                contentDescription = null,
+                tint = colors.accent,
+                modifier = Modifier.size(AddIconSize),
+            )
         }
     }
 }
@@ -138,9 +211,6 @@ fun VytaEmptyMealCard(
     usualTime: String? = null,
 ) {
     val colors = VytaTheme.colors
-    // On a narrow screen or with a large font the pill would squeeze the text to nothing: it goes below it.
-    val narrow =
-        LocalDensity.current.fontScale >= STACK_FONT_SCALE || LocalConfiguration.current.screenWidthDp < STACK_WIDTH_DP
     val container =
         modifier
             .fillMaxWidth()
@@ -151,7 +221,8 @@ fun VytaEmptyMealCard(
                 } else {
                     Modifier
                 },
-            ).border(EmptyBorder, colors.emptyLine, VytaShapes.Card)
+            ).background(colors.surf2)
+            .border(EmptyBorder, colors.dockLine, VytaShapes.Card)
             .padding(start = CardPaddingStart, top = VytaSpacing.Xs, end = VytaSpacing.Xs, bottom = VytaSpacing.Xs)
     val text: @Composable (Modifier) -> Unit = { textModifier ->
         Column(modifier = textModifier) {
@@ -175,22 +246,17 @@ fun VytaEmptyMealCard(
             AddTextAction(actionLabel, actionDescription, onAdd)
         }
     }
-    if (narrow) {
-        // The action goes below the text, aligned to the end: the title keeps the whole width and never breaks
-        // in the middle of a word.
-        Column(modifier = container, verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
-            text(Modifier.padding(top = VytaSpacing.S, end = VytaSpacing.M))
-            Box(modifier = Modifier.align(Alignment.End)) { action() }
-        }
-    } else {
-        Row(
-            modifier = container,
-            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            text(Modifier.weight(1f))
-            action()
-        }
+    // The action sits beside the text while the text keeps at least 120 dp, otherwise below it, aligned to the end:
+    // the title keeps the whole width and never breaks in the middle of a word.
+    FitRow(
+        modifier = container,
+        mode = FitRowMode.LeadingFill,
+        horizontalGap = VytaSpacing.M,
+        verticalGap = VytaSpacing.Xs,
+        minLeadingWidth = MinTextWidth,
+    ) {
+        text(Modifier.padding(vertical = VytaSpacing.S))
+        action()
     }
 }
 
@@ -248,10 +314,17 @@ private fun MealCardsPreview() {
                 time = "8:40",
                 kcal = 420,
                 kcalUnit = "ккал",
-                items = listOf("Овсянка на молоке 250 г", "Банан 1 шт", "Кофе с молоком 200 мл"),
+                lines =
+                    listOf(
+                        VytaMealLine("Овсянка на молоке", "250 г"),
+                        VytaMealLine("Банан", "1 шт"),
+                        VytaMealLine("Кофе с молоком", "200 мл"),
+                    ),
                 description = "Завтрак, 420 килокалорий",
                 clickLabel = "Изменить",
                 onClick = {},
+                addDescription = "Добавить в завтрак",
+                onAdd = {},
             )
             VytaEmptyMealCard(
                 title = "Перекус",
@@ -281,10 +354,12 @@ private fun MealCardsEdgePreview() {
             time = "16:05",
             kcal = 12_480,
             kcalUnit = "ккал",
-            items = listOf("Творожная масса глазированная в шоколаде с ванилью 180 г"),
+            lines = listOf(VytaMealLine("Творожная масса глазированная в шоколаде с ванилью", "180 г")),
             description = "Перекус, 12 480 килокалорий",
             clickLabel = "Изменить",
             onClick = {},
+            addDescription = "Добавить в перекус",
+            onAdd = {},
         )
     }
 }

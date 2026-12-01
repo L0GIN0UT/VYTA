@@ -43,6 +43,8 @@ class VytaNavigator(
 
     fun openMealEdit(date: LocalDate, slotKey: String) = go(MealEditRoute(date.toString(), slotKey))
 
+    fun openCopyTo(date: LocalDate, slotKey: String?) = go(CopyToRoute(date.toString(), slotKey))
+
     fun openSearch(date: LocalDate, slotKey: String?) = go(SearchRoute(date.toString(), slotKey))
 
     fun openProduct(

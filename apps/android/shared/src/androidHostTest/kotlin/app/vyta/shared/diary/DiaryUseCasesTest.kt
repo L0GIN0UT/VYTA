@@ -242,6 +242,6 @@ class DiaryUseCasesTest : DbTest() {
             assertTrue(add(DAY, 0) is DomainResult.Failure)
             undo(DAY).successOrFail()
             assertTrue(undo(DAY) is DomainResult.Failure)
-            assertTrue(SetDayCompleted(env.diary)(DAY, true) is DomainResult.Success)
+            SetDayCompleted(env.diary)(DAY, true)
         }
 }

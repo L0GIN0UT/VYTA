@@ -87,7 +87,7 @@ fun ManualCodeScreen(
                 value = state.code,
                 onValueChange = onChange,
                 label = stringResource(R.string.scanner_code_field),
-                errorText = state.error?.text(),
+                errorText = state.error?.text(state.code),
                 supportingText = stringResource(R.string.scanner_code_helper),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { if (state.canSubmit) onFind() }),
@@ -120,8 +120,8 @@ fun ManualCodeScreen(
 }
 
 @Composable
-private fun ManualCodeError.text(): String =
+private fun ManualCodeError.text(typed: String): String =
     when (this) {
-        ManualCodeError.LENGTH -> stringResource(R.string.manual_error_gtin_length)
+        ManualCodeError.LENGTH -> stringResource(R.string.manual_error_gtin_length, typed.count { it.isDigit() })
         ManualCodeError.CHECKSUM -> stringResource(R.string.manual_error_gtin_checksum)
     }

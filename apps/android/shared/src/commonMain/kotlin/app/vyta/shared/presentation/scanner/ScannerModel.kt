@@ -82,6 +82,8 @@ internal data class Model(
     val portion: PortionInput = PortionInput(),
     val saving: Boolean = false,
     val error: ProductCardError? = null,
+    /** "Подробнее" of the found sheet is open; every new code starts closed. */
+    val detailsExpanded: Boolean = false,
 )
 
 /** The sheet as the screen shows it; [found] builds the card of a found product. */

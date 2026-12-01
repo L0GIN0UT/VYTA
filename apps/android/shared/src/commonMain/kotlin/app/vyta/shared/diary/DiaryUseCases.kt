@@ -15,6 +15,7 @@ import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.Recipe
 import app.vyta.shared.food.RecipeRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -111,6 +112,12 @@ class AddDiaryEntry(
                 diary.insert(listOf(entry))
                 entry
             }
+
+    /**
+     * Whether [date] was marked complete. Logging into a closed day keeps it closed, so callers use this to say
+     * "итог дня обновлён" instead of the usual confirmation.
+     */
+    suspend fun isDayClosed(date: LocalDate): Boolean = diary.observeDay(date).first().completed
 
     private suspend fun per100(target: EntryTarget): DomainResult<Nutrients> =
         when (target) {
@@ -271,13 +278,11 @@ class UndoWater(
         diary.undoLastWater(date)?.let { DomainResult.Success(it) } ?: notFound("water_entry", date.toString())
 }
 
+/** Marks the day complete or open again. A local write that has no failure the user could act on, so no result. */
 class SetDayCompleted(
     private val diary: DiaryRepository,
 ) {
-    suspend operator fun invoke(date: LocalDate, completed: Boolean): DomainResult<Unit> {
-        diary.setCompleted(date, completed)
-        return DomainResult.Success(Unit)
-    }
+    suspend operator fun invoke(date: LocalDate, completed: Boolean) = diary.setCompleted(date, completed)
 }
 
 class ObserveDay(

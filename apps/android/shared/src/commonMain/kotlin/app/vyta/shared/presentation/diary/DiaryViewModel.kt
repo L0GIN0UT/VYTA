@@ -10,6 +10,7 @@ import app.vyta.shared.diary.CopyDiaryEntries
 import app.vyta.shared.diary.DeleteDiaryEntry
 import app.vyta.shared.diary.ObserveDiaryDay
 import app.vyta.shared.diary.RemoveWater
+import app.vyta.shared.diary.SetDayCompleted
 import app.vyta.shared.goals.todayFlow
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
@@ -61,6 +62,7 @@ class DiaryActions(
     val copy: CopyDiaryEntries,
     val delete: DeleteDiaryEntry,
     val undoMeal: UndoMealEdit,
+    val setCompleted: SetDayCompleted,
 )
 
 /** Collaborators of [DiaryViewModel] for the sync strip. */
@@ -144,6 +146,8 @@ class DiaryViewModel(
             is DiaryEvent.PickDate -> go(event.date)
             DiaryEvent.AddWater -> addWater()
             is DiaryEvent.RepeatYesterday -> repeatYesterday(event.slotKey)
+            DiaryEvent.CloseDay -> setCompleted(true)
+            DiaryEvent.ReopenDay -> setCompleted(false)
             DiaryEvent.SendNow -> sendNow()
             DiaryEvent.RetryFailed -> retryFailed()
             is DiaryEvent.Undo -> undo(event.undo)
@@ -169,6 +173,11 @@ class DiaryViewModel(
                 }
             effectChannel.send(effect)
         }
+    }
+
+    private fun setCompleted(completed: Boolean) {
+        val date = shownDate()
+        viewModelScope.launch { actions.setCompleted(date, completed) }
     }
 
     private fun repeatYesterday(slotKey: String) {

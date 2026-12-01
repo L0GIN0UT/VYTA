@@ -40,3 +40,6 @@ backend/data/*
 !backend/data/catalog_seed/
 backend/data/catalog_seed/*
 !backend/data/catalog_seed/*.csv
+
+# Locally recorded preview renders (goldens are recorded on Linux in CI only)
+apps/android/androidApp/src/test/screenshots/

@@ -15,6 +15,13 @@ sealed interface UserMessage {
         val entryId: String,
         val slotKey: String,
         val kcal: Int,
+        /** The day was already closed: it stays closed and the notice says its total was updated. */
+        val dayClosed: Boolean = false,
+    ) : UserMessage
+
+    /** A meal or a whole day was copied onto [date]. */
+    data class Copied(
+        val date: kotlinx.datetime.LocalDate,
     ) : UserMessage
 
     data object EntryDeleted : UserMessage

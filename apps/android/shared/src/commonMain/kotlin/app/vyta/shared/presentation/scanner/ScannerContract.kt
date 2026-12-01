@@ -15,6 +15,13 @@ data class ScannerArgs(
     val slotKey: String?,
 )
 
+/** The meal and day a scan is for ("Перекус · сегодня"); [slotName] is null while the meals are still loading. */
+data class ScanContext(
+    val slotName: String?,
+    val date: LocalDate,
+    val today: LocalDate,
+)
+
 /** What is wrong with a typed code; the screen turns it into Russian text. */
 enum class ManualCodeError { LENGTH, CHECKSUM }
 
@@ -82,6 +89,8 @@ data class ScannerUiState(
     val cameraAttempt: Int = 0,
     /** The camera should be reading codes now (granted, nothing on top, no pending answer). */
     val analyzing: Boolean = false,
+    /** Where the scanned food will be logged; shown on the sheet of a deferred code. */
+    val context: ScanContext? = null,
 )
 
 sealed interface ScannerEvent {
@@ -130,13 +139,10 @@ sealed interface ScannerEvent {
 
     data object SubmitManualCode : ScannerEvent
 
-    /** The amount, unit, meal and "Записать" of the found sheet: the product card's events. */
+    /** The amount, unit, meal, "Подробнее" (opens in place) and "Записать" of the found sheet: the card's events. */
     data class Card(
         val event: ProductCardEvent,
     ) : ScannerEvent
-
-    /** "Подробнее": the full product card. */
-    data object OpenDetails : ScannerEvent
 
     /** "Ввести вручную" and "Проверить и сохранить": the manual food form with what is known. */
     data object EnterFoodManually : ScannerEvent
@@ -148,11 +154,6 @@ sealed interface ScannerEffect {
 
     /** The entry is stored; the screen confirms and returns to the diary. */
     data object Logged : ScannerEffect
-
-    data class OpenCard(
-        val foodId: String,
-        val slotKey: String,
-    ) : ScannerEffect
 
     data class OpenManualFood(
         val prefill: ManualFoodPrefill,

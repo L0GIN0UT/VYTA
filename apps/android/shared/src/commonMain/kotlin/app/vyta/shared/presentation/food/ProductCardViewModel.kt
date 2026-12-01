@@ -58,6 +58,13 @@ data class SlotOption(
     val name: String,
 )
 
+/** The day an entry goes to when it is not today: the card names it ("28 ноября") and says how far it is. */
+data class LoggingDay(
+    val date: LocalDate,
+    /** Negative for the past: -1 is yesterday. Never zero (today is not named). */
+    val daysFromToday: Int,
+)
+
 enum class ProductCardError { INVALID_PORTION, ITEM_GONE, FAILED }
 
 /** Where the data of a food comes from, shown on its card (the Open Food Facts licence requires the credit). */
@@ -90,9 +97,6 @@ data class SharingState(
 
 /** A confirmation the sharing needs before anything changes. */
 enum class SharingDialog {
-    /** Before offering: the name, brand, code and nutrition become visible to everyone after review. */
-    CONSENT_OFFER,
-
     /** Before taking an approved food back: others stop finding it, their diaries stay as they are. */
     CONFIRM_REMOVE,
 }
@@ -134,6 +138,10 @@ sealed interface ProductCardUiState {
         /** Null for foods that are not the user's own, and for recipes. */
         val sharing: SharingState? = null,
         val sharingDialog: SharingDialog? = null,
+        /** Null when the entry goes to today. */
+        val loggingDay: LoggingDay? = null,
+        /** The barcode of a food, shown under "Подробнее"; null for recipes and foods without one. */
+        val gtin: String? = null,
     ) : ProductCardUiState {
         val canIncrement: Boolean get() = quantity < quantityMax
         val canDecrement: Boolean get() = quantity - quantityStep >= quantityMin
@@ -164,7 +172,7 @@ sealed interface ProductCardEvent {
 
     data object ToggleDetails : ProductCardEvent
 
-    /** The "offer to the shared catalog" button: asks for consent first. */
+    /** The "share with others" action: the visible action is the consent, no extra dialog. */
     data object OfferToCatalog : ProductCardEvent
 
     /** "Withdraw the request" / "remove from the shared catalog": the second one asks to confirm first. */
@@ -306,7 +314,8 @@ class ProductCardViewModel(
             }
 
             ProductCardEvent.OfferToCatalog -> {
-                input.update { it.copy(sharingDialog = SharingDialog.CONSENT_OFFER) }
+                // The action itself says "Поделиться с другими": no extra dialog, only taking back asks.
+                applySharing(offer = true)
             }
 
             ProductCardEvent.WithdrawFromCatalog -> {
@@ -342,7 +351,7 @@ class ProductCardViewModel(
 
     private fun confirmSharing() {
         val dialog = input.getAndUpdate { it.copy(sharingDialog = null) }.sharingDialog ?: return
-        applySharing(offer = dialog == SharingDialog.CONSENT_OFFER)
+        if (dialog == SharingDialog.CONFIRM_REMOVE) applySharing(offer = false)
     }
 
     private fun applySharing(offer: Boolean) {
@@ -406,7 +415,14 @@ class ProductCardViewModel(
             }
         when (val result = addEntry(AddEntryRequest(args.date, slotKey, target, portion))) {
             is DomainResult.Success -> {
-                messages.post(UserMessage.EntryLogged(result.value.id, slotKey, preview.kcalRounded))
+                messages.post(
+                    UserMessage.EntryLogged(
+                        result.value.id,
+                        slotKey,
+                        preview.kcalRounded,
+                        addEntry.isDayClosed(args.date),
+                    ),
+                )
                 effectChannel.send(ProductCardEffect.Logged)
             }
 
@@ -428,6 +444,7 @@ class ProductCardViewModel(
             context = context.portion,
             wantedSlot = args.slotKey,
             clock = clock,
+            date = args.date,
             // XOR: the setting is the default and a tap flips it, without writing anything while combining.
             detailsExpanded = showDetails != cardInput.detailsToggled,
             saving = cardInput.saving,

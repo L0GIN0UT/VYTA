@@ -6,6 +6,7 @@ import app.vyta.shared.catalog.BarcodeLookup
 import app.vyta.shared.catalog.FoundVia
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.DomainResult
+import app.vyta.shared.common.today
 import app.vyta.shared.diary.AddDiaryEntry
 import app.vyta.shared.diary.AddEntryRequest
 import app.vyta.shared.diary.EntryTarget
@@ -141,8 +142,6 @@ class ScannerViewModel(
 
             is ScannerEvent.Card -> onCardEvent(event.event)
 
-            ScannerEvent.OpenDetails -> openDetails()
-
             ScannerEvent.EnterFoodManually -> enterFoodManually()
 
             // The camera and permission events are handled by [onEvent].
@@ -225,6 +224,7 @@ class ScannerViewModel(
                 sheet = SheetModel.Looking(target, visible = false),
                 portion = PortionInput(),
                 error = null,
+                detailsExpanded = false,
             )
         }
         lookupJob =
@@ -330,7 +330,15 @@ class ScannerViewModel(
     private fun dismissSheet() {
         lookupJob?.cancel()
         countdownJob?.cancel()
-        model.update { it.copy(sheet = SheetModel.None, portion = PortionInput(), saving = false, error = null) }
+        model.update {
+            it.copy(
+                sheet = SheetModel.None,
+                portion = PortionInput(),
+                saving = false,
+                error = null,
+                detailsExpanded = false,
+            )
+        }
     }
 
     private fun submitManualCode() {
@@ -372,7 +380,11 @@ class ScannerViewModel(
                 save(item)
             }
 
-            // The sheet has no favorites, details or sharing; the full card (Подробнее) does.
+            ProductCardEvent.ToggleDetails -> {
+                model.update { it.copy(detailsExpanded = !it.detailsExpanded) }
+            }
+
+            // The sheet has no favorites or sharing; the full card (opened from the search) does.
             else -> {
                 Unit
             }
@@ -394,7 +406,14 @@ class ScannerViewModel(
             val request = AddEntryRequest(args.date, slotKey, EntryTarget.OfFood(item.id), portion)
             when (val result = addEntry(request)) {
                 is DomainResult.Success -> {
-                    messages.post(UserMessage.EntryLogged(result.value.id, slotKey, preview.kcalRounded))
+                    messages.post(
+                        UserMessage.EntryLogged(
+                            result.value.id,
+                            slotKey,
+                            preview.kcalRounded,
+                            addEntry.isDayClosed(args.date),
+                        ),
+                    )
                     effectChannel.send(ScannerEffect.Logged)
                 }
 
@@ -402,14 +421,6 @@ class ScannerViewModel(
                     model.update { it.copy(saving = false, error = result.error.toCardError()) }
                 }
             }
-        }
-    }
-
-    private fun openDetails() {
-        val found = model.value.sheet as? SheetModel.Found ?: return
-        viewModelScope.launch {
-            val slotKey = effectiveSlot(model.value.portion.slotKey ?: args.slotKey, observeSlots().first(), clock)
-            effectChannel.send(ScannerEffect.OpenCard(found.item.id, slotKey))
         }
     }
 
@@ -440,8 +451,10 @@ class ScannerViewModel(
         manual: ManualCodeState?,
         context: PortionContext,
         online: Boolean,
-    ): ScannerUiState =
-        ScannerUiState(
+    ): ScannerUiState {
+        // The meal the scan will be logged into, worked out once for the sheet line.
+        val scanSlot = effectiveSlot(args.slotKey, context.slots, clock)
+        return ScannerUiState(
             access = m.access,
             sheet = m.sheet.toSheet { found -> ScannerSheet.Found(found.target.display, foundCard(found, m, context)) },
             manual = manual,
@@ -450,7 +463,14 @@ class ScannerViewModel(
             cameraAttempt = m.cameraAttempt,
             analyzing =
                 m.access == CameraAccess.GRANTED && !m.cameraError && manual == null && m.sheet == SheetModel.None,
+            context =
+                ScanContext(
+                    slotName = context.slots.firstOrNull { it.key == scanSlot }?.name,
+                    date = args.date,
+                    today = clock.today(),
+                ),
         )
+    }
 
     private fun foundCard(
         sheet: SheetModel.Found,
@@ -462,7 +482,8 @@ class ScannerViewModel(
         context = context,
         wantedSlot = args.slotKey,
         clock = clock,
-        detailsExpanded = false,
+        date = args.date,
+        detailsExpanded = m.detailsExpanded,
         saving = m.saving,
         error = m.error,
     ).copy(source = sheet.source)

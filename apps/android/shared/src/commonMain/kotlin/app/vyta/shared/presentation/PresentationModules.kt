@@ -9,6 +9,7 @@ import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.catalog.LookupBarcode
 import app.vyta.shared.catalog.RemoteFoodSearch
 import app.vyta.shared.db.LocalDataGuard
+import app.vyta.shared.diary.ObserveLastPortions
 import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.LoadCardItem
 import app.vyta.shared.food.ObserveDayBudget
@@ -24,6 +25,7 @@ import app.vyta.shared.presentation.auth.EmailFlowViewModel
 import app.vyta.shared.presentation.auth.LoginViewModel
 import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardViewModel
+import app.vyta.shared.presentation.food.SearchLogging
 import app.vyta.shared.presentation.food.SearchViewModel
 import app.vyta.shared.presentation.onboarding.OnboardingFlowMode
 import app.vyta.shared.presentation.onboarding.OnboardingViewModel
@@ -71,8 +73,17 @@ val foodUiModule =
         factory { ObserveFavoriteIds(get()) }
         factory { ObserveLoggableSlots(get()) }
         factory { ObserveDayBudget(get(), get()) }
+        factory { ObserveLastPortions(get(), get()) }
         viewModel { params ->
-            SearchViewModel(params.get(), get(), get(), get(), get<RemoteFoodSearch>(), get<NetworkMonitor>().isOnline)
+            SearchViewModel(
+                params.get(),
+                get(),
+                get(),
+                get(),
+                get<RemoteFoodSearch>(),
+                get<NetworkMonitor>().isOnline,
+                SearchLogging(get(), get(), get(), get(), get()),
+            )
         }
         viewModel { params ->
             val foods = get<FoodRepository>()

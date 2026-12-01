@@ -3,6 +3,8 @@
 package app.vyta.ui.food
 
 import androidx.compose.runtime.Composable
+import app.vyta.shared.diary.ItemQuantity
+import app.vyta.shared.diary.LastPortion
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.Portion
 import app.vyta.shared.food.FoodListItem
@@ -10,9 +12,11 @@ import app.vyta.shared.food.ListedKind
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.PortionPreview
 import app.vyta.shared.food.SearchTab
+import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.FieldError
 import app.vyta.shared.presentation.food.FormError
 import app.vyta.shared.presentation.food.KcalMismatchPrompt
+import app.vyta.shared.presentation.food.LoggingDay
 import app.vyta.shared.presentation.food.ManualFoodField
 import app.vyta.shared.presentation.food.ManualFoodForm
 import app.vyta.shared.presentation.food.ManualFoodUiState
@@ -20,12 +24,17 @@ import app.vyta.shared.presentation.food.ManualUnit
 import app.vyta.shared.presentation.food.ProductCardError
 import app.vyta.shared.presentation.food.ProductCardUiState
 import app.vyta.shared.presentation.food.SearchContent
+import app.vyta.shared.presentation.food.SearchSlot
 import app.vyta.shared.presentation.food.SearchUiState
+import app.vyta.shared.presentation.food.SharingState
 import app.vyta.shared.presentation.food.SlotOption
 import app.vyta.shared.presentation.food.UnitEditor
 import app.vyta.shared.presentation.food.UnitOption
+import app.vyta.ui.preview.PhoneThemePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 
 private val buckwheat = Nutrients(343.0, 12.6, 3.3, 62.1, fiber = 10.3, sugar = 1.3, salt = 0.05)
 private val slots =
@@ -56,9 +65,17 @@ private fun searchState(
     content: SearchContent,
     query: String = "греч",
     tab: SearchTab = SearchTab.ALL,
-) = SearchUiState(query, tab, MealSlotKeys.DINNER, content)
+) = SearchUiState(
+    query,
+    tab,
+    MealSlotKeys.DINNER,
+    content,
+    date = PREVIEW_DAY,
+    today = PREVIEW_DAY,
+    slots = slots.map { SearchSlot(it.key, it.name) },
+)
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun SearchResultsPreview() {
     VytaTheme {
@@ -74,7 +91,7 @@ private fun SearchResultsPreview() {
     }
 }
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun SearchRecentPreview() {
     VytaTheme {
@@ -90,7 +107,53 @@ private fun SearchRecentPreview() {
     }
 }
 
-@VytaPreviews
+/** Recent foods with the last portion and the one-tap "+" (one of them from yesterday, one in units). */
+@PhoneThemePreviews
+@Composable
+private fun SearchQuickAddPreview() {
+    val last =
+        mapOf(
+            "1" to LastPortion(ItemQuantity.Mass(150.0), Portion.Grams(150.0), 515, PREVIEW_DAY),
+            "2" to
+                LastPortion(
+                    ItemQuantity.Household("u", "стаканчик", 2.0, 125.0),
+                    Portion.OfUnit("u", 2.0),
+                    275,
+                    PREVIEW_DAY.minus(1, DateTimeUnit.DAY),
+                ),
+        )
+    VytaTheme {
+        SearchScreen(
+            searchState(SearchContent.Results(results.take(3), suggestsRecent = true), query = "")
+                .copy(lastPortions = last),
+            onEvent = {},
+            onBack = {},
+            onOpenItem = {},
+            onManual = {},
+            onScan = {},
+            requestFocus = false,
+        )
+    }
+}
+
+/** A tab with nothing similar: says so and offers searching everywhere; no "add your own" card. */
+@PhoneThemePreviews
+@Composable
+private fun SearchEmptyTabPreview() {
+    VytaTheme {
+        SearchScreen(
+            searchState(SearchContent.Empty.NoMatches("борщ"), query = "борщ", tab = SearchTab.FAVORITES),
+            onEvent = {},
+            onBack = {},
+            onOpenItem = {},
+            onManual = {},
+            onScan = {},
+            requestFocus = false,
+        )
+    }
+}
+
+@PhoneThemePreviews
 @Composable
 private fun SearchNoMatchesPreview() {
     VytaTheme {
@@ -106,7 +169,7 @@ private fun SearchNoMatchesPreview() {
     }
 }
 
-@VytaPreviews
+@PhoneThemePreviews
 @Composable
 private fun SearchFavoritesEmptyPreview() {
     VytaTheme {
@@ -123,7 +186,7 @@ private fun SearchFavoritesEmptyPreview() {
 }
 
 @Suppress("LongParameterList") // every argument is one knob of a preview state
-private fun ready(
+internal fun ready(
     name: String = "Гречка ядрица, сухая",
     brand: String? = "Увелка",
     quantity: Double = 91.0,
@@ -132,6 +195,10 @@ private fun ready(
     remaining: Int? = 1418,
     error: ProductCardError? = null,
     units: List<UnitOption> = listOf(UnitOption("pack", "упаковка", 800.0), UnitOption("spoon", "ст. л.", 17.0)),
+    gtin: String? = null,
+    loggingDay: LoggingDay? = null,
+    source: CardSource? = null,
+    sharing: SharingState? = null,
 ): ProductCardUiState.Ready {
     val portion = unit?.let { Portion.OfUnit(it.id, quantity) } ?: Portion.Grams(quantity)
     val foodUnit =
@@ -158,6 +225,10 @@ private fun ready(
         detailsExpanded = detailsExpanded,
         saving = false,
         error = error,
+        source = source,
+        sharing = sharing,
+        loggingDay = loggingDay,
+        gtin = gtin,
     )
 }
 
@@ -206,7 +277,7 @@ private fun ProductCardNotFoundPreview() {
 }
 
 @Suppress("LongParameterList") // every argument is one knob of a preview state
-private fun manual(
+internal fun manual(
     form: ManualFoodForm = ManualFoodForm(),
     errors: Map<ManualFoodField, FieldError> = emptyMap(),
     formError: FormError? = null,
@@ -216,7 +287,7 @@ private fun manual(
     mismatch: KcalMismatchPrompt? = null,
 ) = ManualFoodUiState(form, errors, formError, details, units, editor, mismatch, saving = false)
 
-private val filled =
+internal val filled =
     ManualFoodForm(
         name = "Хлебцы цельнозерновые с семенами льна и подсолнечника",
         brand = "Лавка ржи",
@@ -290,3 +361,6 @@ private fun ManualFoodFilledPreview() {
         )
     }
 }
+
+/** The fixed day previews show ("29 ноября 2026"). */
+internal val PREVIEW_DAY = kotlinx.datetime.LocalDate(2026, 11, 29)

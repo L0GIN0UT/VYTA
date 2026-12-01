@@ -38,6 +38,7 @@ import app.vyta.shared.presentation.food.ShareAction
 import app.vyta.shared.presentation.food.SharingDialog
 import app.vyta.shared.presentation.food.SharingState
 import app.vyta.ui.theme.VytaTheme
+import kotlinx.datetime.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,7 +92,7 @@ class CatalogScreensTest {
     ) = compose.setContent { VytaTheme { ProductCardScreen(state, onEvent, onBack = {}, onEdit = onEdit) } }
 
     @Test
-    fun anOwnPrivateFoodShowsItsStatusAndOffersToShareWithConsent() {
+    fun anOwnPrivateFoodShowsItsStatusAndOffersToShare() {
         val events = mutableListOf<ProductCardEvent>()
         card(ready(CardSource.OWN, SharingState(FoodStatus.PRIVATE, ShareAction.OFFER)), events::add)
 
@@ -107,24 +108,6 @@ class CatalogScreensTest {
             .performClick()
         assertEquals(listOf<ProductCardEvent>(ProductCardEvent.OfferToCatalog), events)
         compose.onNodeWithTag(FoodTags.SOURCE_CHIP).assertDoesNotExist()
-    }
-
-    @Test
-    fun theConsentDialogOffersAndCancels() {
-        val events = mutableListOf<ProductCardEvent>()
-        card(
-            ready(CardSource.OWN, SharingState(FoodStatus.PRIVATE, ShareAction.OFFER), SharingDialog.CONSENT_OFFER),
-            events::add,
-        )
-
-        compose.onNodeWithText(text(R.string.share_consent_title)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.share_consent_body)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.share_consent_confirm)).performClick()
-        compose.onNodeWithText(text(R.string.share_consent_cancel)).performClick()
-        assertEquals(
-            listOf<ProductCardEvent>(ProductCardEvent.ConfirmSharingDialog, ProductCardEvent.DismissSharingDialog),
-            events,
-        )
     }
 
     @Test
@@ -173,9 +156,19 @@ class CatalogScreensTest {
     }
 
     @Test
-    fun anOpenFoodFactsCardShowsTheSourceAndTheLicenceLineButNoSharing() {
-        card(ready(CardSource.OPEN_FOOD_FACTS, null))
+    fun aVytaCatalogCardNamesItsSourceInTheLastLine() {
+        card(ready(CardSource.VYTA_CATALOG, null))
         compose.onNodeWithTag(FoodTags.SOURCE_CHIP).assertIsDisplayed()
+        compose
+            .onNodeWithTag(FoodTags.SOURCE_LINE)
+            .performScrollTo()
+            .assertTextEquals(text(R.string.source_vyta_line))
+        compose.onNodeWithTag(FoodTags.OFF_ATTRIBUTION).assertDoesNotExist()
+    }
+
+    @Test
+    fun anOpenFoodFactsCardShowsTheLicenceLineButNoSharing() {
+        card(ready(CardSource.OPEN_FOOD_FACTS, null))
         compose
             .onNodeWithTag(
                 FoodTags.OFF_ATTRIBUTION,
@@ -235,7 +228,7 @@ class CatalogScreensTest {
         events: MutableList<SearchEvent> = mutableListOf(),
     ) = compose.setContent {
         VytaTheme {
-            val state = SearchUiState("греч", SearchTab.ALL, MealSlotKeys.DINNER, content, catalog)
+            val state = SearchUiState("греч", SearchTab.ALL, MealSlotKeys.DINNER, content, catalog, DAY, DAY)
             SearchScreen(
                 state,
                 events::add,
@@ -253,7 +246,7 @@ class CatalogScreensTest {
         val events = mutableListOf<SearchEvent>()
         search(SearchContent.Results(local, false), CatalogSearchState.Results(remote), events)
 
-        compose.onNodeWithText(text(R.string.search_catalog_heading)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.search_catalog_heading, remote.size)).assertIsDisplayed()
         compose.onNodeWithTag(FoodTags.SEARCH_CATALOG_ROW).assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(listOf<SearchEvent>(SearchEvent.OpenCatalogItem("c1")), events)
     }
@@ -281,7 +274,7 @@ class CatalogScreensTest {
     @Test
     fun nothingFoundOffersToScanOrAddManually() {
         search(SearchContent.Empty.NoMatches("пудинг"), CatalogSearchState.Results(emptyList()))
-        compose.onNodeWithText(text(R.string.search_nothing_title)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.search_nothing_title, "пудинг")).assertIsDisplayed()
         compose.onNodeWithTag(FoodTags.SEARCH_MANUAL).assertExists()
     }
 
@@ -324,11 +317,7 @@ class CatalogScreensTest {
         )
     }
 
-    private fun manual(
-        on: Boolean,
-        consent: Boolean = false,
-        events: MutableList<ManualFoodEvent> = mutableListOf(),
-    ) {
+    private fun manual(on: Boolean, events: MutableList<ManualFoodEvent> = mutableListOf()) {
         val form = ManualFoodForm(name = "Хлебцы", kcal = "341", protein = "11", fat = "3", carbs = "66")
         val state =
             ManualFoodUiState(
@@ -341,7 +330,6 @@ class CatalogScreensTest {
                 null,
                 false,
                 shareRequested = on,
-                consentOpen = consent,
             )
         compose.setContent { VytaTheme { ManualFoodScreen(state, events::add, onBack = {}) } }
     }
@@ -361,23 +349,11 @@ class CatalogScreensTest {
     }
 
     @Test
-    fun anOfferedFoodAsksForConsentBeforeSaving() {
-        val events = mutableListOf<ManualFoodEvent>()
-        manual(on = true, consent = true, events = events)
-
-        compose.onNodeWithText(text(R.string.share_consent_title)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.share_consent_confirm)).performClick()
-        compose.onNodeWithText(text(R.string.share_consent_cancel)).performClick()
-        assertEquals(
-            listOf<ManualFoodEvent>(ManualFoodEvent.ConfirmShareConsent, ManualFoodEvent.DismissShareConsent),
-            events,
-        )
-    }
-
-    @Test
     fun touchTargetsOfTheSharingControlsAreAtLeast48dp() {
         card(ready(CardSource.OWN, SharingState(FoodStatus.REJECTED, ShareAction.OFFER, canEdit = true)))
         compose.onNodeWithTag(FoodTags.SHARE_EDIT).performScrollTo().assertHeightIsAtLeast(48.dp)
         compose.onNodeWithTag(FoodTags.SHARE_ACTION).performScrollTo().assertHeightIsAtLeast(48.dp)
     }
 }
+
+private val DAY = LocalDate(2026, 11, 29)

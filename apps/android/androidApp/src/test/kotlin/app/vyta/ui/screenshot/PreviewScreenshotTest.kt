@@ -60,15 +60,11 @@ class PreviewScreenshotTest(
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
         Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         val night = info.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        // The app is Russian: render with the ru locale so plurals and number formatting are the real ones.
         val qualifiers =
             listOfNotNull(
-                if (info.widthDp >
-                    0
-                ) {
-                    "w${info.widthDp}dp"
-                } else {
-                    null
-                },
+                "ru",
+                if (info.widthDp > 0) "w${info.widthDp}dp" else null,
                 if (info.heightDp > 0) "h${info.heightDp}dp" else null,
                 if (night) "night" else "notnight",
             )

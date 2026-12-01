@@ -103,6 +103,12 @@ sealed interface DiaryEvent {
         val slotKey: String,
     ) : DiaryEvent
 
+    /** "Закрыть день": the day is marked complete (synced like any other change). */
+    data object CloseDay : DiaryEvent
+
+    /** "Открыть снова". */
+    data object ReopenDay : DiaryEvent
+
     data object SendNow : DiaryEvent
 
     data object RetryFailed : DiaryEvent

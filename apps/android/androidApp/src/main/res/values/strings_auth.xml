@@ -3,8 +3,8 @@
   <!-- Welcome -->
   <string name="welcome_brand_description">VYTA</string>
   <string name="welcome_wordmark">VYTA</string>
-  <string name="welcome_title">Сфотографируйте тарелку — остальное посчитаем</string>
-  <string name="welcome_body">Калории и БЖУ по фото. Вы проверяете и поправляете — в дневник попадает только подтверждённое.</string>
+  <string name="welcome_title">Сфотографируйте тарелку&#160;— остальное посчитаем</string>
+  <string name="welcome_body">Калории и БЖУ по фото. Вы проверяете и поправляете&#160;— в дневник попадает только подтверждённое.</string>
   <string name="welcome_invite_only">Регистрация только по приглашению</string>
   <string name="welcome_have_invite">У меня есть приглашение</string>
   <string name="welcome_login">Войти</string>
@@ -83,8 +83,8 @@
   <string name="code_subtitle_register">Код отправлен на %1$s</string>
   <string name="code_subtitle_reset">Если такой аккаунт есть, код отправлен на %1$s</string>
   <string name="code_field_description">Код из письма, 6 цифр</string>
-  <string name="code_cell_description">Цифра %1$d из 6</string>
-  <string name="code_hint">Скопируйте код из письма — он вставится целиком.</string>
+  <string name="code_cell_description">Цифра %1$d&#160;из 6</string>
+  <string name="code_hint">Скопируйте код из письма&#160;— он вставится целиком.</string>
   <string name="code_checking">Проверяем…</string>
   <plurals name="code_attempts_left">
     <item quantity="one">Неверный код. Осталась %1$d попытка</item>
@@ -141,7 +141,7 @@
   <string name="leave_title_register">Прервать регистрацию?</string>
   <string name="leave_title_reset">Прервать восстановление?</string>
   <string name="leave_message_register">Почта подтверждена, но аккаунт ещё не создан. Если выйти сейчас, придётся начать заново. Приглашение останется действительным.</string>
-  <string name="leave_message_reset">Пароль ещё не изменён. Код уже использован — если выйти, придётся запросить новый.</string>
+  <string name="leave_message_reset">Пароль ещё не изменён. Код уже использован&#160;— если выйти, придётся запросить новый.</string>
   <string name="leave_continue_register">Продолжить регистрацию</string>
   <string name="leave_continue_reset">Продолжить</string>
   <string name="leave_confirm">Прервать</string>

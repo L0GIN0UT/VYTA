@@ -89,23 +89,14 @@ class ProductCardSharingTest : DbTest() {
         }
 
     @Test
-    fun offeringAsksForConsentFirstAndThenQueuesTheRequest() =
+    fun offeringQueuesTheRequestAtOnceWithoutAnExtraDialog() =
         runTest {
             val mine = food("Борщ")
             val vm = viewModel(mine.id)
 
-            vm.onEvent(ProductCardEvent.OfferToCatalog)
-            assertEquals(SharingDialog.CONSENT_OFFER, vm.ready().sharingDialog)
-            assertEquals(FoodStatus.PRIVATE, env.foods.get(mine.id)?.status) // nothing changed yet
-
-            vm.onEvent(ProductCardEvent.DismissSharingDialog)
-            assertNull(vm.ready().sharingDialog)
-            assertEquals(FoodStatus.PRIVATE, env.foods.get(mine.id)?.status)
-
             val received = mutableListOf<UserMessage>()
             backgroundScope.launch { messages.messages.collect { received += it } }
             vm.onEvent(ProductCardEvent.OfferToCatalog)
-            vm.onEvent(ProductCardEvent.ConfirmSharingDialog)
             runCurrent()
             assertEquals(listOf<UserMessage>(UserMessage.ShareRequestSaved), received)
             assertEquals(FoodStatus.PENDING, env.foods.get(mine.id)?.status)

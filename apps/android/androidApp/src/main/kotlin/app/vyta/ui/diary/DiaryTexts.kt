@@ -15,6 +15,7 @@ import app.vyta.shared.diary.MealView
 import app.vyta.shared.food.PartialSum
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.diary.DiaryUiState
+import app.vyta.ui.components.VytaMealLine
 import app.vyta.ui.components.summarizeItems
 import kotlinx.datetime.LocalDate
 import kotlin.math.abs
@@ -97,9 +98,30 @@ internal fun itemText(item: DiaryItem): String {
         }
 
         is ItemQuantity.Household -> {
-            stringResource(R.string.diary_item_units, name, amountText(quantity.quantity), quantity.unitName)
+            stringResource(R.string.diary_item_units, name, householdQuantityText(quantity.quantity, quantity.unitName))
         }
     }
+}
+
+/** A counted portion, see [HouseholdText]. */
+internal fun householdQuantityText(quantity: Double, unitName: String): String =
+    HouseholdText.quantity(quantity, unitName, amountText(quantity))
+
+/** A line of a meal card: the name left, the quantity ("250 г", "1 шт") right. */
+@Composable
+internal fun itemLine(item: DiaryItem): VytaMealLine {
+    val name = item.name ?: stringResource(R.string.diary_item_unknown)
+    val quantity =
+        when (val q = item.quantity) {
+            is ItemQuantity.Mass -> {
+                stringResource(R.string.diary_quantity_grams, amountText(q.grams))
+            }
+
+            is ItemQuantity.Household -> {
+                householdQuantityText(q.quantity, q.unitName)
+            }
+        }
+    return VytaMealLine(name, quantity)
 }
 
 @Composable
@@ -124,10 +146,7 @@ internal fun litres(ml: Int): String =
         ).let { if (it.contains(',')) it.trimEnd('0').trimEnd(',') else it }
 
 @Composable
-internal fun unsentText(count: Int): String = stringResource(R.string.diary_banner_unsent, count)
-
-@Composable
-internal fun failedText(count: Int): String = stringResource(R.string.diary_banner_failed, count)
+internal fun failedText(count: Int): String = pluralStringResource(R.plurals.diary_banner_failed, count, count)
 
 /** Spoken kcal of a meal for the card description: "420 килокалорий". */
 @Composable

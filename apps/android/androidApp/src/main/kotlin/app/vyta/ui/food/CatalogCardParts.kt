@@ -54,11 +54,10 @@ private val BadgeSize = 36.dp
 private val BadgeIcon = 20.dp
 private val SmallIcon = 18.dp
 private val ChipHeight = 32.dp
+private val CHIP_TEXT = 13.sp
 private val CardInsetStart = 12.dp
 private val CardInsetEnd = 14.dp
 private val StatusGap = 4.dp
-private val OFF_INSET = 4.dp
-private val CHIP_TEXT = 13.sp
 private val EDIT_TEXT = 14.sp
 private val CHIP_CORNER = 16.dp
 private val CHIP_PAD_V = 6.dp
@@ -128,17 +127,6 @@ internal fun SourceChip(
             color = colors.ink,
         )
     }
-}
-
-/** The ODbL credit that Open Food Facts data requires. */
-@Composable
-internal fun OffAttribution(modifier: Modifier = Modifier, median: Boolean = false) {
-    Text(
-        stringResource(if (median) R.string.source_off_median_attribution else R.string.source_off_attribution),
-        style = MaterialTheme.typography.bodySmall,
-        color = VytaTheme.colors.sec,
-        modifier = modifier.padding(horizontal = OFF_INSET).testTag(FoodTags.OFF_ATTRIBUTION),
-    )
 }
 
 /**
@@ -335,55 +323,21 @@ private fun ShareAction.event(): ProductCardEvent =
         ShareAction.WITHDRAW_REQUEST, ShareAction.REMOVE_FROM_CATALOG -> ProductCardEvent.WithdrawFromCatalog
     }
 
-/** The consent before offering and the confirmation before taking an approved food back. */
+/** The confirmation before taking an approved food back; offering needs none, the visible action is the consent. */
 @Composable
 internal fun SharingDialogs(dialog: SharingDialog?, onEvent: (ProductCardEvent) -> Unit) {
     if (dialog == null) return
-    val confirm =
-        VytaDialogAction(stringResource(dialog.confirmLabel())) { onEvent(ProductCardEvent.ConfirmSharingDialog) }
     val dismiss = { onEvent(ProductCardEvent.DismissSharingDialog) }
-    val title = stringResource(dialog.title())
-    val message = stringResource(dialog.body())
-    when (dialog) {
-        SharingDialog.CONSENT_OFFER -> {
-            VytaConfirmDialog(
-                title = title,
-                message = message,
-                onDismiss = dismiss,
-                primary = confirm,
-                cancel = VytaDialogAction(stringResource(R.string.share_consent_cancel), dismiss),
-                modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
-            )
-        }
-
-        // Taking a food back is the step that is hard to undo: keeping it is the filled, safe choice.
-        SharingDialog.CONFIRM_REMOVE -> {
-            VytaConfirmDialog(
-                title = title,
-                message = message,
-                onDismiss = dismiss,
-                primary = VytaDialogAction(stringResource(R.string.share_remove_keep), dismiss),
-                destructive = confirm,
-                modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
-            )
-        }
-    }
+    // Taking a food back is the step that is hard to undo: keeping it is the filled, safe choice.
+    VytaConfirmDialog(
+        title = stringResource(R.string.share_remove_title),
+        message = stringResource(R.string.share_remove_body),
+        onDismiss = dismiss,
+        primary = VytaDialogAction(stringResource(R.string.share_remove_keep), dismiss),
+        destructive =
+            VytaDialogAction(stringResource(R.string.share_remove_confirm)) {
+                onEvent(ProductCardEvent.ConfirmSharingDialog)
+            },
+        modifier = Modifier.testTag(FoodTags.SHARE_DIALOG),
+    )
 }
-
-private fun SharingDialog.title(): Int =
-    when (this) {
-        SharingDialog.CONSENT_OFFER -> R.string.share_consent_title
-        SharingDialog.CONFIRM_REMOVE -> R.string.share_remove_title
-    }
-
-private fun SharingDialog.body(): Int =
-    when (this) {
-        SharingDialog.CONSENT_OFFER -> R.string.share_consent_body
-        SharingDialog.CONFIRM_REMOVE -> R.string.share_remove_body
-    }
-
-private fun SharingDialog.confirmLabel(): Int =
-    when (this) {
-        SharingDialog.CONSENT_OFFER -> R.string.share_consent_confirm
-        SharingDialog.CONFIRM_REMOVE -> R.string.share_remove_confirm
-    }

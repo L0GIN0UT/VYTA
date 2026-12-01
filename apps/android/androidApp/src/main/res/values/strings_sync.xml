@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <!-- Offline banner (shared by diary and profile) -->
-  <string name="sync_banner_offline">Нет сети: записи сохраняются на телефоне и отправятся позже</string>
+  <string name="sync_banner_offline">Нет сети&#160;— всё сохранится на&#160;телефоне</string>
   <string name="sync_banner_failed_title">Не все записи отправлены</string>
   <string name="sync_banner_failed_body">Сервер не принял часть записей. Можно отправить их ещё раз.</string>
   <string name="sync_retry">Повторить</string>

@@ -102,10 +102,6 @@ private fun ScannerDestination(entry: NavBackStackEntry, navigator: VytaNavigato
                 navigator.backToDiary()
             }
 
-            is ScannerEffect.OpenCard -> {
-                navigator.openProduct(effect.foodId, date, effect.slotKey)
-            }
-
             is ScannerEffect.OpenManualFood -> {
                 // Only a form that really opened takes the sheet down on return; an ignored call leaves it as is.
                 val opened = navigator.openManualFood(date, effect.slotKey, effect.prefill, effect.review)

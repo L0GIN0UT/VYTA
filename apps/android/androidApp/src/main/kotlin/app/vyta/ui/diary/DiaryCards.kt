@@ -3,6 +3,7 @@
 package app.vyta.ui.diary
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,18 +124,12 @@ private const val FRACTION_COUNT = 2
 @Composable
 internal fun WeightCard(onRecord: () -> Unit) {
     InfoCard {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.diary_weight_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = VytaTheme.colors.ink,
-            )
-            Text(
-                text = stringResource(R.string.diary_weight_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = VytaTheme.colors.sec,
-            )
-        }
+        Text(
+            text = stringResource(R.string.diary_weight_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = VytaTheme.colors.ink,
+            modifier = Modifier.weight(1f),
+        )
         PillAction(
             label = stringResource(R.string.diary_weight_action),
             description = stringResource(R.string.diary_weight_description),
@@ -144,61 +139,24 @@ internal fun WeightCard(onRecord: () -> Unit) {
     }
 }
 
-/** "До цели по белку ≈ 79 г" with one accent action that opens the search for the meal of this time of day. */
-@Composable
-internal fun ProteinInsight(leftG: Int, onAdd: () -> Unit) {
-    InfoCard(modifier = Modifier.testTag(DiaryTags.INSIGHT)) {
-        Icon(
-            painter = painterResource(R.drawable.ic_ph_lightbulb),
-            contentDescription = null,
-            tint = VytaTheme.colors.sec,
-            modifier = Modifier.size(IconSize),
-        )
-        Text(
-            text = stringResource(R.string.diary_insight_protein, leftG),
-            style = MaterialTheme.typography.bodyMedium,
-            color = VytaTheme.colors.ink,
-            modifier = Modifier.weight(1f),
-        )
-        Box(
-            modifier =
-                Modifier
-                    .heightIn(min = VytaSpacing.MinTouchTarget)
-                    .clip(VytaShapes.Card)
-                    .clickable(role = Role.Button, onClick = onAdd)
-                    .padding(horizontal = VytaSpacing.M)
-                    .testTag(DiaryTags.INSIGHT_ADD),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.diary_meal_add),
-                style = MaterialTheme.typography.labelMedium,
-                color = VytaTheme.colors.accentText,
-            )
-        }
-    }
-}
-
-/** The calm note under an over-plan day: one day does not decide the week. */
+/** The calm note on a closed past day: one day does not decide the week, the average does. */
 @Composable
 internal fun WeekCard(day: DiaryDayView) {
     val average = day.weekAverage ?: return
     val plan = day.plan?.kcal ?: return
-    val within = average.averageKcal <= plan
     InfoCard(modifier = Modifier.testTag(DiaryTags.WEEK_CARD)) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs)) {
             Text(
-                text = stringResource(if (within) R.string.diary_week_title else R.string.diary_week_title_neutral),
+                text = stringResource(R.string.diary_week_title),
                 style = MaterialTheme.typography.titleSmall,
                 color = VytaTheme.colors.ink,
             )
             Text(
                 text =
                     stringResource(
-                        weekBodyRes(within, fullWeek = average.days == WeekAverage.WINDOW_DAYS),
+                        R.string.diary_week_body,
                         NumberFormat.integer(average.averageKcal),
                         NumberFormat.integer(plan),
-                        average.days,
                     ),
                 style = MaterialTheme.typography.bodySmall,
                 color = VytaTheme.colors.sec,
@@ -207,14 +165,98 @@ internal fun WeekCard(day: DiaryDayView) {
     }
 }
 
-/** "...за N из 7 дней", or just "за неделю" when every day of the week counted. */
-private fun weekBodyRes(within: Boolean, fullWeek: Boolean): Int =
-    when {
-        fullWeek && within -> R.string.diary_week_within_full
-        fullWeek -> R.string.diary_week_over_full
-        within -> R.string.diary_week_within
-        else -> R.string.diary_week_over
+/** "Закрыть день": an outlined row, offered in the evening and on open past days; closing is the user's call. */
+@Composable
+internal fun CloseDayRow(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = VytaTheme.colors
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = CloseRowHeight)
+                .clip(VytaShapes.Card)
+                .border(CloseRowBorder, colors.line, VytaShapes.Card)
+                .clickable(role = Role.Button, onClick = onClose)
+                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.Xs)
+                .testTag(DiaryTags.CLOSE_DAY),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_ph_check_circle),
+            contentDescription = null,
+            tint = colors.sec,
+            modifier = Modifier.size(CloseIconSize),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.diary_close_day),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.ink,
+            )
+            Text(
+                text = stringResource(R.string.diary_close_day_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.sec,
+            )
+        }
     }
+}
+
+/** "День закрыт · 2 090 ккал" with "Открыть снова"; the total follows entries added later. */
+@Composable
+internal fun ClosedDayRow(
+    kcal: Int,
+    onReopen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = VytaTheme.colors
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = CloseRowHeight)
+                .clip(VytaShapes.Card)
+                .background(colors.accentSoft)
+                .padding(start = VytaSpacing.L, end = VytaSpacing.Xs, top = VytaSpacing.Xs, bottom = VytaSpacing.Xs)
+                .testTag(DiaryTags.CLOSED_DAY),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_ph_check_circle),
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(IconSize),
+        )
+        Text(
+            text = stringResource(R.string.diary_closed_text, NumberFormat.integer(kcal)),
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.ink,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            modifier =
+                Modifier
+                    .heightIn(min = VytaSpacing.MinTouchTarget)
+                    .clip(VytaShapes.Card)
+                    .clickable(role = Role.Button, onClick = onReopen)
+                    .padding(horizontal = VytaSpacing.M)
+                    .testTag(DiaryTags.REOPEN_DAY),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.diary_reopen_day),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.accentText,
+            )
+        }
+    }
+}
+
+private val CloseRowHeight = 56.dp
+private val CloseRowBorder = 1.5.dp
+private val CloseIconSize = 24.dp
 
 @Composable
 private fun InfoCard(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
@@ -268,24 +310,27 @@ internal fun CompactSummary(
     modifier: Modifier = Modifier,
 ) {
     val progress = day.progress
+    // A past day reads "Съедено X"; today "Осталось X" or, over the norm, "Сверх нормы X".
+    val asFact = !progress.hasGoal || day.isPast
     val figure =
         when {
-            !progress.hasGoal -> progress.eatenKcal
+            asFact -> progress.eatenKcal
             progress.isOverGoal -> progress.overKcal
             else -> progress.remainingKcal
         }
     val label =
         when {
-            !progress.hasGoal -> stringResource(R.string.diary_compact_eaten)
+            asFact -> stringResource(R.string.diary_compact_eaten)
             progress.isOverGoal -> stringResource(R.string.diary_compact_over)
             else -> stringResource(R.string.diary_compact_remaining)
         }
     val date = dateText(state.date, state.today)
+    val goal = NumberFormat.integer(progress.goalKcal)
     val sub =
-        if (progress.hasGoal) {
-            stringResource(R.string.diary_compact_sub, NumberFormat.integer(progress.goalKcal), date)
-        } else {
-            date
+        when {
+            !progress.hasGoal -> date
+            progress.isOverGoal && !day.isPast -> stringResource(R.string.diary_compact_sub_over, goal, date)
+            else -> stringResource(R.string.diary_compact_sub, goal, date)
         }
     val description = stringResource(R.string.diary_compact_description, label, spokenKcal(figure))
     Column(

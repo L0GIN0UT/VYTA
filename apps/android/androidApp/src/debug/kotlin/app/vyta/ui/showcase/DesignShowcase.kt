@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.text.style.TextAlign
@@ -34,6 +35,7 @@ import app.vyta.shared.format.DayProgress
 import app.vyta.shared.format.NumberFormat
 import app.vyta.ui.components.VytaBanner
 import app.vyta.ui.components.VytaBannerAction
+import app.vyta.ui.components.VytaBannerTone
 import app.vyta.ui.components.VytaButtonSize
 import app.vyta.ui.components.VytaChip
 import app.vyta.ui.components.VytaChipRow
@@ -51,6 +53,7 @@ import app.vyta.ui.components.VytaHeroNumber
 import app.vyta.ui.components.VytaMacro
 import app.vyta.ui.components.VytaMacroRow
 import app.vyta.ui.components.VytaMealCard
+import app.vyta.ui.components.VytaMealLine
 import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaOutlineButton
 import app.vyta.ui.components.VytaPasswordToggle
@@ -223,10 +226,12 @@ fun DesignShowcase() {
                         time = stringResource(R.string.showcase_breakfast_time),
                         kcal = BREAKFAST_KCAL,
                         kcalUnit = stringResource(R.string.showcase_kcal),
-                        items = listOf(stringResource(R.string.showcase_item_oats)),
+                        lines = listOf(VytaMealLine(stringResource(R.string.showcase_item_oats), "250 г")),
                         description = "${stringResource(R.string.showcase_breakfast)}, ${spokenKcal(BREAKFAST_KCAL)}",
                         clickLabel = stringResource(R.string.showcase_edit),
                         onClick = {},
+                        addDescription = stringResource(R.string.showcase_edit),
+                        onAdd = {},
                     )
                     VytaDraftMealCard(
                         title = stringResource(R.string.showcase_lunch),
@@ -312,12 +317,11 @@ fun DesignShowcase() {
                     )
                     VytaBanner(text = stringResource(R.string.sync_banner_offline))
                     VytaBanner(
-                        title = stringResource(R.string.sync_banner_failed_title),
-                        text = stringResource(R.string.sync_banner_failed_body),
-                        icon = R.drawable.ic_ph_cloud_warning,
+                        text = pluralStringResource(R.plurals.diary_banner_failed, 3, 3),
                         action = VytaBannerAction(stringResource(R.string.sync_retry)) {},
+                        tone = VytaBannerTone.Error,
                     )
-                    VytaDock(onScan = {}, onPhoto = {}, onSearch = {})
+                    VytaDock(onScan = {}, onSearch = {})
                 }
                 Section(R.string.showcase_section_overlays) {
                     VytaSheetHandle()
