@@ -73,8 +73,8 @@ flowchart TD
     Calc --> Res{"результат"}
     Res -- "мало данных" --> Insuff["Insufficient(причина)"]
     Res -- "входные данные вне границ" --> Inv["Invalid"]
-    Res -- "норма не изменилась" --> Same["Unchanged"]
-    Res -- "иная норма" --> Prop["Proposal(NormSuggestion)"]
+    Res -- "норма не изменилась, нет расчёта ниже границы" --> Same["Unchanged(currentKcal, checkedOn)<br/>в дневнике не показывается;<br/>в прогрессе «Норма подходит»"]
+    Res -- "иная норма, либо норма на границе и расчёт ниже" --> Prop["Proposal(NormSuggestion)<br/>удержание на границе: «Оставить», без «Принять»"]
     Prop --> Choice{"решение пользователя"}
     Choice -- "принять" --> Save["AcceptNormSuggestion:<br/>новый goal_plan с сегодняшней даты<br/>через ProfileRepository.saveIfCurrent<br/>(проверка и запись — одна транзакция)"]
     Choice -- "поставить ниже границы<br/>(только после подтверждения)" --> SaveLow["AcceptNormSuggestion(allowBelowFloor = true):<br/>норма из belowFloor, belowFloorConfirmed = true"]
