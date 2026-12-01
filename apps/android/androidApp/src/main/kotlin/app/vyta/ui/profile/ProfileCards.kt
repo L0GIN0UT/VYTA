@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -174,7 +175,9 @@ private fun GoalCard(plan: PlanSummary, onEvent: (ProfileEvent) -> Unit) {
                         .background(colors.accentSoft)
                         .clickable(role = Role.Button, onClick = { onEvent(ProfileEvent.EditGoal) })
                         .semantics { contentDescription = editDescription }
-                        .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M)
+                        // Centred in the 48 dp pill: a bare Text taller than its line would sit at the top.
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.S)
                         .testTag(ProfileTags.EDIT_GOAL),
             )
         }
@@ -272,7 +275,8 @@ private fun WeightLine(plan: PlanSummary, onOpenProgress: () -> Unit) {
                 Modifier
                     .heightIn(min = VytaSpacing.MinTouchTarget)
                     .clickable(role = Role.Button, onClick = onOpenProgress)
-                    .padding(end = VytaSpacing.S, top = VytaSpacing.M, bottom = VytaSpacing.M)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .padding(end = VytaSpacing.S, top = VytaSpacing.S, bottom = VytaSpacing.S)
                     .testTag(ProfileTags.PROGRESS_LINK),
         )
     }
@@ -492,11 +496,8 @@ private fun ThemeOption(
     modifier: Modifier,
 ) {
     val colors = VytaTheme.colors
-    Text(
-        text = stringResource(mode.label()),
-        style = MaterialTheme.typography.labelMedium,
-        color = if (isSelected) colors.onAccent else colors.ink,
-        textAlign = TextAlign.Center,
+    // The cell is at least 48 dp tall; the label is centred in it (a bare Text would sit at the top).
+    Box(
         modifier =
             modifier
                 .heightIn(min = SegmentMinHeight)
@@ -504,9 +505,17 @@ private fun ThemeOption(
                 .background(if (isSelected) colors.accent else Color.Transparent)
                 .selectable(selected = isSelected, role = Role.RadioButton, onClick = onClick)
                 // Narrow side padding: three equal cells on 360 dp, and "Системная" must not break inside the word.
-                .padding(horizontal = VytaSpacing.Xs, vertical = VytaSpacing.M)
+                .padding(horizontal = VytaSpacing.Xs, vertical = VytaSpacing.S)
                 .testTag(ProfileTags.theme(mode)),
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(mode.label()),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isSelected) colors.onAccent else colors.ink,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 private fun ThemeMode.label(): Int =

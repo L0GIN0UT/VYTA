@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -264,6 +265,8 @@ private fun ReminderLine(
             modifier =
                 Modifier
                     .heightIn(min = VytaSpacing.MinTouchTarget)
+                    // The press ripple follows the switch's own pill shape, not a square around it.
+                    .clip(CircleShape)
                     .toggleable(
                         value = row.enabled && allowed,
                         enabled = allowed,

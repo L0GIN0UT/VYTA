@@ -180,7 +180,7 @@ private fun SearchBody(
         if (state.contextReady) {
             ContextChip(state, onContext)
         } else {
-            Spacer(Modifier.height(VytaSpacing.MinTouchTarget + VytaSpacing.Xs))
+            Spacer(Modifier.height(VytaSpacing.MinTouchTarget + VytaSpacing.M))
         }
         SearchTabs(state.tab) { onEvent(SearchEvent.TabSelected(it)) }
         when (val content = state.content) {
@@ -210,7 +210,7 @@ private fun ContextChip(state: SearchUiState, onClick: () -> Unit) {
     Row(
         modifier =
             Modifier
-                .padding(start = VytaSpacing.L, end = VytaSpacing.L, top = VytaSpacing.Xs)
+                .padding(start = VytaSpacing.L, end = VytaSpacing.L, top = VytaSpacing.M)
                 .heightIn(min = VytaSpacing.MinTouchTarget)
                 .clip(CircleShape)
                 .background(colors.surf2)

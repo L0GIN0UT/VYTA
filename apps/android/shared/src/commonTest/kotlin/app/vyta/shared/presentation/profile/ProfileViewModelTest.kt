@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlin.test.AfterTest
@@ -119,6 +120,12 @@ private class CountingAuth(
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
+// Well inside the shortest progress the sync button shows.
+private const val MOMENT_MILLIS = 300L
+
+// Past the shortest progress; short of the one-minute clock tick that never goes idle.
+private const val PAST_PROGRESS_MILLIS = 1_000L
+
 class ProfileViewModelTest {
     private val profiles = FakeProfiles()
     private val sync = FakeSync().also { it.status = SyncStatus(0, 0, 0, null, true) }
@@ -272,6 +279,7 @@ class ProfileViewModelTest {
             viewModel.onEvent(ProfileEvent.SyncNow)
             assertTrue(viewModel.state.value.syncing)
             sync.gate?.complete(Unit)
+            advanceTimeBy(PAST_PROGRESS_MILLIS)
 
             assertEquals(1, sync.syncCalls)
             assertEquals(false, viewModel.state.value.syncing)
@@ -285,7 +293,24 @@ class ProfileViewModelTest {
             sync.outcome = SyncOutcome.Failed(SyncError.Network)
 
             viewModel.onEvent(ProfileEvent.SyncNow)
+            advanceTimeBy(PAST_PROGRESS_MILLIS)
 
+            assertEquals(SyncNotice.SYNC_FAILED, viewModel.state.value.syncNotice)
+        }
+
+    @Test
+    fun aSyncThatFailsAtOnceStillShowsProgressForAMoment() =
+        runTest {
+            val viewModel = viewModel()
+            sync.outcome = SyncOutcome.Failed(SyncError.Network)
+
+            viewModel.onEvent(ProfileEvent.SyncNow)
+            advanceTimeBy(MOMENT_MILLIS)
+            assertTrue(viewModel.state.value.syncing)
+            assertNull(viewModel.state.value.syncNotice)
+
+            advanceTimeBy(PAST_PROGRESS_MILLIS)
+            assertEquals(false, viewModel.state.value.syncing)
             assertEquals(SyncNotice.SYNC_FAILED, viewModel.state.value.syncNotice)
         }
 
@@ -312,6 +337,7 @@ class ProfileViewModelTest {
             sync.retryResult = RetryResult.FAILED
 
             viewModel.onEvent(ProfileEvent.RetryFailed)
+            advanceTimeBy(PAST_PROGRESS_MILLIS)
 
             assertEquals(SyncNotice.RETRY_FAILED, viewModel.state.value.syncNotice)
             assertEquals(false, viewModel.state.value.retrying)
