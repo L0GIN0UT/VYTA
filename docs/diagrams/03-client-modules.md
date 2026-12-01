@@ -11,7 +11,7 @@ flowchart TB
         Nav["ui/nav: Routes (типобезопасные), VytaNavigator,<br/>VytaApp (корневой NavHost, нижняя панель,<br/>снэкбар), лист «Скоро», заглушки ещё не готовых экранов"]
         Theme["ui/theme: дизайн-система<br/>VytaTheme, VytaThemeHost, цвета, типографика (Onest),<br/>формы и отступы, motion, контраст"]
         Comp["ui/components: кнопки, чипы, степпер (удержание, ввод),<br/>поле ввода, верхняя панель, баннер, док, лист, диалог,<br/>прогресс дня, карточки приёма и черновика, БЖУ"]
-        Screens["ui/auth, onboarding: экраны есть (вход, регистрация и<br/>восстановление по коду, онбординг, план);<br/>ui/food (поиск, карточка продукта, свой продукт)<br/>и ui/profile (профиль, синк, смена пароля) готовы;<br/>ui/diary и ui/mealedit (дневник, редактор приёма) готовы;<br/>progress — заглушка до своего среза"]
+        Screens["ui/auth, onboarding: экраны есть (вход, регистрация и<br/>восстановление по коду, онбординг, план);<br/>ui/food (поиск, карточка продукта, свой продукт)<br/>и ui/profile (профиль, синк, смена пароля) готовы;<br/>ui/diary и ui/mealedit (дневник, редактор приёма) готовы;<br/>ui/progress (прогресс, лист веса, карточка нормы) готов"]
         Res["res: строки RU по фичам (strings_*.xml), иконки,<br/>шрифт, сплэш, правила бэкапа без данных авторизации"]
         Tests["src/test: Robolectric UI-тесты, TestVytaApplication,<br/>Roborazzi + ComposablePreviewScanner"]
     end
@@ -51,7 +51,7 @@ flowchart TB
     classDef planned stroke-dasharray: 5 5
 ```
 
-Экраны «поиск», «карточка продукта», «свой продукт» (`ui/food`), «профиль» (цель, статус синка, тема, выход, смена пароля), «дневник» и «редактор приёма» (`ui/diary`, `ui/mealedit`), а также вход, регистрация и онбординг готовы; ViewModel — в `shared/presentation/<фича>`. Остаётся заглушкой «Прогресс». Слой данных каталога (`shared/catalog`: клиент API, кэш только для чтения, цепочка поиска кода, отложенные коды, догрузка продуктов, фоновые задачи) готов; камера и сканер (`ui/scanner`: CameraX, декодер zxing-cpp без Google — [ADR-0012](../adr/0012-barcode-decoder-zxing-cpp.md); в `shared`: `ScanFrameProcessor`, правила ввода кода, `ScannerViewModel`, права камеры) готовы.
+Экраны «поиск», «карточка продукта», «свой продукт» (`ui/food`), «профиль» (цель, статус синка, тема, выход, смена пароля), «дневник» и «редактор приёма» (`ui/diary`, `ui/mealedit`), а также вход, регистрация и онбординг готовы; ViewModel — в `shared/presentation/<фича>`. Экран «Прогресс» (`ui/progress`: графики на Compose Canvas, таблица, карточка новой нормы) и лист «Записать вес» готовы (4.6). Слой данных каталога (`shared/catalog`: клиент API, кэш только для чтения, цепочка поиска кода, отложенные коды, догрузка продуктов, фоновые задачи) готов; камера и сканер (`ui/scanner`: CameraX, декодер zxing-cpp без Google — [ADR-0012](../adr/0012-barcode-decoder-zxing-cpp.md); в `shared`: `ScanFrameProcessor`, правила ввода кода, `ScannerViewModel`, права камеры) готовы.
 
 ### Навигация и маршрутизация
 
@@ -70,7 +70,7 @@ flowchart TB
 
     M --> T["Вкладки: Diary, Progress, Profile<br/>(saveState и restoreState)"]
     M --> P["Поверх вкладок: MealEdit, Search,<br/>ProductCard, ManualFood, Scanner"]
-    M --> S["Лист «Скоро»: фото,<br/>вес, прогресс, админка"]
+    M --> S["Лист «Скоро»: фото,<br/>админка"]
     M -- "Профиль: цель" --> E["EditGoalRoute<br/>отдельный экран поверх вкладок"]
 
     O -- "сохранён первый план" --> M
