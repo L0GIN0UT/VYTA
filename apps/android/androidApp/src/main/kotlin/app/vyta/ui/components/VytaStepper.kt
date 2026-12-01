@@ -439,6 +439,8 @@ private fun FormValue(
         style = valueStyle(formRow = true),
         modifier = modifier.heightIn(min = VytaSpacing.ButtonMedium),
         borderColor = null,
+        // As wide as the value itself, so the value and its unit are centred in the field like a list value.
+        reserveText = valueText,
     ) { style -> Text(valueText, style = style, color = VytaTheme.colors.ink, maxLines = 1, softWrap = false) }
 }
 
@@ -636,7 +638,7 @@ private fun StepperValueEditor(
                     borderColor = colors.accent,
                     // Starts as wide as the idle value (nothing moves on focus) and only grows when a longer number
                     // is typed.
-                    reserveText = if (formRow) null else maxOf(initialText, text, compareBy { it.length }),
+                    reserveText = maxOf(initialText, text, compareBy { it.length }),
                 ) { inner() }
             }
         },

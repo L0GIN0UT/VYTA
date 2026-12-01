@@ -139,7 +139,12 @@ class VytaStepperTest {
     }
 
     @Test
-    fun aListValueIsCentredInItsField() {
+    fun aListValueIsCentredInItsField() = valueCentred(labelled = false)
+
+    @Test
+    fun aFormValueIsCentredInItsField() = valueCentred(labelled = true)
+
+    private fun valueCentred(labelled: Boolean) {
         compose.setContent {
             VytaTheme {
                 VytaStepper(
@@ -152,6 +157,7 @@ class VytaStepperTest {
                     onIncrement = {},
                     rangeInfo = ProgressBarRangeInfo(100f, 0f..10_250f),
                     size = VytaStepperSize.Compact,
+                    showLabel = labelled,
                     typing = VytaStepperTyping(0.0, 10_250.0, {}, TYPE_ACTION),
                 )
             }
@@ -197,9 +203,9 @@ class VytaStepperTest {
             compose.waitForIdle()
             val focusedUnit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
             val focusedBox = compose.onNode(hasSetTextAction()).getBoundsInRoot()
-            // A list field is as wide as its value (centred while idle), so the check types a value of the same width;
-            // a longer one widens the field. A form row keeps its fixed width for any value.
-            compose.onNode(hasSetTextAction()).performTextReplacement(if (labelled) "2500" else "300")
+            // The value is as wide as itself (centred while idle), so the check types a value of the same width; a
+            // longer one widens it.
+            compose.onNode(hasSetTextAction()).performTextReplacement("300")
             val typedUnit = compose.onNodeWithText("г", useUnmergedTree = true).getBoundsInRoot()
             val typedBox = compose.onNode(hasSetTextAction()).getBoundsInRoot()
 

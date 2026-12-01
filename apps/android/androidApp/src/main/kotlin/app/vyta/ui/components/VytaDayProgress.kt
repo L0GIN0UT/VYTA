@@ -21,9 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -50,7 +47,6 @@ import app.vyta.ui.theme.vytaSpec
 
 private val BarHeight = 14.dp
 private val SegmentGap = 3.dp
-private val EndTickWidth = 1.dp
 private const val OVER_HATCH_ALPHA = 0.4f
 private val FooterGap = 4.dp
 
@@ -280,16 +276,9 @@ private fun Modifier.segmentFill(
             ).vytaHatch(stripeColor = colors.ink, backgroundColor = Color.Transparent, shape = shape)
         }
 
-        // The track ends in a thin tick: where the norm ends, even when the track is nearly full.
         Segment.Rest -> {
-            clip(shape).background(colors.track).drawEndTick(colors.line)
+            clip(shape).background(colors.track)
         }
-    }
-
-private fun Modifier.drawEndTick(color: Color): Modifier =
-    drawBehind {
-        val width = EndTickWidth.toPx()
-        drawRect(color, topLeft = Offset(size.width - width, 0f), size = Size(width, size.height))
     }
 
 private fun segmentShape(index: Int, lastIndex: Int): RoundedCornerShape {

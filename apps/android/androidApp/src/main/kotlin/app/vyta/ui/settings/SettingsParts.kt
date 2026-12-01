@@ -94,7 +94,15 @@ fun SettingsFrame(
                 Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = VytaSpacing.Screen, end = VytaSpacing.Screen, top = VytaSpacing.S),
+                    // Without a dock the end of the list must clear the navigation bar itself.
+                    .let { if (bottom == null) it.navigationBarsPadding() else it }
+                    // Air under the last block, so it never touches the dock's divider.
+                    .padding(
+                        start = VytaSpacing.Screen,
+                        end = VytaSpacing.Screen,
+                        top = VytaSpacing.S,
+                        bottom = VytaSpacing.L,
+                    ),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
             content = content,
         )
