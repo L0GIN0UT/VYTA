@@ -202,6 +202,13 @@ class ScannerScreenTest {
     // ---- sheets ----
 
     @Test
+    fun anOwnFoundProductHasNoSourceLine() {
+        show(granted(ScannerSheet.Found("4607012345677", foundCard(CardSource.OWN))))
+        assertShown(ScannerTags.SHEET_FOUND)
+        compose.onAllNodesWithTag(FoodTags.SOURCE_LINE, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
     fun aFoundProductShowsItsCardAndRecordsOrOpensItsDetailsInPlace() {
         show(granted(ScannerSheet.Found("4607012345677", foundCard())))
         assertShown(ScannerTags.SHEET_FOUND)

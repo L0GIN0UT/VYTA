@@ -485,7 +485,7 @@ private fun FoundSheet(sheet: ScannerSheet.Found, onEvent: (ScannerEvent) -> Uni
             PortionPicker(card, onCard, containerColor = inner, hero = PortionHero.Sheet)
             MealPicker(card, onCard)
             PortionDetails(card, onCard, withMacros = false, containerColor = inner)
-            card.source?.let { SourceLine(it, showOwn = true) }
+            card.source?.let { SourceLine(it) }
             card.error?.let {
                 Text(stringResource(it.textRes()), style = MaterialTheme.typography.bodyMedium, color = colors.error)
             }

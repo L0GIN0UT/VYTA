@@ -13,7 +13,6 @@
   <string name="scanner_close_sheet">Закрыть, вернуться к сканеру</string>
 
   <!-- Found sheet -->
-  <string name="scanner_found_own">Ваш продукт</string>
   <string name="scanner_found_details">Подробнее</string>
 
   <!-- Not found -->
