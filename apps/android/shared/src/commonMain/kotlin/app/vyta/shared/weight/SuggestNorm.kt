@@ -113,7 +113,7 @@ class SuggestNorm(
     private fun dataQualityGap(entries: List<WeightEntry>, windowStart: LocalDate): InsufficientReason? {
         val inWindow = entries.filter { it.date >= windowStart }.map { it.date.toEpochDays() }
         // No weigh-in in the window: nothing to warm up from (the pure check normally catches this first).
-        val runStart = currentRunStart(entries, windowStart) ?: return InsufficientReason.TrendWarmingUp(0, config.trendWarmUpDays)
+        // No weigh-in in the window: nothing to warm up from (the pure check normally catches this first).
         val warmUpDays = windowStart.toEpochDays() - runStart.toEpochDays()
         val spanDays = inWindow.max() - inWindow.min()
         return when {
