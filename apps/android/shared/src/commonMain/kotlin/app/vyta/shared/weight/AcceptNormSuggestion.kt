@@ -62,6 +62,7 @@ class AcceptNormSuggestion(
                 plan,
                 suggestion.basedOnPlanId,
                 suggestion.basedOnPlanUpdatedAt,
+                suggestion.basedOnProfileUpdatedAt,
             )
         return if (saved == null) invalid(STALE_SUGGESTION) else DomainResult.Success(saved)
     }

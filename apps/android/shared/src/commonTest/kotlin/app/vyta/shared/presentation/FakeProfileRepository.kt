@@ -30,6 +30,7 @@ class FakeProfileRepository : ProfileRepository {
         plan: SavedPlan,
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
+        basedOnProfileUpdatedAt: Long,
     ): SavedPlan? {
         val current = this.plan.value
         return if (current?.id == basedOnPlanId &&

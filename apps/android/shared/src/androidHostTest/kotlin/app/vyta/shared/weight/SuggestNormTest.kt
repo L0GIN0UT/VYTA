@@ -197,9 +197,10 @@ class SuggestNormTest : WeightDbTest() {
         runTest {
             planFromTwoWeeksAgo()
             windowDays.forEach { logKcal(it, 2000.0) }
-            // 02-10 (first ever), then 02-24, 02-28, 03-03, 03-09: gaps of 14, 4, 3 and 6 days.
+            // One run: 02-10, 02-17, 02-24, 02-28, 03-03, 03-09 (gaps of 7, 7, 4, 3 and 6 days, none above 7).
             listOf(
                 LocalDate(2026, 2, 10) to 80.0,
+                LocalDate(2026, 2, 17) to 79.5,
                 LocalDate(2026, 2, 24) to 79.0,
                 LocalDate(2026, 2, 28) to 78.5,
                 LocalDate(2026, 3, 3) to 78.0,
@@ -208,12 +209,13 @@ class SuggestNormTest : WeightDbTest() {
 
             val s = proposal()
 
-            // alpha_eff = 1 - 0.9^gap: t(02-24) = 80 + (1-0.9^14)*(79-80) = 79.22876792454962,
-            // t(02-28) = 78.978144635297, t(03-03) = 78.7130674391315, t(03-09) = 78.14467377291949.
-            // TDEE_obs = 2000 - (78.14467377291949 - 79.22876792454962) * 7700 / 13 = 2642.117305196305
-            assertEquals(78.14467377291949, s.trendWeightKg, 1e-9)
-            assertEquals(2642.117305196305, s.tdeeObserved, 1e-6)
-            assertEquals(0.7 * 2759.0 + 0.3 * 2642.117305196305, s.tdeeNew, 1e-6)
+            // alpha_eff = 1 - 0.9^gap: t(02-10) = 80; t(02-17) = 80 + (1-0.9^7)*(79.5-80) = 79.73914845;
+            // t(02-24) = 79.3535324122748; t(02-28) = 79.06000261569349; t(03-03) = 78.77274190684055;
+            // t(03-09) = 78.17638723171325.
+            // TDEE_obs = 2000 - (78.17638723171325 - 79.3535324122748) * 7700 / 13 = 2697.232145409535
+            assertEquals(78.17638723171325, s.trendWeightKg, 1e-9)
+            assertEquals(2697.232145409535, s.tdeeObserved, 1e-6)
+            assertEquals(0.7 * 2759.0 + 0.3 * 2697.232145409535, s.tdeeNew, 1e-6)
         }
 
     @Test
@@ -227,6 +229,23 @@ class SuggestNormTest : WeightDbTest() {
 
             assertEquals(
                 NormSuggestionState.Insufficient(InsufficientReason.TrendWarmingUp(6, 10)),
+                suggest(),
+            )
+        }
+
+    @Test
+    fun aLoneOldWeighInBeforeALongSilenceDoesNotWarmTheTrendUp() =
+        runTest {
+            planFromTwoWeeksAgo()
+            // One weigh-in 30 days before the window, then nothing until the daily weighing starts in the window.
+            logWeight(LocalDate(2026, 1, 25), 80.0)
+            windowDays.forEach {
+                logWeight(it, 80.0)
+                logKcal(it, 2000.0)
+            }
+
+            assertEquals(
+                NormSuggestionState.Insufficient(InsufficientReason.TrendWarmingUp(0, 10)),
                 suggest(),
             )
         }
@@ -554,6 +573,27 @@ class SuggestNormTest : WeightDbTest() {
         }
 
     @Test
+    fun aProfilePulledBetweenTheProposalAndTheAcceptanceIsNeverOverwritten() =
+        runTest {
+            planFromTwoWeeksAgo()
+            steadyWeightAndIntake(2000.0)
+            val s = proposal()
+            // A pull brings a newer profile (another device changed it): only the profile row moves.
+            env.driver.execute(null, "UPDATE user_profile SET updated_at = updated_at + 1, height_cm = 175", 0)
+            val before = env.profiles.observeProfile().first()
+
+            assertEquals(STALE_SUGGESTION, field(accept(s)))
+            assertEquals(before, env.profiles.observeProfile().first())
+            assertEquals(
+                2760,
+                env.profiles
+                    .observePlanFor(LocalDate(2026, 3, 10))
+                    .first()
+                    ?.kcalTarget,
+            )
+        }
+
+    @Test
     fun aProposalOutsideTheServerBoundsIsRefusedAndNothingIsStored() =
         runTest {
             val old = planFromTwoWeeksAgo()
@@ -571,6 +611,7 @@ class SuggestNormTest : WeightDbTest() {
             val s =
                 NormSuggestion(
                     "p",
+                    1,
                     1,
                     LocalDate(2026, 3, 10),
                     2000,

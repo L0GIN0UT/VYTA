@@ -63,6 +63,7 @@ private class FakeProfiles : ProfileRepository {
         plan: SavedPlan,
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
+        basedOnProfileUpdatedAt: Long,
     ): SavedPlan? = save(profile, plan)
 
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan = plan

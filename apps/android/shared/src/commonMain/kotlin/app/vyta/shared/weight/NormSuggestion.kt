@@ -30,6 +30,8 @@ data class NormSuggestion(
     val basedOnPlanId: String,
     /** `updatedAt` of the plan the proposal was computed against; an edited plan makes the proposal stale. */
     val basedOnPlanUpdatedAt: Long,
+    /** `updatedAt` of the profile at calculation time; a profile that changed since (e.g. pulled) makes it stale. */
+    val basedOnProfileUpdatedAt: Long,
     val effectiveFrom: LocalDate,
     val previousKcal: Int,
     val proposedKcal: Int,

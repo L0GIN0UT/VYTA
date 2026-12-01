@@ -76,7 +76,7 @@ flowchart TD
     Res -- "норма не изменилась" --> Same["Unchanged"]
     Res -- "иная норма" --> Prop["Proposal(NormSuggestion)"]
     Prop --> Choice{"решение пользователя"}
-    Choice -- "принять" --> Save["AcceptNormSuggestion:<br/>новый goal_plan с сегодняшней даты<br/>через ProfileRepository.save"]
+    Choice -- "принять" --> Save["AcceptNormSuggestion:<br/>новый goal_plan с сегодняшней даты<br/>через ProfileRepository.saveIfCurrent<br/>(проверка и запись — одна транзакция)"]
     Choice -- "оставить" --> Dismiss["DismissNormSuggestion:<br/>следующая проверка через 7 дней"]
 ```
 

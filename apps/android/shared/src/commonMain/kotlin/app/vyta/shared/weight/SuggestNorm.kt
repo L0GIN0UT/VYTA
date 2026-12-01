@@ -24,6 +24,9 @@ import kotlin.math.abs
 /** The norm is reviewed at most once a week: after a plan was saved or a proposal was dismissed (spec 3.1, step 6). */
 const val NORM_REVIEW_INTERVAL_DAYS = 7
 
+/** Weigh-ins further apart than this start a new weighing run (the trend warm-up does not carry over). */
+private const val MAX_RUN_GAP_DAYS = 7
+
 /**
  * The weekly adaptive-TDEE check (docs/product-spec.md 3.1, ADR-0014). It reads the weigh-ins, the diary and the
  * current plan, runs the pure [AdaptiveTdee.recompute] and answers with a [NormSuggestionState]. It writes nothing:
@@ -76,7 +79,6 @@ class SuggestNorm(
             WeightTrend.compute(weighIns, config.trendAlpha).lastOrNull()?.trendKg
                 ?: return NormSuggestionState.Insufficient(InsufficientReason.TooFewWeighIns(0, config.minWeighIns))
 
-        val firstWeighIn = entries.first().date
         val bmr = Bmr.mifflinStJeor(profile.sex, profile.ageOn(today), profile.heightCm, trendKg)
         val result =
             AdaptiveTdee.recompute(
@@ -101,19 +103,15 @@ class SuggestNorm(
             }
 
             is TdeeResult.Updated -> {
-                dataQualityGap(entries, firstWeighIn, windowStart)?.let { NormSuggestionState.Insufficient(it) }
-                    ?: proposal(result, plan, today, windowStart to windowEnd, bmr, trendKg)
+                dataQualityGap(entries, windowStart)?.let { NormSuggestionState.Insufficient(it) }
+                    ?: proposal(result, plan, today, windowStart to windowEnd, bmr, trendKg, profile.updatedAt)
             }
         }
     }
 
     /** Warm-up of the EMA and span of the in-window weigh-ins; null when the data is good enough. */
-    private fun dataQualityGap(
-        entries: List<WeightEntry>,
-        firstWeighIn: LocalDate,
-        windowStart: LocalDate,
-    ): InsufficientReason? {
-        val warmUpDays = windowStart.toEpochDays() - firstWeighIn.toEpochDays()
+    private fun dataQualityGap(entries: List<WeightEntry>, windowStart: LocalDate): InsufficientReason? {
+        val warmUpDays = windowStart.toEpochDays() - currentRunStart(entries, windowStart).toEpochDays()
         val inWindow = entries.filter { it.date >= windowStart }.map { it.date.toEpochDays() }
         val spanDays = if (inWindow.isEmpty()) 0 else inWindow.max() - inWindow.min()
         return when {
@@ -131,6 +129,21 @@ class SuggestNorm(
         }
     }
 
+    /**
+     * Start of the weighing run that leads into the window: from the first in-window weigh-in walk back while the gap
+     * to the previous weigh-in is at most [MAX_RUN_GAP_DAYS]. An old lone weigh-in followed by a long silence does not
+     * warm the EMA up: it would only be a stale starting value.
+     */
+    private fun currentRunStart(entries: List<WeightEntry>, windowStart: LocalDate): LocalDate {
+        val firstInWindow = entries.indexOfFirst { it.date >= windowStart }
+        var start = entries[firstInWindow].date
+        for (i in firstInWindow - 1 downTo 0) {
+            if (start.toEpochDays() - entries[i].date.toEpochDays() > MAX_RUN_GAP_DAYS) break
+            start = entries[i].date
+        }
+        return start
+    }
+
     @Suppress("LongParameterList")
     private fun proposal(
         result: TdeeResult.Updated,
@@ -139,6 +152,7 @@ class SuggestNorm(
         window: Pair<LocalDate, LocalDate>,
         bmr: Double,
         trendKg: Double,
+        profileUpdatedAt: Long,
     ): NormSuggestionState =
         if (result.proposedTargetKcal == plan.kcalTarget) {
             NormSuggestionState.Unchanged
@@ -150,6 +164,7 @@ class SuggestNorm(
                 NormSuggestion(
                     basedOnPlanId = plan.id,
                     basedOnPlanUpdatedAt = plan.updatedAt,
+                    basedOnProfileUpdatedAt = profileUpdatedAt,
                     effectiveFrom = today,
                     previousKcal = plan.kcalTarget,
                     proposedKcal = result.proposedTargetKcal,

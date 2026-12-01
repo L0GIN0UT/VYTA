@@ -38,15 +38,17 @@ interface ProfileRepository {
 
     /**
      * [save], but only if the plan in force on `plan.validFrom` is still the one the caller based the change on
-     * (`id == basedOnPlanId` and `updatedAt == basedOnPlanUpdatedAt`); the check and the write share one
-     * transaction, so a concurrent plan edit cannot slip in between. Null (nothing written) when the plan changed or
-     * is gone.
+     * (`id == basedOnPlanId` and `updatedAt == basedOnPlanUpdatedAt`) and the stored profile still has
+     * `updatedAt == basedOnProfileUpdatedAt` (a profile pulled in between is never overwritten); the check and the
+     * write share one transaction, so a concurrent plan edit cannot slip in between. Null (nothing written) when the
+     * plan or the profile changed, or the plan is gone.
      */
     suspend fun saveIfCurrent(
         profile: UserProfile,
         plan: SavedPlan,
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
+        basedOnProfileUpdatedAt: Long,
     ): SavedPlan?
 }
 
@@ -84,11 +86,16 @@ class SqlDelightProfileRepository(
         plan: SavedPlan,
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
+        basedOnProfileUpdatedAt: Long,
     ): SavedPlan? =
         withContext(dispatcher) {
             database.transactionWithResult {
                 val current = queries.selectPlanFor(plan.validFrom.toString()).executeAsOneOrNull()
-                if (current?.id == basedOnPlanId && current.updated_at == basedOnPlanUpdatedAt) {
+                val storedProfile = queries.selectProfile().executeAsOneOrNull()
+                if (current?.id == basedOnPlanId &&
+                    current.updated_at == basedOnPlanUpdatedAt &&
+                    storedProfile?.updated_at == basedOnProfileUpdatedAt
+                ) {
                     write(profile, plan)
                 } else {
                     null
