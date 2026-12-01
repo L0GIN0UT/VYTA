@@ -55,6 +55,44 @@ data class NormSuggestion(
     val warnings: List<PlanWarning>,
     /** True when auto-accept must stay off for this proposal (floor hit, BMR bound beat the limit, big move). */
     val requiresConfirmation: Boolean,
+    /** Evidence of the window for the "why" line and "Подробнее": see [app.vyta.shared.goals.TdeeResult.Updated]. */
+    val avgIntakeKcal: Double,
+    val trendStartKg: Double,
+    val trendEndKg: Double,
+    val completeDays: Int,
+    val weighInsInWindow: Int,
+    /** The target the data calls for before any floor, rounded to 10 kcal: `tdeeNew + dailyDeltaKcal`. */
+    val calculatedKcal: Int,
+    /** The daily kcal change of the plan's pace (negative for a cut); `calculatedKcal` is `tdeeNew` plus this. */
+    val dailyDeltaKcal: Double,
+    /** Days between the first and last in-window weigh-in: what the observed expenditure divides the change by. */
+    val trendSpanDays: Int,
+    /** What "Подробнее" shows: the expenditure before the check, the smoothed one, and the plan's pace. */
+    val tdeePrevious: Double,
+    val tdeeSmoothed: Double,
+    val rateKgPerWeek: Double,
+    /** The calorie floor of this user (sex and BMR), shown among the limits even when it did not apply. */
+    val floorKcal: Int,
+    /** Set only when the calorie floor raised the target: what the data really calls for, to be chosen explicitly. */
+    val belowFloor: BelowFloorOption? = null,
+)
+
+/**
+ * The calculated norm under the calorie floor, offered only through an explicit confirmation (ADR-0015).
+ * [kcal] is never below the absolute minimum (`GoalsConfig.hardMinKcal`). The macro grams are those of [kcal], computed
+ * by the same split as the proposal, so accepting it saves exactly what the confirmation sheet showed.
+ */
+data class BelowFloorOption(
+    val kcal: Int,
+    /** The floor the proposal was raised to (the safe choice). */
+    val floorKcal: Int,
+    val proteinG: Int,
+    val fatG: Int,
+    val carbG: Int,
+    /** True when [kcal] is the absolute minimum because the calculated value was lower still. */
+    val atHardMin: Boolean = false,
+    /** The same warnings a proposal carries: protein and fat may already exceed this norm (carbs would be 0). */
+    val warnings: List<PlanWarning> = emptyList(),
 )
 
 /** What the weekly check found; [Proposal] is the only state that asks the user for a decision. */
@@ -72,8 +110,11 @@ sealed interface NormSuggestionState {
         val reason: InsufficientReason,
     ) : NormSuggestionState
 
-    /** The data gives the current target again (to the nearest 10 kcal): nothing to ask. */
-    data object Unchanged : NormSuggestionState
+    /** The data gives the current target again (to the nearest 10 kcal): nothing to ask. [checkedOn] is today. */
+    data class Unchanged(
+        val currentKcal: Int,
+        val checkedOn: LocalDate,
+    ) : NormSuggestionState
 
     /** The inputs were out of range (cannot happen with validated data); nothing is proposed. */
     data object Invalid : NormSuggestionState

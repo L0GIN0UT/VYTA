@@ -86,7 +86,13 @@ class LogoutWipeTest : DbTest() {
         weights.upsert(YESTERDAY, 80.5)
         weights.delete(YESTERDAY)
         env.database.appMetaQueries.upsert(NORM_DISMISSED_KEY, "2026-03-09")
+        env.database.appMetaQueries.upsert(NORM_REOPENED_KEY, "plan-1:5")
     }
+
+    private fun reopening() =
+        env.database.appMetaQueries
+            .selectValue(NORM_REOPENED_KEY)
+            .executeAsOneOrNull()
 
     private fun weightRows() =
         env.database.weightQueries
@@ -114,6 +120,7 @@ class LogoutWipeTest : DbTest() {
                     .executeAsOneOrNull(),
             )
             assertNull(dismissal())
+            assertNull(reopening())
             assertTrue(env.outbox().isEmpty())
         }
 
@@ -127,6 +134,7 @@ class LogoutWipeTest : DbTest() {
 
             assertNull(weightRows())
             assertNull(dismissal())
+            assertNull(reopening())
         }
 
     @Test

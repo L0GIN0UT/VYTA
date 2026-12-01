@@ -1,5 +1,6 @@
 package app.vyta.shared.presentation
 
+import app.vyta.shared.DefaultDispatcher
 import app.vyta.shared.account.AccountPasswordApi
 import app.vyta.shared.account.AccountPasswordRepository
 import app.vyta.shared.account.DefaultAccountPasswordRepository
@@ -10,6 +11,7 @@ import app.vyta.shared.catalog.LookupBarcode
 import app.vyta.shared.catalog.RemoteFoodSearch
 import app.vyta.shared.db.LocalDataGuard
 import app.vyta.shared.diary.MealSlotRepository
+import app.vyta.shared.diary.ObserveDay
 import app.vyta.shared.diary.ObserveLastPortions
 import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.LoadCardItem
@@ -18,6 +20,7 @@ import app.vyta.shared.food.ObserveFavoriteIds
 import app.vyta.shared.food.ObserveFoodSearch
 import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.food.SetCatalogSharing
+import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.presentation.app.AppActionsViewModel
 import app.vyta.shared.presentation.app.AppStartViewModel
 import app.vyta.shared.presentation.app.AppThemeViewModel
@@ -33,14 +36,25 @@ import app.vyta.shared.presentation.profile.ChangePasswordViewModel
 import app.vyta.shared.presentation.profile.DefaultProfileSync
 import app.vyta.shared.presentation.profile.ProfileSync
 import app.vyta.shared.presentation.profile.ProfileViewModel
+import app.vyta.shared.presentation.progress.DefaultNormSuggestionGateway
+import app.vyta.shared.presentation.progress.EatenOn
+import app.vyta.shared.presentation.progress.NormSuggestionGateway
+import app.vyta.shared.presentation.progress.NormSuggestionViewModel
+import app.vyta.shared.presentation.progress.ProgressViewModel
+import app.vyta.shared.presentation.progress.UndoWeighInDelete
+import app.vyta.shared.presentation.progress.WeighInArgs
+import app.vyta.shared.presentation.progress.WeighInSheetViewModel
 import app.vyta.shared.presentation.scanner.ScannerViewModel
 import app.vyta.shared.sync.AppScope
 import app.vyta.shared.sync.NetworkMonitor
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
+import kotlin.math.roundToInt
 
 /** App-wide presentation objects: the root routing state and the user-message mailbox. */
 val appUiModule =
@@ -139,6 +153,7 @@ val profileUiModule =
                 get(),
                 get(),
                 get<MealSlotRepository>().observeSlots(),
+                get<ProfileRepository>().observePlans(),
                 get(),
                 get(),
                 get(),
@@ -146,6 +161,20 @@ val profileUiModule =
             )
         }
         viewModelOf(::ChangePasswordViewModel)
+    }
+
+/** Progress screen, weigh-in sheet and the new-norm card (shared by the diary and the progress screen). */
+val progressUiModule =
+    module {
+        factory<NormSuggestionGateway> { DefaultNormSuggestionGateway(get(), get(), get(), get(), get()) }
+        viewModel { ProgressViewModel(get(), get(), get(), get(), get(DefaultDispatcher)) }
+        factory { UndoWeighInDelete(get()) }
+        viewModel { (args: WeighInArgs) -> WeighInSheetViewModel(args.date, get(), get(), get(), get(), get()) }
+        factory {
+            val day = get<ObserveDay>()
+            EatenOn { date -> day(date).map { it.totals.kcal.roundToInt() } }
+        }
+        viewModel { NormSuggestionViewModel(get(), get(), get(), get(), get()) }
     }
 
 fun presentationModules(): List<Module> =
@@ -158,4 +187,5 @@ fun presentationModules(): List<Module> =
         scannerUiModule,
         profileUiModule,
         settingsUiModule,
+        progressUiModule,
     )

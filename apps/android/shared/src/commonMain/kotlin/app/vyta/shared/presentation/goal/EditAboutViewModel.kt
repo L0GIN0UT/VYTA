@@ -15,6 +15,7 @@ import app.vyta.shared.goals.SavePlan
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.Sex
 import app.vyta.shared.goals.UserProfile
+import app.vyta.shared.goals.planWeightOf
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -118,8 +119,7 @@ class EditAboutViewModel(
                 heightCm = storedProfile.heightCm.roundToInt(),
                 activity = storedProfile.activity,
                 weightKg = storedProfile.weightKg,
-                // No weigh-in date until progress logging (4.6): the age date is not the day of the weight.
-                weightRecordedOn = null,
+                weightRecordedOn = planWeightOf(storedProfile, storedPlan, profiles.plans())?.recordedOn,
             )
         original = first
         mutableState.value = first.withNorms()

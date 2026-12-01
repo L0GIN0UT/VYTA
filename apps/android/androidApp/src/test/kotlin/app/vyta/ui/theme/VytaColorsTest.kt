@@ -90,6 +90,24 @@ class VytaColorsTest {
         assertEquals(expected, tokens(VytaDarkColors))
     }
 
+    // The chart roles are token aliases, so a recolour of a token cannot silently detach a chart mark from the theme.
+    @Test
+    fun chartRolesAreTheDocumentedTokens() {
+        listOf(VytaLightColors, VytaDarkColors).forEach { c ->
+            val chart = c.chart
+            assertEquals(c.line, chart.weighIn)
+            assertEquals(c.accent, chart.trend)
+            assertEquals(c.sec, chart.target)
+            assertEquals(c.ink, chart.norm)
+            assertEquals(c.accent, chart.bar)
+            assertEquals(c.accent, chart.barOutline)
+            assertEquals(c.accentSoft, chart.todayFill)
+            assertEquals(c.emptyLine, chart.grid)
+            assertEquals(c.surf, chart.halo)
+            assertEquals(c.sec, chart.label)
+        }
+    }
+
     // Roles whose brand value equals the M3 baseline by coincidence must equal the intended brand token.
     @Test
     fun lightSchemeOverridesEveryMaterialDefault() {

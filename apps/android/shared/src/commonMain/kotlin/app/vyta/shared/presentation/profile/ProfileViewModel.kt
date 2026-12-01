@@ -12,6 +12,7 @@ import app.vyta.shared.goals.ObserveCurrentPlan
 import app.vyta.shared.goals.ObserveProfile
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.UserProfile
+import app.vyta.shared.goals.planWeightOf
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.goal.samePace
@@ -66,6 +67,8 @@ class ProfileViewModel(
     observeProfile: ObserveProfile,
     private val settings: SettingsStore,
     mealSlots: Flow<List<MealSlot>>,
+    /** Every saved plan: the weight date of a plan restored by an undo is that of the plan it copies. */
+    planHistory: Flow<List<SavedPlan>>,
     private val sync: ProfileSync,
     private val clock: AppClock,
     private val messages: UserMessages,
@@ -82,7 +85,11 @@ class ProfileViewModel(
         }
 
     private val plan: Flow<PlanSummary?> =
-        combine(observePlan(), observeProfile()) { plan, profile -> summarize(plan, profile) }
+        combine(
+            observePlan(),
+            observeProfile(),
+            planHistory,
+        ) { plan, profile, history -> summarize(plan, profile, history) }
 
     /** The last known sync status; null until the database answered, and a sign-out never guesses before that. */
     private val status: StateFlow<SyncStatus?> =
@@ -296,7 +303,11 @@ class ProfileViewModel(
             else -> SignOutDialog.Unsendable(status.unsynced)
         }
 
-    private fun summarize(plan: SavedPlan?, profile: UserProfile?): PlanSummary? {
+    private fun summarize(
+        plan: SavedPlan?,
+        profile: UserProfile?,
+        history: List<SavedPlan>,
+    ): PlanSummary? {
         plan ?: return null
         val today = clock.today()
         return PlanSummary(
@@ -310,8 +321,7 @@ class ProfileViewModel(
             targetWeightKg = plan.targetWeightKg,
             expectedGoalDate = profile?.let { plan.expectedGoalDate(it.weightKg, today) },
             today = today,
-            // No weigh-in date until progress logging (4.6): the age date is not the day of the weight.
-            weightRecordedOn = null,
+            weightRecordedOn = planWeightOf(profile, plan, history)?.recordedOn,
             proteinGPerKg = plan.macros.proteinGPerKg,
             paceTag = paceTagOf(plan),
         )

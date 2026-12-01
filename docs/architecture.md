@@ -75,6 +75,8 @@ flowchart TB
 - Секреты (сессия с refresh-токеном) — шифруются Tink AEAD (AES-256-GCM) и хранятся в DataStore; ключевой набор обёрнут ключом Android Keystore. Данные авторизации исключены из бэкапа и переноса на новое устройство.
 - Штрихкоды читает zxing-cpp (Apache-2.0) поверх CameraX, офлайн и без Google Play Services ([ADR-0012](adr/0012-barcode-decoder-zxing-cpp.md)). Исходные строки «Честного знака» не покидают анализатор кадров: наружу выходит только GTIN. *Проверить на реальном устройстве без GMS.*
 
+**Прогресс (срез 4.6).** `shared/presentation/progress`: `ProgressViewModel` (период, график веса, график питания, таблица; состояние `ProgressUiState`), `WeighInSheetViewModel` (лист записи и правки веса), `NormSuggestionViewModel` (карточка новой нормы поверх `NormSuggestionState`). Математика графиков — `ChartMath` (шкала, разбиение на серии по разрывам, недельные средние, ось ккал, положение цели), без зависимостей от Compose и покрыта unit-тестами. Ряд «ккал по дням» строит `ObserveIntakeSeries` из подтверждённых записей и планов (`ProfileRepository.observePlans`); черновики в него не попадают. Графики рисуются на Compose Canvas в `androidApp/ui/progress`, сторонней библиотеки графиков нет. Правила — [ADR-0015](adr/0015-adaptive-tdee.md) (D6).
+
 ## 3. Backend (FastAPI)
 
 - Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async) + asyncpg, Alembic.

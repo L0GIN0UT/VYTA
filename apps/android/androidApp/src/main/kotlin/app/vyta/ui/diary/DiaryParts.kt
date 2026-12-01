@@ -91,6 +91,8 @@ object DiaryTags {
     const val WATER_ADD = "diary_water_add"
     const val WATER_VALUE = "diary_water_value"
     const val WEIGHT = "diary_weight"
+    const val WEIGHT_LOGGED = "diary_weight_logged"
+    const val NORM = "diary_norm"
     const val CLOSE_DAY = "diary_close_day"
     const val CLOSED_DAY = "diary_closed_day"
     const val REOPEN_DAY = "diary_reopen_day"

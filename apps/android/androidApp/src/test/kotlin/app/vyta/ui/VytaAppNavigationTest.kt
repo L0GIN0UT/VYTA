@@ -27,6 +27,7 @@ import app.vyta.ui.mealedit.MealEditTags
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.profile.ProfileTags
+import app.vyta.ui.progress.ProgressTags
 import app.vyta.ui.scanner.ScannerTags
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
@@ -153,7 +154,7 @@ class VytaAppNavigationTest {
         compose.onNodeWithTag(ProfileTags.SCREEN).assertExists()
 
         compose.onNodeWithText(text(R.string.nav_progress)).performClick()
-        assertShown(R.string.progress_stub_title)
+        compose.onNodeWithTag(ProgressTags.SCREEN).assertExists()
 
         compose.onNodeWithText(text(R.string.nav_diary)).performClick()
         assertDiaryShown()
@@ -239,7 +240,7 @@ class VytaAppNavigationTest {
     fun theTabBarStaysWhileASheetIsOpenOverATab() {
         start(AppDestination.Main)
 
-        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.WEIGHT) }
+        compose.runOnIdle { navigator.openComingSoon(ComingSoonFeature.ADMIN) }
 
         compose.onNodeWithText(text(R.string.nav_progress)).assertExists()
     }

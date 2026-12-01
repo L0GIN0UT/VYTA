@@ -1,5 +1,6 @@
 package app.vyta.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,10 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -115,6 +120,7 @@ fun VytaRadioChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    @DrawableRes leadingIcon: Int? = null,
 ) {
     val colors = VytaTheme.colors
     val container = if (selected) colors.accent else Color.Transparent
@@ -132,20 +138,35 @@ fun VytaRadioChip(
                         Modifier.border(BorderStroke(RadioChipBorder, colors.line), VytaShapes.Control)
                     },
                 ).selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = VytaSpacing.S),
+                .padding(horizontal = VytaSpacing.M),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            color = content,
-            textAlign = TextAlign.Center,
-            // The grid gives a chip as much room as its label needs: it is never wrapped or cut.
-            maxLines = 1,
-            softWrap = false,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    painter = painterResource(leadingIcon),
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(RadioChipIcon),
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                color = content,
+                textAlign = TextAlign.Center,
+                // The grid gives a chip as much room as its label needs: it is never wrapped or cut.
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
+
+private val RadioChipIcon = 18.dp
 
 @VytaPreviews
 @Composable

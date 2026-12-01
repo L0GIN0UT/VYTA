@@ -1,6 +1,7 @@
 package app.vyta.shared.presentation.diary
 
 import app.vyta.shared.diary.DiaryDayView
+import app.vyta.shared.weight.WeightEntry
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
@@ -36,6 +37,8 @@ data class DiaryUiState(
     val showDetails: Boolean = false,
     /** False until the first real sync status arrived: nothing about the strip is announced before that. */
     val syncKnown: Boolean = false,
+    /** The weigh-in of [date] (the diary shows the weight card on today); null when not weighed that day. */
+    val weight: WeightEntry? = null,
 ) {
     /** Negative for the past, 0 for today. */
     val daysFromToday: Int get() = today.daysUntil(date)

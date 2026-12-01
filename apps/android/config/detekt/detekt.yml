@@ -26,6 +26,9 @@ style:
       - ScannerPreviews
       - PhonePreviews
       - PhoneThemePreviews
+      - ProgressPreviews
+      - ProgressSheetPreviews
+      - ProgressScreenPreviews
       - MealEditSizes
     ignoreNamedArgument: true
   MaxLineLength:
@@ -41,6 +44,9 @@ style:
       - ScannerPreviews
       - PhonePreviews
       - PhoneThemePreviews
+      - ProgressPreviews
+      - ProgressSheetPreviews
+      - ProgressScreenPreviews
       - MealEditSizes
 complexity:
   TooManyFunctions:

@@ -7,6 +7,7 @@ import app.vyta.shared.goals.GoalType
 import app.vyta.shared.goals.PlanInput
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavePlan
+import app.vyta.shared.goals.SavedGoal
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.Sex
 import app.vyta.shared.goals.UserProfile
@@ -38,6 +39,8 @@ internal class InMemoryProfiles : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    override fun observePlans(): Flow<List<SavedPlan>> = MutableStateFlow(listOfNotNull(plan.value))
+
     // These screens never accept a norm suggestion, so the stale check is not exercised here.
     override suspend fun saveIfCurrent(
         profile: UserProfile,
@@ -45,7 +48,7 @@ internal class InMemoryProfiles : ProfileRepository {
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
         basedOnProfileUpdatedAt: Long,
-    ): SavedPlan? = save(profile, plan)
+    ): SavedGoal? = SavedGoal(save(profile, plan), profile.updatedAt)
 
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan {
         saves++
@@ -205,6 +208,9 @@ class EditAboutViewModelTest {
             assertEquals(34, state.ageYears)
             assertEquals(180, state.heightCm)
             assertEquals(78.4, state.weightKg)
+            // The weight is the one of the plan in force: its date is the plan's start.
+            assertEquals(profiles.plan.value?.validFrom, state.weightRecordedOn)
+            assertNotNull(state.weightRecordedOn)
             assertEquals(2150, state.normBefore)
             assertEquals(2150, state.normAfter)
             assertFalse(state.changed)

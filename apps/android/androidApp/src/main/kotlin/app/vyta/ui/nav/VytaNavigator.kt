@@ -47,6 +47,9 @@ class VytaNavigator(
         }
     }
 
+    /** The weigh-in sheet; [date] null is today, [edit] opens it to correct an existing weigh-in. */
+    fun openWeighIn(date: LocalDate? = null, edit: Boolean = false) = go(WeighInRoute(date?.toString(), edit))
+
     fun openMealEdit(date: LocalDate, slotKey: String) = go(MealEditRoute(date.toString(), slotKey))
 
     fun openCopyTo(date: LocalDate, slotKey: String?) = go(CopyToRoute(date.toString(), slotKey))

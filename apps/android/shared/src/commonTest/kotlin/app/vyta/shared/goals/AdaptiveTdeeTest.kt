@@ -476,4 +476,30 @@ class AdaptiveTdeeTest {
         assertFalse(requires(1910)) // change exactly 150
         assertFalse(requires(2060))
     }
+
+    // ---- Evidence for the "why" line (ADR-0015 G2) ----
+
+    @Test
+    fun updatedCarriesTheEvidenceTheNormWasBuiltOn() {
+        val r = updated(diary(2000.0))
+
+        assertEquals(2000.0, r.avgIntakeKcal, 1e-9)
+        assertEquals(80.0, r.trendStartKg, 1e-9)
+        assertEquals(78.93852954, r.trendEndKg, 1e-6)
+        assertEquals(14, r.completeDays)
+        assertEquals(4, r.weighInsInWindow)
+    }
+
+    @Test
+    fun evidenceCountsOnlyCompleteDaysAndDistinctWeighInDaysInTheWindow() {
+        // Four of the fourteen days are below the 1200 kcal mark and not marked: they are not complete days.
+        val diary = diary(2000.0, 87..96) + diary(900.0, 97..100)
+        val twoOnDayNinetyNine = weighIns + WeighIn(99, 1200, 77.0) + WeighIn(60, 480, 81.0)
+
+        val r = updated(diary, twoOnDayNinetyNine)
+
+        assertEquals(10, r.completeDays)
+        assertEquals(4, r.weighInsInWindow)
+        assertEquals(2000.0, r.avgIntakeKcal, 1e-9)
+    }
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -42,8 +43,11 @@ import app.vyta.shared.diary.DiaryDayView
 import app.vyta.shared.diary.WeekAverage
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.diary.DiaryUiState
+import app.vyta.shared.weight.WeightEntry
 import app.vyta.ui.components.spokenKcal
 import app.vyta.ui.components.vytaHatch
+import app.vyta.ui.profile.formatWeight
+import app.vyta.ui.progress.spokenKg
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -121,21 +125,61 @@ private const val MILLILITRES_PER_LITRE = 1000.0
 /** Any count that selects the "few/other" form ("литра"), which is what fractions use. */
 private const val FRACTION_COUNT = 2
 
+/**
+ * Today's weight: not logged, a card with "Записать"; logged, one quiet line with the value that opens the sheet to
+ * correct it. Either way the sheet is one tap away, and nothing is saved by looking.
+ */
 @Composable
-internal fun WeightCard(onRecord: () -> Unit) {
-    InfoCard {
-        Text(
-            text = stringResource(R.string.diary_weight_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = VytaTheme.colors.ink,
-            modifier = Modifier.weight(1f),
-        )
-        PillAction(
-            label = stringResource(R.string.diary_weight_action),
-            description = stringResource(R.string.diary_weight_description),
-            onClick = onRecord,
-            tag = DiaryTags.WEIGHT,
-        )
+internal fun WeightCard(weight: WeightEntry?, onRecord: () -> Unit) {
+    if (weight == null) {
+        InfoCard {
+            Text(
+                text = stringResource(R.string.diary_weight_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = VytaTheme.colors.ink,
+                modifier = Modifier.weight(1f),
+            )
+            PillAction(
+                label = stringResource(R.string.diary_weight_action),
+                description = stringResource(R.string.diary_weight_description),
+                onClick = onRecord,
+                tag = DiaryTags.WEIGHT,
+            )
+        }
+    } else {
+        val value = formatWeight(weight.weightKg)
+        val description =
+            stringResource(R.string.diary_weight_logged_description, LocalResources.current.spokenKg(weight.weightKg))
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = VytaSpacing.MinTouchTarget)
+                    .clip(VytaShapes.Control)
+                    .clickable(role = Role.Button, onClick = onRecord)
+                    .semantics(mergeDescendants = true) { contentDescription = description }
+                    .padding(horizontal = CardPadding)
+                    .testTag(DiaryTags.WEIGHT_LOGGED),
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.diary_weight_logged_title),
+                style = MaterialTheme.typography.bodyMedium,
+                color = VytaTheme.colors.sec,
+            )
+            Text(
+                text = stringResource(R.string.diary_weight_logged_value, value),
+                style = MaterialTheme.typography.titleSmall,
+                color = VytaTheme.colors.ink,
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_check_circle),
+                contentDescription = null,
+                tint = VytaTheme.colors.accentText,
+                modifier = Modifier.size(IconSize),
+            )
+        }
     }
 }
 

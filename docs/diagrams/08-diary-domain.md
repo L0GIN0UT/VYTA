@@ -59,7 +59,7 @@ flowchart TD
     Macros --> Plan["Plan: BMR, TDEE, Δ, норма, БЖУ, предупреждения"]
 ```
 
-## Адаптивный TDEE, еженедельно (домен есть, 4.2a; данные и запуск — 4.6, экраны — позже)
+## Адаптивный TDEE, еженедельно (домен — 4.2a; данные, запуск, экраны и отмена — 4.6)
 
 `AdaptiveTdee.recompute`, тренд — `WeightTrend` (EMA с учётом пропусков). Запускает `SuggestNorm` ([ADR-0015](../adr/0015-adaptive-tdee.md)): раз в неделю, окно заканчивается вчера; результат — предложение, которое принимает или отклоняет пользователь.
 
@@ -73,11 +73,14 @@ flowchart TD
     Calc --> Res{"результат"}
     Res -- "мало данных" --> Insuff["Insufficient(причина)"]
     Res -- "входные данные вне границ" --> Inv["Invalid"]
-    Res -- "норма не изменилась" --> Same["Unchanged"]
-    Res -- "иная норма" --> Prop["Proposal(NormSuggestion)"]
+    Res -- "норма не изменилась, нет расчёта ниже границы" --> Same["Unchanged(currentKcal, checkedOn)<br/>в дневнике не показывается;<br/>в прогрессе «Норма подходит»"]
+    Res -- "иная норма, либо норма на границе и расчёт ниже" --> Prop["Proposal(NormSuggestion)<br/>удержание на границе: «Оставить», без «Принять»"]
     Prop --> Choice{"решение пользователя"}
     Choice -- "принять" --> Save["AcceptNormSuggestion:<br/>новый goal_plan с сегодняшней даты<br/>через ProfileRepository.saveIfCurrent<br/>(проверка и запись — одна транзакция)"]
-    Choice -- "оставить" --> Dismiss["DismissNormSuggestion:<br/>следующая проверка через 7 дней"]
+    Choice -- "поставить ниже границы<br/>(только после подтверждения)" --> SaveLow["AcceptNormSuggestion(allowBelowFloor = true):<br/>норма из belowFloor, belowFloorConfirmed = true"]
+    Choice -- "оставить" --> Dismiss["DismissNormSuggestion:<br/>возвращает дату следующей проверки (+7 дней)"]
+    Save --> Undo["UndoAcceptNorm (в снэкбаре «Отменить»):<br/>прежний план и вес профиля с сегодняшней даты,<br/>предложение снова доступно; проверка по токену<br/>(план и profileUpdatedAt из той же транзакции)"]
+    SaveLow --> Undo
 ```
 
 ```mermaid

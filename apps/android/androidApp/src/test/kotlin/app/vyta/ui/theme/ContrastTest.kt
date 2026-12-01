@@ -33,6 +33,9 @@ class ContrastTest {
             Case("sec/accentSoft", c.sec, c.accentSoft),
             Case("snackText/snackBg", c.snackText, c.snackBg),
             Case("snackAction/snackBg", c.snackAction, c.snackBg),
+            Case("chart.label/surf", c.chart.label, c.surf),
+            Case("chart.label/halo", c.chart.label, c.chart.halo),
+            Case("ink/chart.halo", c.ink, c.chart.halo),
         )
 
     private fun graphicCases(c: VytaColors): List<Case> =
@@ -47,6 +50,20 @@ class ContrastTest {
             Case("line/surf2", c.line, c.surf2),
             Case("hatch/bg", c.hatch, c.bg),
         )
+
+    /** Marks of the charts on their card (`surf`), and the outline of today's bar on its soft fill. */
+    private fun chartMarkCases(c: VytaColors): List<Case> =
+        c.chart.let { chart ->
+            listOf(
+                Case("chart.weighIn/surf", chart.weighIn, c.surf),
+                Case("chart.trend/surf", chart.trend, c.surf),
+                Case("chart.target/surf", chart.target, c.surf),
+                Case("chart.norm/surf", chart.norm, c.surf),
+                Case("chart.bar/surf", chart.bar, c.surf),
+                Case("chart.barOutline/surf", chart.barOutline, c.surf),
+                Case("chart.barOutline/todayFill", chart.barOutline, chart.todayFill),
+            )
+        }
 
     @Test
     fun ratioOfBlackOnWhiteIs21() {
@@ -72,6 +89,12 @@ class ContrastTest {
 
     @Test
     fun darkGraphicPairsMeetNonTextContrast() = assertAll(graphicCases(VytaDarkColors), MIN_GRAPHIC_CONTRAST)
+
+    @Test
+    fun lightChartMarksMeetNonTextContrast() = assertAll(chartMarkCases(VytaLightColors), MIN_GRAPHIC_CONTRAST)
+
+    @Test
+    fun darkChartMarksMeetNonTextContrast() = assertAll(chartMarkCases(VytaDarkColors), MIN_GRAPHIC_CONTRAST)
 
     @Test
     fun errorContainerRolesMeetAa() {

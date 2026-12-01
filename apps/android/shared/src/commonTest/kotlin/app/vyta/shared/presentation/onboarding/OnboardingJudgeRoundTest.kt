@@ -9,6 +9,7 @@ import app.vyta.shared.goals.GoalsConfig
 import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavePlan
+import app.vyta.shared.goals.SavedGoal
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.Sex
 import app.vyta.shared.goals.UserProfile
@@ -37,13 +38,15 @@ private class Profiles : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    override fun observePlans(): Flow<List<SavedPlan>> = MutableStateFlow(listOfNotNull(plan.value))
+
     override suspend fun saveIfCurrent(
         profile: UserProfile,
         plan: SavedPlan,
         basedOnPlanId: String,
         basedOnPlanUpdatedAt: Long,
         basedOnProfileUpdatedAt: Long,
-    ): SavedPlan? = save(profile, plan)
+    ): SavedGoal? = SavedGoal(save(profile, plan), profile.updatedAt)
 
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan {
         this.profile.value = profile
