@@ -24,6 +24,7 @@ import app.vyta.shared.presentation.profile.ProfileEffect
 import app.vyta.shared.presentation.profile.ProfileViewModel
 import app.vyta.ui.nav.ComingSoonFeature
 import app.vyta.ui.nav.ProfileRoute
+import app.vyta.ui.nav.TabRoot
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.settings.AboutAppRoot
 import app.vyta.ui.settings.AboutAppRoute
@@ -48,7 +49,7 @@ import org.koin.compose.viewmodel.koinViewModel
 
 /** The profile tab and the change-password flow pushed from it. */
 fun NavGraphBuilder.profileDestinations(navigator: VytaNavigator) {
-    composable<ProfileRoute> { ProfileRoot(navigator) }
+    composable<ProfileRoute> { TabRoot { ProfileRoot(navigator) } }
     composable<ChangePasswordRoute> { ChangePasswordRoot(navigator) }
     composable<EditGoalRoute> { EditGoalRoot(onBack = navigator::back, onAbout = { navigator.open(EditAboutRoute) }) }
     composable<EditAboutRoute> { EditAboutRoot(onBack = navigator::back, onOpenProgress = navigator::openProgress) }

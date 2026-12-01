@@ -1,8 +1,16 @@
 package app.vyta.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -42,9 +50,11 @@ import app.vyta.ui.nav.AuthGraph
 import app.vyta.ui.nav.BottomObstruction
 import app.vyta.ui.nav.DiaryRoute
 import app.vyta.ui.nav.LocalBottomObstruction
+import app.vyta.ui.nav.LocalTabBarSpace
 import app.vyta.ui.nav.MainGraph
 import app.vyta.ui.nav.MainTab
 import app.vyta.ui.nav.OnboardingGraph
+import app.vyta.ui.nav.TabBarHeight
 import app.vyta.ui.nav.VytaBottomBar
 import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.nav.WelcomeRoute
@@ -55,6 +65,7 @@ import app.vyta.ui.progress.progressDestinations
 import app.vyta.ui.restoring.RestoringDataScreen
 import app.vyta.ui.restoring.toMode
 import app.vyta.ui.scanner.scannerDestinations
+import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.coroutines.flow.Flow
 
@@ -145,12 +156,24 @@ private fun VytaAppContent(
                 )
             },
             bottomBar = {
-                if (selectedTab != null) {
-                    VytaBottomBar(selected = selectedTab, onSelect = { navController.openTab(it, selectedTab) })
+                // Slides in and out with the screen change instead of popping in, and never resizes the screens:
+                // only the tab roots keep room for it (LocalTabBarSpace).
+                val reduceMotion = LocalReduceMotion.current
+                var lastTab by remember { mutableStateOf(selectedTab) }
+                if (selectedTab != null) lastTab = selectedTab
+                AnimatedVisibility(
+                    visible = selectedTab != null,
+                    enter = if (reduceMotion) EnterTransition.None else slideInVertically { it } + fadeIn(),
+                    exit = if (reduceMotion) ExitTransition.None else slideOutVertically { it } + fadeOut(),
+                ) {
+                    VytaBottomBar(selected = lastTab, onSelect = { navController.openTab(it, selectedTab) })
                 }
             },
-        ) { padding ->
-            VytaNavHost(navController, navigator, startGraph, Modifier.padding(padding))
+        ) { _ ->
+            val tabSpace = TabBarHeight + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            CompositionLocalProvider(LocalTabBarSpace provides tabSpace) {
+                VytaNavHost(navController, navigator, startGraph, Modifier)
+            }
         }
     }
 }
