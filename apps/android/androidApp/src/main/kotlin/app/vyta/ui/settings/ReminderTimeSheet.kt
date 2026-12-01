@@ -2,7 +2,6 @@ package app.vyta.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,12 +38,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +61,7 @@ import app.vyta.ui.theme.VytaTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private const val MINUTES_PER_HOUR = 60
 private const val HOURS_PER_DAY = 24
@@ -87,6 +92,24 @@ object ReminderTime {
         val stepped =
             ((minute + MINUTE_STEP / 2) / MINUTE_STEP * MINUTE_STEP).coerceAtMost(MINUTES_PER_HOUR - MINUTE_STEP)
         return hour * MINUTES_PER_HOUR + stepped
+    }
+
+    /** How many times a wheel repeats its values: far more than anyone scrolls, small enough to stay cheap. */
+    const val WHEEL_LAPS = 1_000
+
+    /** The index of [valueIndex] in the middle lap, where an endless wheel opens. */
+    fun middleIndex(size: Int, valueIndex: Int): Int = size * (WHEEL_LAPS / 2) + valueIndex
+
+    /** The index showing [valueIndex] closest to [current]: the wheel turns the short way round (23 → 0 is one row). */
+    fun nearestIndex(
+        current: Int,
+        size: Int,
+        valueIndex: Int,
+    ): Int {
+        val lapStart = current - current.mod(size)
+        return listOf(lapStart - size, lapStart, lapStart + size)
+            .map { it + valueIndex }
+            .minBy { abs(it - current) }
     }
 
     /** Quick picks around the time the sheet opened with: the hour before, the hour itself and the hour after. */
@@ -154,7 +177,7 @@ internal fun ReminderTimeSheet(
                 )
             }
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
             ) {
@@ -194,7 +217,7 @@ private fun PresetChip(
                 .clip(VytaShapes.Chip)
                 .background(if (selected) colors.accentSoft else colors.surf)
                 .border(if (selected) 2.dp else 1.dp, if (selected) colors.accent else colors.line, VytaShapes.Chip)
-                .clickable(role = Role.Button, onClick = onClick)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .padding(horizontal = VytaSpacing.L),
         contentAlignment = Alignment.Center,
     ) {
@@ -217,23 +240,32 @@ private fun Wheel(
 ) {
     val colors = VytaTheme.colors
     val reduceMotion = LocalReduceMotion.current
+    val size = values.size
     val selectedIndex = values.indexOf(selected).coerceAtLeast(0)
-    val state = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
+    // Endless: the list repeats the values many times and opens in the middle, so 23 is followed by 0 and 55 by 00.
+    val state = rememberLazyListState(initialFirstVisibleItemIndex = ReminderTime.middleIndex(size, selectedIndex))
     val centred by remember { derivedStateOf { state.centredIndex() } }
     // The value is taken when the wheel comes to rest, not on every row passed by a fling.
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress to state.centredIndex() }
             .filter { (moving, _) -> !moving }
             .distinctUntilChanged()
-            .collect { (_, index) -> values.getOrNull(index)?.let(onSelected) }
+            .collect { (_, index) -> onSelected(values[index.mod(size)]) }
     }
+    // A change from outside (a quick pick, TalkBack) turns the wheel the short way round to that value.
     LaunchedEffect(selectedIndex) {
-        if (!state.isScrollInProgress && state.centredIndex() != selectedIndex) {
-            if (reduceMotion) state.scrollToItem(selectedIndex) else state.animateScrollToItem(selectedIndex)
+        val current = state.centredIndex()
+        if (!state.isScrollInProgress && current.mod(size) != selectedIndex) {
+            val target = ReminderTime.nearestIndex(current, size, selectedIndex)
+            if (reduceMotion) state.scrollToItem(target) else state.animateScrollToItem(target)
         }
     }
     val earlier = stringResource(R.string.reminder_time_earlier)
     val later = stringResource(R.string.reminder_time_later)
+    val step: (Int) -> Boolean = { delta ->
+        onSelected(values[(selectedIndex + delta).mod(size)])
+        true
+    }
     Box(
         modifier =
             modifier
@@ -242,14 +274,17 @@ private fun Wheel(
                 .semantics(mergeDescendants = false) {
                     contentDescription = description
                     stateDescription = text(selected)
+                    // TalkBack swipe up/down adjusts it like a slider; the actions are there for switch access.
+                    progressBarRangeInfo =
+                        ProgressBarRangeInfo(selectedIndex.toFloat(), 0f..(size - 1).toFloat(), steps = size - 2)
+                    setProgress { target ->
+                        onSelected(values[target.roundToInt().coerceIn(0, size - 1)])
+                        true
+                    }
                     customActions =
                         listOf(
-                            CustomAccessibilityAction(earlier) {
-                                values.getOrNull(selectedIndex - 1)?.let(onSelected) != null
-                            },
-                            CustomAccessibilityAction(later) {
-                                values.getOrNull(selectedIndex + 1)?.let(onSelected) != null
-                            },
+                            CustomAccessibilityAction(earlier) { step(-1) },
+                            CustomAccessibilityAction(later) { step(1) },
                         )
                 },
         contentAlignment = Alignment.Center,
@@ -269,7 +304,8 @@ private fun Wheel(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
         ) {
-            itemsIndexed(values) { index, value ->
+            items(size * ReminderTime.WHEEL_LAPS) { index ->
+                val value = values[index.mod(size)]
                 val isCentre = index == centred
                 Box(Modifier.height(WheelRowHeight).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
