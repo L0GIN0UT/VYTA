@@ -21,21 +21,24 @@
   "format": "vyta-export",
   "version": 1,
   "exported_at": "2026-11-29T12:00:00+00:00",
-  "user": { "id": "…", "email": "…", "role": "user", "created_at": "…" },
+  "user": { "id": "…", "email": "…", "role": "user", "created_at": "…", "photo_dataset_consent": false, "photo_dataset_consent_at": null },
   "foods": [], "food_units": [], "favorites": [], "recipes": [], "recipe_items": [],
   "diary_entries": [], "diary_days": [], "water_entries": [], "meal_slots": [],
   "profile": [], "goal_plans": [], "weight_entries": [],
+  "photo_jobs": [], "dataset_samples": [],
   "invites_created": [ { "id": "…", "note": "…", "created_at": "…", "expires_at": "…", "status": "active|used|revoked|expired" } ],
   "end": { "row_counts": { "foods": 0, "…": 0 }, "complete": true }
 }
 ```
 
+- Поля `photo_dataset_consent` / `photo_dataset_consent_at` в `user` и секции `photo_jobs`, `dataset_samples` появятся **со срезом 4.7** (см. пункт «Фото» ниже); до него их в ответе нет.
 - Строки секций — в той же форме, что `pull` (`data`), только живые (без tombstones). `diary_entries` содержат `nutrients_snapshot`.
 - `profile` — массив из нуля или одного элемента (как и все секции — список, форма `pull`); `goal_plans` — упорядочены по `valid_from`; `weight_entries` — по `date`, живые (без tombstones). CSV-набор `weight` — отдельный (см. ниже).
 - `foods` и `food_units` — только созданные пользователем. Каталожные продукты, на которые ссылаются записи, не включены (общие данные).
 - `invites_created` — без кодов (хранятся только хэши, наружу не отдаются).
 - Объект `end` пишется последним: **документ без `"end": {"complete": true}` оборван** и не должен считаться полным. `row_counts` равны длинам массивов.
 - Не входят: `refresh_tokens`, `email_codes`, `sync_ops`, `user_sync_state`, хэш пароля. Перечень исключений закреплён тестом: добавляя таблицу со ссылкой на `users`, её нужно либо экспортировать, либо внести в список с причиной (`services/export/sections.py`).
+- **Фото (со срезом 4.7, [ADR-0016](../adr/0016-photo-pipeline.md) D5):** в `user` добавляются `photo_dataset_consent` и `photo_dataset_consent_at`; новые секции `photo_jobs` (`id`, `kind`, `status`, `date`, `meal_slot`, `created_at`, `finished_at`, `confirmed_at`, `error_code`, `result`, `model`, `prompt_version`) и `dataset_samples` (`id`, `job_id`, `prediction`, `confirmed`, `created_at`). Изображения не экспортируются (они на телефоне, на сервере по умолчанию удаляются). Служебные поля не входят: `storage_key`, `photo_key`, `lease_token`, `lease_expires_at`, `image_sha256`, `bytes`, `locked_by`, `attempts`, `run_after`, `consent_dataset`. Обе таблицы — в `EXPORTED_TABLES`. `worker_heartbeats` не ссылается на пользователя и в экспорт не входит.
 
 ## CSV
 
@@ -58,8 +61,8 @@
    - последний активный администратор не может удалить себя: `409 last_admin`;
    - собственные продукты не в статусе `approved` удаляются вместе с мерами;
    - **одобренные продукты анонимизируются** (`created_by` и `owner_id` мер = `NULL`) и остаются в каталоге: на них ссылаются записи других пользователей;
-   - ключи файлов (фото) ставятся в очередь `pending_file_deletions` в той же транзакции;
-   - удаляется строка `users`; всё остальное — каскадом (токены, коды, инвайты, записи дневника, избранное, рецепты, вода, приёмы пищи, профиль и история норм, счётчик и журнал синка);
+   - ключи файлов ставятся в очередь `pending_file_deletions` в той же транзакции: со срезом 4.7 участник фото отдаёт ключи из `photo_jobs.storage_key` и `dataset_samples.photo_key`; блокировка `user_sync_state` берётся до опроса участников, поэтому файл параллельной загрузки или подтверждения не теряется (они берут ту же блокировку);
+   - удаляется строка `users`; всё остальное — каскадом (токены, коды, инвайты, записи дневника, избранное, рецепты, вода, приёмы пищи, профиль и история норм, счётчик и журнал синка; со срезом 4.7 — задачи фото `photo_jobs` и образцы датасета `dataset_samples`);
    - непосредственно перед `COMMIT` строка `{event, user_id, at}` добавляется в журнал удалений (fsync).
 4. После коммита файлы удаляются «по возможности»; не удалённые добирает задача `file_deletions_drain`.
 5. В логе — только `account_deleted` и `user_id`.

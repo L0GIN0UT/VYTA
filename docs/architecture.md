@@ -8,7 +8,7 @@
 
 1. **Клиент** — Kotlin Multiplatform (сначала Android). Источник истины для пользователя — локальная БД; сеть нужна только для синхронизации и серверных функций.
 2. **Backend** — FastAPI + PostgreSQL. Авторизация, синхронизация, общий каталог продуктов, приём фото, очередь задач, админка.
-3. **ML-воркер** — отдельный Python-сервис. Забирает задачи из очереди в PostgreSQL и вызывает self-hosted vision-language модель через OpenAI-совместимый API.
+3. **ML-воркер** — отдельный Python-сервис. Берёт задачи из очереди в PostgreSQL через внутренний HTTP API (сервис `worker-api`; сам к БД не подключается) и вызывает self-hosted vision-language модель через OpenAI-совместимый API ([ADR-0016](adr/0016-photo-pipeline.md)).
 
 ```mermaid
 flowchart TB
@@ -34,19 +34,21 @@ flowchart TB
     subgraph Host["Домашний сервер — Docker Compose"]
         CFD["cloudflared"]
         API["backend: FastAPI (uvicorn)"]
+        INT["worker-api :8001<br/>отдельный сервис, сеть worker"]
         PG[("PostgreSQL 16+: данные + jobs")]
-        FS[("Photo storage: volume / MinIO")]
+        FS[("Том photos: фото задач и датасета")]
         W["ml-worker"]
-        LLM["VLM server: vLLM / llama.cpp / Ollama"]
+        LLM["VLM server: llama.cpp / vLLM / Ollama"]
         BK["backup: nightly pg_dump"]
         CFD --> API
         API --> PG
         MP["Mailpit (профиль dev)"]
         API -.-> MP
         API --> FS
-        W --> PG
-        W --> FS
-        W --> LLM
+        INT --> PG
+        INT --> FS
+        W -- "Bearer из docker secret" --> INT
+        W -- "сеть vlm, internal" --> LLM
         BK --> PG
     end
 
@@ -77,6 +79,8 @@ flowchart TB
 
 **Прогресс (срез 4.6).** `shared/presentation/progress`: `ProgressViewModel` (период, график веса, график питания, таблица; состояние `ProgressUiState`), `WeighInSheetViewModel` (лист записи и правки веса), `NormSuggestionViewModel` (карточка новой нормы поверх `NormSuggestionState`). Математика графиков — `ChartMath` (шкала, разбиение на серии по разрывам, недельные средние, ось ккал, положение цели), без зависимостей от Compose и покрыта unit-тестами. Ряд «ккал по дням» строит `ObserveIntakeSeries` из подтверждённых записей и планов (`ProfileRepository.observePlans`); черновики в него не попадают. Графики рисуются на Compose Canvas в `androidApp/ui/progress`, сторонней библиотеки графиков нет. Правила — [ADR-0015](adr/0015-adaptive-tdee.md) (D6).
 
+**Фото (срез 4.7, в работе).** Черновик по фото — локальная таблица `photo_drafts`, не синхронизируется; статус задачи берётся с сервера опросом `GET /v1/photos?ids=` (на экране ~3 с, в фоне WorkManager), о готовности — локальное уведомление, без FCM. Подтверждение создаёт обычные `confirmed` записи `diary_entries` со снимком КБЖУ. Съёмка — CameraX в приложении, выбор — системный Photo Picker. Фото сжимается до ≤ 1280 px без EXIF, лежит во внутреннем хранилище приложения (в галерею не пишется) и удаляется после подтверждения, отмены или через 7 дней (неподтверждённый черновик остаётся строкой «Не записано»). Черновик помнит владельца (`account_id`): работы загрузки и опроса сверяют его перед каждым запросом, выход сначала отменяет их, потом стирает строки и файлы ([ADR-0017](adr/0017-photo-drafts-client.md)).
+
 ## 3. Backend (FastAPI)
 
 - Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async) + asyncpg, Alembic.
@@ -86,13 +90,34 @@ flowchart TB
 
 ### 3.1 Очередь задач в PostgreSQL
 
-Задачи (`photo_jobs`, в будущем — другие типы) лежат в таблице, воркер забирает их так:
+Задачи (`photo_jobs`, в будущем — другие типы) лежат в таблице. Забор выполняет отдельный сервис backend `worker-api` (порт 8001) по запросу воркера `POST /internal/v1/worker/claim` ([ADR-0016](adr/0016-photo-pipeline.md), изменяет [ADR-0005](adr/0005-postgres-job-queue.md)); воркер в БД не ходит. Одна транзакция, два шага:
 
 ```sql
-UPDATE photo_jobs SET status = 'processing', locked_by = :worker, locked_at = now(), attempts = attempts + 1
+-- 1. «Жатва»: истёкшая аренда и исчерпанные попытки → failed, фото — в очередь удаления
+WITH reaped AS (
+  SELECT id, storage_key FROM photo_jobs
+  WHERE status = 'processing' AND lease_expires_at < now() AND attempts >= max_attempts
+  FOR UPDATE SKIP LOCKED
+), upd AS (
+  UPDATE photo_jobs p
+  SET status = 'failed', error_code = 'attempts_exhausted', finished_at = now(),
+      lease_token = NULL, lease_expires_at = NULL, storage_key = NULL
+  FROM reaped r WHERE p.id = r.id
+  RETURNING r.storage_key
+)
+INSERT INTO pending_file_deletions (id, storage_key, reason)  -- в коде: enqueue_file_deletion
+SELECT :new_uuid7(), storage_key, 'photo_attempts_exhausted' FROM upd WHERE storage_key IS NOT NULL
+ON CONFLICT (storage_key) DO NOTHING;
+
+-- 2. Забор
+UPDATE photo_jobs
+SET status = 'processing', locked_by = :worker, lease_token = :token,
+    lease_expires_at = now() + :lease, attempts = attempts + 1
 WHERE id = (
   SELECT id FROM photo_jobs
-  WHERE status = 'queued' AND run_after <= now()
+  WHERE kind = ANY(:kinds)
+    AND ((status = 'queued' AND run_after <= now())
+      OR (status = 'processing' AND lease_expires_at < now() AND attempts < max_attempts))
   ORDER BY created_at
   FOR UPDATE SKIP LOCKED
   LIMIT 1
@@ -100,16 +125,21 @@ WHERE id = (
 RETURNING *;
 ```
 
-- Протухшие блокировки (`locked_at` старше таймаута) возвращаются в `queued` — воркер мог упасть.
-- После `max_attempts` — статус `failed` с причиной, пользователь может повторить.
+- **Инвариант попыток.** `CHECK (attempts BETWEEN 0 AND max_attempts)`; `queued` всегда имеет `attempts < max_attempts` (на последней попытке отказ ведёт в `failed`), а `processing` с исчерпанными попытками убирает шаг 1. Шаг 1 выполняет и задача обслуживания `photo_jobs_expire` — исчерпанная задача не ждёт TTL, даже если воркеров нет.
+- **Аренда.** `lease_token = secrets.token_urlsafe(32)`. Результат, отказ и чтение фото проверяют `status = 'processing' AND lease_token = :t AND lease_expires_at > now()` под `SELECT … FOR UPDATE` строки (токен — за постоянное время); иначе `409 stale_lease`. Результат, отмена, истечение и отказ сериализуются этой блокировкой; любой выход из `processing` обнуляет `lease_token` и `lease_expires_at`.
+- **Попытки.** `max_attempts = 3`. Отказ `vlm_unavailable` при нездоровом VLM-сервере возвращает задачу в `queued` с растущей паузой `run_after` и **не расходует попытку**; если VLM здоров, а падает на этом изображении, или ответ не прошёл схему (`model_output_invalid`) — попытка расходуется, на последней — `failed` (`attempts_exhausted`); `image_unreadable` — сразу `failed`.
+- **Долгий опрос.** Нет задач — `worker-api` ждёт `NOTIFY photo_jobs` (отправляется в транзакции загрузки) до 20 с на отдельном соединении, затем `204`.
+- **Срок жизни** (задачи в сервисе `maintenance`, ADR-0011): `photo_jobs_expire` — `queued`/`processing` старше 72 часов (`PHOTO_JOB_TTL_H`) → `expired`, «жатва», фото неподтверждённых `done` старше 7 дней (`PHOTO_UNCONFIRMED_KEEP_D`) — на удаление; `photo_jobs_purge` — финальные строки старше 30 дней (`PHOTO_JOB_RETENTION_DAYS`); `photo_orphan_sweep` — сам удаляет файлы без строки с `mtime` старше 24 часов (итоговый ключ пишется только в транзакции, создавшей строку).
+- **Индексы.** Частичный `(run_after, created_at) WHERE status = 'queued'` и частичный `(lease_expires_at) WHERE status = 'processing'` — забор и «жатва»; частичный `(created_at) WHERE status IN ('queued','processing')` — истечение; частичный `(finished_at) WHERE status IN ('done','failed','cancelled','expired')` — очистка; `(user_id, created_at)` — квота и участник удаления аккаунта; `dataset_samples (user_id)` — отзыв согласия и удаление.
+- **Квота.** 60 фото за скользящие 24 часа на пользователя, тело до 4 МиБ; считается под блокировкой пользователя (§8).
 - Почему без Redis/брокера: нагрузка — единицы задач в минуту; Postgres уже есть, задачи транзакционно связаны с данными, меньше движущихся частей на домашнем сервере (ADR-0005).
 
 ## 4. ML-воркер
 
-- Отдельный контейнер (или процесс на машине с GPU), Python.
-- Цикл: забрать задачу → загрузить фото → вызвать VLM → провалидировать JSON по схеме → сопоставить компоненты с каталогом → сохранить результат → удалить фото (если нет opt-in).
-- VLM вызывается через OpenAI-совместимый HTTP API (`/v1/chat/completions` с изображением). Бэкенд модели — vLLM, llama.cpp server или Ollama — выбирается конфигом (`VLM_BASE_URL`, `VLM_MODEL`). Это *self-hosted* сервер, а не внешний сервис (ADR-0003).
-- Ответ модели — строго структурированный JSON (constrained decoding / JSON schema там, где бэкенд поддерживает; иначе валидация + одна повторная попытка):
+- Отдельный контейнер (или процесс на машине с GPU), Python. Доступа к PostgreSQL и хранилищу фото нет: только `worker-api` на порту 8001 с токеном из docker secret ([api/photos.md](api/photos.md#внутренний-api-воркера)) и VLM в изолированной сети.
+- Цикл: `claim` (долгий опрос) → скачать фото → уменьшить до ≤ 1024 px → вызвать VLM → провалидировать JSON по схеме (при ошибке — один повторный запрос) → сдать `result` или `failure` (при ошибке VLM — с результатом проверки его здоровья). Раз в 15 с — `heartbeat` (модель, версия промпта, доступность VLM). `SIGTERM` завершает или отпускает текущую задачу.
+- VLM вызывается через OpenAI-совместимый HTTP API (`/v1/chat/completions` с изображением). Бэкенд модели — llama.cpp server, vLLM или Ollama — выбирается конфигом (`VLM_BASE_URL`, `VLM_MODEL`). Это *self-hosted* сервер в частной сети, а не внешний сервис (ADR-0003): при старте воркер проверяет разрешённые адреса `VLM_BASE_URL` и отказывается работать с публичным без `VLM_ALLOW_PUBLIC_HOST=true`.
+- Ответ модели — строго структурированный JSON (constrained decoding / JSON schema там, где бэкенд поддерживает; иначе валидация + одна повторная попытка); схема общая для воркера и backend (`contracts/photos/recognition.schema.json`: до 15 компонентов, строки до 120 символов, лишние поля запрещены):
 
 ```json
 {
@@ -122,9 +152,10 @@ RETURNING *;
 }
 ```
 
-- Сопоставление с каталогом: нормализация названия → полнотекстовый поиск (PostgreSQL `tsvector`, русский словарь) + триграммы (`pg_trgm`). КБЖУ считается по найденному продукту, модель калории не выдаёт (ADR-0007).
-- Тот же воркер обслуживает задачу «фото этикетки → таблица пищевой ценности».
-- Конкретная модель и квантизация выбираются бенчмарком после того, как станут известны характеристики серверного ПК (`docs/ml/benchmark-plan.md`). Воркер сообщает текущую модель в `/v1/admin/worker`.
+- **Сопоставление с каталогом — в backend**, рядом с поиском каталога: нормализация названия → полнотекстовый поиск (PostgreSQL `tsvector`, русский словарь) + триграммы (`pg_trgm`) среди видимых пользователю продуктов; свои → «Базовые продукты» (`reference`) → прочие одобренные; порог совпадения и до 3 альтернатив. Строки модели — недоверенные: только связанные параметры запроса, никогда не ключи и не пути. КБЖУ считается по найденному продукту, модель калории не выдаёт (ADR-0007). Бенчмарк вызывает то же сопоставление через `POST /internal/v1/worker/match`. Составные русские блюда (борщ, плов, оливье, сырники) добавляются в каталог отдельным PR с проверкой nutrition-domain-judge.
+- Воркер не пишет синхронизируемые строки: результат лежит в `photo_jobs`, записи дневника создаёт клиент при подтверждении ([ADR-0017](adr/0017-photo-drafts-client.md)).
+- Тот же воркер обслуживает задачу «фото этикетки → таблица пищевой ценности» (`kind = label`); продукт по этикетке сервер не создаёт, клиент сохраняет его приватным.
+- Модель и квантизация выбираются бенчмарком в бюджете 8 ГБ VRAM — и на ноутбуке (RTX 4060 Laptop), и на будущем сервере (вероятно RTX 3060 Ti) (`docs/ml/benchmark-plan.md`). Воркер сообщает текущую модель в `/v1/admin/worker`.
 
 ### 4.1 Распознавание фото — последовательность
 
@@ -133,25 +164,31 @@ sequenceDiagram
     autonumber
     participant U as Пользователь
     participant App as Клиент
-    participant API as Backend
+    participant API as Backend :8000
+    participant INT as worker-api :8001
     participant DB as PostgreSQL
     participant W as ML-воркер
     participant M as VLM
 
-    U->>App: Фото блюда
-    App->>App: Сжать, удалить EXIF, создать черновик (recognizing)
-    App->>API: POST /v1/photos (Idempotency-Key, entry_id)
-    API->>DB: INSERT photo_jobs (queued)
-    API-->>App: 202 {job_id}
-    W->>DB: SELECT ... FOR UPDATE SKIP LOCKED
+    U->>App: Фото блюда (CameraX или Photo Picker)
+    App->>App: Сжать до 1280 px без EXIF, черновик photo_drafts (офлайн тоже)
+    App->>API: PUT /v1/photos/{job_id} (multipart)
+    API->>API: Лимиты, декодирование, новый JPEG без метаданных
+    API->>DB: lock_sync_state, квота, INSERT photo_jobs (queued), NOTIFY
+    API-->>App: 202 job
+    W->>INT: POST /internal/v1/worker/claim (долгий опрос)
+    INT->>DB: жатва и UPDATE ... FOR UPDATE SKIP LOCKED
+    INT-->>W: job_id, lease_token
+    W->>INT: GET .../jobs/{id}/image
     W->>M: chat/completions (image + JSON schema)
     M-->>W: components + grams
-    W->>DB: match components → foods, save result (done)
-    W->>W: Удалить фото, если нет opt-in
-    App->>API: GET /v1/photos/{job_id} (WorkManager)
+    W->>INT: POST .../jobs/{id}/result
+    INT->>DB: схема, сопоставление с каталогом, done, без opt-in фото на удаление
+    App->>API: GET /v1/photos?ids= (опрос)
     API-->>App: result
     App->>U: Уведомление «готово» → подтвердить/поправить граммы
-    App->>API: sync: diary_entry confirmed + correction
+    App->>App: N записей diary_entries (confirmed) → sync
+    App->>API: POST /v1/photos/{job_id}/confirmation
 ```
 
 ## 5. Модель данных (черновик)
@@ -160,7 +197,7 @@ sequenceDiagram
 
 | Таблица | Ключевые поля | Примечания |
 |---|---|---|
-| `users` | id, email (unique, citext), password_hash, role (user/admin), status, session_version, created_at | `session_version` растёт при сбросе пароля и блокировке: вход, проверивший старые данные, отклоняется |
+| `users` | id, email (unique, citext), password_hash, role (user/admin), status, session_version, created_at, photo_dataset_consent (bool NOT NULL DEFAULT false — добавление без перезаписи таблицы), photo_dataset_consent_at (4.7) | `session_version` растёт при сбросе пароля и блокировке: вход, проверивший старые данные, отклоняется |
 | `invites` | id, code_hash, created_by, expires_at, used_by, used_at, revoked_at | Код хранится в виде хэша |
 | `refresh_tokens` | id, user_id, token_hash, family_id, expires_at, revoked_at, replaced_by | Ротация + обнаружение повторного использования |
 | `user_profiles` | user_id PK, sex, age_years, age_recorded_on, height_cm, weight_kg, activity + служебные поля синка | Синхронизируемый синглтон (`entity_id = self`), без tombstone; CHECK зеркалят `BodyProfile` (возраст 18–100, рост 120–230, вес 30–300). Настройки (`settings`) отложены: приёмы пищи вынесены в `meal_slots`, остальное появится вместе с конкретной настройкой |
@@ -171,12 +208,13 @@ sequenceDiagram
 | `food_units` | id, food_id, name, grams | «штука», «упаковка», «ложка» |
 | `recipes` | (user_id, id) PK, name, cooked_weight_g | Синхронизируемая |
 | `recipe_items` | (user_id, id) PK, recipe_id, food_id, grams | |
-| `diary_entries` | (user_id, id) PK, date, meal_slot, food_id / recipe_id, grams, unit_id, nutrients_snapshot (jsonb), status (draft/recognizing/confirmed), photo_job_id | Снимок КБЖУ на момент записи |
+| `diary_entries` | (user_id, id) PK, date, meal_slot, food_id / recipe_id, grams, unit_id, nutrients_snapshot (jsonb), status (draft/recognizing/confirmed) | Снимок КБЖУ на момент записи. `draft`/`recognizing` остаются в схеме для совместимости, новых таких строк нет: черновик по фото живёт в локальной `photo_drafts`, подтверждение пишет обычные `confirmed` строки ([ADR-0017](adr/0017-photo-drafts-client.md)) |
 | `diary_days` | (user_id, date) PK, completed, updated_at | Только флаг «день завершён» (свой `updated_at`) |
 | `water_entries` | (user_id, id) PK, date, ml, created_at, updated_at, deleted_at | Append-only; «отмена» = tombstone последней записи; вода за день = сумма живых записей |
 | `meal_slots` | (user_id, key) PK, name, sort_order, default_minute, hidden, updated_at | Синхронизируемая сущность (PK `(user_id, key)`). Дефолтные 4 слота создаются клиентом локально с `updated_at = 0`, поэтому любая версия с сервера выигрывает LWW у «семени» |
-| `photo_jobs` | id, user_id, entry_id, kind (dish/label), status (queued/processing/done/failed), attempts, run_after, locked_by, locked_at, result (jsonb), model, error, consent_dataset | |
-| `dataset_samples` | id, user_id, photo_key, prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in |
+| `photo_jobs` | id (UUIDv7 клиента), user_id (CASCADE), kind (dish/label), status (queued/processing/done/failed/cancelled/expired), date, meal_slot (null для label), storage_key (nullable), image_sha256 (SHA-256 загруженных байтов, не перекодированного файла), bytes, attempts, max_attempts (3), run_after, lease_token, lease_expires_at, locked_by, result (jsonb), model, prompt_version, error_code (только код), consent_dataset (копия согласия), created_at, finished_at, confirmed_at | Планируется (4.7). Не синхронизируется; финальные строки удаляются через 30 дней ([ADR-0016](adr/0016-photo-pipeline.md)). CHECK: `kind` и `status` из списков; `dish` ⇒ `date` и `meal_slot` NOT NULL, `label` ⇒ оба NULL и `consent_dataset = false`; `0 <= attempts <= max_attempts`; `processing` ⇔ `lease_token` и `lease_expires_at` NOT NULL; финальный статус ⇔ `finished_at` NOT NULL; `done` ⇔ `result` NOT NULL; `error_code` NOT NULL ⇔ `failed`; `confirmed_at` только у `done`; `bytes` 1…4 МиБ. Индексы — §3.1 |
+| `dataset_samples` | id, user_id (CASCADE, индекс), job_id (unique, без FK), photo_key (unique), prediction (jsonb), confirmed (jsonb), created_at | Только при opt-in; отзыв согласия удаляет строки и фото |
+| `worker_heartbeats` | worker_id PK, model, prompt_version, vlm_ok, seen_at | Статус воркера для `/v1/admin/worker` |
 | `user_sync_state` | user_id (PK), last_seq | Счётчик `server_seq` пользователя; строка блокируется на время push |
 | `sync_ops` | (user_id, op_id) PK, entity, entity_id, request_hash, result (jsonb), received_at | Журнал операций для идемпотентности; хранение 90 дней |
 | `email_codes` | id, purpose (register/password_reset/password_change), email (citext), user_id (CASCADE, NULL только для register), code_hash (HMAC-SHA256 с серверным pepper), attempts, failed_attempts (только неверные), max_attempts, created_by (SET NULL, если код выдал админ), invite_id (CASCADE, только register), last_failed_at, created_at, expires_at, consumed_at, revoked_at | Одноразовые коды из письма; один активный код на (purpose, email); число попыток ограничено; код в открытом виде не хранится |
@@ -236,7 +274,7 @@ sequenceDiagram
 
 - **Идентификаторы** — UUIDv7, генерирует клиент; создание записи не требует сервера.
 - **Outbox** — каждая локальная мутация пишется в ту же транзакцию, что и данные, с `op_id`. Поля `attempts`, `last_error`, `status` (`pending` / `dead` / `parked`): `dead` — отклонено сервером, `parked` — сервер не знает сущность; оба не отправляются автоматически и возвращаются в `pending` при смене версии приложения.
-- **`server_seq`** — счётчик на пользователя (`user_sync_state.last_seq`), единый для всех таблиц. Push блокирует строку счётчика до `COMMIT`, поэтому транзакции пользователя фиксируются в порядке номеров, а pull в снимке `REPEATABLE READ` видит префикс без «дыр». Единственный путь выдачи номера — `allocate_seq`; любой новый писатель синхронизируемых строк (модерация, админка, воркер) обязан использовать его.
+- **`server_seq`** — счётчик на пользователя (`user_sync_state.last_seq`), единый для всех таблиц. Push блокирует строку счётчика до `COMMIT`, поэтому транзакции пользователя фиксируются в порядке номеров, а pull в снимке `REPEATABLE READ` видит префикс без «дыр». Единственный путь выдачи номера — `allocate_seq`; любой новый писатель синхронизируемых строк (модерация, админка, импорт) обязан использовать его; ML-воркер синхронизируемых строк не пишет (ADR-0016).
 - **Идемпотентность** — журнал `sync_ops (user_id, op_id)` хранит хэш содержимого и результат; повтор возвращает тот же результат (для `stale`/`rejected` `current` читается заново), тот же `op_id` с другим содержимым — `rejected/op_id_reused`.
 - **Конфликты** — LWW по паре `(updated_at, op_id)`: при равных `updated_at` выигрывает больший `op_id`, порядок детерминирован на всех устройствах.
 - **Удаления** — **delete-wins**: `delete` по живой строке всегда превращает её в tombstone (`updated_at = deleted_at = max(входящее, сохранённое)`), tombstone «липкий» — любая последующая операция `stale`. Исключения — `favorites` и `weight_entries` (ключ — день, не id): множество по `food_id`, чистый LWW в обе стороны, более новый `upsert` оживляет tombstone. Сущности без tombstone (`food`, `diary_day`, `meal_slot`, `profile`, `goal_plan`) не удаляются. Физическая очистка tombstones **не реализована**; для неё понадобятся `purged_through_seq` и `409 cursor_reset` (см. ADR-0008). Журнал `sync_ops` очищается по сроку `SYNC_OPS_RETENTION_DAYS` (функция есть, расписание — в срезе фоновых задач).
@@ -267,8 +305,10 @@ sequenceDiagram
 | `GET /v1/foods/by-gtin/{gtin}` | поиск по штрихкоду: свои → каталог → OFF; `found` или `needs_review` (черновик); `ETag`; см. [api/catalog.md](api/catalog.md) |
 | `GET /v1/foods?ids=` | продукты по id (до 100) + `missing`: каталожные продукты, на которые ссылаются записи |
 | `GET /v1/foods/search?q=` | поиск: словоформы, опечатки, `ё`/`е`; пагинация по курсору (до 200) |
-| `POST /v1/photos` | загрузить фото блюда/этикетки → 202 + job_id |
-| `GET /v1/photos/{job_id}` | статус и результат |
+| `PUT /v1/photos/{job_id}` | загрузить фото блюда/этикетки (multipart, `job_id` — UUIDv7 клиента, ключ идемпотентности) → 202; см. [api/photos.md](api/photos.md) |
+| `GET /v1/photos/{job_id}`, `GET /v1/photos?ids=` / `?active=true`, `DELETE /v1/photos/{job_id}`, `POST /v1/photos/{job_id}/confirmation` | статус и результат, пачка до 50, отмена, подтверждённый состав |
+| `GET` / `PUT /v1/me/photo-consent` | согласие «Помочь улучшить распознавание» |
+| `/internal/v1/worker/*` (сервис `worker-api`, порт 8001, сеть `worker`) | `claim`, `image`, `result`, `failure`, `heartbeat`, `match` — для ML-воркера, Bearer из docker secret |
 | `GET /v1/me/export?format=json` / `?format=csv&dataset=diary|water` | экспорт данных потоком; см. [api/account.md](api/account.md) |
 | `POST /v1/me/delete` `{password}` → 204 | удаление аккаунта; см. [api/account.md](api/account.md) |
 | `/v1/admin/invites`, `/v1/admin/foods` (очередь, `approve`/`reject`/`hide`, `PATCH`), `/v1/admin/users` (список, `disable`/`enable`) | админка (role = admin); контракт — [api/admin.md](api/admin.md); `GET /v1/admin/maintenance` — состояние фоновых задач и бэкапов. Статус воркера (`/v1/admin/worker`) — со срезом 4.7 |
@@ -282,28 +322,30 @@ sequenceDiagram
 - Access-токен JWT, TTL 15 мин; refresh-токен непрозрачный, хранится хэшем, ротация при каждом использовании, повторное использование старого токена отзывает всё семейство (кроме окна 30 с сразу после ротации — защита от двойного refresh на плохой сети); подробности — `docs/api/auth.md`.
 - Авторизация на каждом запросе: все запросы к пользовательским данным фильтруются по `user_id` из токена (защита от IDOR); админские маршруты — проверка роли.
 - Коды из письма: 6 цифр, HMAC-SHA256 с серверным pepper (в БД только хэш), TTL 15 мин, 5 попыток (счётчик коммитится даже при неверном вводе), пауза 60 с, не более 10 кодов на адрес в сутки, блокировка после 20 неверных за сутки; ответы `start`/`forgot` одинаковы для любого адреса, письмо уходит фоновой задачей; токены регистрации и сброса одноразовы, 10 мин, хранятся хэшем и привязаны к адресу (и инвайту). Секреты и коды не логируются. Лимиты и блокировка считаются по назначению; публичный запрос не заменяет код, выданный админом. Остаточный риск по времени ответа описан в `docs/api/auth.md` (ветки «адрес есть / нет» делают одинаковые запросы, но не идентичную работу). Подробности: `docs/api/auth.md`.
-- Rate limiting: логин/регистрация/коды, синхронизация (push 60/мин, pull 120/мин на пользователя; параллельный push — `429 sync_busy`), загрузка фото (в т.ч. квота фото в день на пользователя).
-- Загрузка фото: проверка типа и размера, перекодирование на сервере, удаление EXIF (геолокация) — и на клиенте, и на сервере.
-- Фото без opt-in удаляются после обработки; удаление аккаунта каскадно удаляет данные и файлы.
+- Rate limiting: логин/регистрация/коды, синхронизация (push 60/мин, pull 120/мин на пользователя; параллельный push — `429 sync_busy`), загрузка фото (лимит частоты и квота 60 фото за 24 часа на пользователя — `429 photo_quota` с `Retry-After`).
+- Загрузка фото: тело до 4 МиБ (`PHOTO_MAX_BYTES`: по `Content-Length` и счётчиком при потоковом чтении, тот же лимит на часть multipart; лишние части — `422`), тип по сигнатуре (JPEG/PNG/WebP), до 40 Мп (`PHOTO_MAX_PIXELS`, по заголовку до декодирования, `DecompressionBombWarning` — ошибка), один кадр; на сервере из пикселей собирается новый JPEG ≤ 1280 px без EXIF, ICC и XMP. EXIF (геолокация) удаляется и на клиенте, и на сервере. Ключи файлов строит сервер (`photos/<user_id>/<job_id>.jpg`, `job_id` — UUIDv7 в каноническом виде), без частей пути от клиента. Файл занимает итоговый ключ только внутри транзакции, создавшей строку; при сбое удаляется, остатки убирает `photo_orphan_sweep`.
+- Фото без opt-in удаляются, как только задача финальная; фото этикеток не хранятся никогда; неподтверждённое фото с согласием — через 7 дней; отзыв согласия снимает его со всех задач без образца (включая неподтверждённые `done`), удаляет их фото и образцы датасета, а подтверждение создаёт образец, только если согласие есть и в задаче, и у пользователя сейчас; фото не входят в бэкапы; удаление аккаунта каскадно удаляет данные и файлы ([ADR-0016](adr/0016-photo-pipeline.md)).
+- Чужая задача фото неотличима от несуществующей (`404`; принятый риск: `PUT` с чужим id выдаёт его существование — UUIDv7 не перебрать).
+- Внутренний API воркера — отдельный сервис `worker-api` на порту 8001 в изолированной сети compose `worker`; сети `edge` (cloudflared + backend:8000), `db`, `worker`, `vlm` (`internal: true`) разделены, CI проверяет, что `cloudflared` и `vlm` не делят сеть ни с `postgres`, ни с `worker-api`. Воркер предъявляет Bearer-токен из docker secret (сравнение за постоянное время; в файле можно держать два токена для смены без простоя). Воркер обращается только к VLM с частным адресом (проверка разрешённых IP при старте). В логах нет `Authorization`, `X-Lease-Token`, `lease_token` и сырого ответа модели.
 - Секреты — только через переменные окружения / docker secrets, не в репозитории.
-- Наружу открыт только `cloudflared`; PostgreSQL, воркер и VLM не публикуются.
+- Наружу открыт только `cloudflared`; PostgreSQL, `worker-api` (8001), воркер и VLM не публикуются.
 - Удаление аккаунта (`POST /v1/me/delete`, [api/account.md](api/account.md)): `refresh_tokens` и `invites` связаны с `users` через `ON DELETE CASCADE`. Порядок блокировок: сначала `SELECT ... FROM refresh_tokens WHERE user_id = :id ORDER BY id FOR UPDATE`, затем `user_sync_state` (`FOR UPDATE`), затем `DELETE FROM users` (`lock_user_for_deletion` в `app/services/sessions.py`). `DELETE` берёт `FOR UPDATE` на строке пользователя, а она конфликтует с `FOR KEY SHARE` от вставки токена и от push синхронизации (push держит `user_sync_state` и затем берёт этот `KEY SHARE`), поэтому счётчик синхронизации нужно заблокировать до удаления. При ошибке `40P01` (deadlock) транзакция повторяется.
-- Канонический порядок блокировок: `refresh_tokens` (по `id`) → `user_sync_state` → строка `users`. Refresh/logout/обнаружение повторного использования после advisory-lock семейства блокируют ВСЕ токены семейства по `id` и только потом перечитывают предъявленный токен (иначе при самом большом `id` порядок инвертируется относительно массового отзыва). Блокировка/разблокировка/сброс и смена пароля (в том числе по коду из письма и админский запасной код) берут строку `users` как `FOR NO KEY UPDATE` только через `lock_user_for_credential_change` (токены, затем строка пользователя; `lock_user` всегда идёт после `lock_user_tokens`), чтобы не конфликтовать с `KEY SHARE` вставки токена, и `user_sync_state` им не нужен. Если цель блокировки — администратор, строки цели, актора и всех активных администраторов берутся одним запросом в порядке `id` (проверка «последний администратор» и перепроверка актора под блокировкой); иначе два администратора, блокирующих друг друга, взаимоблокировались бы. Порядок по `id` (UUIDv7) важен только как единый для всех. Для регистрации по коду из письма порядок такой: `invites` (`FOR NO KEY UPDATE`; `start` берёт `FOR KEY SHARE`) → `email_codes` / `email_tokens`; `FOR NO KEY UPDATE` на инвайте не конфликтует с `KEY SHARE`, который берёт вставка строки кода или токена, поэтому проверка кода и повторная отправка не блокируют друг друга. Предполагается `READ COMMITTED`.
+- Канонический порядок блокировок: `refresh_tokens` (по `id`) → `user_sync_state` → строка `users`. Refresh/logout/обнаружение повторного использования после advisory-lock семейства блокируют ВСЕ токены семейства по `id` и только потом перечитывают предъявленный токен (иначе при самом большом `id` порядок инвертируется относительно массового отзыва). Блокировка/разблокировка/сброс и смена пароля (в том числе по коду из письма и админский запасной код) берут строку `users` как `FOR NO KEY UPDATE` только через `lock_user_for_credential_change` (токены, затем строка пользователя; `lock_user` всегда идёт после `lock_user_tokens`), чтобы не конфликтовать с `KEY SHARE` вставки токена, и `user_sync_state` им не нужен. Если цель блокировки — администратор, строки цели, актора и всех активных администраторов берутся одним запросом в порядке `id` (проверка «последний администратор» и перепроверка актора под блокировкой); иначе два администратора, блокирующих друг друга, взаимоблокировались бы. Порядок по `id` (UUIDv7) важен только как единый для всех. Фото: каждая транзакция, создающая или переносящая файл или меняющая согласие (`PUT /v1/photos`, подтверждение, `PUT /v1/me/photo-consent`), сначала берёт `lock_sync_state(user_id)`, затем строку `photo_jobs` (`FOR UPDATE`); удаление аккаунта берёт `user_sync_state` до опроса участников, поэтому не пропустит файл параллельной загрузки, а квота не превышается двумя параллельными `PUT`. Для регистрации по коду из письма порядок такой: `invites` (`FOR NO KEY UPDATE`; `start` берёт `FOR KEY SHARE`) → `email_codes` / `email_tokens`; `FOR NO KEY UPDATE` на инвайте не конфликтует с `KEY SHARE`, который берёт вставка строки кода или токена, поэтому проверка кода и повторная отправка не блокируют друг друга. Предполагается `READ COMMITTED`.
 - Сессии после сброса пароля, смены пароля и блокировки: все refresh-токены отзываются и `users.session_version` увеличивается. Access-токен несёт claim `sv` (версия на момент выдачи); `current_user` сравнивает его с `users.session_version`, поэтому старые access-токены перестают действовать сразу, а не через `JWT_ACCESS_TTL_S`. Login после Argon2 перечитывает строку `FOR SHARE` и отклоняет вход, если версия изменилась; обновление хэша пароля (rehash) выполняется отдельной короткой транзакцией с условием `WHERE password_hash = :old AND session_version = :sv`, без Argon2 под блокировками.
 
 ## 9. Развёртывание
 
-- Docker Compose на домашнем сервере: `backend`, `postgres`, `maintenance` (периодические задачи, ADR-0011), `backup`, `ml-worker`, `vlm` (профиль с GPU), `cloudflared`, опционально `minio`. Тома: `pgdata`, `ledger` (журнал удалений аккаунтов), `backups` (дампы, доступны только сервису backup), `backup-status` (`status.json`, его читает `maintenance`).
-- Хранилище фото: по умолчанию локальный volume; абстракция `PhotoStorage` позволяет переключиться на MinIO/S3 без изменения кода.
+- Docker Compose на домашнем сервере: `backend` (порт 8000), `worker-api` (тот же образ, внутренний API воркера, порт 8001, не публикуется), `postgres`, `maintenance` (периодические задачи, ADR-0011), `backup`, `ml-worker` (без портов), `vlm` (профиль `gpu`, llama.cpp server; для разработки без GPU — профиль-заглушка), `cloudflared`, опционально `minio`. Сети: `edge` (`cloudflared`, `backend`), `db` (`postgres`, `backend`, `worker-api`, `maintenance`, `backup`), `worker` (`worker-api`, `ml-worker`), `vlm` (`ml-worker`, `vlm`; `internal: true`). Тома: `pgdata`, `ledger` (журнал удалений аккаунтов и отзывов согласия на фото), `backups` (дампы, доступны только сервису backup), `backup-status` (`status.json`, его читает `maintenance`), `photos` (фото задач и датасета, у `backend`, `worker-api` и `maintenance`; в бэкап не входит).
+- Хранилище фото: по умолчанию том `photos` (`FILE_STORAGE_DIR`); абстракция `PhotoStorage` позволяет переключиться на MinIO/S3 без изменения кода.
 - Доступ извне — Cloudflare Tunnel, поддомен на `pillpal.xyz` (например `api.vyta.pillpal.xyz`); домен и все адреса — переменные окружения (ADR-0006).
-- ML-воркер может работать на другой машине с GPU — ему нужен только доступ к PostgreSQL и хранилищу фото (через приватную сеть / туннель). Если воркер офлайн, задачи ждут в очереди.
+- ML-воркеру нужен только `worker-api`; к PostgreSQL и хранилищу фото он не подключается. Сейчас всё на одном хосте; пока сервера нет, GPU-хост — ноутбук разработчика. Воркер на отдельной GPU-машине — будущее и требует отдельного ADR (порт 8001 только на интерфейсе VPN — WireGuard / Tailscale — или mTLS; по открытой сети фото и токен не передаются). Если воркер офлайн, задачи ждут в очереди до 72 часов, потом истекают.
 - Разработка: тот же compose локально на ноутбуке.
 
 ## 10. Наблюдаемость
 
 - Структурированные JSON-логи (`structlog`), `request_id` в каждом запросе и в задачах воркера.
 - `/health` — процесс жив; `/ready` — есть соединение с БД и применены миграции.
-- Метрики задач: длина очереди, время обработки, доля `failed` — видны в админке.
+- Метрики задач: длина очереди, возраст старейшей задачи, время последней обработки, доля `failed` за 24 часа, текущая модель — видны в админке (`/v1/admin/worker`).
 - Логи не содержат паролей, токенов и содержимого фото.
 
 ## 11. Бэкапы
@@ -313,7 +355,7 @@ sequenceDiagram
 - Порядок восстановления: дамп в свежую БД → миграции → эпоха синка (строго монотонная) → повтор удалений из журнала → отзыв сессий → обмен имён баз (старая сохраняется для отката) — [ops/backup-restore.md](ops/backup-restore.md), решения — [ADR-0011](adr/0011-background-jobs-and-backups.md).
 - База `<db>_pre_restore_<метка>`, оставшаяся после восстановления, хранит данные удалённых аккаунтов: её нужно удалить за 24 часа (`rollback-restore.sh` откатывает восстановление).
 - Удалённые данные живут в бэкапах до 14 суток; журнал удалений (`ledger.jsonl`, только id и время) лежит вне БД.
-- Фото датасета (opt-in) бэкапятся отдельно.
+- Фото (в том числе датасета, opt-in) в бэкапы не входят: бэкап — только `pg_dump`, том `photos` не копируется; строки `dataset_samples` без изображений в дамп входят ([ADR-0016](adr/0016-photo-pipeline.md)). После восстановления (план среза 4.7): повтор отзывов согласия на фото из журнала (`photo_consent_revoked`; выдачи согласия не повторяются), удаление `dataset_samples` без файла, `queued`/`processing` без файла → `failed`, `photo_orphan_sweep` по всему тому без порога возраста.
 
 ## 12. CI/CD (GitHub Actions)
 
@@ -328,7 +370,7 @@ sequenceDiagram
 
 ## 13. Решения, требующие проверки
 
-- Модель VLM и квантизация — после получения характеристик сервера (бенчмарк).
+- Модель VLM и квантизация — бенчмарком в бюджете 8 ГБ VRAM (ноутбук RTX 4060 Laptop сейчас, сервер — вероятно RTX 3060 Ti); выбор на ноутбуке предварительный, повторный прогон — когда появится сервер.
 - Чтение штрихкодов (zxing-cpp) на реальных упаковках и на устройстве без GMS — проверить вручную перед релизом APK.
 - Лимиты и условия Open Food Facts API — значения в конфигурации консервативные и не сверены с актуальной документацией OFF (ADR-0010); проверить перед релизом.
 - Формат DataMatrix «Честного знака» на разных категориях товаров — собрать образцы.

@@ -285,39 +285,88 @@ erDiagram
     }
 ```
 
-## Сервер: планируется
+## Сервер: планируется (фото, 4.7)
 
-Таблицы из архитектуры (§5), которых в коде ещё нет.
+Таблицы из архитектуры (§5) и [ADR-0016](../adr/0016-photo-pipeline.md), которых в коде ещё нет. Ничего из этого не синхронизируется. Записи дневника с задачей не связаны: подтверждение создаёт обычные `confirmed` строки `diary_entries` ([ADR-0017](../adr/0017-photo-drafts-client.md)). `dataset_samples.job_id` — без внешнего ключа: строка задачи удаляется через 30 дней, а образец живёт до отзыва согласия.
 
 ```mermaid
 erDiagram
-    users ||--o{ photo_jobs : "4.7"
-    photo_jobs |o--o| diary_entries : "entry_id"
-    users ||--o{ dataset_samples : "только opt-in, 4.7"
+    users ||--o{ photo_jobs : "CASCADE"
+    users ||--o{ dataset_samples : "только opt-in, CASCADE"
+    photo_jobs ||..o| dataset_samples : "job_id, без FK"
 
-    photo_jobs {
+    users {
         uuid id PK
+        bool photo_dataset_consent "NOT NULL, по умолчанию false"
+        timestamptz photo_dataset_consent_at
+    }
+    photo_jobs {
+        uuid id PK "UUIDv7 клиента, ключ идемпотентности"
         uuid user_id FK
-        uuid entry_id
-        text kind "dish или label"
-        text status "queued, processing, done, failed"
-        int attempts
+        text kind "dish, label"
+        text status "queued, processing, done, failed, cancelled, expired"
+        date date "null для label"
+        text meal_slot "null для label"
+        text storage_key "null после удаления или переноса"
+        text image_sha256 "SHA-256 загруженных байтов"
+        int bytes "1..4 МиБ"
+        int attempts "0..max_attempts"
+        int max_attempts "3"
         timestamptz run_after
+        text lease_token "NOT NULL только в processing"
+        timestamptz lease_expires_at "NOT NULL только в processing"
         text locked_by
-        timestamptz locked_at
-        jsonb result
+        jsonb result "NOT NULL только в done"
         text model
-        bool consent_dataset
+        text prompt_version
+        text error_code "только у failed"
+        bool consent_dataset "копия согласия; false для label"
+        timestamptz created_at
+        timestamptz finished_at "NOT NULL у финальных"
+        timestamptz confirmed_at "только у done"
     }
     dataset_samples {
         uuid id PK
-        uuid user_id FK
-        text photo_key
+        uuid user_id FK "индекс"
+        uuid job_id UK
+        text photo_key UK "dataset/user_id/job_id.jpg"
         jsonb prediction
         jsonb confirmed
+        timestamptz created_at
     }
-    diary_entries {
-        uuid id PK
+    worker_heartbeats {
+        text worker_id PK
+        text model
+        text prompt_version
+        bool vlm_ok
+        timestamptz seen_at
+    }
+```
+
+CHECK `photo_jobs`: `kind` и `status` из списков; `dish` ⇒ `date` и `meal_slot` NOT NULL, `label` ⇒ оба NULL и `consent_dataset = false`; `0 <= attempts <= max_attempts`; `processing` ⇔ аренда задана; финальный статус ⇔ `finished_at`; `done` ⇔ `result`; `error_code` ⇔ `failed`; `confirmed_at` только у `done`; `bytes` 1…4 МиБ. Любой выход из `processing` обнуляет аренду; любая постановка фото на удаление обнуляет `storage_key`.
+
+Индексы `photo_jobs`: частичные `(run_after, created_at) WHERE status = 'queued'` и `(lease_expires_at) WHERE status = 'processing'` (забор и «жатва»), `(created_at) WHERE status IN ('queued','processing')` (истечение 72 часа), `(finished_at) WHERE` финальный статус (очистка 30 дней); `(user_id, created_at)` — квота 60 за 24 часа и удаление аккаунта. `dataset_samples (user_id)` — отзыв согласия.
+
+### Клиент: черновики по фото (планируется, 4.7)
+
+Миграция `8.sqm`, схема 9. Не входит в outbox; `LocalDataGuard` сначала отменяет работы с тегом `photo`, потом стирает строки и файлы. Работы сверяют `account_id` черновика с текущим владельцем перед каждым запросом.
+
+```mermaid
+erDiagram
+    photo_drafts {
+        text id PK "= job_id"
+        text account_id "владелец, id пользователя на сервере"
+        text kind "dish, label"
+        text date
+        text meal_slot
+        text local_path "внутреннее хранилище; NULL после удаления файла"
+        text status "pending_upload, queued, processing, ready, failed, expired, cancelling, confirming, done"
+        text result_json
+        text error_code
+        integer attempts
+        integer not_before
+        integer created_at
+        integer updated_at
     }
 ```
 
