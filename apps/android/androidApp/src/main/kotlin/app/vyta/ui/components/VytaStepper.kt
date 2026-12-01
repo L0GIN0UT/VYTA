@@ -54,6 +54,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -424,7 +426,17 @@ private fun ValueField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = if (reserved != null) Modifier.width(reserved) else Modifier.weight(1f),
+            modifier =
+                if (reserved != null) {
+                    // As wide as the widest value, but never wider than what the unit leaves (a long "× упаковка").
+                    Modifier.weight(1f, fill = false).layout { measurable, constraints ->
+                        val width = minOf(reserved.roundToPx(), constraints.maxWidth)
+                        val placeable = measurable.measure(Constraints.fixedWidth(width))
+                        layout(width, placeable.height) { placeable.place(0, 0) }
+                    }
+                } else {
+                    Modifier.weight(1f)
+                },
             contentAlignment = Alignment.CenterEnd,
         ) { number(style) }
         if (unit.isNotEmpty()) {

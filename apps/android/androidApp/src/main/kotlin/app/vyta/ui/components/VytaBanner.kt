@@ -37,7 +37,7 @@ import app.vyta.ui.theme.VytaTheme
 
 private val BannerBorder = 1.dp
 private val ErrorBannerBorder = 1.5.dp
-private val MinTextColumnWidth = 160.dp
+private val MinTextColumnWidth = 120.dp
 private const val NO_ACTION_ICON_FONT_SCALE = 1.3f
 private val BannerIconSize = 22.dp
 
@@ -66,7 +66,7 @@ enum class VytaBannerTone { Calm, Error }
  * style: the data is safe on the phone, nothing is lost. Error keeps the surface and gets a 1.5 dp error border and
  * an error icon, so it never relies on colour alone.
  *
- * The [action] sits beside the text when the text keeps at least 160 dp, otherwise under it, aligned to the end.
+ * The [action] sits beside the text when the text keeps at least 120 dp, otherwise under it, aligned to the end.
  */
 @Composable
 fun VytaBanner(
