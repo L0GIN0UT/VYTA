@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -397,6 +398,21 @@ class SettingsScreensTest {
     private val breakfast = ReminderRow(ReminderId.Meal("breakfast"), "Завтрак", enabled = true, minuteOfDay = 9 * 60)
     private val lunch = ReminderRow(ReminderId.Meal("lunch"), "Обед", enabled = false, minuteOfDay = 13 * 60)
     private val weigh = ReminderRow(ReminderId.WeighIn, null, enabled = false, minuteOfDay = 7 * 60)
+
+    @Test
+    fun tappingTheTimeOpensTheSheetAndAQuickPickIsSaved() {
+        val events = mutableListOf<RemindersEvent>()
+        show { RemindersScreen(RemindersUiState(listOf(breakfast), weigh), { events += it }, {}, {}) }
+
+        compose.onNodeWithTag(RemindersTags.time(breakfast.id)).performClick()
+        compose.onNodeWithTag(ReminderTimeTags.SHEET).assertExists()
+        // Opened at 9:00: the quick picks are 8:00, 9:00 and 10:00.
+        compose.onNodeWithTag(ReminderTimeTags.preset(8 * 60)).performClick()
+        compose.onNodeWithTag(ReminderTimeTags.SAVE).assertTextContains("8:00", substring = true).performClick()
+        compose.waitForIdle()
+
+        assertEquals(listOf<RemindersEvent>(RemindersEvent.SetTime(breakfast.id, 8 * 60)), events)
+    }
 
     @Test
     fun theSwitchesShowTheStateAndSendTheNewOne() {

@@ -19,6 +19,22 @@ object StepperInput {
         return value?.takeIf { it.isFinite() }?.coerceIn(min, max)
     }
 
+    /**
+     * Whether [text] may stay in the field while typing: digits with at most one separator, no more whole digits
+     * than [max] has ("100000" cannot be typed into a 200 kg field) and at most [MAX_DECIMALS] after the separator.
+     * An empty field is allowed (the user is about to type); the value is still clamped on commit.
+     */
+    fun fitsWhileTyping(text: String, max: Double): Boolean {
+        if (text.isEmpty()) return true
+        if (!text.all { it.isDigit() || it == ',' || it == '.' }) return false
+        val parts = text.split(',', '.')
+        if (parts.size > 2) return false
+        val wholeDigits = max.toLong().toString().length
+        return parts[0].length <= wholeDigits && (parts.getOrNull(1)?.length ?: 0) <= MAX_DECIMALS
+    }
+
+    private const val MAX_DECIMALS = 1
+
     /** The displayed value as text to edit: no grouping spaces, decimal comma kept. */
     fun editableText(valueText: String): String = valueText.filterNot { it.isWhitespace() || it == ' ' || it == ' ' }
 }

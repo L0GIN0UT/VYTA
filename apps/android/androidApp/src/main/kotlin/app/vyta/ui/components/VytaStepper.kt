@@ -617,7 +617,7 @@ private fun StepperValueEditor(
     val style = if (hero) MaterialTheme.typography.displayLarge.stableValue() else valueStyle(formRow)
     BasicTextField(
         value = field,
-        onValueChange = { field = it },
+        onValueChange = { if (StepperInput.fitsWhileTyping(it.text, typing.max)) field = it },
         singleLine = true,
         textStyle = style.copy(color = colors.ink, textAlign = if (hero) TextAlign.Center else TextAlign.End),
         cursorBrush = SolidColor(colors.accent),

@@ -2,6 +2,7 @@ package app.vyta.ui.components
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -62,5 +63,17 @@ class StepperInputTest {
         assertTrue(delays.zipWithNext().all { (a, b) -> b <= a })
         assertEquals(StepperRepeat.MIN_INTERVAL_MILLIS, delays.last())
         assertTrue(StepperRepeat.HOLD_DELAY_MILLIS > StepperRepeat.START_INTERVAL_MILLIS)
+    }
+
+    @Test
+    fun typingStopsAtTheDigitsTheMaximumHas() {
+        assertTrue(StepperInput.fitsWhileTyping("", 200.0))
+        assertTrue(StepperInput.fitsWhileTyping("199", 200.0))
+        assertTrue(StepperInput.fitsWhileTyping("78,5", 200.0))
+        assertTrue(StepperInput.fitsWhileTyping("10250", 10_250.0))
+        assertFalse(StepperInput.fitsWhileTyping("1000", 200.0))
+        assertFalse(StepperInput.fitsWhileTyping("78,55", 200.0))
+        assertFalse(StepperInput.fitsWhileTyping("7,8,5", 200.0))
+        assertFalse(StepperInput.fitsWhileTyping("7e5", 200.0))
     }
 }

@@ -256,6 +256,11 @@
   <string name="reminders_photo_hint">сообщим, когда блюдо распознано</string>
   <string name="reminders_time_description">%1$s, время напоминания %2$s</string>
   <string name="reminders_channel">Напоминания</string>
+  <string name="reminder_time_hours">Часы</string>
+  <string name="reminder_time_minutes">Минуты</string>
+  <string name="reminder_time_earlier">Раньше</string>
+  <string name="reminder_time_later">Позже</string>
+  <string name="reminder_time_save">Сохранить — в %1$s</string>
   <string name="reminder_meal_fallback_title">Приём пищи</string>
   <string name="reminder_public_title">VYTA — напоминание</string>
   <string name="reminder_meal_text">Запишите, что съели.</string>
