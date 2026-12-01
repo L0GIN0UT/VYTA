@@ -81,4 +81,20 @@ class PreferencesSettingsStoreTest {
 
             assertEquals(AppSettings(), PreferencesSettingsStore(broken).settings.first())
         }
+
+    @Test
+    fun waterGoalAndRemindersRoundTripAndTheGoalIsClamped() =
+        runTest {
+            val store = PreferencesSettingsStore(FakePrefsDataStore())
+            assertEquals(WaterGoal.DEFAULT_ML, store.settings.first().waterGoalMl)
+
+            store.setWaterGoalMl(2500)
+            assertEquals(2500, store.settings.first().waterGoalMl)
+            store.setWaterGoalMl(99_000)
+            assertEquals(WaterGoal.MAX_ML, store.settings.first().waterGoalMl)
+
+            val reminders = ReminderSettings().withMeal("lunch", ReminderConfig(true, 13 * 60 + 30))
+            store.setReminders(reminders)
+            assertEquals(reminders, store.settings.first().reminders)
+        }
 }

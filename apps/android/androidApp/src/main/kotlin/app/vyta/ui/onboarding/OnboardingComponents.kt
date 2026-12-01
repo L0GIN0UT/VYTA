@@ -14,12 +14,17 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
@@ -43,6 +48,7 @@ fun ChoiceCard(
     modifier: Modifier = Modifier,
     description: String? = null,
     spoken: String? = null,
+    horizontalPadding: Dp = VytaSpacing.L,
 ) {
     val colors = VytaTheme.colors
     val border =
@@ -63,12 +69,23 @@ fun ChoiceCard(
                 .border(border, VytaShapes.Button)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
                 .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
-                .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M),
-        verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs),
+                .padding(horizontal = horizontalPadding, vertical = VytaSpacing.M),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.ink,
+            textAlign = TextAlign.Center,
+        )
         if (description != null) {
-            Text(text = description, style = MaterialTheme.typography.bodySmall, color = colors.sec)
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.sec,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -78,12 +95,15 @@ fun ChoiceCard(
  * Marks the group as one single-choice control for screen readers.
  */
 @Composable
-fun ChoiceGroup(modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) =
-    ChoiceGroupLayout(modifier, content)
-
-@Composable
-private fun ChoiceGroupLayout(modifier: Modifier, content: @Composable (Modifier) -> Unit) {
-    if (LocalDensity.current.fontScale >= STACK_FONT_SCALE) {
+fun ChoiceGroup(
+    modifier: Modifier = Modifier,
+    titles: List<String>? = null,
+    content: @Composable (Modifier) -> Unit,
+) {
+    // Measured when the titles are known: two cards stay side by side exactly while both titles fit; otherwise the
+    // font-scale threshold decides.
+    val stacked = if (titles != null) titlesOverflow(titles) else LocalDensity.current.fontScale >= STACK_FONT_SCALE
+    if (stacked) {
         Column(
             modifier = modifier.fillMaxWidth().selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
@@ -97,15 +117,36 @@ private fun ChoiceGroupLayout(modifier: Modifier, content: @Composable (Modifier
     }
 }
 
+/** Whether the widest of [titles] (plus the card's side padding and border) is wider than one equal column. */
+@Composable
+private fun titlesOverflow(titles: List<String>): Boolean {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleMedium
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize.width
+    val gap = with(density) { VytaSpacing.S.roundToPx() }
+    val column =
+        (window - with(density) { (VytaSpacing.Screen * 2).roundToPx() } - gap * (titles.size - 1)) / titles.size
+    val chrome = with(density) { (VytaSpacing.L * 2 + CardBorderSelected * 2).roundToPx() }
+    return titles.any { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width + chrome > column }
+}
+
 /** A labelled section of a form. */
 @Composable
 fun FormSection(
     label: String,
     modifier: Modifier = Modifier,
+    inset: Dp = VytaSpacing.Xs,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
-        Text(text = label, style = MaterialTheme.typography.titleSmall, color = VytaTheme.colors.ink)
+        // 4 dp in from the cards, like the headline above it (board: label padding-left 4).
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = VytaTheme.colors.ink,
+            modifier = Modifier.padding(horizontal = inset),
+        )
         content()
     }
 }

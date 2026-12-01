@@ -184,6 +184,7 @@ private fun CurrentField(state: ChangePasswordUiState, onEvent: (ChangePasswordE
         VytaTextButton(
             text = stringResource(R.string.password_forgot_link),
             onClick = { onEvent(ChangePasswordEvent.ForgotCurrent) },
+            inline = true,
             modifier = Modifier.testTag(PasswordTags.FORGOT_LINK),
         )
     }

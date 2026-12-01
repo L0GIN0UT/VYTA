@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -95,6 +96,8 @@ fun VytaTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     contentType: ContentType? = null,
     passwordToggle: VytaPasswordToggle? = null,
+    /** Points at the eye with a soft accent fill, e.g. after wrong passwords when a typo is the likeliest cause. */
+    passwordToggleHighlighted: Boolean = false,
     trailingAction: VytaFieldAction? = null,
     /** More than 1 lets long values (a product name) wrap onto several lines instead of scrolling sideways. */
     maxLines: Int = 1,
@@ -164,7 +167,7 @@ fun VytaTextField(
                         inner()
                     }
                     when {
-                        passwordToggle != null -> PasswordToggleButton(passwordToggle)
+                        passwordToggle != null -> PasswordToggleButton(passwordToggle, passwordToggleHighlighted)
                         trailingAction != null -> FieldActionButton(trailingAction)
                     }
                 }
@@ -195,23 +198,25 @@ private fun FieldBox(
 }
 
 @Composable
-private fun PasswordToggleButton(toggle: VytaPasswordToggle) {
+private fun PasswordToggleButton(toggle: VytaPasswordToggle, highlighted: Boolean) {
     FieldActionButton(
         VytaFieldAction(
             iconRes = if (toggle.shown) R.drawable.ic_ph_eye_slash else R.drawable.ic_ph_eye,
             description = if (toggle.shown) toggle.hideDescription else toggle.showDescription,
             onClick = toggle.onToggle,
         ),
+        highlighted = highlighted,
     )
 }
 
 @Composable
-private fun FieldActionButton(action: VytaFieldAction) {
+private fun FieldActionButton(action: VytaFieldAction, highlighted: Boolean = false) {
     Box(
         modifier =
             Modifier
                 .size(VytaSpacing.MinTouchTarget)
                 .clip(VytaShapes.Button)
+                .background(if (highlighted) VytaTheme.colors.accentSoft else Color.Transparent)
                 .clickable(role = Role.Button, onClick = action.onClick)
                 .semantics { contentDescription = action.description },
         contentAlignment = Alignment.Center,
@@ -219,7 +224,7 @@ private fun FieldActionButton(action: VytaFieldAction) {
         Icon(
             painter = painterResource(action.iconRes),
             contentDescription = null,
-            tint = VytaTheme.colors.sec,
+            tint = if (highlighted) VytaTheme.colors.accentText else VytaTheme.colors.sec,
             modifier = Modifier.size(FieldIconSize),
         )
     }

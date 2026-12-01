@@ -61,6 +61,7 @@ private val IconSize = 22.dp
 private val PrimaryIconSize = 24.dp
 private val ContentPadding = 24.dp
 private val DockContentPadding = 4.dp
+private val InlineContentPadding = 4.dp
 private val DockIconGap = 6.dp
 private const val DETAIL_ALPHA = 0.8f
 
@@ -103,7 +104,7 @@ fun VytaPrimaryButton(
                 leadingIcon,
                 disabledReason,
                 iconOnlyDescription,
-                detail,
+                detail = detail,
             )
         }
     }
@@ -209,14 +210,18 @@ fun VytaDestructiveButton(
     disabledReason: String? = null,
 ) = VytaButton(ButtonKind.Destructive, text, onClick, modifier, size, enabled, null, disabledReason, null)
 
-/** Borderless text action ("Отмена", "Понятно"), 48 dp, accent text. */
+/**
+ * Borderless text action ("Отмена", "Понятно"), 48 dp, accent text. With [inline] the side padding shrinks to 4 dp
+ * so a link that sits under a field or a paragraph lines up with the text above it instead of floating 24 dp in.
+ */
 @Composable
 fun VytaTextButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-) = VytaButton(ButtonKind.Text, text, onClick, modifier, VytaButtonSize.Medium, enabled, null, null, null)
+    inline: Boolean = false,
+) = VytaButton(ButtonKind.Text, text, onClick, modifier, VytaButtonSize.Medium, enabled, null, null, null, inline)
 
 private fun containerColor(
     kind: ButtonKind,
@@ -224,11 +229,32 @@ private fun containerColor(
     colors: VytaColors,
 ): Color =
     when {
-        kind == ButtonKind.Outline || kind == ButtonKind.Text -> Color.Transparent
-        kind == ButtonKind.Destructive -> if (enabled) Color.Transparent else colors.surf2
-        !enabled -> colors.track
-        kind == ButtonKind.Primary -> colors.accent
-        else -> colors.surf2
+        kind == ButtonKind.Outline || kind == ButtonKind.Text -> {
+            Color.Transparent
+        }
+
+        // Disabled: a fill that differs from the sheet it usually sits on (dark sheet = surf2, light sheet = surf).
+        kind == ButtonKind.Destructive -> {
+            if (enabled) {
+                Color.Transparent
+            } else if (colors.isDark) {
+                colors.surf
+            } else {
+                colors.surf2
+            }
+        }
+
+        !enabled -> {
+            colors.track
+        }
+
+        kind == ButtonKind.Primary -> {
+            colors.accent
+        }
+
+        else -> {
+            colors.surf2
+        }
     }
 
 private fun contentColor(
@@ -282,6 +308,7 @@ private fun VytaButton(
     @DrawableRes leadingIcon: Int?,
     disabledReason: String?,
     iconOnlyDescription: String?,
+    inline: Boolean = false,
     detail: String? = null,
 ) {
     val colors = VytaTheme.colors
@@ -308,7 +335,16 @@ private fun VytaButton(
                 .semantics {
                     if (iconOnly) contentDescription = iconOnlyDescription.orEmpty()
                     if (!enabled && disabledReason != null) stateDescription = disabledReason
-                }.padding(horizontal = if (dock) DockContentPadding else ContentPadding),
+                }.padding(
+                    horizontal =
+                        if (dock) {
+                            DockContentPadding
+                        } else if (inline) {
+                            InlineContentPadding
+                        } else {
+                            ContentPadding
+                        },
+                ),
         horizontalArrangement =
             Arrangement.spacedBy(if (dock) DockIconGap else VytaSpacing.S, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

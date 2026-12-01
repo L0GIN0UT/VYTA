@@ -6,12 +6,19 @@ import app.vyta.shared.auth.AuthRepository
 import app.vyta.shared.auth.SessionState
 import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.today
+import app.vyta.shared.diary.MealSlot
+import app.vyta.shared.goals.GoalType
 import app.vyta.shared.goals.ObserveCurrentPlan
 import app.vyta.shared.goals.ObserveProfile
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.UserProfile
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
+import app.vyta.shared.presentation.goal.samePace
+import app.vyta.shared.presentation.onboarding.GoalChoice
+import app.vyta.shared.presentation.onboarding.GoalMath
+import app.vyta.shared.presentation.onboarding.PaceTag
+import app.vyta.shared.settings.ReminderSettings
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.sync.SyncOutcome
 import app.vyta.shared.sync.SyncStatus
@@ -30,6 +37,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 private const val CLOCK_TICK_MILLIS = 60_000L
@@ -53,6 +61,7 @@ class ProfileViewModel(
     observePlan: ObserveCurrentPlan,
     observeProfile: ObserveProfile,
     private val settings: SettingsStore,
+    mealSlots: Flow<List<MealSlot>>,
     private val sync: ProfileSync,
     private val clock: AppClock,
     private val messages: UserMessages,
@@ -79,10 +88,10 @@ class ProfileViewModel(
         combine(
             account,
             plan,
-            settings.settings,
+            combine(settings.settings, mealSlots, ::Pair),
             combine(status, ticker(), ::Pair),
             local,
-        ) { account, plan, prefs, sync, local ->
+        ) { account, plan, (prefs, slots), sync, local ->
             val (status, now) = sync
             ProfileUiState(
                 loaded = status != null,
@@ -90,6 +99,9 @@ class ProfileViewModel(
                 plan = plan,
                 themeMode = prefs.themeMode,
                 alwaysShowDetails = prefs.alwaysShowDetailedNutrients,
+                waterGoalMl = prefs.waterGoalMl,
+                mealNames = slots.filter { !it.hidden }.map { it.name },
+                reminders = reminderSummary(prefs.reminders, slots),
                 sync = status?.let { SyncSectionState.of(it, now) } ?: SyncSectionState.Synced(LastSyncAge.Never),
                 syncing = local.syncing,
                 retrying = local.retrying,
@@ -98,6 +110,7 @@ class ProfileViewModel(
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), ProfileUiState())
 
+    @Suppress("CyclomaticComplexMethod", "LongMethod") // one line per event
     fun onEvent(event: ProfileEvent) {
         when (event) {
             is ProfileEvent.SelectTheme -> {
@@ -118,6 +131,42 @@ class ProfileViewModel(
 
             ProfileEvent.EditGoal -> {
                 emit(ProfileEffect.EditGoal)
+            }
+
+            ProfileEvent.EditProtein -> {
+                emit(ProfileEffect.EditProtein)
+            }
+
+            ProfileEvent.PhotoConsentSoon -> {
+                emit(ProfileEffect.PhotoSoon)
+            }
+
+            ProfileEvent.EditWater -> {
+                emit(ProfileEffect.EditWater)
+            }
+
+            ProfileEvent.OpenMeals -> {
+                emit(ProfileEffect.Meals)
+            }
+
+            ProfileEvent.OpenReminders -> {
+                emit(ProfileEffect.Reminders)
+            }
+
+            ProfileEvent.OpenExport -> {
+                emit(ProfileEffect.Export)
+            }
+
+            ProfileEvent.OpenAbout -> {
+                emit(ProfileEffect.About)
+            }
+
+            ProfileEvent.DeleteAccount -> {
+                emit(ProfileEffect.DeleteAccount)
+            }
+
+            ProfileEvent.OpenProgress -> {
+                emit(ProfileEffect.Progress)
             }
 
             ProfileEvent.ChangePassword -> {
@@ -180,12 +229,9 @@ class ProfileViewModel(
 
     private fun signOutClicked() {
         // Before the first status nothing is known about unsent changes: ignoring the tap loses nothing.
-        val known = status.value ?: return
-        if (known.unsynced == 0) {
-            signOut()
-        } else {
-            local.update { it.copy(signOutOpen = true, sendFailed = false) }
-        }
+        if (status.value == null) return
+        // Even with everything sent the user is asked once: leaving wipes this phone, and the dialog says it is safe.
+        local.update { it.copy(signOutOpen = true, sendFailed = false) }
     }
 
     /** Cancel, scrim and back all end the intent; a send already running carries on but no longer signs out. */
@@ -227,6 +273,7 @@ class ProfileViewModel(
 
     private fun dialogFor(status: SyncStatus, local: Local): SignOutDialog =
         when {
+            status.unsynced == 0 && !local.signOutSending -> SignOutDialog.Clean
             local.signOutSending -> SignOutDialog.Sending(status.unsynced)
             !status.online -> SignOutDialog.Offline(status.unsynced)
             status.pending > 0 -> SignOutDialog.CanSend(status.unsynced, local.sendFailed)
@@ -247,7 +294,29 @@ class ProfileViewModel(
             targetWeightKg = plan.targetWeightKg,
             expectedGoalDate = profile?.let { plan.expectedGoalDate(it.weightKg, today) },
             today = today,
+            // No weigh-in date until progress logging (4.6): the age date is not the day of the weight.
+            weightRecordedOn = null,
+            proteinGPerKg = plan.macros.proteinGPerKg,
+            paceTag = paceTagOf(plan),
         )
+    }
+
+    private fun paceTagOf(plan: SavedPlan): PaceTag? {
+        val choice =
+            when (plan.goalType) {
+                GoalType.CUT -> GoalChoice.CUT
+                GoalType.GAIN -> GoalChoice.GAIN
+                GoalType.MAINTAIN -> return null
+            }
+        val pace = abs(plan.rateKgPerWeek)
+        // Offered paces depend on the weight at the time; any weight is fine for naming a pace of the tables.
+        return GoalMath.paceOptions(choice, REFERENCE_WEIGHT_KG).firstOrNull { samePace(it.kgPerWeek, pace) }?.tag
+    }
+
+    private fun reminderSummary(reminders: ReminderSettings, slots: List<MealSlot>): ReminderSummary {
+        val visible = slots.filter { !it.hidden }
+        val enabled = visible.count { reminders.meal(it.key).enabled } + if (reminders.weighIn.enabled) 1 else 0
+        return ReminderSummary(enabled = enabled, total = visible.size + 1)
     }
 
     /** Re-reads the clock every minute so "5 мин назад" does not freeze. */
@@ -261,5 +330,8 @@ class ProfileViewModel(
 
     private companion object {
         const val ADMIN_ROLE = "admin"
+
+        /** Heavy enough that every pace of the tables is on offer. */
+        const val REFERENCE_WEIGHT_KG = 100.0
     }
 }

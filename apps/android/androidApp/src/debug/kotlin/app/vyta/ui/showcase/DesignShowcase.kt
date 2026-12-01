@@ -302,7 +302,8 @@ fun DesignShowcase() {
                                 shown,
                                 stringResource(R.string.showcase_password_show),
                                 stringResource(R.string.showcase_password_hide),
-                            ) { shown = !shown },
+                                onToggle = { shown = !shown },
+                            ),
                     )
                     VytaTextField(
                         value = "short",

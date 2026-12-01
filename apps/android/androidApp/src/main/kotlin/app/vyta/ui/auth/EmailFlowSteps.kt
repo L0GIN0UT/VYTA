@@ -43,6 +43,7 @@ import app.vyta.ui.components.VytaPasswordToggle
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.components.VytaTextField
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -62,7 +63,8 @@ internal fun CodeStep(
     AuthFrame(
         onBack = { onEvent(EmailFlowEvent.Back) },
         modifier = modifier,
-        bottomBar = { CodeActions(code, onEvent) },
+        // A locked code has no action to dock: no bar at all instead of an empty strip with a hairline.
+        bottomBar = if (code.problem == CodeProblem.LOCKED) null else ({ CodeActions(code, onEvent) }),
     ) {
         AuthHeader(
             title = stringResource(R.string.code_title),
@@ -254,6 +256,7 @@ private fun CodeSecondary(code: CodeState, onEvent: (EmailFlowEvent) -> Unit) {
                 text = resendLabel(code, needsNewCode = false),
                 onClick = { onEvent(EmailFlowEvent.Resend) },
                 enabled = code.resendSecondsLeft == 0 && !code.resending,
+                inline = true,
                 modifier = Modifier.testTag(AuthTags.FLOW_RESEND),
             )
             Text(
@@ -265,6 +268,7 @@ private fun CodeSecondary(code: CodeState, onEvent: (EmailFlowEvent) -> Unit) {
         VytaTextButton(
             text = stringResource(R.string.code_change_email),
             onClick = { onEvent(EmailFlowEvent.ChangeEmail) },
+            inline = true,
             modifier = Modifier.testTag(AuthTags.FLOW_CHANGE_EMAIL),
         )
     }
@@ -442,6 +446,7 @@ private fun codeState(kind: EmailFlowKind, code: CodeState) =
     EmailFlowUiState(kind, step = EmailFlowStep.CODE, code = code, sentTo = "demo@example.com")
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepPreview() {
     VytaTheme {
@@ -450,6 +455,7 @@ private fun CodeStepPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepWrongPreview() {
     val code = CodeState(digits = "111111", problem = CodeProblem.WRONG, attemptsLeft = 3)
@@ -457,6 +463,7 @@ private fun CodeStepWrongPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepDeadPreview() {
     val code = CodeState(digits = "111111", problem = CodeProblem.DEAD, attemptsLeft = 0)
@@ -464,6 +471,7 @@ private fun CodeStepDeadPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun CodeStepLockedPreview() {
     val code = CodeState(digits = "111111", problem = CodeProblem.LOCKED, lockedUntilMillis = 1_795_957_200_000L)
@@ -471,6 +479,7 @@ private fun CodeStepLockedPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordStepPreview() {
     val state =
@@ -484,6 +493,7 @@ private fun PasswordStepPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordLeaveDialogPreview() {
     val state =

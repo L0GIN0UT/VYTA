@@ -28,22 +28,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.goals.GoalType
+import app.vyta.shared.presentation.onboarding.PaceTag
 import app.vyta.shared.presentation.profile.AccountInfo
 import app.vyta.shared.presentation.profile.LastSyncAge
 import app.vyta.shared.presentation.profile.PlanSummary
 import app.vyta.shared.presentation.profile.ProfileEvent
 import app.vyta.shared.presentation.profile.ProfileUiState
+import app.vyta.shared.presentation.profile.ReminderSummary
 import app.vyta.shared.presentation.profile.SyncSectionState
 import app.vyta.shared.settings.ThemeMode
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.preview.VytaTallPreviews
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.LocalDate
 
-private val RowMinHeight = 64.dp
+private val TitleMinHeight = 64.dp
 
-/** The profile tab: goal, sync status, settings and the account. Stateless; [ProfileDestinations] hoists the state. */
+/** The profile tab: account, goal, nutrition, reminders and the data/account actions. Stateless. */
 @Composable
 fun ProfileScreen(
     state: ProfileUiState,
@@ -67,87 +71,35 @@ fun ProfileScreen(
             color = VytaTheme.colors.ink,
             modifier =
                 Modifier
-                    .heightIn(min = RowMinHeight)
+                    .heightIn(min = TitleMinHeight)
                     .padding(start = VytaSpacing.Xl, end = VytaSpacing.L, top = VytaSpacing.L)
                     .semantics { heading() },
         )
-        if (state.loaded) {
-            val plan = state.plan
-            if (plan != null) {
-                PlanCard(plan, onEdit = { onEvent(ProfileEvent.EditGoal) })
-            } else {
-                NoPlanCard(onCalculate = { onEvent(ProfileEvent.EditGoal) })
-            }
-        }
-        SectionTitle(stringResource(R.string.profile_section_sync))
-        SyncCard(state, onEvent)
-        SectionTitle(stringResource(R.string.profile_section_settings))
-        SettingsCard(state, onEvent)
-        SectionTitle(stringResource(R.string.profile_section_account))
-        AccountCard(state.account, enabled = state.loaded, onEvent = onEvent)
-        AboutCard()
+        AccountHeader(state.account?.email)
+        GoalSection(state, onEvent)
+        NutritionSection(state, onEvent)
+        NotificationsSection(state, onEvent)
+        DataSection(state, onEvent)
     }
-}
-
-/** Credit that the licence of Open Food Facts data (ODbL) requires. */
-@Composable
-private fun AboutCard() {
-    ProfileCard {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = RowMinHeight)
-                    .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M)
-                    .testTag(ProfileTags.ABOUT_ODBL),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.profile_about_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = VytaTheme.colors.ink,
-            )
-            Text(
-                text = stringResource(R.string.profile_about_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = VytaTheme.colors.sec,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = VytaTheme.colors.sec,
-        modifier =
-            Modifier
-                .padding(start = VytaSpacing.Xxl, end = VytaSpacing.Xxl, top = VytaSpacing.L, bottom = VytaSpacing.S)
-                .semantics { heading() },
-    )
-}
-
-@Composable
-internal fun ProfileCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Column(
-        modifier =
-            modifier
-                .padding(horizontal = VytaSpacing.Screen)
-                .fillMaxWidth()
-                .clip(VytaShapes.Card)
-                .background(VytaTheme.colors.surf),
-    ) { content() }
 }
 
 /** Test handles of the profile screen; node lookup by tag keeps tests independent of the Russian copy. */
 object ProfileTags {
     const val SCREEN = "profile_screen"
-    const val ABOUT_ODBL = "profile_about_odbl"
     const val PLAN_CARD = "profile_plan_card"
     const val NO_PLAN_CARD = "profile_no_plan_card"
     const val EDIT_GOAL = "profile_edit_goal"
+    const val ACCOUNT_HEADER = "profile_account_header"
+    const val NUTRITION_CARD = "profile_nutrition_card"
+    const val PROTEIN_ROW = "profile_protein_row"
+    const val WATER_ROW = "profile_water_row"
+    const val MEALS_ROW = "profile_meals_row"
+    const val REMINDERS_ROW = "profile_reminders_row"
+    const val PROGRESS_LINK = "profile_progress_link"
+    const val PHOTO_SOON = "profile_photo_soon"
+    const val EXPORT = "profile_export"
+    const val ABOUT = "profile_about"
+    const val DELETE = "profile_delete"
     const val DETAILS_SWITCH = "profile_details_switch"
     const val SYNC_CARD = "profile_sync_card"
     const val SYNC_PRIMARY = "profile_sync_primary"
@@ -175,6 +127,8 @@ internal fun previewPlan(withTarget: Boolean = true) =
         targetWeightKg = if (withTarget) 72.0 else null,
         expectedGoalDate = if (withTarget) LocalDate(2026, 6, 9) else null,
         today = PreviewToday,
+        weightRecordedOn = LocalDate(2026, 3, 9),
+        paceTag = PaceTag.USUAL,
     )
 
 @Suppress("MagicNumber") // sample data of the previews
@@ -184,15 +138,22 @@ internal fun previewState(sync: SyncSectionState = SyncSectionState.Synced(LastS
         account = AccountInfo("anna@mail.ru", isAdmin = true),
         plan = previewPlan(),
         sync = sync,
+        waterGoalMl = 2000,
+        mealNames = listOf("Завтрак", "Обед", "Ужин", "Перекус"),
+        reminders = ReminderSummary(4, 5),
     )
 
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun ProfilePreview() {
     VytaTheme { ProfileScreen(previewState(), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
+@VytaTallPreviews
 @Composable
 private fun ProfileMaintainNonAdminPreview() {
     VytaTheme {
@@ -207,18 +168,21 @@ private fun ProfileMaintainNonAdminPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ProfileNoPlanPreview() {
     VytaTheme { ProfileScreen(previewState().copy(plan = null), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ProfileLoadingPreview() {
     VytaTheme { ProfileScreen(ProfileUiState(), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ProfileSyncingPreview() {
     VytaTheme {

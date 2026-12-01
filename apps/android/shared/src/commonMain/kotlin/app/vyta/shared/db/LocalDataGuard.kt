@@ -70,35 +70,45 @@ class SqlDelightLocalDataGuard(
     private val dispatcher: CoroutineDispatcher,
     /** Needed for the WAL checkpoint after a wipe; null skips it (nothing else changes). */
     private val driver: SqlDriver? = null,
+    /**
+     * Resets the per-user device state that is not in the database (reminder alarms, reminder and water settings,
+     * exported files). It runs after the data wipe and BEFORE the "wipe pending" marker is cleared, so a failure
+     * leaves the marker and the next start repeats the whole wipe.
+     */
+    private val afterWipe: suspend () -> Unit = {},
 ) : LocalDataGuard {
     override suspend fun ownerUserId(): String? =
         withContext(dispatcher) { database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull() }
 
-    override suspend fun onLogin(userId: String): LoginDataOutcome =
-        withContext(dispatcher) {
-            database.transactionWithResult {
-                finishWipeIfPending()
-                val owner = database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull()
-                if (owner != userId) database.appMetaQueries.upsert(OWNER_KEY, userId)
-                if (owner == null) database.foodQueries.adoptUserFoods(userId)
-                when (owner) {
-                    userId -> {
-                        LoginDataOutcome.UNCHANGED
-                    }
+    override suspend fun onLogin(userId: String): LoginDataOutcome {
+        finishPendingWipe()
+        val outcome =
+            withContext(dispatcher) {
+                database.transactionWithResult {
+                    val owner = database.appMetaQueries.selectValue(OWNER_KEY).executeAsOneOrNull()
+                    if (owner != userId) database.appMetaQueries.upsert(OWNER_KEY, userId)
+                    if (owner == null) database.foodQueries.adoptUserFoods(userId)
+                    when (owner) {
+                        userId -> {
+                            LoginDataOutcome.UNCHANGED
+                        }
 
-                    null -> {
-                        // A fresh install has no slots yet; without them the first diary entry would fail.
-                        database.mealSlotQueries.seedDefaults()
-                        LoginDataOutcome.ADOPTED
-                    }
+                        null -> {
+                            // A fresh install has no slots yet; without them the first diary entry would fail.
+                            database.mealSlotQueries.seedDefaults()
+                            LoginDataOutcome.ADOPTED
+                        }
 
-                    else -> {
-                        wipe()
-                        LoginDataOutcome.WIPED
+                        else -> {
+                            wipe()
+                            LoginDataOutcome.WIPED
+                        }
                     }
                 }
             }
-        }
+        if (outcome == LoginDataOutcome.WIPED) afterWipe()
+        return outcome
+    }
 
     override suspend fun canSync(userId: String): Boolean = ownerUserId() == userId
 
@@ -107,27 +117,24 @@ class SqlDelightLocalDataGuard(
     }
 
     override suspend fun onLogout() {
-        withContext(dispatcher) {
-            // Outside the wipe transaction on purpose: it must survive a wipe that fails and rolls back.
-            database.appMetaQueries.upsert(WIPE_PENDING_KEY, WIPE_PENDING_VALUE)
-            database.transaction { finishWipeIfPending() }
-            checkpointWal()
-        }
+        // The marker is written outside the wipe on purpose: it must survive a wipe that fails and rolls back.
+        withContext(dispatcher) { database.appMetaQueries.upsert(WIPE_PENDING_KEY, WIPE_PENDING_VALUE) }
+        finishPendingWipe()
     }
 
     override suspend fun finishPendingWipe() {
+        val pending =
+            withContext(dispatcher) {
+                database.appMetaQueries.selectValue(WIPE_PENDING_KEY).executeAsOneOrNull() != null
+            }
+        if (!pending) return
+        withContext(dispatcher) { database.transaction { wipe(keepNotBefore = true) } }
+        // Still pending here: if the reset throws, the next start repeats the wipe and the reset.
+        afterWipe()
         withContext(dispatcher) {
-            val wiped = database.transactionWithResult { finishWipeIfPending() }
-            if (wiped) checkpointWal()
+            database.appMetaQueries.deleteKey(WIPE_PENDING_KEY)
+            checkpointWal()
         }
-    }
-
-    /** True if a pending wipe was carried out. */
-    private fun finishWipeIfPending(): Boolean {
-        if (database.appMetaQueries.selectValue(WIPE_PENDING_KEY).executeAsOneOrNull() == null) return false
-        wipe(keepNotBefore = true)
-        database.appMetaQueries.deleteKey(WIPE_PENDING_KEY)
-        return true
     }
 
     /** Cannot run inside a transaction: moves the WAL into the main file and empties it. */

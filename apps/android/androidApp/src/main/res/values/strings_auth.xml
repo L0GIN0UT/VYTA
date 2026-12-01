@@ -3,8 +3,8 @@
   <!-- Welcome -->
   <string name="welcome_brand_description">VYTA</string>
   <string name="welcome_wordmark">VYTA</string>
-  <string name="welcome_title">Сфотографируйте тарелку&#160;— остальное посчитаем</string>
-  <string name="welcome_body">Калории и БЖУ по фото. Вы проверяете и поправляете&#160;— в дневник попадает только подтверждённое.</string>
+  <string name="welcome_title">Дневник питания, который считает за&#160;вас</string>
+  <string name="welcome_body">Сканируйте штрихкод или ищите продукт — калории и&#160;БЖУ посчитаем. Распознавание тарелки по&#160;фото — скоро.</string>
   <string name="welcome_invite_only">Регистрация только по приглашению</string>
   <string name="welcome_have_invite">У меня есть приглашение</string>
   <string name="welcome_login">Войти</string>
@@ -13,6 +13,7 @@
   <string name="auth_password_show">Показать пароль</string>
   <string name="auth_password_hide">Скрыть пароль</string>
   <string name="auth_email_label">Почта</string>
+  <string name="auth_email_placeholder">name@example.com</string>
   <string name="auth_email_error_empty">Введите почту</string>
   <string name="auth_email_error_invalid">Проверьте адрес: он должен быть вида name@mail.ru</string>
   <string name="auth_network_title">Не удалось связаться с сервером</string>
@@ -27,9 +28,9 @@
   <string name="login_forgot">Забыли пароль?</string>
   <string name="login_submit">Войти</string>
   <string name="login_busy">Входим…</string>
-  <string name="login_no_account">Нет аккаунта? Нужно приглашение</string>
-  <string name="login_error_credentials_title">Почта или пароль не подошли</string>
-  <string name="login_error_credentials_body">Проверьте пароль значком глаза и попробуйте ещё раз.</string>
+  <string name="login_no_account">Есть приглашение? Создать аккаунт</string>
+  <string name="login_error_credentials_inline">Неверная почта или пароль. Проверьте и попробуйте ещё раз.</string>
+  <string name="login_eye_hint">Нажмите на глаз, чтобы увидеть пароль</string>
   <string name="login_error_disabled_title">Аккаунт отключён</string>
   <string name="login_error_disabled_body">Обратитесь к администратору, который выдал приглашение.</string>
   <string name="login_error_unknown_title">Не получилось войти</string>
@@ -37,10 +38,10 @@
   <string name="login_network_body">Проверьте интернет и попробуйте ещё раз. Почта и пароль остались в полях.</string>
   <string name="login_limited_title">Слишком много попыток</string>
   <plurals name="login_limited_minutes">
-    <item quantity="one">Подождите около %1$d минуты и попробуйте снова. Пароль можно проверить значком глаза.</item>
-    <item quantity="few">Подождите около %1$d минут и попробуйте снова. Пароль можно проверить значком глаза.</item>
-    <item quantity="many">Подождите около %1$d минут и попробуйте снова. Пароль можно проверить значком глаза.</item>
-    <item quantity="other">Подождите около %1$d минуты и попробуйте снова. Пароль можно проверить значком глаза.</item>
+    <item quantity="one">Подождите около %1$d минуты и попробуйте снова.</item>
+    <item quantity="few">Подождите около %1$d минут и попробуйте снова.</item>
+    <item quantity="many">Подождите около %1$d минут и попробуйте снова.</item>
+    <item quantity="other">Подождите около %1$d минуты и попробуйте снова.</item>
   </plurals>
   <plurals name="login_limited_reason">
     <item quantity="one">Войти можно примерно через %1$d минуту</item>

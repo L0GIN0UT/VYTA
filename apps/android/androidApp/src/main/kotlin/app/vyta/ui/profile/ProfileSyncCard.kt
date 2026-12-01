@@ -1,7 +1,10 @@
 package app.vyta.ui.profile
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -34,165 +38,304 @@ import app.vyta.shared.presentation.profile.ProfileUiState
 import app.vyta.shared.presentation.profile.SyncNotice
 import app.vyta.shared.presentation.profile.SyncSectionState
 import app.vyta.ui.components.VytaPrimaryButton
-import app.vyta.ui.components.VytaTextButton
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
+import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.rememberVytaSpinAngle
 
 private val BadgeSize = 40.dp
 private val BadgeIconSize = 24.dp
+private val RowIcon = 24.dp
+private val RowMinHeight = 56.dp
 private val QuietSpinnerSize = 18.dp
+private val CardBorder = 1.5.dp
 
-private enum class SyncTone { Ok, Neutral, Quiet, Error }
+/** What the button of the sync row does. */
+internal enum class SyncAction { Check, Send, RetryFailed }
 
-private enum class SyncAction { SyncNow, Send, RetryFailed }
+/**
+ * The sync status of the profile: a quiet 56 dp row while all is well (sent, waiting for the network, or only
+ * waiting to be sent), a full card with its own button only when something needs the user (refused or parked
+ * changes). [section] is null until the first status is known: a neutral row without actions, never a guess.
+ */
+@Composable
+internal fun SyncStatus(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
+    val section = state.sync.takeIf { state.loaded }
+    val busy = state.syncing || state.retrying
+    val onAction: (SyncAction) -> Unit = { action ->
+        onEvent(if (action == SyncAction.RetryFailed) ProfileEvent.RetryFailed else ProfileEvent.SyncNow)
+    }
+    when (section) {
+        is SyncSectionState.Failed, is SyncSectionState.Rejected -> {
+            SyncFullCard(section, busy, state.syncNotice, onAction)
+        }
 
-/** What the card shows for one [SyncSectionState]: text, icon and the one action it may offer. */
-private data class SyncCardModel(
-    val title: String,
-    val sub: String,
-    @DrawableRes val icon: Int,
-    val tone: SyncTone,
-    val action: SyncAction?,
-    /** Second line about changes that wait for a newer app (only next to refused ones). */
-    val extra: String? = null,
-)
+        else -> {
+            SyncRow(section, busy, state.syncNotice, onAction)
+        }
+    }
+}
 
 @Composable
-private fun SyncSectionState.model(): SyncCardModel =
-    when (this) {
-        is SyncSectionState.Synced -> {
-            SyncCardModel(
-                stringResource(R.string.sync_title_ok),
-                stringResource(if (lastSync == LastSyncAge.Never) R.string.sync_sub_never else R.string.sync_sub_ok),
-                R.drawable.ic_ph_cloud_check,
-                SyncTone.Ok,
-                SyncAction.SyncNow,
+private fun ageText(age: LastSyncAge): String =
+    when (age) {
+        LastSyncAge.Never -> {
+            stringResource(R.string.sync_last_send_never)
+        }
+
+        LastSyncAge.JustNow -> {
+            stringResource(R.string.sync_last_send, stringResource(R.string.sync_ago_now))
+        }
+
+        is LastSyncAge.Minutes -> {
+            stringResource(
+                R.string.sync_last_send,
+                pluralStringResource(R.plurals.sync_ago_minutes, age.count, age.count),
             )
+        }
+
+        is LastSyncAge.Hours -> {
+            stringResource(
+                R.string.sync_last_send,
+                pluralStringResource(R.plurals.sync_ago_hours, age.count, age.count),
+            )
+        }
+
+        is LastSyncAge.Days -> {
+            stringResource(R.string.sync_last_send, pluralStringResource(R.plurals.sync_ago_days, age.count, age.count))
+        }
+    }
+
+/** "5 мин назад" without the sentence around it, for "Отправлено · 5 мин назад". */
+@Composable
+private fun agoText(age: LastSyncAge): String =
+    when (age) {
+        LastSyncAge.Never, LastSyncAge.JustNow -> stringResource(R.string.sync_ago_now)
+        is LastSyncAge.Minutes -> pluralStringResource(R.plurals.sync_ago_minutes, age.count, age.count)
+        is LastSyncAge.Hours -> pluralStringResource(R.plurals.sync_ago_hours, age.count, age.count)
+        is LastSyncAge.Days -> pluralStringResource(R.plurals.sync_ago_days, age.count, age.count)
+    }
+
+@Composable
+private fun SyncSectionState?.rowText(): String =
+    when (this) {
+        null -> {
+            stringResource(R.string.sync_row_loading)
+        }
+
+        is SyncSectionState.Synced -> {
+            if (lastSync == LastSyncAge.Never) {
+                stringResource(R.string.sync_row_never)
+            } else {
+                stringResource(R.string.sync_row_ok, agoText(lastSync))
+            }
         }
 
         is SyncSectionState.Pending -> {
-            SyncCardModel(
-                stringResource(R.string.sync_title_pending, count),
-                stringResource(R.string.sync_sub_pending),
-                R.drawable.ic_ph_cloud_arrow_up,
-                SyncTone.Neutral,
-                SyncAction.Send,
-            )
+            pluralStringResource(R.plurals.sync_row_pending, count, count)
         }
 
         is SyncSectionState.Offline -> {
-            SyncCardModel(
-                stringResource(R.string.sync_title_offline),
-                if (unsynced > 0) {
-                    stringResource(R.string.sync_sub_offline_count, unsynced)
-                } else {
-                    stringResource(R.string.sync_sub_offline_none)
-                },
-                R.drawable.ic_ph_wifi_slash,
-                SyncTone.Quiet,
-                action = null,
-            )
+            if (unsynced > 0) {
+                pluralStringResource(R.plurals.sync_row_offline, unsynced, unsynced)
+            } else {
+                stringResource(R.string.sync_row_offline_none)
+            }
         }
 
         is SyncSectionState.Failed -> {
-            SyncCardModel(
-                stringResource(R.string.sync_title_failed, count),
-                pluralStringResource(R.plurals.sync_sub_failed, count, count),
-                R.drawable.ic_ph_warning_circle,
-                SyncTone.Error,
-                SyncAction.RetryFailed,
-                extra = if (parked > 0) pluralStringResource(R.plurals.sync_sub_rejected, parked, parked) else null,
-            )
+            pluralStringResource(R.plurals.sync_card_failed_title, count, count)
         }
 
-        // Nothing the user can do about these: no button, the text says who will send them.
         is SyncSectionState.Rejected -> {
-            SyncCardModel(
-                stringResource(R.string.sync_title_rejected, count),
-                pluralStringResource(R.plurals.sync_sub_rejected, count, count),
-                R.drawable.ic_ph_clock,
-                SyncTone.Quiet,
-                action = null,
-            )
+            pluralStringResource(R.plurals.sync_card_rejected_title, count, count)
         }
     }
 
 @Composable
-internal fun SyncCard(state: ProfileUiState, onEvent: (ProfileEvent) -> Unit) {
-    SyncCardContent(
-        section = state.sync.takeIf { state.loaded },
-        syncing = state.syncing,
-        retrying = state.retrying,
-        notice = state.syncNotice,
-        onAction = { action ->
-            onEvent(if (action == SyncAction.RetryFailed) ProfileEvent.RetryFailed else ProfileEvent.SyncNow)
-        },
-    )
-}
-
-/** [section] is null until the first status is known: a neutral placeholder without actions, never a guess. */
-@Composable
-private fun SyncCardContent(
+private fun SyncRow(
     section: SyncSectionState?,
-    syncing: Boolean,
-    retrying: Boolean,
+    busy: Boolean,
     notice: SyncNotice?,
     onAction: (SyncAction) -> Unit,
 ) {
     val colors = VytaTheme.colors
-    val model =
-        section?.model()
-            ?: SyncCardModel(
-                stringResource(R.string.sync_title_loading),
-                stringResource(R.string.sync_sub_never),
-                R.drawable.ic_ph_cloud_arrow_up,
-                SyncTone.Quiet,
-                action = null,
-            )
-    ProfileCard(modifier = Modifier.testTag(ProfileTags.SYNC_CARD)) {
-        Column(
+    val icon =
+        when (section) {
+            is SyncSectionState.Synced -> R.drawable.ic_ph_cloud_check
+            is SyncSectionState.Offline -> R.drawable.ic_ph_wifi_slash
+            else -> R.drawable.ic_ph_cloud_arrow_up
+        }
+    Column(modifier = Modifier.testTag(ProfileTags.SYNC_CARD)) {
+        Row(
             modifier =
-                Modifier.padding(
-                    start = VytaSpacing.L,
-                    end = VytaSpacing.L,
-                    top = VytaSpacing.M,
-                    bottom = VytaSpacing.L,
-                ),
-            verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = RowMinHeight)
+                    .padding(start = VytaSpacing.L, end = VytaSpacing.S, top = VytaSpacing.S, bottom = VytaSpacing.S),
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
-                StatusBadge(model.icon, model.tone)
-                Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs), modifier = Modifier.weight(1f)) {
-                    // Only the status itself is announced when it changes; the age and notices are read on demand.
-                    Column(
-                        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                    ) {
-                        Text(text = model.title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
-                        Text(text = model.sub, style = MaterialTheme.typography.bodySmall, color = colors.sec)
-                    }
-                    if (model.extra != null) {
-                        Text(text = model.extra, style = MaterialTheme.typography.bodySmall, color = colors.sec)
-                    }
-                    if (section != null) {
-                        Text(
-                            text = lastSyncText(section.lastSync),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.sec,
-                        )
-                    }
-                    notice?.let {
-                        Text(
-                            text = stringResource(it.textRes()),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.error,
-                        )
-                    }
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = if (section is SyncSectionState.Synced) colors.accentText else colors.sec,
+                modifier = Modifier.size(RowIcon),
+            )
+            Text(
+                text = section.rowText(),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.ink,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            val action =
+                when (section) {
+                    is SyncSectionState.Synced -> SyncAction.Check
+                    is SyncSectionState.Pending -> SyncAction.Send
+                    else -> null
+                }
+            if (action != null) SyncRowButton(action, busy, onAction)
+        }
+        notice?.let {
+            Text(
+                text = stringResource(it.textRes()),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.error,
+                modifier = Modifier.padding(start = VytaSpacing.L, end = VytaSpacing.L, bottom = VytaSpacing.S),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SyncRowButton(
+    action: SyncAction,
+    busy: Boolean,
+    onAction: (SyncAction) -> Unit,
+) {
+    val colors = VytaTheme.colors
+    val label = stringResource(if (action == SyncAction.Send) R.string.sync_row_send else R.string.sync_row_refresh)
+    val modifier =
+        Modifier
+            .heightIn(min = VytaSpacing.MinTouchTarget)
+            .clip(VytaShapes.Button)
+            .testTag(ProfileTags.SYNC_PRIMARY)
+    if (busy) {
+        val angle = rememberVytaSpinAngle()
+        Box(modifier.padding(horizontal = VytaSpacing.M), contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_spinner),
+                contentDescription = stringResource(R.string.sync_syncing),
+                tint = colors.accentText,
+                modifier = Modifier.size(QuietSpinnerSize).graphicsLayer { rotationZ = angle.value },
+            )
+        }
+    } else if (action == SyncAction.Send) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.onAccent,
+            modifier =
+                modifier
+                    .background(colors.accent)
+                    .clickable(role = Role.Button) { onAction(action) }
+                    .padding(horizontal = VytaSpacing.L, vertical = VytaSpacing.M),
+        )
+    } else {
+        Box(
+            modifier = modifier.clickable(role = Role.Button) { onAction(action) }.padding(VytaSpacing.M),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_arrow_clockwise),
+                contentDescription = label,
+                tint = colors.accentText,
+                modifier = Modifier.size(RowIcon),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SyncFullCard(
+    section: SyncSectionState,
+    busy: Boolean,
+    notice: SyncNotice?,
+    onAction: (SyncAction) -> Unit,
+) {
+    val colors = VytaTheme.colors
+    val rejected = section is SyncSectionState.Rejected
+
+    @DrawableRes val icon = if (rejected) R.drawable.ic_ph_clock else R.drawable.ic_ph_warning_circle
+    val border = if (rejected) colors.emptyLine else colors.error
+    Column(
+        modifier =
+            Modifier
+                .padding(horizontal = VytaSpacing.Screen)
+                .padding(top = VytaSpacing.M)
+                .fillMaxWidth()
+                .clip(VytaShapes.Card)
+                .background(colors.surf)
+                .border(BorderStroke(CardBorder, border), VytaShapes.Card)
+                .padding(VytaSpacing.L)
+                .testTag(ProfileTags.SYNC_CARD),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M)) {
+            Box(
+                modifier = Modifier.size(BadgeSize).clip(CircleShape).background(colors.surf2),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(icon),
+                    contentDescription = null,
+                    tint = if (rejected) colors.sec else colors.error,
+                    modifier = Modifier.size(BadgeIconSize),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.Xs), modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                    Text(text = section.rowText(), style = MaterialTheme.typography.titleMedium, color = colors.ink)
+                    Text(
+                        text =
+                            stringResource(
+                                if (rejected) R.string.sync_card_rejected_sub else R.string.sync_card_failed_sub,
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.sec,
+                    )
+                }
+                if (section is SyncSectionState.Failed && section.parked > 0) {
+                    Text(
+                        text = pluralStringResource(R.plurals.sync_card_parked_extra, section.parked, section.parked),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.sec,
+                    )
+                }
+                Text(text = ageText(section.lastSync), style = MaterialTheme.typography.bodySmall, color = colors.sec)
+                notice?.let {
+                    Text(
+                        text = stringResource(it.textRes()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.error,
+                    )
                 }
             }
-            model.action?.let { SyncButton(it, section is SyncSectionState.Synced, syncing || retrying, onAction) }
+        }
+        if (!rejected) {
+            VytaPrimaryButton(
+                text = stringResource(if (busy) R.string.sync_syncing else R.string.sync_card_retry),
+                onClick = { onAction(SyncAction.RetryFailed) },
+                busyLabel = if (busy) stringResource(R.string.sync_syncing) else null,
+                leadingIcon = R.drawable.ic_ph_arrow_clockwise,
+                modifier = Modifier.fillMaxWidth().testTag(ProfileTags.SYNC_PRIMARY),
+            )
         }
     }
 }
@@ -203,102 +346,14 @@ private fun SyncNotice.textRes(): Int =
         SyncNotice.RETRY_FAILED -> R.string.sync_notice_retry_failed
     }
 
-@Composable
-private fun SyncButton(
-    action: SyncAction,
-    quiet: Boolean,
-    busy: Boolean,
-    onAction: (SyncAction) -> Unit,
-) {
-    val label = stringResource(if (busy) R.string.sync_syncing else action.labelRes())
-    val modifier = Modifier.fillMaxWidth().testTag(ProfileTags.SYNC_PRIMARY)
-    when {
-        // The quiet button stays quiet while busy and keeps its height, so the card does not jump.
-        busy && quiet -> {
-            QuietBusyRow(label = label, modifier = modifier)
-        }
-
-        busy -> {
-            PasswordBusyButton(label = label, modifier = modifier)
-        }
-
-        quiet -> {
-            VytaTextButton(text = label, onClick = { onAction(action) }, modifier = modifier)
-        }
-
-        else -> {
-            VytaPrimaryButton(
-                text = label,
-                onClick = { onAction(action) },
-                modifier = modifier,
-                leadingIcon = R.drawable.ic_ph_arrow_clockwise,
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuietBusyRow(label: String, modifier: Modifier) {
-    val colors = VytaTheme.colors
-    val angle = rememberVytaSpinAngle()
-    Row(
-        modifier =
-            modifier
-                .heightIn(min = VytaSpacing.MinTouchTarget)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_ph_spinner),
-            contentDescription = null,
-            tint = colors.accentText,
-            modifier = Modifier.size(QuietSpinnerSize).graphicsLayer { rotationZ = angle.value },
-        )
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = colors.accentText)
-    }
-}
-
-private fun SyncAction.labelRes(): Int =
-    when (this) {
-        SyncAction.SyncNow -> R.string.sync_action_now
-        SyncAction.Send -> R.string.sync_action_send
-        SyncAction.RetryFailed -> R.string.sync_action_retry
-    }
-
-@Composable
-private fun StatusBadge(
-    @DrawableRes icon: Int,
-    tone: SyncTone,
-) {
-    val colors = VytaTheme.colors
-    val (background, tint) =
-        when (tone) {
-            SyncTone.Ok -> colors.accentSoft to colors.accentText
-            SyncTone.Neutral -> colors.surf2 to colors.ink
-            SyncTone.Quiet -> colors.surf2 to colors.sec
-            SyncTone.Error -> colors.surf2 to colors.error
-        }
-    Box(
-        modifier = Modifier.size(BadgeSize).clip(CircleShape).background(background),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(BadgeIconSize),
-        )
-    }
-}
-
 @Suppress("MagicNumber") // sample counts of the previews
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
-private fun SyncCardPreview() {
+private fun SyncStatusPreview() {
     val age = LastSyncAge.Minutes(5)
     VytaPreviewSurface {
-        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.L)) {
+        Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
             listOf(
                 SyncSectionState.Synced(age),
                 SyncSectionState.Synced(LastSyncAge.Never),
@@ -306,23 +361,9 @@ private fun SyncCardPreview() {
                 SyncSectionState.Offline(3, age),
                 SyncSectionState.Failed(3, 0, age),
                 SyncSectionState.Failed(2, 1, age),
-                SyncSectionState.Rejected(3, LastSyncAge.Never),
-            ).forEach { SyncCardContent(it, syncing = false, retrying = false, notice = null, onAction = {}) }
-            SyncCardContent(null, syncing = false, retrying = false, notice = null, onAction = {})
-            SyncCardContent(
-                SyncSectionState.Pending(3, age),
-                syncing = true,
-                retrying = false,
-                notice = SyncNotice.SYNC_FAILED,
-                onAction = {},
-            )
-            SyncCardContent(
-                SyncSectionState.Failed(3, 0, age),
-                syncing = false,
-                retrying = false,
-                notice = SyncNotice.RETRY_FAILED,
-                onAction = {},
-            )
+                SyncSectionState.Rejected(3, age),
+            ).forEach { SyncStatus(ProfileUiState(loaded = true, sync = it), onEvent = {}) }
+            SyncStatus(ProfileUiState(), onEvent = {})
         }
     }
 }

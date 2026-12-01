@@ -22,15 +22,10 @@ data object RegisterRoute
 @Serializable
 data object LoginRoute
 
-// --- Onboarding graph (also pushed over Main to edit the goal) --------------------------------------------
+// --- Onboarding graph (first run only; the goal is edited on its own screen of the main graph) -------------
 
 @Serializable
-enum class OnboardingMode { FIRST_RUN, EDIT_GOAL }
-
-@Serializable
-data class OnboardingGraph(
-    val mode: OnboardingMode = OnboardingMode.FIRST_RUN,
-)
+data object OnboardingGraph
 
 @Serializable
 data object AboutRoute

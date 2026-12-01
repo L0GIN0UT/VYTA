@@ -62,6 +62,7 @@ import app.vyta.R
 import app.vyta.ui.components.VytaButtonSize
 import app.vyta.ui.components.VytaOutlineButton
 import app.vyta.ui.components.VytaPrimaryButton
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.LocalReduceMotion
 import app.vyta.ui.theme.VytaSpacing
@@ -270,30 +271,35 @@ private fun IndeterminateBar() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun RestoringLoadingPreview() {
     VytaTheme { RestoringDataScreen(RestoringDataMode.Loading, onRetry = {}, onContinue = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun RestoringSlowPreview() {
     VytaTheme { RestoringDataScreen(RestoringDataMode.Slow, onRetry = {}, onContinue = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun RestoringOfflinePreview() {
     VytaTheme { RestoringDataScreen(RestoringDataMode.Offline, onRetry = {}, onContinue = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun RestoringFailedPreview() {
     VytaTheme { RestoringDataScreen(RestoringDataMode.Failed, onRetry = {}, onContinue = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun RestoringRetryingPreview() {
     VytaTheme { RestoringDataScreen(RestoringDataMode.Retrying, onRetry = {}, onContinue = {}) }

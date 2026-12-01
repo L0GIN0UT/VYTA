@@ -99,4 +99,52 @@ class LoginViewModelTest {
             vm.onEvent(LoginEvent.EmailChanged("me@mail.ru"))
             assertEquals("me@mail.ru", vm.state.value.email)
         }
+
+    @Test
+    fun theSecondWrongPasswordShowsTheEyeHintAndRetypingKeepsTheCount() =
+        runVmTest {
+            val vm = LoginViewModel(auth)
+            vm.fill()
+            auth.loginResult = AuthResult.Failure(AuthError.InvalidCredentials)
+            vm.onEvent(LoginEvent.Submit)
+            assertEquals(1, vm.state.value.invalidAttempts)
+            assertFalse(vm.state.value.showPasswordHint)
+
+            // Editing the password takes the message away but the miss stays counted.
+            vm.onEvent(LoginEvent.PasswordChanged("another-pass"))
+            assertNull(vm.state.value.failure)
+            assertEquals(1, vm.state.value.invalidAttempts)
+
+            vm.onEvent(LoginEvent.Submit)
+            assertEquals(2, vm.state.value.invalidAttempts)
+            assertTrue(vm.state.value.showPasswordHint)
+        }
+
+    @Test
+    fun otherOutcomesResetTheMissCount() =
+        runVmTest {
+            val vm = LoginViewModel(auth)
+            vm.fill()
+            auth.loginResult = AuthResult.Failure(AuthError.InvalidCredentials)
+            vm.onEvent(LoginEvent.Submit)
+            vm.onEvent(LoginEvent.Submit)
+            auth.loginResult = AuthResult.Failure(AuthError.Network)
+            vm.onEvent(LoginEvent.Submit)
+            assertEquals(0, vm.state.value.invalidAttempts)
+            assertFalse(vm.state.value.showPasswordHint)
+        }
+
+    @Test
+    fun theHintIsHiddenWhileSignInIsLocked() =
+        runVmTest {
+            val vm = LoginViewModel(auth)
+            vm.fill()
+            auth.loginResult = AuthResult.Failure(AuthError.InvalidCredentials)
+            vm.onEvent(LoginEvent.Submit)
+            vm.onEvent(LoginEvent.Submit)
+            auth.loginResult = AuthResult.Failure(AuthError.RateLimited(300))
+            vm.onEvent(LoginEvent.Submit)
+            assertEquals(300, vm.state.value.lockSecondsLeft)
+            assertFalse(vm.state.value.showPasswordHint)
+        }
 }

@@ -7,6 +7,8 @@ import app.vyta.shared.auth.SessionState
 import app.vyta.shared.auth.User
 import app.vyta.shared.auth.testUser
 import app.vyta.shared.common.MutableClock
+import app.vyta.shared.diary.DefaultMealSlot
+import app.vyta.shared.diary.MealSlot
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.GoalType
 import app.vyta.shared.goals.ObserveCurrentPlan
@@ -21,6 +23,8 @@ import app.vyta.shared.presentation.aPlan
 import app.vyta.shared.presentation.installTestMain
 import app.vyta.shared.presentation.removeTestMain
 import app.vyta.shared.settings.InMemorySettingsStore
+import app.vyta.shared.settings.ReminderConfig
+import app.vyta.shared.settings.ReminderSettings
 import app.vyta.shared.settings.ThemeMode
 import app.vyta.shared.sync.SkipReason
 import app.vyta.shared.sync.SyncError
@@ -121,6 +125,7 @@ class ProfileViewModelTest {
     private val fakeAuth = FakeAuthRepository().also { it.state.value = SessionState.SignedIn(testUser) }
     private val auth = CountingAuth(fakeAuth)
     private val settings = InMemorySettingsStore()
+    private val slots = MutableStateFlow<List<MealSlot>>(emptyList())
     private val clock = MutableClock()
     private val messages =
         UserMessages(
@@ -142,6 +147,7 @@ class ProfileViewModelTest {
                 ObserveCurrentPlan(profiles, clock),
                 ObserveProfile(profiles),
                 settings,
+                slots,
                 sync,
                 clock,
                 messages,
@@ -336,7 +342,10 @@ class ProfileViewModelTest {
 
             viewModel.onEvent(ProfileEvent.SignOutClicked)
 
-            assertNull(viewModel.state.value.signOut)
+            // Nothing unsent: a plain confirmation, and only its button signs out.
+            assertEquals(SignOutDialog.Clean, viewModel.state.value.signOut)
+            assertEquals(SessionState.SignedIn(testUser), fakeAuth.state.value)
+            viewModel.onEvent(ProfileEvent.SignOutWithoutSending)
             assertEquals(SessionState.SignedOut, fakeAuth.state.value)
         }
 
@@ -483,6 +492,7 @@ class ProfileViewModelTest {
                     ObserveCurrentPlan(profiles, clock),
                     ObserveProfile(profiles),
                     settings,
+                    slots,
                     fresh,
                     clock,
                     messages,
@@ -508,8 +518,50 @@ class ProfileViewModelTest {
             val viewModel = viewModel()
 
             viewModel.onEvent(ProfileEvent.SignOutClicked)
-            viewModel.onEvent(ProfileEvent.SignOutClicked)
+            viewModel.onEvent(ProfileEvent.SignOutWithoutSending)
+            viewModel.onEvent(ProfileEvent.SignOutWithoutSending)
 
             assertEquals(1, auth.logouts)
+        }
+
+    @Test
+    fun theNutritionCardShowsWaterMealsAndReminderCounts() =
+        runTest {
+            val viewModel = viewModel()
+            slots.value = DefaultMealSlot.defaults.mapIndexed { index, slot -> slot.copy(hidden = index == 3) }
+            settings.setWaterGoalMl(2500)
+            settings.setReminders(
+                ReminderSettings()
+                    .withMeal("breakfast", ReminderConfig(enabled = true))
+                    .withMeal("snack", ReminderConfig(enabled = true))
+                    .copy(weighIn = ReminderConfig(enabled = true)),
+            )
+
+            val state = viewModel.state.value
+            assertEquals(2500, state.waterGoalMl)
+            assertEquals(listOf("Завтрак", "Обед", "Ужин"), state.mealNames)
+            // The hidden snack does not count: breakfast and the weigh-in of three meals plus the weigh-in.
+            assertEquals(ReminderSummary(enabled = 2, total = 4), state.reminders)
+        }
+
+    @Test
+    fun rowsOpenTheirScreens() =
+        runTest {
+            val viewModel = viewModel()
+            viewModel.effects.test {
+                listOf(
+                    ProfileEvent.EditProtein to ProfileEffect.EditProtein,
+                    ProfileEvent.EditWater to ProfileEffect.EditWater,
+                    ProfileEvent.OpenMeals to ProfileEffect.Meals,
+                    ProfileEvent.OpenReminders to ProfileEffect.Reminders,
+                    ProfileEvent.OpenExport to ProfileEffect.Export,
+                    ProfileEvent.OpenAbout to ProfileEffect.About,
+                    ProfileEvent.DeleteAccount to ProfileEffect.DeleteAccount,
+                    ProfileEvent.OpenProgress to ProfileEffect.Progress,
+                ).forEach { (event, effect) ->
+                    viewModel.onEvent(event)
+                    assertEquals(effect, awaitItem())
+                }
+            }
         }
 }

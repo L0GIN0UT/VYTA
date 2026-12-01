@@ -18,7 +18,6 @@ import app.vyta.shared.presentation.food.ProductCardArgs
 import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchArgs
 import app.vyta.shared.presentation.food.SearchViewModel
-import app.vyta.shared.presentation.onboarding.OnboardingFlowMode
 import app.vyta.shared.presentation.onboarding.OnboardingViewModel
 import app.vyta.shared.presentation.scanner.ScannerArgs
 import app.vyta.shared.presentation.scanner.ScannerViewModel
@@ -64,7 +63,7 @@ class KoinGraphTest {
             ProductCardViewModel::class to { parametersOf(ProductCardArgs("food", LocalDate(2026, 3, 10), "lunch")) },
             ManualFoodViewModel::class to { parametersOf(ManualFoodArgs(null)) },
             ScannerViewModel::class to { parametersOf(ScannerArgs(LocalDate(2026, 3, 10), null)) },
-            OnboardingViewModel::class to { parametersOf(OnboardingFlowMode.FIRST_RUN, SavedStateHandle()) },
+            OnboardingViewModel::class to { parametersOf(SavedStateHandle()) },
         )
 
     private val fakeScheduler =
@@ -101,6 +100,9 @@ class KoinGraphTest {
                 }
             }
             single<SettingsStore> { InMemorySettingsStore() }
+            single<app.vyta.shared.reminders.ReminderScheduler> { app.vyta.shared.reminders.NoReminderScheduler }
+            single<app.vyta.shared.account.ExportFiles> { app.vyta.shared.account.NoExportFiles }
+            single { app.vyta.account.CacheExportFiles(java.io.File("build/tmp/koin-graph-cache")) }
         }
 
     private fun app(): KoinApplication = koinApplication { modules(appModules() + contextFreeOverrides) }

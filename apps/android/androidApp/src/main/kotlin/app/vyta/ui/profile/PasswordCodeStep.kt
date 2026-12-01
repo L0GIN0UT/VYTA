@@ -331,6 +331,7 @@ private fun ResendRow(code: CodeState, onResend: () -> Unit) {
             VytaTextButton(
                 text = stringResource(R.string.password_code_resend),
                 onClick = onResend,
+                inline = true,
                 modifier = Modifier.testTag(PasswordTags.RESEND),
             )
         } else {

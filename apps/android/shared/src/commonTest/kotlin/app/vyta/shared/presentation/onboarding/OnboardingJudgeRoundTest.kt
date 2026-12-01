@@ -3,8 +3,6 @@
 package app.vyta.shared.presentation.onboarding
 
 import androidx.lifecycle.SavedStateHandle
-import app.cash.turbine.test
-import app.vyta.shared.auth.FakeAuthRepository
 import app.vyta.shared.common.IdGenerator
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.GoalsConfig
@@ -56,27 +54,21 @@ private class Profiles : ProfileRepository {
 
 /** Draft, mode, floor-dialog and nutrition rules added after the first judge round. */
 class OnboardingJudgeRoundTest {
-    private val auth = FakeAuthRepository()
     private val profiles = Profiles()
     private val clock = ManualClock()
 
-    private fun vm(
-        mode: OnboardingFlowMode = OnboardingFlowMode.FIRST_RUN,
-        handle: SavedStateHandle = SavedStateHandle(),
-    ) = OnboardingViewModel(
-        mode,
-        profiles,
-        SavePlan(
-            profiles,
+    private fun vm(handle: SavedStateHandle = SavedStateHandle()) =
+        OnboardingViewModel(
+            SavePlan(
+                profiles,
+                clock,
+                IdGenerator {
+                    "019ab697-e80a-7aa0-8aa0-5f0000000009"
+                },
+            ),
             clock,
-            IdGenerator {
-                "019ab697-e80a-7aa0-8aa0-5f0000000009"
-            },
-        ),
-        auth,
-        clock,
-        handle,
-    )
+            handle,
+        )
 
     private val OnboardingViewModel.current get() = state.value
 
@@ -139,48 +131,15 @@ class OnboardingJudgeRoundTest {
         }
 
     @Test
-    fun aDraftWinsOverTheStoredPlanWhenEditing() =
+    fun aSavedDraftIsRestoredAfterTheProcessDied() =
         runVmTest {
-            val seed = vm()
-            seed.fill(Sex.MALE, 34, 180, 78.4, ActivityLevel.MODERATE, 0.5)
-            seed.onEvent(OnboardingEvent.Calculate)
-            seed.onEvent(OnboardingEvent.StartDiary)
             val handle = SavedStateHandle()
-            val first = vm(OnboardingFlowMode.EDIT_GOAL, handle)
+            val first = vm(handle)
             first.onEvent(OnboardingEvent.WeightChanged(80.0))
 
-            val second = vm(OnboardingFlowMode.EDIT_GOAL, handle)
+            val second = vm(handle)
 
             assertEquals(80.0, second.current.weightKg)
-            assertFalse(second.current.loading)
-        }
-
-    @Test
-    fun editingShowsLoadingUntilThePlanIsReadAndFirstRunNever() =
-        runVmTest {
-            assertFalse(vm().current.loading)
-            val seed = vm()
-            seed.fill(Sex.MALE, 34, 180, 78.4, ActivityLevel.MODERATE, 0.5)
-            seed.onEvent(OnboardingEvent.Calculate)
-            seed.onEvent(OnboardingEvent.StartDiary)
-            val editing = vm(OnboardingFlowMode.EDIT_GOAL)
-            assertFalse(editing.current.loading)
-            assertEquals(78.4, editing.current.weightKg)
-        }
-
-    @Test
-    fun whenEditingTheAdultsOnlyScreenClosesTheEditorInsteadOfSigningOut() =
-        runVmTest {
-            val seed = vm()
-            seed.fill(Sex.MALE, 34, 180, 78.4, ActivityLevel.MODERATE, 0.5)
-            seed.onEvent(OnboardingEvent.Calculate)
-            seed.onEvent(OnboardingEvent.StartDiary)
-            val editing = vm(OnboardingFlowMode.EDIT_GOAL)
-            editing.effects.test {
-                editing.onEvent(OnboardingEvent.ToStart)
-                assertEquals(OnboardingEffect.Close, awaitItem())
-            }
-            assertTrue(auth.calls.none { it == "logout" })
         }
 
     // --- floor dialog and nutrition -----------------------------------------------------------------------------

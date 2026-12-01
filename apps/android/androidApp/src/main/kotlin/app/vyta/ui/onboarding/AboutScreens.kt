@@ -21,14 +21,14 @@ import app.vyta.shared.presentation.onboarding.OnboardingEvent
 import app.vyta.shared.presentation.onboarding.OnboardingUiState
 import app.vyta.ui.auth.AuthFrame
 import app.vyta.ui.auth.AuthHeader
-import app.vyta.ui.components.VytaBanner
+import app.vyta.ui.components.ProvideFormStacking
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.components.VytaStepProgress
 import app.vyta.ui.components.VytaStepper
 import app.vyta.ui.components.VytaStepperSize
 import app.vyta.ui.components.VytaStepperTyping
-import app.vyta.ui.components.VytaTextButton
 import app.vyta.ui.components.VytaTopBar
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -66,7 +66,7 @@ fun AboutScreen(
     AuthFrame(
         onBack = null,
         modifier = modifier,
-        topBar = { StepTopBar(STEP_ABOUT, if (state.editing) ({ onEvent(OnboardingEvent.Back) }) else null) },
+        topBar = { StepTopBar(STEP_ABOUT, onBack = null) },
         bottomBar = {
             VytaPrimaryButton(
                 text = stringResource(R.string.onboarding_next),
@@ -76,16 +76,13 @@ fun AboutScreen(
                 showReason = true,
                 modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.ABOUT_NEXT),
             )
-            Text(
-                text = stringResource(R.string.about_adults_only),
-                style = MaterialTheme.typography.bodySmall,
-                color = VytaTheme.colors.sec,
-            )
         },
     ) {
         AuthHeader(title = stringResource(R.string.about_title), subtitle = stringResource(R.string.about_subtitle))
         FormSection(stringResource(R.string.sex_label)) {
-            ChoiceGroup { cell ->
+            ChoiceGroup(
+                titles = listOf(stringResource(R.string.sex_male), stringResource(R.string.sex_female)),
+            ) { cell ->
                 ChoiceCard(
                     title = stringResource(R.string.sex_male),
                     selected = state.sex == Sex.MALE,
@@ -99,126 +96,103 @@ fun AboutScreen(
                     modifier = cell.testTag(OnboardingTags.SEX_FEMALE),
                 )
             }
-            if (state.sex == null) {
-                Text(
-                    text = stringResource(R.string.sex_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = VytaTheme.colors.sec,
-                )
-            }
         }
-        VytaStepper(
-            label = stringResource(R.string.age_label),
-            valueText = state.ageYears.toString(),
-            unit = stringResource(R.string.age_unit),
-            decrementDescription = stringResource(R.string.age_decrement),
-            incrementDescription = stringResource(R.string.age_increment),
-            onDecrement = { onEvent(OnboardingEvent.AgeChanged(state.ageYears - 1)) },
-            onIncrement = { onEvent(OnboardingEvent.AgeChanged(state.ageYears + 1)) },
-            rangeInfo =
-                ProgressBarRangeInfo(
-                    state.ageYears.toFloat(),
-                    OnboardingUiState.MIN_AGE.toFloat()..OnboardingUiState.MAX_AGE.toFloat(),
-                ),
-            size = VytaStepperSize.Compact,
-            showLabel = true,
-            canDecrement = state.ageYears > OnboardingUiState.MIN_AGE,
-            canIncrement = state.ageYears < OnboardingUiState.MAX_AGE,
-            typing =
-                VytaStepperTyping(
-                    OnboardingUiState.MIN_AGE.toDouble(),
-                    OnboardingUiState.MAX_AGE.toDouble(),
-                    { onEvent(OnboardingEvent.AgeChanged(it.toInt())) },
-                    stringResource(R.string.age_typing),
-                ),
-            modifier = Modifier.testTag(OnboardingTags.AGE),
-        )
-        VytaStepper(
-            label = stringResource(R.string.height_label),
-            valueText = state.heightCm.toString(),
-            unit = stringResource(R.string.height_unit),
-            decrementDescription = stringResource(R.string.height_decrement),
-            incrementDescription = stringResource(R.string.height_increment),
-            onDecrement = { onEvent(OnboardingEvent.HeightChanged(state.heightCm - 1)) },
-            onIncrement = { onEvent(OnboardingEvent.HeightChanged(state.heightCm + 1)) },
-            rangeInfo =
-                ProgressBarRangeInfo(
-                    state.heightCm.toFloat(),
-                    BodyProfile.MIN_HEIGHT_CM.toFloat()..BodyProfile.MAX_HEIGHT_CM.toFloat(),
-                ),
-            size = VytaStepperSize.Compact,
-            showLabel = true,
-            canDecrement = state.heightCm > BodyProfile.MIN_HEIGHT_CM,
-            canIncrement = state.heightCm < BodyProfile.MAX_HEIGHT_CM,
-            typing =
-                VytaStepperTyping(
-                    BodyProfile.MIN_HEIGHT_CM,
-                    BodyProfile.MAX_HEIGHT_CM,
-                    { onEvent(OnboardingEvent.HeightChanged(it.toInt())) },
-                    stringResource(R.string.height_typing),
-                ),
-        )
-        VytaStepper(
-            label = stringResource(R.string.weight_label),
-            valueText = kgText(state.weightKg),
-            unit = stringResource(R.string.weight_unit),
-            decrementDescription = stringResource(R.string.weight_decrement),
-            incrementDescription = stringResource(R.string.weight_increment),
-            onDecrement = { onEvent(OnboardingEvent.WeightChanged(state.weightKg - WEIGHT_STEP)) },
-            onIncrement = { onEvent(OnboardingEvent.WeightChanged(state.weightKg + WEIGHT_STEP)) },
-            rangeInfo =
-                ProgressBarRangeInfo(
-                    state.weightKg.toFloat(),
-                    BodyProfile.MIN_WEIGHT_KG.toFloat()..BodyProfile.MAX_WEIGHT_KG.toFloat(),
-                ),
-            size = VytaStepperSize.Compact,
-            showLabel = true,
-            canDecrement = state.weightKg > BodyProfile.MIN_WEIGHT_KG,
-            canIncrement = state.weightKg < BodyProfile.MAX_WEIGHT_KG,
-            typing =
-                VytaStepperTyping(
-                    BodyProfile.MIN_WEIGHT_KG,
-                    BodyProfile.MAX_WEIGHT_KG,
-                    { onEvent(OnboardingEvent.WeightChanged(it)) },
-                    stringResource(R.string.weight_typing),
-                ),
-        )
+        ProvideFormStacking(
+            listOf(
+                stringResource(R.string.age_label),
+                stringResource(R.string.height_label),
+                stringResource(R.string.weight_label),
+            ),
+        ) {
+            VytaStepper(
+                label = stringResource(R.string.age_label),
+                valueText = state.ageYears.toString(),
+                unit = stringResource(R.string.age_unit),
+                decrementDescription = stringResource(R.string.age_decrement),
+                incrementDescription = stringResource(R.string.age_increment),
+                onDecrement = { onEvent(OnboardingEvent.AgeChanged(state.ageYears - 1)) },
+                onIncrement = { onEvent(OnboardingEvent.AgeChanged(state.ageYears + 1)) },
+                rangeInfo =
+                    ProgressBarRangeInfo(
+                        state.ageYears.toFloat(),
+                        OnboardingUiState.MIN_AGE.toFloat()..OnboardingUiState.MAX_AGE.toFloat(),
+                    ),
+                size = VytaStepperSize.Compact,
+                showLabel = true,
+                canDecrement = state.ageYears > OnboardingUiState.MIN_AGE,
+                canIncrement = state.ageYears < OnboardingUiState.MAX_AGE,
+                typing =
+                    VytaStepperTyping(
+                        OnboardingUiState.MIN_AGE.toDouble(),
+                        OnboardingUiState.MAX_AGE.toDouble(),
+                        { onEvent(OnboardingEvent.AgeChanged(it.toInt())) },
+                        stringResource(R.string.age_typing),
+                    ),
+                modifier = Modifier.testTag(OnboardingTags.AGE),
+            )
+            VytaStepper(
+                label = stringResource(R.string.height_label),
+                valueText = state.heightCm.toString(),
+                unit = stringResource(R.string.height_unit),
+                decrementDescription = stringResource(R.string.height_decrement),
+                incrementDescription = stringResource(R.string.height_increment),
+                onDecrement = { onEvent(OnboardingEvent.HeightChanged(state.heightCm - 1)) },
+                onIncrement = { onEvent(OnboardingEvent.HeightChanged(state.heightCm + 1)) },
+                rangeInfo =
+                    ProgressBarRangeInfo(
+                        state.heightCm.toFloat(),
+                        BodyProfile.MIN_HEIGHT_CM.toFloat()..BodyProfile.MAX_HEIGHT_CM.toFloat(),
+                    ),
+                size = VytaStepperSize.Compact,
+                showLabel = true,
+                canDecrement = state.heightCm > BodyProfile.MIN_HEIGHT_CM,
+                canIncrement = state.heightCm < BodyProfile.MAX_HEIGHT_CM,
+                typing =
+                    VytaStepperTyping(
+                        BodyProfile.MIN_HEIGHT_CM,
+                        BodyProfile.MAX_HEIGHT_CM,
+                        { onEvent(OnboardingEvent.HeightChanged(it.toInt())) },
+                        stringResource(R.string.height_typing),
+                    ),
+            )
+            VytaStepper(
+                label = stringResource(R.string.weight_label),
+                valueText = kgText(state.weightKg),
+                unit = stringResource(R.string.weight_unit),
+                decrementDescription = stringResource(R.string.weight_decrement),
+                incrementDescription = stringResource(R.string.weight_increment),
+                onDecrement = { onEvent(OnboardingEvent.WeightChanged(state.weightKg - WEIGHT_STEP)) },
+                onIncrement = { onEvent(OnboardingEvent.WeightChanged(state.weightKg + WEIGHT_STEP)) },
+                rangeInfo =
+                    ProgressBarRangeInfo(
+                        state.weightKg.toFloat(),
+                        BodyProfile.MIN_WEIGHT_KG.toFloat()..BodyProfile.MAX_WEIGHT_KG.toFloat(),
+                    ),
+                size = VytaStepperSize.Compact,
+                showLabel = true,
+                canDecrement = state.weightKg > BodyProfile.MIN_WEIGHT_KG,
+                canIncrement = state.weightKg < BodyProfile.MAX_WEIGHT_KG,
+                typing =
+                    VytaStepperTyping(
+                        BodyProfile.MIN_WEIGHT_KG,
+                        BodyProfile.MAX_WEIGHT_KG,
+                        { onEvent(OnboardingEvent.WeightChanged(it)) },
+                        stringResource(R.string.weight_typing),
+                    ),
+            )
+            Text(
+                text = stringResource(R.string.about_typing_hint) + " " + stringResource(R.string.about_weight_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = VytaTheme.colors.sec,
+                modifier = Modifier.padding(horizontal = VytaSpacing.Xs),
+            )
+        }
+        // In the scrolling content, not in the dock: the dock stays one button, and the note is read with the form.
         Text(
-            text = stringResource(R.string.about_typing_hint) + " " + stringResource(R.string.about_weight_hint),
+            text = stringResource(R.string.about_adults_only),
             style = MaterialTheme.typography.bodySmall,
             color = VytaTheme.colors.sec,
-        )
-    }
-}
-
-@Composable
-fun Under18Screen(onEvent: (OnboardingEvent) -> Unit, modifier: Modifier = Modifier) {
-    AuthFrame(
-        onBack = { onEvent(OnboardingEvent.Back) },
-        modifier = modifier,
-        bottomBar = {
-            VytaPrimaryButton(
-                text = stringResource(R.string.under18_change_age),
-                onClick = { onEvent(OnboardingEvent.Back) },
-                modifier = Modifier.fillMaxWidth().testTag(OnboardingTags.UNDER18_CHANGE_AGE),
-            )
-            VytaTextButton(
-                text = stringResource(R.string.under18_to_start),
-                onClick = { onEvent(OnboardingEvent.ToStart) },
-                modifier = Modifier.testTag(OnboardingTags.UNDER18_TO_START),
-            )
-        },
-    ) {
-        AuthHeader(
-            title = stringResource(R.string.under18_title),
-            subtitle = stringResource(R.string.under18_body),
-            icon = R.drawable.ic_ph_info,
-        )
-        VytaBanner(
-            title = stringResource(R.string.under18_mistake_title),
-            text = stringResource(R.string.under18_mistake_body),
-            icon = R.drawable.ic_ph_info,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = VytaSpacing.Xs).testTag(OnboardingTags.ABOUT_ADULTS_ONLY),
         )
     }
 }
@@ -265,24 +239,21 @@ fun ActivityScreen(
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun AboutPreview() {
     VytaTheme { AboutScreen(OnboardingUiState(), {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun AboutFilledPreview() {
     VytaTheme { AboutScreen(OnboardingUiState(sex = Sex.FEMALE, ageYears = 34, heightCm = 180, weightKg = 78.4), {}) }
 }
 
 @VytaPreviews
-@Composable
-private fun Under18Preview() {
-    VytaTheme { Under18Screen({}) }
-}
-
-@VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun ActivityPreview() {
     VytaTheme { ActivityScreen(OnboardingUiState(activity = ActivityLevel.MODERATE), {}) }

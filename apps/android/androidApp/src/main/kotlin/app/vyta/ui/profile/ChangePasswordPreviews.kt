@@ -13,6 +13,7 @@ import app.vyta.shared.presentation.profile.PasswordFlow
 import app.vyta.shared.presentation.profile.SubmitBlocker
 import app.vyta.ui.components.VytaConfirmDialogContent
 import app.vyta.ui.components.VytaDialogAction
+import app.vyta.ui.preview.VytaPhonePreviews
 import app.vyta.ui.preview.VytaPreviewSurface
 import app.vyta.ui.preview.VytaPreviews
 import app.vyta.ui.theme.VytaTheme
@@ -40,12 +41,14 @@ internal fun passwordPreviewState(
 )
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordFormReadyPreview() {
     VytaTheme { ChangePasswordScreen(passwordPreviewState(), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordFormErrorsPreview() {
     VytaTheme {
@@ -62,6 +65,7 @@ private fun PasswordFormErrorsPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordFormEmptyPreview() {
     VytaTheme {
@@ -73,6 +77,7 @@ private fun PasswordFormEmptyPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun NewPasswordStepPreview() {
     VytaTheme {
@@ -89,24 +94,28 @@ private fun NewPasswordStepPreview() {
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordFormRateLimitedPreview() {
     VytaTheme { ChangePasswordScreen(passwordPreviewState(banner = FormBanner.RATE_LIMITED), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordFormFailedPreview() {
     VytaTheme { ChangePasswordScreen(passwordPreviewState(banner = FormBanner.FAILED), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun PasswordFormBusyPreview() {
     VytaTheme { ChangePasswordScreen(passwordPreviewState().copy(busy = true), onEvent = {}) }
 }
 
 @VytaPreviews
+@VytaPhonePreviews
 @Composable
 private fun LeaveDialogPreview() {
     VytaTheme {

@@ -1,7 +1,10 @@
 package app.vyta.shared.presentation.profile
 
 import app.vyta.shared.goals.GoalType
+import app.vyta.shared.goals.MacroSettings
+import app.vyta.shared.presentation.onboarding.PaceTag
 import app.vyta.shared.settings.ThemeMode
+import app.vyta.shared.settings.WaterGoal
 import kotlinx.datetime.LocalDate
 
 private const val FAR_GOAL_DAYS = 300
@@ -11,7 +14,10 @@ data class AccountInfo(
     val isAdmin: Boolean,
 )
 
-/** The goal card. Weights are those at calculation time: weight tracking is a separate slice. */
+/**
+ * The goal and nutrition cards. Weights are those at calculation time ([weightRecordedOn] says which day): weight
+ * tracking is a separate slice.
+ */
 data class PlanSummary(
     val goalType: GoalType,
     val rateKgPerWeek: Double,
@@ -23,6 +29,10 @@ data class PlanSummary(
     val targetWeightKg: Double?,
     val expectedGoalDate: LocalDate?,
     val today: LocalDate,
+    val weightRecordedOn: LocalDate? = null,
+    val proteinGPerKg: Double = MacroSettings.DEFAULT_PROTEIN,
+    /** "мягко / обычно / быстро" for the pace, null for maintain or a pace that is not one of the offered ones. */
+    val paceTag: PaceTag? = null,
 ) {
     /** A date this far away is shown with its year ("21 марта 2027"). */
     val goalDateNeedsYear: Boolean
@@ -35,6 +45,11 @@ enum class SyncNotice { SYNC_FAILED, RETRY_FAILED }
 /** The sign-out question. It exists only when something has not reached the server yet. */
 sealed interface SignOutDialog {
     val unsynced: Int
+
+    /** Everything is on the server: a plain "Выйти из аккаунта?" that says the records come back after sign-in. */
+    data object Clean : SignOutDialog {
+        override val unsynced: Int = 0
+    }
 
     /** Online with sendable changes: "Отправить и выйти". */
     data class CanSend(
@@ -57,12 +72,22 @@ sealed interface SignOutDialog {
     ) : SignOutDialog
 }
 
+/** "4 из 5" on the reminders row: reminders switched on out of the visible meals plus the weigh-in. */
+data class ReminderSummary(
+    val enabled: Int = 0,
+    val total: Int = 0,
+)
+
 data class ProfileUiState(
     val loaded: Boolean = false,
     val account: AccountInfo? = null,
     val plan: PlanSummary? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val alwaysShowDetails: Boolean = false,
+    val waterGoalMl: Int = WaterGoal.DEFAULT_ML,
+    /** Names of the visible meals in diary order, for the line under "Приёмы пищи". */
+    val mealNames: List<String> = emptyList(),
+    val reminders: ReminderSummary = ReminderSummary(),
     val sync: SyncSectionState = SyncSectionState.Synced(LastSyncAge.Never),
     val syncing: Boolean = false,
     val retrying: Boolean = false,
@@ -85,6 +110,25 @@ sealed interface ProfileEvent {
 
     data object EditGoal : ProfileEvent
 
+    data object EditProtein : ProfileEvent
+
+    data object EditWater : ProfileEvent
+
+    /** The "скоро" photo-consent row: it explains instead of doing nothing. */
+    data object PhotoConsentSoon : ProfileEvent
+
+    data object OpenMeals : ProfileEvent
+
+    data object OpenReminders : ProfileEvent
+
+    data object OpenExport : ProfileEvent
+
+    data object OpenAbout : ProfileEvent
+
+    data object DeleteAccount : ProfileEvent
+
+    data object OpenProgress : ProfileEvent
+
     data object ChangePassword : ProfileEvent
 
     data object OpenAdmin : ProfileEvent
@@ -100,6 +144,24 @@ sealed interface ProfileEvent {
 
 sealed interface ProfileEffect {
     data object EditGoal : ProfileEffect
+
+    data object EditProtein : ProfileEffect
+
+    data object EditWater : ProfileEffect
+
+    data object PhotoSoon : ProfileEffect
+
+    data object Meals : ProfileEffect
+
+    data object Reminders : ProfileEffect
+
+    data object Export : ProfileEffect
+
+    data object About : ProfileEffect
+
+    data object DeleteAccount : ProfileEffect
+
+    data object Progress : ProfileEffect
 
     data object ChangePassword : ProfileEffect
 

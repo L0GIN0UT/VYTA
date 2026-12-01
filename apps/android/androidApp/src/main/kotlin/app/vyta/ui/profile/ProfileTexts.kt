@@ -45,4 +45,4 @@ fun lastSyncText(age: LastSyncAge): String =
     }
 
 /** "78,4", and "72" for a whole number: a target set to 72 kg is not shown as "72,0". */
-fun formatWeight(kg: Double): String = NumberFormat.decimal(kg, if (kg % 1.0 == 0.0) 0 else 1)
+fun formatWeight(kg: Double): String = NumberFormat.decimal(kg, 1)

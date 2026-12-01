@@ -8,7 +8,9 @@ object AuthTags {
     const val LOGIN_EMAIL = "login_email"
     const val LOGIN_PASSWORD = "login_password"
     const val LOGIN_SUBMIT = "login_submit"
+    const val LOGIN_EYE_HINT = "login_eye_hint"
     const val LOGIN_FORGOT = "login_forgot"
+    const val LOGIN_NO_ACCOUNT = "login_no_account"
     const val LOGIN_BANNER = "login_banner"
 
     const val FLOW_INVITE = "flow_invite"

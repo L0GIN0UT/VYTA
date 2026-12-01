@@ -21,6 +21,8 @@ style:
     ignoreAnnotated:
       - Preview
       - VytaPreviews
+      - VytaPhonePreviews
+      - VytaTallPreviews
       - ScannerPreviews
       - PhonePreviews
       - PhoneThemePreviews
@@ -34,6 +36,8 @@ style:
     ignoreAnnotated:
       - Preview
       - VytaPreviews
+      - VytaPhonePreviews
+      - VytaTallPreviews
       - ScannerPreviews
       - PhonePreviews
       - PhoneThemePreviews

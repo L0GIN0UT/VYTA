@@ -2,7 +2,6 @@ package app.vyta.ui.nav
 
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
-import androidx.navigation.toRoute
 import app.vyta.shared.presentation.food.ManualFoodPrefill
 import app.vyta.ui.profile.ChangePasswordRoute
 import kotlinx.datetime.LocalDate
@@ -29,17 +28,24 @@ class VytaNavigator(
         if (isResumed) controller.popBackStack()
     }
 
-    /** The mode the surrounding onboarding graph was opened with (first run or editing the goal). */
-    fun onboardingMode(): OnboardingMode =
-        controller.getBackStackEntry<OnboardingGraph>().toRoute<OnboardingGraph>().mode
-
     fun openRegister() = go(RegisterRoute)
 
     fun openLogin() = go(LoginRoute)
 
-    fun openEditGoal() = go(OnboardingGraph(OnboardingMode.EDIT_GOAL))
+    /** Opens any route that has no dedicated method (the profile's sub-screens live in `ui.settings`). */
+    fun <T : Any> open(route: T) = go(route)
 
     fun openChangePassword() = go(ChangePasswordRoute)
+
+    /** The Progress tab, as the bottom bar would open it: keeps one back stack per tab. */
+    fun openProgress() {
+        if (!isResumed) return
+        controller.navigate(ProgressRoute) {
+            popUpTo<DiaryRoute> { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
     fun openMealEdit(date: LocalDate, slotKey: String) = go(MealEditRoute(date.toString(), slotKey))
 

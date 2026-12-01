@@ -65,13 +65,13 @@ flowchart TB
     Start -- "SignedIn, плана нет, загрузка не завершена" --> R["RestoringData<br/>«Загружаем ваши данные»: Повторить / Продолжить без синхронизации"]
     R -- "план пришёл" --> M
     R -- "загрузка завершена, плана нет<br/>или «Продолжить без синхронизации»" --> O
-    Start -- "SignedIn, плана нет, загрузка завершена" --> O["OnboardingGraph(FIRST_RUN)<br/>About → Activity → Goal → PlanResult"]
+    Start -- "SignedIn, плана нет, загрузка завершена" --> O["OnboardingGraph<br/>About → Activity → Goal → PlanResult"]
     Start -- "SignedIn, план есть" --> M["MainGraph"]
 
     M --> T["Вкладки: Diary, Progress, Profile<br/>(saveState и restoreState)"]
     M --> P["Поверх вкладок: MealEdit, Search,<br/>ProductCard, ManualFood, Scanner"]
     M --> S["Лист «Скоро»: фото,<br/>вес, прогресс, админка"]
-    M -- "Профиль: цель" --> E["OnboardingGraph(EDIT_GOAL)<br/>поверх Main, граф не меняется"]
+    M -- "Профиль: цель" --> E["EditGoalRoute<br/>отдельный экран поверх вкладок"]
 
     O -- "сохранён первый план" --> M
     M -- "выход или потеря сессии" --> A

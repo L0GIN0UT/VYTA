@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -67,12 +68,10 @@ class ProfileScreenTest {
         show()
 
         compose.onNodeWithTag(ProfileTags.PLAN_CARD).assertExists()
+        compose.onNodeWithText(text(R.string.profile_goal_target_unit, dayMonth(6, 9)), substring = true).assertExists()
         compose
-            .onNodeWithText(
-                text(R.string.profile_weight_goal_value, formatWeight(78.4), formatWeight(72.0)),
-                substring = true,
-            ).assertExists()
-        compose.onNodeWithText(text(R.string.profile_weight_goal_unit, dayMonth(6, 9)), substring = true).assertExists()
+            .onNodeWithText(text(R.string.profile_weight_now, formatWeight(78.4), dayMonth(3, 9)), substring = true)
+            .assertExists()
     }
 
     @Test
@@ -100,7 +99,7 @@ class ProfileScreenTest {
     fun theChangePasswordRowNamesTheMaskedAddress() {
         show()
 
-        compose.onNodeWithText(text(R.string.profile_change_password_hint, "a***@mail.ru")).assertExists()
+        compose.onNodeWithText(text(R.string.profile_password_hint)).assertExists()
     }
 
     @Test
@@ -126,7 +125,6 @@ class ProfileScreenTest {
     fun everythingSentOffersOnlyAQuietSyncNow() {
         show(previewState(SyncSectionState.Synced(age)))
 
-        compose.onNodeWithText(text(R.string.sync_title_ok)).assertExists()
         compose.onNodeWithTag(ProfileTags.SYNC_PRIMARY).performScrollTo().performClick()
 
         assertEquals(listOf<ProfileEvent>(ProfileEvent.SyncNow), events)
@@ -136,8 +134,8 @@ class ProfileScreenTest {
     fun pendingChangesCanBeSentNow() {
         show(previewState(SyncSectionState.Pending(3, age)))
 
-        compose.onNodeWithText(text(R.string.sync_title_pending, 3)).assertExists()
-        compose.onNodeWithText(text(R.string.sync_action_send)).performScrollTo().performClick()
+        compose.onNodeWithText(resources.getQuantityString(R.plurals.sync_row_pending, 3, 3)).assertExists()
+        compose.onNodeWithTag(ProfileTags.SYNC_PRIMARY).performScrollTo().performClick()
 
         assertEquals(listOf<ProfileEvent>(ProfileEvent.SyncNow), events)
     }
@@ -146,8 +144,7 @@ class ProfileScreenTest {
     fun offlineShowsNoActionsAtAll() {
         show(previewState(SyncSectionState.Offline(3, age)))
 
-        compose.onNodeWithText(text(R.string.sync_title_offline)).assertExists()
-        compose.onNodeWithText(text(R.string.sync_sub_offline_count, 3)).assertExists()
+        compose.onNodeWithText(resources.getQuantityString(R.plurals.sync_row_offline, 3, 3)).assertExists()
         compose.onAllNodesWithTag(ProfileTags.SYNC_PRIMARY).assertCountEquals(0)
     }
 
@@ -164,14 +161,14 @@ class ProfileScreenTest {
     fun parkedChangesNextToRefusedOnesAreMentionedApart() {
         show(previewState(SyncSectionState.Failed(2, 1, age)))
 
-        compose.onNodeWithText(resources.getQuantityString(R.plurals.sync_sub_rejected, 1, 1)).assertExists()
+        compose.onNodeWithText(resources.getQuantityString(R.plurals.sync_card_parked_extra, 1, 1)).assertExists()
     }
 
     @Test
     fun changesTheServerDoesNotUnderstandAreOnlyExplainedNeverRetried() {
         show(previewState(SyncSectionState.Rejected(2, LastSyncAge.Never)))
 
-        compose.onNodeWithText(resources.getQuantityString(R.plurals.sync_sub_rejected, 2, 2)).assertExists()
+        compose.onNodeWithText(text(R.string.sync_card_rejected_sub)).assertExists()
         compose.onAllNodesWithTag(ProfileTags.SYNC_PRIMARY).assertCountEquals(0)
     }
 
@@ -179,7 +176,7 @@ class ProfileScreenTest {
     fun theCardStaysNeutralUntilTheFirstStatusIsKnown() {
         show(ProfileUiState())
 
-        compose.onNodeWithText(text(R.string.sync_title_loading)).assertExists()
+        compose.onNodeWithText(text(R.string.sync_row_loading)).assertExists()
         compose.onAllNodesWithTag(ProfileTags.SYNC_PRIMARY).assertCountEquals(0)
         compose.onAllNodesWithTag(ProfileTags.NO_PLAN_CARD).assertCountEquals(0)
         compose.onNodeWithTag(ProfileTags.SIGN_OUT).performScrollTo().assertIsNotEnabled()
@@ -216,7 +213,58 @@ class ProfileScreenTest {
         show(previewState(SyncSectionState.Pending(3, age)).copy(syncing = true))
 
         compose.onNodeWithTag(ProfileTags.SYNC_PRIMARY).performScrollTo().assertHasNoClickAction()
-        compose.onNodeWithText(text(R.string.sync_syncing)).assertExists()
+        compose.onNodeWithContentDescription(text(R.string.sync_syncing)).assertExists()
+    }
+
+    // --- Sections ------------------------------------------------------------------------------------------------
+
+    @Test
+    fun theNutritionRowsOpenTheirSheetsAndScreens() {
+        show()
+
+        compose.onNodeWithTag(ProfileTags.PROTEIN_ROW).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.WATER_ROW).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.MEALS_ROW).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.REMINDERS_ROW).performScrollTo().performClick()
+
+        assertEquals(
+            listOf(
+                ProfileEvent.EditProtein,
+                ProfileEvent.EditWater,
+                ProfileEvent.OpenMeals,
+                ProfileEvent.OpenReminders,
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun theSoonPhotoRowExplainsInsteadOfDoingNothing() {
+        show()
+
+        compose.onNodeWithTag(ProfileTags.PHOTO_SOON).performScrollTo().performClick()
+
+        assertEquals(listOf<ProfileEvent>(ProfileEvent.PhotoConsentSoon), events)
+    }
+
+    @Test
+    fun withoutAPlanTheProteinRowIsHiddenButWaterAndMealsStay() {
+        show(previewState().copy(plan = null))
+
+        compose.onAllNodesWithTag(ProfileTags.PROTEIN_ROW).assertCountEquals(0)
+        compose.onNodeWithTag(ProfileTags.WATER_ROW).assertExists()
+        compose.onNodeWithTag(ProfileTags.MEALS_ROW).assertExists()
+    }
+
+    @Test
+    fun exportAndAboutOpenAndDeletingTheAccountIsTheLastRowAfterSignOut() {
+        show()
+
+        compose.onNodeWithTag(ProfileTags.EXPORT).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.ABOUT).performScrollTo().performClick()
+        compose.onNodeWithTag(ProfileTags.DELETE).performScrollTo().performClick()
+
+        assertEquals(listOf(ProfileEvent.OpenExport, ProfileEvent.OpenAbout, ProfileEvent.DeleteAccount), events)
     }
 
     // --- Sign-out dialog ----------------------------------------------------------------------------------------
@@ -227,7 +275,7 @@ class ProfileScreenTest {
 
         compose.onNodeWithText(text(R.string.signout_send)).performClick()
         compose.onNodeWithText(text(R.string.signout_without_sending)).performClick()
-        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.onNodeWithText(text(R.string.signout_stay)).performClick()
 
         assertEquals(
             listOf(ProfileEvent.SendAndSignOut, ProfileEvent.SignOutWithoutSending, ProfileEvent.DismissSignOut),

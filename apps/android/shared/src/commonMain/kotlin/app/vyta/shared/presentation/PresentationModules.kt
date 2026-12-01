@@ -9,6 +9,7 @@ import app.vyta.shared.auth.SessionManager
 import app.vyta.shared.catalog.LookupBarcode
 import app.vyta.shared.catalog.RemoteFoodSearch
 import app.vyta.shared.db.LocalDataGuard
+import app.vyta.shared.diary.MealSlotRepository
 import app.vyta.shared.diary.ObserveLastPortions
 import app.vyta.shared.food.FoodRepository
 import app.vyta.shared.food.LoadCardItem
@@ -27,7 +28,6 @@ import app.vyta.shared.presentation.food.ManualFoodViewModel
 import app.vyta.shared.presentation.food.ProductCardViewModel
 import app.vyta.shared.presentation.food.SearchLogging
 import app.vyta.shared.presentation.food.SearchViewModel
-import app.vyta.shared.presentation.onboarding.OnboardingFlowMode
 import app.vyta.shared.presentation.onboarding.OnboardingViewModel
 import app.vyta.shared.presentation.profile.ChangePasswordViewModel
 import app.vyta.shared.presentation.profile.DefaultProfileSync
@@ -61,7 +61,7 @@ val authUiModule =
 
 val onboardingUiModule =
     module {
-        viewModel { (mode: OnboardingFlowMode) -> OnboardingViewModel(mode, get(), get(), get(), get(), get(), get()) }
+        viewModel { OnboardingViewModel(get(), get(), get(), get()) }
     }
 
 // diaryUiModule lives in DiaryUiModule.kt (diary slice).
@@ -132,9 +132,30 @@ val profileUiModule =
             DefaultAccountPasswordRepository(get(), get<SessionManager>(), get(), get(), get())
         }
         factory<ProfileSync> { DefaultProfileSync(get(), get(), get()) }
-        viewModel { ProfileViewModel(get(), get(), get(), get(), get(), get(), get(), get(AppScope)) }
+        viewModel {
+            ProfileViewModel(
+                get(),
+                get(),
+                get(),
+                get(),
+                get<MealSlotRepository>().observeSlots(),
+                get(),
+                get(),
+                get(),
+                get(AppScope),
+            )
+        }
         viewModelOf(::ChangePasswordViewModel)
     }
 
 fun presentationModules(): List<Module> =
-    listOf(appUiModule, authUiModule, onboardingUiModule, diaryUiModule, foodUiModule, scannerUiModule, profileUiModule)
+    listOf(
+        appUiModule,
+        authUiModule,
+        onboardingUiModule,
+        diaryUiModule,
+        foodUiModule,
+        scannerUiModule,
+        profileUiModule,
+        settingsUiModule,
+    )

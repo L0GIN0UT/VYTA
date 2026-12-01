@@ -26,9 +26,20 @@ data class LoginUiState(
     val busy: Boolean = false,
     /** Too many attempts: sign-in is closed for this many more seconds (0 when open). */
     val lockSecondsLeft: Int = 0,
+    /** Wrong-credentials answers in a row since the last success or other outcome; typing does not reset it. */
+    val invalidAttempts: Int = 0,
 ) {
+    /** From the second miss the screen points at the "show password" eye: a typo is the likeliest cause. */
+    val showPasswordHint: Boolean
+        get() = invalidAttempts >= HINT_AFTER_ATTEMPTS && lockSecondsLeft == 0
+
     // Credentials never reach a log through the state.
-    override fun toString() = "LoginUiState(failure=$failure, busy=$busy, lockSecondsLeft=$lockSecondsLeft)"
+    override fun toString() =
+        "LoginUiState(failure=$failure, busy=$busy, lockSecondsLeft=$lockSecondsLeft, attempts=$invalidAttempts)"
+
+    companion object {
+        const val HINT_AFTER_ATTEMPTS = 2
+    }
 }
 
 sealed interface LoginEvent {
@@ -61,10 +72,13 @@ class LoginViewModel(
             }
 
             is LoginEvent.PasswordChanged -> {
+                // The wrong-credentials message is about the text that was sent: editing it takes the message away,
+                // but the number of misses stays (the hint after the second one is for exactly this retyping).
                 mutableState.update {
                     it.copy(
                         password = event.text,
                         passwordEmpty = false,
+                        failure = it.failure.takeUnless { failure -> failure == LoginFailure.INVALID_CREDENTIALS },
                     )
                 }
             }
@@ -93,7 +107,7 @@ class LoginViewModel(
         mutableState.update { it.copy(busy = true, failure = null) }
         viewModelScope.launch {
             when (val result = auth.login(current.email, current.password)) {
-                is AuthResult.Success -> mutableState.update { it.copy(busy = false) }
+                is AuthResult.Success -> mutableState.update { it.copy(busy = false, invalidAttempts = 0) }
                 is AuthResult.Failure -> onFailure(result.error)
             }
         }
@@ -112,7 +126,10 @@ class LoginViewModel(
                 AuthError.Network -> LoginFailure.NETWORK
                 else -> LoginFailure.UNKNOWN
             }
-        mutableState.update { it.copy(busy = false, failure = failure) }
+        mutableState.update {
+            val misses = if (failure == LoginFailure.INVALID_CREDENTIALS) it.invalidAttempts + 1 else 0
+            it.copy(busy = false, failure = failure, invalidAttempts = misses)
+        }
     }
 
     private fun startCountdown(seconds: Int) {
