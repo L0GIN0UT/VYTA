@@ -3,8 +3,9 @@
 Patterns run on the product name, lower-cased with ё folded to е. They are deliberately strict:
 a staple must be the plain product ("Творог 5 %"), not a dessert, a drink or a flavoured variant.
 
-Household units are the usual declared sizes of the plain product (a 250 ml glass, a 200 g brick,
-a 45 g glazed curd bar, a 12 g dumpling, a 30 g slice of bread), not measurements of OFF data.
+Household units are the usual declared sizes of the plain product (a 250 ml glass (258 g of kefir),
+a 200 g or 180 g curd pack, a 50 g syrnik, a 45 g glazed curd bar, a 10 g sushka, a 12 g dumpling,
+a 30 g slice of bread, an 80 g sheet of lavash), not measurements of OFF data.
 """
 
 import re
@@ -64,8 +65,8 @@ def _dairy(
     return _rule(slug, name, synonyms, include, _NOT_PLAIN, units)
 
 
-GLASS = "стакан=250"
-BRICK = "упаковка=200"
+GLASS = "стакан=258"  # 250 ml of a 1.03 g/ml fermented milk
+BRICK = "упаковка=200;пачка=180"
 
 STAPLES: tuple[StapleRule, ...] = (
     _dairy(
@@ -144,6 +145,7 @@ STAPLES: tuple[StapleRule, ...] = (
         "сырники;творожные сырники",
         r"\bсырник",
         r"мука|смесь|продукт для|кето",
+        "шт=50",
     ),
     _rule(
         "hleb-borodinsky",
@@ -167,6 +169,7 @@ STAPLES: tuple[StapleRule, ...] = (
         "лаваш;армянский лаваш;лепёшка тонкая",
         r"\bлаваш",
         r"чипс|снек|хруст|начинк|рулет|с \w+ сыром|сухар",
+        "лист=80",
     ),
     _rule(
         "sushki",
@@ -174,6 +177,7 @@ STAPLES: tuple[StapleRule, ...] = (
         "сушки;баранки;бублики сушёные",
         r"\bсушки\b|\bсушка\b",
         r"\bсушк\w* (для|из)|варен|ягод|хлебн\w* дом|таралли|цельнозерн",
+        "шт=10",
     ),
     _rule(
         "vafli",
@@ -189,6 +193,7 @@ STAPLES: tuple[StapleRule, ...] = (
         "квас хлебный;напиток квас",
         r"\bквас\b",
         r"сухой|концентрат|закваск|пряност|окрошк|бард|ржан\w* солод|набор|для окрошки",
+        "стакан=250",
     ),
     _rule(
         "seld-solenaya",

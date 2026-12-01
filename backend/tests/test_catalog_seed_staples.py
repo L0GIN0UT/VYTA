@@ -123,6 +123,7 @@ def test_staple_median_needs_enough_matching_products() -> None:
         5.0,
         3.0,
     )
+    assert [(u.name, u.grams) for u in rows[0][0].units] == [("упаковка", 200.0), ("пачка", 180.0)]
     assert values["quality_flags"] == ["median_of_9_off_products"]
     assert values["fiber"] is None  # nobody states it
 

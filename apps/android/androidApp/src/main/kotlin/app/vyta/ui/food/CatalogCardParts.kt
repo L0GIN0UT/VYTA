@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vyta.R
 import app.vyta.shared.food.FoodStatus
+import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ProductCardEvent
 import app.vyta.shared.presentation.food.ShareAction
@@ -58,6 +60,9 @@ private val StatusGap = 4.dp
 private val OFF_INSET = 4.dp
 private val CHIP_TEXT = 13.sp
 private val EDIT_TEXT = 14.sp
+private val CHIP_CORNER = 16.dp
+private val CHIP_PAD_V = 6.dp
+private val ICON_NUDGE = 1.dp
 
 /** "Каталог VYTA" / "Open Food Facts": where the data of a catalog food comes from. Not shown for own foods. */
 @Composable
@@ -66,6 +71,8 @@ internal fun SourceChip(
     modifier: Modifier = Modifier,
     medianCount: Int? = null,
 ) {
+    val count = medianCount ?: 0
+    val formatted = NumberFormat.integer(count)
     val label =
         when (source) {
             CardSource.OPEN_FOOD_FACTS -> {
@@ -81,28 +88,40 @@ internal fun SourceChip(
             }
 
             CardSource.OFF_MEDIAN -> {
-                pluralStringResource(R.plurals.source_off_median, medianCount ?: 0, medianCount ?: 0)
+                pluralStringResource(R.plurals.source_off_median, count, formatted)
             }
 
             CardSource.OWN -> {
                 return
             }
         }
+    val icon =
+        when (source) {
+            CardSource.REFERENCE -> R.drawable.ic_ph_seal_check
+            CardSource.OFF_MEDIAN -> R.drawable.ic_ph_chart_bar
+            else -> R.drawable.ic_ph_barcode
+        }
     val colors = VytaTheme.colors
-    val spoken = stringResource(R.string.source_spoken, label)
+    val spoken =
+        if (source == CardSource.OFF_MEDIAN) {
+            pluralStringResource(R.plurals.source_off_median_spoken, count, formatted)
+        } else {
+            stringResource(R.string.source_spoken, label)
+        }
     Row(
         modifier =
             modifier
                 .heightIn(min = ChipHeight)
-                .clip(CircleShape)
+                .clip(RoundedCornerShape(CHIP_CORNER))
                 .background(colors.surf2)
-                .padding(start = VytaSpacing.S + 2.dp, end = VytaSpacing.M)
+                .padding(start = VytaSpacing.S + 2.dp, end = VytaSpacing.M, top = CHIP_PAD_V, bottom = CHIP_PAD_V)
                 .semantics(mergeDescendants = true) { contentDescription = spoken }
                 .testTag(FoodTags.SOURCE_CHIP),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_ph_barcode), null, Modifier.size(SmallIcon), colors.sec)
+        // Top-aligned: when a long label wraps, the icon stays next to the first line.
+        Icon(painterResource(icon), null, Modifier.size(SmallIcon).padding(top = ICON_NUDGE), colors.sec)
         Text(
             label,
             style = MaterialTheme.typography.labelMedium.copy(fontSize = CHIP_TEXT, fontWeight = FontWeight.Bold),
@@ -113,9 +132,9 @@ internal fun SourceChip(
 
 /** The ODbL credit that Open Food Facts data requires. */
 @Composable
-internal fun OffAttribution(modifier: Modifier = Modifier) {
+internal fun OffAttribution(modifier: Modifier = Modifier, median: Boolean = false) {
     Text(
-        stringResource(R.string.source_off_attribution),
+        stringResource(if (median) R.string.source_off_median_attribution else R.string.source_off_attribution),
         style = MaterialTheme.typography.bodySmall,
         color = VytaTheme.colors.sec,
         modifier = modifier.padding(horizontal = OFF_INSET).testTag(FoodTags.OFF_ATTRIBUTION),

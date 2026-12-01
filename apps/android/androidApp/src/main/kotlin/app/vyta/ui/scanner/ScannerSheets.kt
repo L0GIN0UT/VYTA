@@ -541,9 +541,13 @@ private fun SourceBadge(source: CardSource) {
     val label =
         when (source) {
             CardSource.OWN -> stringResource(R.string.scanner_found_own)
+
             CardSource.VYTA_CATALOG -> stringResource(R.string.source_vyta_catalog)
-            CardSource.REFERENCE -> stringResource(R.string.source_vyta_reference)
-            CardSource.OFF_MEDIAN -> stringResource(R.string.source_off_median_short)
+
+            // Reference foods and OFF medians have no GTIN, so a scan never finds them; the generic
+            // catalog label is only a safe fallback for the exhaustive `when`.
+            CardSource.REFERENCE, CardSource.OFF_MEDIAN -> stringResource(R.string.source_vyta_catalog)
+
             CardSource.OPEN_FOOD_FACTS -> stringResource(R.string.source_open_food_facts)
         }
     val icon = if (source == CardSource.OWN) R.drawable.ic_ph_user_circle else R.drawable.ic_ph_barcode

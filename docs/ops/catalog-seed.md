@@ -64,7 +64,7 @@ docker compose run --rm --no-deps --entrypoint python -v /srv/vyta/seed:/seed:ro
   -m app.cli import-staples --file /seed/en.openfoodfacts.org.products.csv.gz --dry-run
 ```
 
-Печатает для каждой позиции число найденных продуктов и медианы (ккал/Б/Ж/У) и список пропущенных (меньше 8 продуктов). Без `--dry-run` — записывает (`reference`, `external_id = offmedian:<slug>`, `quality_flags = ["median_of_<n>_off_products"]`). Метод — [ADR-0014](../adr/0014-catalog-seed-data-sources.md) D7; шаблоны названий и типовые меры — `backend/app/services/catalog_seed/staples.py` (правка — через PR). Позиции, которых прогон больше не даёт, показываются в отчёте; `--prune` скрывает их. Эти строки **производные от OFF (ODbL)**: API отдаёт для них `attribution` и `median_count`, карточка пишет «Медиана N товаров · Данные: Open Food Facts (ODbL)».
+Печатает для каждой позиции число найденных продуктов и медианы (ккал/Б/Ж/У) и список пропущенных (меньше 8 продуктов). Без `--dry-run` — записывает (`reference`, `external_id = offmedian:<slug>`, `quality_flags = ["median_of_<n>_off_products"]`). Метод — [ADR-0014](../adr/0014-catalog-seed-data-sources.md) D7; шаблоны названий и типовые меры — `backend/app/services/catalog_seed/staples.py` (правка — через PR). Позиции, которых прогон больше не даёт, показываются в отчёте; `--prune` скрывает их. Эти строки **производные от OFF (ODbL)**: API отдаёт для них `attribution` и `median_count`, карточка пишет «Среднее по N товарам», внизу «Рассчитано по данным Open Food Facts (ODbL)».
 
 ## Сироты
 

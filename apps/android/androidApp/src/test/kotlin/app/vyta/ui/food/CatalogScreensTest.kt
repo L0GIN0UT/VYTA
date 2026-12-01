@@ -1,10 +1,12 @@
 package app.vyta.ui.food
 
 import android.content.Context
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +24,7 @@ import app.vyta.shared.food.ListedKind
 import app.vyta.shared.food.Nutrients
 import app.vyta.shared.food.PortionPreview
 import app.vyta.shared.food.SearchTab
+import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.presentation.food.CardSource
 import app.vyta.shared.presentation.food.ManualFoodEvent
 import app.vyta.shared.presentation.food.ManualFoodForm
@@ -179,6 +182,36 @@ class CatalogScreensTest {
             ).performScrollTo()
             .assertTextEquals(text(R.string.source_off_attribution))
         compose.onNodeWithTag(FoodTags.SHARE_CARD).assertDoesNotExist()
+    }
+
+    @Test
+    fun aMedianCardSaysHowManyProductsItIsBasedOnAndCreditsOpenFoodFacts() {
+        val count = 1284
+        val formatted = NumberFormat.integer(count)
+        card(ready(CardSource.OFF_MEDIAN, null).copy(medianCount = count, detailsExpanded = true))
+        compose.onNodeWithTag(FoodTags.SOURCE_CHIP).assertIsDisplayed()
+        compose.onNodeWithTag(FoodTags.SOURCE_CHIP).assert(
+            hasContentDescription(
+                context.resources.getQuantityString(R.plurals.source_off_median_spoken, count, formatted),
+            ),
+        )
+        compose
+            .onNodeWithTag(FoodTags.MEDIAN_HOW)
+            .performScrollTo()
+            .assertTextEquals(context.resources.getQuantityString(R.plurals.source_off_median_how, count, formatted))
+        compose
+            .onNodeWithTag(FoodTags.OFF_ATTRIBUTION)
+            .performScrollTo()
+            .assertTextEquals(text(R.string.source_off_median_attribution))
+        compose.onNodeWithTag(FoodTags.SHARE_CARD).assertDoesNotExist()
+    }
+
+    @Test
+    fun aReferenceCardShowsOnlyTheCatalogLabelWithoutALicenceLine() {
+        card(ready(CardSource.REFERENCE, null))
+        compose.onNodeWithTag(FoodTags.SOURCE_CHIP).assertIsDisplayed()
+        compose.onNodeWithTag(FoodTags.OFF_ATTRIBUTION).assertDoesNotExist()
+        compose.onNodeWithTag(FoodTags.MEDIAN_HOW).assertDoesNotExist()
     }
 
     private val local = listOf(FoodListItem("1", ListedKind.FOOD, "Гречка ядрица", "Увелка", 343.0, false))
