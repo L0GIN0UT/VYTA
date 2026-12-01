@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -17,13 +18,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import app.vyta.ui.theme.VytaTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private const val LABEL = "Вес, килограммов"
@@ -254,6 +258,51 @@ class VytaStepperTest {
 
         compose.onNodeWithContentDescription(MORE).assertIsNotEnabled()
         compose.onNodeWithContentDescription(LESS).assertIsNotEnabled()
+    }
+
+    private fun assertNotClipped(text: String) {
+        val node = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val layout = results.single()
+        // The text's own extent must fit the width it was given (paragraph width is always the max, so not that).
+        assertTrue(layout.getLineRight(0) <= layout.size.width + 0.5f, "\"$text\" is cut off horizontally")
+        assertEquals(1, layout.lineCount, "\"$text\" must stay on one line")
+    }
+
+    private fun compactAt200(valueText: String, unit: String) {
+        RuntimeEnvironment.setFontScale(2f)
+        compose.setContent {
+            VytaTheme {
+                VytaStepper(
+                    label = LABEL,
+                    valueText = valueText,
+                    unit = unit,
+                    decrementDescription = LESS,
+                    incrementDescription = MORE,
+                    onDecrement = {},
+                    onIncrement = {},
+                    rangeInfo = ProgressBarRangeInfo(1f, 0f..10_250f),
+                    size = VytaStepperSize.Compact,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun aFiveDigitValueWithItsUnitIsNotClippedAtTwoHundredPercent() {
+        compactAt200("10 250", "г")
+
+        assertNotClipped("10 250")
+        assertNotClipped("г")
+    }
+
+    @Test
+    fun aNamedUnitSuffixIsNotClippedAtTwoHundredPercent() {
+        compactAt200("5,5", "× упаковка")
+
+        assertNotClipped("5,5")
+        assertNotClipped("× упаковка")
     }
 
     private companion object {

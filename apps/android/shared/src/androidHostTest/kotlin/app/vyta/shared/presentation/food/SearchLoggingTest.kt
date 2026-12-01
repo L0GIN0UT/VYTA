@@ -3,8 +3,11 @@
 package app.vyta.shared.presentation.food
 
 import app.cash.turbine.test
+import app.vyta.shared.diary.AddDiaryEntry
 import app.vyta.shared.diary.DbTest
 import app.vyta.shared.diary.DeleteDiaryEntry
+import app.vyta.shared.diary.DiaryEntry
+import app.vyta.shared.diary.DiaryRepository
 import app.vyta.shared.diary.ItemQuantity
 import app.vyta.shared.diary.MealSlotKeys
 import app.vyta.shared.diary.ObserveDay
@@ -14,6 +17,7 @@ import app.vyta.shared.food.ObserveFoodSearch
 import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.food.ToggleFavorite
 import app.vyta.shared.food.UnitInput
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -39,7 +43,7 @@ class SearchLoggingTest : DbTest() {
     @AfterTest
     fun resetMain() = Dispatchers.resetMain()
 
-    private fun TestScope.viewModel(slotKey: String? = null): SearchViewModel {
+    private fun TestScope.viewModel(slotKey: String? = null, add: AddDiaryEntry = env.addEntry): SearchViewModel {
         val vm =
             SearchViewModel(
                 SearchArgs(slotKey, DAY),
@@ -51,7 +55,7 @@ class SearchLoggingTest : DbTest() {
                         ObserveLoggableSlots(env.slots),
                         ObserveDay(env.diary),
                         ObserveLastPortions(env.diary, env.foods),
-                        env.addEntry,
+                        add,
                         DeleteDiaryEntry(env.diary),
                     ),
             )
@@ -221,6 +225,43 @@ class SearchLoggingTest : DbTest() {
                 runCurrent()
 
                 assertEquals(SearchEffect.UndoFailed, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    /** A diary whose write is cancelled mid-way (the screen left): the "+" must not stay locked. */
+    private class CancellingDiary(
+        private val real: DiaryRepository,
+    ) : DiaryRepository by real {
+        var cancel = true
+
+        override suspend fun insert(entries: List<DiaryEntry>) {
+            if (cancel) throw CancellationException("cancelled")
+            real.insert(entries)
+        }
+    }
+
+    @Test
+    fun aQuickAddThatDiesMidWayDoesNotLockThePlusForever() =
+        runTest {
+            val oats = food("Овсянка", Nutrients(100.0, 3.0, 2.0, 15.0))
+            add(oats.id, 150.0, YESTERDAY)
+            val diary = CancellingDiary(env.diary)
+            val failing =
+                AddDiaryEntry(diary, env.foods, env.recipes, env.slots, env.computeRecipePer100, env.ids, env.clock)
+            val vm = viewModel(MealSlotKeys.DINNER, failing)
+
+            vm.onEvent(SearchEvent.QuickAdd(oats.id))
+            runCurrent()
+            assertEquals(0, env.diary.entries(DAY, MealSlotKeys.DINNER).size, "the cancelled write stored nothing")
+
+            diary.cancel = false
+            vm.effects.test {
+                vm.onEvent(SearchEvent.QuickAdd(oats.id))
+                runCurrent()
+
+                assertIs<SearchEffect.Logged>(awaitItem())
+                assertEquals(1, env.diary.entries(DAY, MealSlotKeys.DINNER).size)
                 cancelAndIgnoreRemainingEvents()
             }
         }
