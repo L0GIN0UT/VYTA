@@ -220,7 +220,7 @@ private fun detailRows(resources: Resources, s: NormSuggestion): List<Pair<Strin
     val days = s.windowDays()
     val span = s.trendSpanDays
     val config = GoalsConfig()
-    val dailyDelta = config.dailyDelta(s.rateKgPerWeek).roundToInt()
+    val dailyDelta = s.dailyDeltaKcal.roundToInt()
     return listOf(
         resources.getString(R.string.norm_details_period) to
             resources.getString(
@@ -271,7 +271,7 @@ private fun detailRows(resources: Resources, s: NormSuggestion): List<Pair<Strin
                 signedWeight(s.rateKgPerWeek),
                 signedKcal(dailyDelta),
             ),
-        resources.getString(R.string.norm_details_result) to resources.newNormLine(s, dailyDelta),
+        resources.getString(R.string.norm_details_result) to resources.newNormLine(s),
     )
 }
 
@@ -423,39 +423,17 @@ private fun FloorWarning(warning: PlanWarning, kcal: Int) {
 }
 
 /**
- * "2 600 − 550 = 2 050 ккал (было 2 200)": the arithmetic of the new norm. When the calorie floor then changed the
- * result the line says so: "2 600 − 1 180 = 1 420 → 1 500 ккал (нижняя граница)".
+ * "2 600 − 550 = 2 050 ккал (было 2 200)": the arithmetic of the new norm, all numbers from the proposal. When the
+ * calorie floor then changed the result the line says so: "2 600 − 1 180 = 1 420 → 1 500 ккал (нижняя граница)".
  */
-internal fun Resources.newNormLine(s: NormSuggestion, dailyDelta: Int): String {
-    val config = GoalsConfig()
-    val raw = ((s.tdeeNew + dailyDelta) / ROUND_KCAL).roundToInt() * ROUND_KCAL
-    val operator = if (dailyDelta < 0) MINUS_SIGN else PLUS_SIGN
+internal fun Resources.newNormLine(s: NormSuggestion): String {
+    val delta = s.dailyDeltaKcal.roundToInt()
+    val operator = if (delta < 0) MINUS_SIGN else PLUS_SIGN
     val base = NumberFormat.integer(s.tdeeNew.roundToInt())
-    val step = NumberFormat.integer(kotlin.math.abs(dailyDelta))
-    val floorChanged = s.belowFloor != null && raw < s.proposedKcal
-    return if (floorChanged) {
-        val note =
-            getString(
-                if (raw <
-                    config.hardMinKcal
-                ) {
-                    R.string.norm_details_floor_note_hard
-                } else {
-                    R.string.norm_details_floor_note
-                },
-                NumberFormat.integer(config.hardMinKcal),
-            )
-        getString(
-            R.string.norm_details_result_floor,
-            base,
-            operator,
-            step,
-            NumberFormat.integer(raw),
-            NumberFormat.integer(s.proposedKcal),
-            note,
-        )
-    } else {
-        getString(
+    val step = NumberFormat.integer(kotlin.math.abs(delta))
+    val floor = s.belowFloor
+    if (floor == null || s.calculatedKcal >= s.proposedKcal) {
+        return getString(
             R.string.norm_details_result_value,
             base,
             operator,
@@ -464,8 +442,17 @@ internal fun Resources.newNormLine(s: NormSuggestion, dailyDelta: Int): String {
             NumberFormat.integer(s.previousKcal),
         )
     }
+    val noteRes = if (floor.atHardMin) R.string.norm_details_floor_note_hard else R.string.norm_details_floor_note
+    return getString(
+        R.string.norm_details_result_floor,
+        base,
+        operator,
+        step,
+        NumberFormat.integer(s.calculatedKcal),
+        NumberFormat.integer(s.proposedKcal),
+        getString(noteRes, NumberFormat.integer(GoalsConfig().hardMinKcal)),
+    )
 }
 
-private const val ROUND_KCAL = 10
 private const val MINUS_SIGN = "\u2212"
 private const val PLUS_SIGN = "+"

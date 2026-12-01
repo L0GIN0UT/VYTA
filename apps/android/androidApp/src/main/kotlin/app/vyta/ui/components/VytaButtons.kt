@@ -35,11 +35,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.vyta.R
@@ -59,7 +61,7 @@ private val DockMaxLabelSize = 15.sp
 private val DockMinLabelSize = 12.sp
 private val IconSize = 22.dp
 private val PrimaryIconSize = 24.dp
-private val ContentPadding = 24.dp
+private val ContentPadding = VytaButtonMetrics.ContentPadding
 private val DockContentPadding = 4.dp
 private val InlineContentPadding = 4.dp
 private val DockIconGap = 6.dp
@@ -320,8 +322,8 @@ private fun VytaButton(
     val labelStyle =
         when {
             dock -> MaterialTheme.typography.labelMedium.copy(fontSize = DockMaxLabelSize)
-            kind == ButtonKind.Primary -> MaterialTheme.typography.labelLarge
-            else -> MaterialTheme.typography.labelMedium
+            kind == ButtonKind.Primary -> VytaButtonMetrics.primaryLabelStyle()
+            else -> VytaButtonMetrics.secondaryLabelStyle()
         }
     Row(
         modifier =
@@ -425,4 +427,18 @@ private fun ButtonsPreview() {
             VytaTextButton(text = "Отмена", onClick = {}, modifier = Modifier.fillMaxWidth())
         }
     }
+}
+
+/**
+ * What a layout needs to predict whether a button label fits (two buttons side by side): the side padding of a
+ * regular button and the label styles of the primary and of the other kinds. The buttons use these same values.
+ */
+object VytaButtonMetrics {
+    val ContentPadding: Dp = 24.dp
+
+    @Composable
+    fun primaryLabelStyle(): TextStyle = MaterialTheme.typography.labelLarge
+
+    @Composable
+    fun secondaryLabelStyle(): TextStyle = MaterialTheme.typography.labelMedium
 }

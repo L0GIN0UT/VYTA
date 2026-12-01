@@ -27,6 +27,9 @@ import app.vyta.ui.theme.VytaTheme
 
 private const val PHONE_WIDTH_DP = 390
 private const val SMALL_PHONE_WIDTH_DP = 360
+private const val CARD_HEIGHT_DP = 700
+private const val CARD_HEIGHT_MID_DP = 900
+private const val CARD_HEIGHT_LARGE_DP = 1400
 private const val SHEET_HEIGHT_DP = 1000
 private const val SHEET_HEIGHT_MID_DP = 1400
 private const val SHEET_HEIGHT_LARGE_DP = 3000
@@ -39,11 +42,11 @@ private const val LARGE_FONT_SCALE = 2f
 /** Light, dark, font 130 % and font 200 % of a component: what the progress boards are checked at. */
 @Retention(AnnotationRetention.BINARY)
 @Target(AnnotationTarget.ANNOTATION_CLASS, AnnotationTarget.FUNCTION)
-@Preview(name = "Light", widthDp = PHONE_WIDTH_DP)
-@Preview(name = "Dark", widthDp = PHONE_WIDTH_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Font 130%", widthDp = PHONE_WIDTH_DP, fontScale = MID_FONT_SCALE)
-@Preview(name = "Font 200%", widthDp = PHONE_WIDTH_DP, fontScale = LARGE_FONT_SCALE)
-@Preview(name = "360 dp", widthDp = SMALL_PHONE_WIDTH_DP)
+@Preview(name = "Light", widthDp = PHONE_WIDTH_DP, heightDp = CARD_HEIGHT_DP)
+@Preview(name = "Dark", widthDp = PHONE_WIDTH_DP, heightDp = CARD_HEIGHT_DP, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Font 130%", widthDp = PHONE_WIDTH_DP, heightDp = CARD_HEIGHT_MID_DP, fontScale = MID_FONT_SCALE)
+@Preview(name = "Font 200%", widthDp = PHONE_WIDTH_DP, heightDp = CARD_HEIGHT_LARGE_DP, fontScale = LARGE_FONT_SCALE)
+@Preview(name = "360 dp", widthDp = SMALL_PHONE_WIDTH_DP, heightDp = CARD_HEIGHT_DP)
 annotation class ProgressPreviews
 
 /** Sheets: a fixed height tall enough that the content is whole even at 200 % font (a sheet fills its frame). */

@@ -88,7 +88,11 @@ class NormSuggestionViewModel(
 
     private val refresh = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    /** The proposal an accept or keep is in flight (or done) for; its buttons stay off until another card shows. */
+    /**
+     * The proposal an accept or keep is in flight (or done) for; its buttons stay off until another card shows. Like
+     * every handler here it is touched on the main dispatcher only (`viewModelScope`); the compare-and-set on [local]
+     * is what makes a second tap in the same instant find the lock taken.
+     */
     private var lockedOn: NormSuggestion? = null
 
     /** Takes the in-flight lock atomically: a second tap before the first finished finds it taken. */

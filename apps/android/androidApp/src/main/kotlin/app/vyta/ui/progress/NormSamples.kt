@@ -44,6 +44,8 @@ internal object NormSamples {
         trendEndKg = 80.4,
         completeDays = 12,
         weighInsInWindow = 7,
+        calculatedKcal = 2_050,
+        dailyDeltaKcal = -550.0,
         floorKcal = 1_500,
         trendSpanDays = 13,
         tdeePrevious = 2_750.0,

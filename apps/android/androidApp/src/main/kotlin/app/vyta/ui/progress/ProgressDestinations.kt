@@ -4,7 +4,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,7 +22,6 @@ import app.vyta.ui.nav.VytaNavigator
 import app.vyta.ui.profile.ResumedEffects
 import app.vyta.ui.profile.formatWeight
 import app.vyta.ui.settings.EditGoalRoute
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -63,24 +61,16 @@ private fun ProgressRoot(navigator: VytaNavigator, viewModel: ProgressViewModel 
  * so neither screen needs the other's view model for it.
  */
 @Composable
-internal fun WeighInUndoEffects(
-    host: SnackbarHostState,
-    outcomes: WeighInOutcomes = koinInject(),
-    undoDelete: UndoWeighInDelete = koinInject(),
-) {
+internal fun WeighInUndoEffects(host: SnackbarHostState, outcomes: WeighInOutcomes = koinInject()) {
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
     SnackbarEffects(outcomes.deleted, host) { undo ->
         SnackSpec(
             message = resources.getString(R.string.weigh_in_deleted, formatWeight(undo.weightKg)),
             actionLabel = resources.getString(R.string.action_undo),
-            onAction = {
-                scope.launch {
-                    if (undoDelete(undo) is DomainResult.Failure) {
-                        host.showSnackbar(resources.getString(R.string.weigh_in_undo_failed))
-                    }
-                }
-            },
+            onAction = { outcomes.undo(undo) },
         )
+    }
+    SnackbarEffects(outcomes.undoFailed, host) {
+        SnackSpec(resources.getString(R.string.weigh_in_undo_failed))
     }
 }

@@ -82,6 +82,8 @@ class NormSuggestionViewModelTest {
         trendEndKg = 80.4,
         completeDays = 13,
         weighInsInWindow = 9,
+        calculatedKcal = 2050,
+        dailyDeltaKcal = -250.0,
         floorKcal = 1500,
         trendSpanDays = 13,
         tdeePrevious = 2250.0,

@@ -353,11 +353,11 @@
   <!-- Diary weight card -->
   <string name="diary_weight_logged_title">Вес сегодня</string>
   <string name="diary_weight_logged_value">%1$s&#160;кг</string>
-  <string name="diary_weight_logged_description">Вес сегодня %1$s килограммов, изменить</string>
+  <string name="diary_weight_logged_description">Вес сегодня %1$s, изменить</string>
   <string name="diary_weight_edit">Изменить вес</string>
 
   <!-- Profile line -->
-  <string name="profile_weight_at_plan">Вес при расчёте %1$s · %2$s</string>
+  <string name="profile_weight_at_plan">Вес при расчёте %1$s&#160;·&#160;%2$s</string>
   <string name="profile_weight_at_plan_undated">Вес при расчёте %1$s</string>
-  <string name="profile_weight_at_plan_description">Вес при расчёте %1$s килограммов, открыть прогресс</string>
+  <string name="profile_weight_at_plan_description">Вес при расчёте %1$s, открыть прогресс</string>
 </resources>

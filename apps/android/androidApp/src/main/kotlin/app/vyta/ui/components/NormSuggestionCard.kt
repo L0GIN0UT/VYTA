@@ -75,8 +75,6 @@ private val CaretSize = 18.dp
 private val QuietMinHeight = 64.dp
 private val CaretGap = 2.dp
 
-/** The side padding of a VYTA button (see `VytaButtons`); the label gets the rest of its share. */
-private val ButtonSidePadding = 24.dp
 private const val PRIMARY_WEIGHT = 1.3f
 private const val SECONDARY_WEIGHT = 1f
 
@@ -334,10 +332,10 @@ private fun rememberStackButtons(
 ): Boolean {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val primaryStyle = MaterialTheme.typography.labelLarge
-    val secondaryStyle = MaterialTheme.typography.labelMedium
+    val primaryStyle = VytaButtonMetrics.primaryLabelStyle()
+    val secondaryStyle = VytaButtonMetrics.secondaryLabelStyle()
     return remember(primaryText, secondaryText, rowWidthPx, density, primaryStyle, secondaryStyle) {
-        val padding = with(density) { ButtonSidePadding.toPx() } * 2
+        val padding = with(density) { VytaButtonMetrics.ContentPadding.toPx() } * 2
         val gap = with(density) { VytaSpacing.S.toPx() }
         val share = PRIMARY_WEIGHT + SECONDARY_WEIGHT
         val primarySlot = (rowWidthPx - gap) * PRIMARY_WEIGHT / share

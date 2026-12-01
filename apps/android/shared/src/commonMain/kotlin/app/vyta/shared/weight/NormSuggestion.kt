@@ -61,6 +61,10 @@ data class NormSuggestion(
     val trendEndKg: Double,
     val completeDays: Int,
     val weighInsInWindow: Int,
+    /** The target the data calls for before any floor, rounded to 10 kcal: `tdeeNew + dailyDeltaKcal`. */
+    val calculatedKcal: Int,
+    /** The daily kcal change of the plan's pace (negative for a cut); `calculatedKcal` is `tdeeNew` plus this. */
+    val dailyDeltaKcal: Double,
     /** Days between the first and last in-window weigh-in: what the observed expenditure divides the change by. */
     val trendSpanDays: Int,
     /** What "Подробнее" shows: the expenditure before the check, the smoothed one, and the plan's pace. */
@@ -85,6 +89,8 @@ data class BelowFloorOption(
     val proteinG: Int,
     val fatG: Int,
     val carbG: Int,
+    /** True when [kcal] is the absolute minimum because the calculated value was lower still. */
+    val atHardMin: Boolean = false,
     /** The same warnings a proposal carries: protein and fat may already exceed this norm (carbs would be 0). */
     val warnings: List<PlanWarning> = emptyList(),
 )

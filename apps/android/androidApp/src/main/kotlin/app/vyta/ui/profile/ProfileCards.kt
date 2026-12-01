@@ -56,6 +56,7 @@ import app.vyta.shared.settings.ThemeMode
 import app.vyta.ui.components.VytaNumberText
 import app.vyta.ui.components.VytaPrimaryButton
 import app.vyta.ui.progress.shortDate
+import app.vyta.ui.progress.spokenKg
 import app.vyta.ui.settings.GroupLabel
 import app.vyta.ui.settings.NavRow
 import app.vyta.ui.settings.SurfaceCard
@@ -266,7 +267,7 @@ private fun WeightLine(plan: PlanSummary, onOpenProgress: () -> Unit) {
     val resources = LocalResources.current
     val day = plan.weightRecordedOn
     val value = formatWeight(weight)
-    val spoken = stringResource(R.string.profile_weight_at_plan_description, value)
+    val spoken = stringResource(R.string.profile_weight_at_plan_description, resources.spokenKg(weight))
     Row(
         modifier =
             Modifier

@@ -138,7 +138,7 @@ fun VytaRadioChip(
                         Modifier.border(BorderStroke(RadioChipBorder, colors.line), VytaShapes.Control)
                     },
                 ).selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = VytaSpacing.S),
+                .padding(horizontal = VytaSpacing.M),
         contentAlignment = Alignment.Center,
     ) {
         Row(

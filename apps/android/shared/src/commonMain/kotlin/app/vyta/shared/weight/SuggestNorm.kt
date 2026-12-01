@@ -21,12 +21,16 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** The norm is reviewed at most once a week: after a plan was saved or a proposal was dismissed (spec 3.1, step 6). */
 const val NORM_REVIEW_INTERVAL_DAYS = 7
 
 /** Weigh-ins further apart than this start a new weighing run (the trend warm-up does not carry over). */
 private const val MAX_RUN_GAP_DAYS = 7
+
+/** Targets are shown and saved to the nearest 10 kcal. */
+private const val ROUND_KCAL = 10
 
 /**
  * The weekly adaptive-TDEE check (docs/product-spec.md 3.1, ADR-0015). It reads the weigh-ins, the diary and the
@@ -215,6 +219,8 @@ class SuggestNorm(
                     trendEndKg = result.trendEndKg,
                     completeDays = result.completeDays,
                     weighInsInWindow = result.weighInsInWindow,
+                    calculatedKcal = roundToTen(result.tdeeNew + result.dailyDeltaKcal),
+                    dailyDeltaKcal = result.dailyDeltaKcal,
                     trendSpanDays = result.trendSpanDays,
                     tdeePrevious = result.tdeePrevious,
                     tdeeSmoothed = result.tdeeSmoothed,
@@ -225,6 +231,8 @@ class SuggestNorm(
             )
         }
     }
+
+    private fun roundToTen(kcal: Double): Int = (kcal / ROUND_KCAL).roundToInt() * ROUND_KCAL
 
     private fun floorApplied(result: TdeeResult.Updated): Boolean =
         result.warnings.any { it is PlanWarning.BelowFloor && it.clamped }
@@ -251,6 +259,7 @@ class SuggestNorm(
             proteinG = split.proteinG,
             fatG = split.fatG,
             carbG = split.carbG,
+            atHardMin = (free as? TdeeResult.Updated)?.warnings?.any { it is PlanWarning.BelowHardMinimum } == true,
             warnings = listOfNotNull(split.warning, PlanCalculator.rateWarning(trendKg, plan.rateKgPerWeek, config)),
         )
     }

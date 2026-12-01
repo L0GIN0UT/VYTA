@@ -117,6 +117,9 @@ class NormFloorAndUndoTest : WeightDbTest() {
 
             assertEquals(1300, s.proposedKcal)
             assertEquals(1210, option.kcal) // 1208.9 to the nearest 10
+            assertEquals(option.kcal, s.calculatedKcal, "the calculated target is the below-floor option")
+            assertEquals(s.tdeeNew + s.dailyDeltaKcal, 1208.9, 1e-6)
+            assertFalse(option.atHardMin)
             assertEquals(1300, option.floorKcal)
             // protein 109.8 -> 110, fat 48.8 -> 49, carbs (1210 - 439.2 - 439.2) / 4 = 82.9 -> 83
             assertEquals(Triple(110, 49, 83), Triple(option.proteinG, option.fatG, option.carbG))
@@ -171,6 +174,8 @@ class NormFloorAndUndoTest : WeightDbTest() {
             val option = assertNotNull(proposal().belowFloor)
 
             assertEquals(1000, option.kcal)
+            assertTrue(option.atHardMin)
+            assertTrue(proposal().calculatedKcal < 1000, "the unbounded calculation is still reported")
         }
 
     @Test

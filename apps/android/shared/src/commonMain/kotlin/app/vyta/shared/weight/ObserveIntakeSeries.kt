@@ -14,6 +14,8 @@ import app.vyta.shared.sync.SyncLogger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -91,52 +93,72 @@ class SqlDelightIntakeSeriesSource(
 ) : IntakeSeriesSource {
     private val queries get() = database.weightQueries
 
-    /** Failures already logged (per date and kind): a live query re-reads the same row on every emission. */
-    private val logged = mutableSetOf<String>()
-
-    private fun warnOnce(date: String, kind: String) {
+    private fun warnOnce(
+        logged: MutableSet<String>,
+        date: String,
+        kind: String,
+    ) {
         if (logged.add("$date:$kind")) logger.warn("intake series: $kind in a nutrient snapshot on $date")
     }
 
+    /** The log-once set is local to one observation (and so to its one collecting coroutine): no shared state. */
     override fun observe(from: LocalDate, to: LocalDate): Flow<List<LoggedIntake>> =
-        combine(
-            queries.selectConfirmedSnapshotsBetween(from.toString(), to.toString()).asFlow().mapToList(dispatcher),
-            queries.selectDayFlagsBetween(from.toString(), to.toString()).asFlow().mapToList(dispatcher),
-        ) { snapshots, flags ->
-            val completed = flags.associate { it.date to (it.completed == 1L) }
-            val kcalByDate =
-                snapshots
-                    .groupBy({ it.date }, { it.nutrients_snapshot })
-                    .mapValues { (date, json) -> totalKcal(date, json) }
-            (kcalByDate.keys + completed.keys)
-                .sorted()
-                .map { LoggedIntake(LocalDate.parse(it), kcalByDate[it], completed[it] == true) }
+        flow {
+            val logged = mutableSetOf<String>()
+            emitAll(
+                combine(
+                    queries
+                        .selectConfirmedSnapshotsBetween(
+                            from.toString(),
+                            to.toString(),
+                        ).asFlow()
+                        .mapToList(dispatcher),
+                    queries.selectDayFlagsBetween(from.toString(), to.toString()).asFlow().mapToList(dispatcher),
+                ) { snapshots, flags ->
+                    val completed = flags.associate { it.date to (it.completed == 1L) }
+                    val kcalByDate =
+                        snapshots
+                            .groupBy({ it.date }, { it.nutrients_snapshot })
+                            .mapValues { (date, json) -> totalKcal(logged, date, json) }
+                    (kcalByDate.keys + completed.keys)
+                        .sorted()
+                        .map { LoggedIntake(LocalDate.parse(it), kcalByDate[it], completed[it] == true) }
+                },
+            )
         }
 
     /** Null when any snapshot of the day cannot be read: the day is a gap, not a zero. Logged by class name only. */
-    private fun totalKcal(date: String, snapshots: List<String?>): Double? {
+    private fun totalKcal(
+        logged: MutableSet<String>,
+        date: String,
+        snapshots: List<String?>,
+    ): Double? {
         var total = 0.0
         for (json in snapshots) {
-            val kcal = readKcal(date, json) ?: return null
+            val kcal = readKcal(logged, date, json) ?: return null
             total += kcal
         }
         return total
     }
 
-    private fun readKcal(date: String, json: String?): Double? =
+    private fun readKcal(
+        logged: MutableSet<String>,
+        date: String,
+        json: String?,
+    ): Double? =
         try {
             val kcal = json?.let { VytaJson.decodeFromString(Nutrients.serializer(), it).kcal }
             if (kcal != null && kcal.isFinite() && kcal >= 0.0) {
                 kcal
             } else {
-                warnOnce(date, "missing or invalid kcal")
+                warnOnce(logged, date, "missing or invalid kcal")
                 null
             }
         } catch (e: SerializationException) {
-            warnOnce(date, "unreadable (${e::class.simpleName})")
+            warnOnce(logged, date, "unreadable (${e::class.simpleName})")
             null
         } catch (e: IllegalArgumentException) {
-            warnOnce(date, "unreadable (${e::class.simpleName})")
+            warnOnce(logged, date, "unreadable (${e::class.simpleName})")
             null
         }
 }

@@ -63,29 +63,33 @@ class NormTextsTest {
     fun theNewNormShowsItsArithmetic() {
         val s = NormSamples.down().suggestion
 
-        val line = resources.newNormLine(s, dailyDelta = -550)
+        val line = resources.newNormLine(s)
 
         val expected = "${NumberFormat.integer(2_600)} − 550 = ${NumberFormat.integer(2_050)}"
         assertTrue(line.startsWith(expected), line)
     }
 
     @Test
-    fun whenTheFloorChangedTheResultTheLineSaysSo() {
-        // 1 970 - 550 = 1 420 calculated; the floor 1 500 is what the proposal says.
-        val s = NormSamples.floor().suggestion.copy(tdeeNew = 1_970.0)
+    fun whenTheFloorChangedTheResultTheLineSaysSoWithTheDomainsNumbers() {
+        val base = NormSamples.floor().suggestion
+        val option = checkNotNull(base.belowFloor)
+        val s = base.copy(calculatedKcal = option.kcal)
 
-        val line = resources.newNormLine(s, dailyDelta = -550)
+        val line = resources.newNormLine(s)
 
-        assertTrue(NumberFormat.integer(1_420) in line && NumberFormat.integer(1_500) in line && "→" in line, line)
+        // The calculated target and the below-floor option are one number, and both end up in the line.
+        assertTrue(NumberFormat.integer(option.kcal) in line, line)
+        assertTrue(NumberFormat.integer(s.proposedKcal) in line && "→" in line, line)
     }
 
     @Test
-    fun belowTheHardMinimumTheLineNamesIt() {
-        val s = NormSamples.floor().suggestion.copy(tdeeNew = 1_450.0)
+    fun theHardMinimumFlagOfTheDomainSelectsTheHardMinimumNote() {
+        val base = NormSamples.floor().suggestion
+        val hard = base.copy(belowFloor = checkNotNull(base.belowFloor).copy(atHardMin = true), calculatedKcal = 900)
+        val soft = base.copy(calculatedKcal = 1_420)
 
-        val line = resources.newNormLine(s, dailyDelta = -550)
-
-        assertTrue(NumberFormat.integer(1_000) in line, line)
+        assertTrue(NumberFormat.integer(1_000) in resources.newNormLine(hard))
+        assertTrue(NumberFormat.integer(1_000) !in resources.newNormLine(soft))
     }
 
     @Test

@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -46,6 +47,7 @@ import app.vyta.shared.weight.WeightEntry
 import app.vyta.ui.components.spokenKcal
 import app.vyta.ui.components.vytaHatch
 import app.vyta.ui.profile.formatWeight
+import app.vyta.ui.progress.spokenKg
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -146,7 +148,8 @@ internal fun WeightCard(weight: WeightEntry?, onRecord: () -> Unit) {
         }
     } else {
         val value = formatWeight(weight.weightKg)
-        val description = stringResource(R.string.diary_weight_logged_description, value)
+        val description =
+            stringResource(R.string.diary_weight_logged_description, LocalResources.current.spokenKg(weight.weightKg))
         Row(
             modifier =
                 Modifier
