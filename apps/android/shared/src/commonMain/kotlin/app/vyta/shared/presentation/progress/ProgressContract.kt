@@ -1,0 +1,170 @@
+package app.vyta.shared.presentation.progress
+
+import app.vyta.shared.weight.DayIntake
+import app.vyta.shared.weight.WeightPoint
+import kotlinx.datetime.LocalDate
+
+private const val WEEK_DAYS = 7
+private const val MONTH_DAYS = 30
+private const val QUARTER_DAYS = 90
+
+/** The period segment of the progress screen. [days] is null for "all time". */
+enum class ProgressRange(
+    val days: Int?,
+) {
+    WEEK(WEEK_DAYS),
+    MONTH(MONTH_DAYS),
+    QUARTER(QUARTER_DAYS),
+    ALL(null),
+    ;
+
+    /** Intake bars are weekly means for any period over a month (owner decision 1); weigh-in dots stay daily. */
+    val weeklyIntake: Boolean get() = days == null || days > ChartMath.WEEKLY_AFTER_DAYS
+
+    companion object {
+        val DEFAULT = MONTH
+    }
+}
+
+/** The goal weight as the weight chart shows it. */
+data class WeightTargetUi(
+    val kg: Double,
+    val placement: TargetPlacement,
+)
+
+sealed interface WeightChartUi {
+    /** Nothing weighed yet: the sheet is offered with the profile weight [profileWeightKg] as a suggestion only. */
+    data class Empty(
+        val profileWeightKg: Double?,
+    ) : WeightChartUi
+
+    /** Weigh-ins exist, but none inside the chosen period; [latest] is the most recent one. */
+    data class OutOfRange(
+        val latest: WeightPoint,
+    ) : WeightChartUi
+
+    /** One weigh-in in the period: a dot, no line yet. */
+    data class Single(
+        val point: WeightPoint,
+        val target: WeightTargetUi?,
+        val ticks: Ticks,
+    ) : WeightChartUi
+
+    /**
+     * Weigh-ins of the period with their trend values, which are those of the FULL history (never recomputed from the
+     * period start). [runs] are split at gaps; the trend line is drawn per run only. [change] counts in the last run.
+     */
+    data class Series(
+        val points: List<WeightPoint>,
+        val runs: List<List<WeightPoint>>,
+        val gaps: List<WeightGap>,
+        val change: TrendChange,
+        val ticks: Ticks,
+        val target: WeightTargetUi?,
+        val latest: WeightPoint,
+        val minKg: Double,
+        val maxKg: Double,
+    ) : WeightChartUi {
+        /** The table alternative: newest first. */
+        val tableRows: List<WeightPoint> get() = points.asReversed()
+    }
+}
+
+sealed interface IntakeChartUi {
+    /** No confirmed food in the period. */
+    data object Empty : IntakeChartUi
+
+    /** Daily bars (7 and 30 days). [avgKcal] is the mean of the days with food, [loggedDays] their number. */
+    data class Daily(
+        val days: List<DayIntake>,
+        val axis: IntakeAxis,
+        val normKcal: Int?,
+        val avgKcal: Int,
+        val loggedDays: Int,
+    ) : IntakeChartUi {
+        val tableRows: List<DayIntake> get() = days.filter { it.eatenKcal != null }.asReversed()
+    }
+
+    /** Weekly means (90 days and all time); the current week is flagged on its bar. */
+    data class Weekly(
+        val weeks: List<WeekBar>,
+        val axis: IntakeAxis,
+        val normKcal: Int?,
+        val avgKcal: Int,
+        val loggedDays: Int,
+    ) : IntakeChartUi {
+        val tableRows: List<WeekBar> get() = weeks.filter { it.avgKcal != null }.asReversed()
+    }
+}
+
+data class HistoryRow(
+    val date: LocalDate,
+    val weightKg: Double,
+    /** Change from the previous weigh-in, null for the first one. */
+    val deltaKg: Double?,
+)
+
+/** The latest weigh-ins; the "all weigh-ins" row exists only when there are more than [PREVIEW_ROWS]. */
+data class HistoryUi(
+    val rows: List<HistoryRow> = emptyList(),
+    val total: Int = 0,
+) {
+    val showAllRow: Boolean get() = total > PREVIEW_ROWS
+
+    companion object {
+        const val PREVIEW_ROWS = 5
+    }
+}
+
+/**
+ * Everything the progress screen shows below the norm card. [showTable] swaps the charts for their table
+ * alternative; [tableExpanded] shows all rows instead of the first [TABLE_PREVIEW_ROWS].
+ */
+data class ProgressUiState(
+    val loading: Boolean = true,
+    val range: ProgressRange = ProgressRange.DEFAULT,
+    val today: LocalDate,
+    val weight: WeightChartUi = WeightChartUi.Empty(null),
+    val intake: IntakeChartUi = IntakeChartUi.Empty,
+    val history: HistoryUi = HistoryUi(),
+    val showTable: Boolean = false,
+    val tableExpanded: Boolean = false,
+) {
+    companion object {
+        const val TABLE_PREVIEW_ROWS = 6
+    }
+}
+
+/** A deleted weigh-in that can be brought back exactly as it was. */
+data class WeighInUndo(
+    val date: LocalDate,
+    val weightKg: Double,
+)
+
+sealed interface ProgressEvent {
+    data class SelectRange(
+        val range: ProgressRange,
+    ) : ProgressEvent
+
+    /** Open the weigh-in sheet for [date] (null means today). */
+    data class OpenWeighIn(
+        val date: LocalDate?,
+    ) : ProgressEvent
+
+    data object ToggleTable : ProgressEvent
+
+    data object ExpandTable : ProgressEvent
+
+    /** "Отменить" after a deleted weigh-in. */
+    data class UndoDelete(
+        val undo: WeighInUndo,
+    ) : ProgressEvent
+}
+
+sealed interface ProgressEffect {
+    data class ShowWeighIn(
+        val date: LocalDate?,
+    ) : ProgressEffect
+
+    data object UndoFailed : ProgressEffect
+}
