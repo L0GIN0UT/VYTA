@@ -205,6 +205,7 @@ private fun DateChoices(state: WeighInUiState, onEvent: (WeighInEvent) -> Unit) 
             selected = state.dateChoice == DateChoice.OTHER,
             onClick = { picking = true },
             modifier = Modifier.weight(1f).testTag(WeighInTags.DATE_OTHER),
+            leadingIcon = R.drawable.ic_ph_calendar,
         )
     }
     if (picking) {
@@ -361,7 +362,12 @@ private fun secondaryText(state: WeighInUiState): String? =
             }
 
             is SecondaryLine.DiffFromLast -> {
-                stringResource(R.string.weigh_in_secondary_diff, signedWeight(line.deltaKg), formatWeight(line.lastKg))
+                stringResource(
+                    R.string.weigh_in_secondary_diff,
+                    signedWeight(line.deltaKg),
+                    formatWeight(line.lastKg),
+                    LocalResources.current.agoText(line.lastDate, state.today),
+                )
             }
         }
     }

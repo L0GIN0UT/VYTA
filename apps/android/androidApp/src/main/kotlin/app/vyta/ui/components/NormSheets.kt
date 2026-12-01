@@ -32,12 +32,14 @@ import androidx.compose.ui.unit.dp
 import app.vyta.R
 import app.vyta.shared.format.NumberFormat
 import app.vyta.shared.goals.GoalsConfig
+import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.presentation.progress.NormEvent
 import app.vyta.shared.weight.NormReason
 import app.vyta.shared.weight.NormSuggestion
 import app.vyta.ui.profile.formatWeight
 import app.vyta.ui.progress.longDate
 import app.vyta.ui.progress.shortDate
+import app.vyta.ui.progress.signedKcal
 import app.vyta.ui.progress.signedWeight
 import app.vyta.ui.settings.sheetCardColor
 import app.vyta.ui.theme.VytaShapes
@@ -132,6 +134,7 @@ fun BelowFloorContent(
                 color = colors.ink,
             )
         }
+        floor.warnings.forEach { FloorWarning(it) }
         VytaPrimaryButton(
             text = stringResource(R.string.norm_floor_keep, floorText),
             onClick = onSafe,
@@ -212,9 +215,12 @@ fun NormDetailsContent(
 private fun Resources.dateRange(s: NormSuggestion): String =
     getString(R.string.progress_date_range, shortDate(s.windowStart), shortDate(s.windowEnd))
 
+@Suppress("LongMethod") // one row per line of the board, nothing to extract
 private fun detailRows(resources: Resources, s: NormSuggestion): List<Pair<String, String>> {
     val days = s.windowDays()
-    val trendSpan = (s.windowStart.daysUntil(s.windowEnd)).coerceAtLeast(1)
+    val span = s.trendSpanDays
+    val config = GoalsConfig()
+    val dailyDelta = config.dailyDelta(s.rateKgPerWeek).roundToInt()
     return listOf(
         resources.getString(R.string.norm_details_period) to
             resources.getString(
@@ -235,24 +241,41 @@ private fun detailRows(resources: Resources, s: NormSuggestion): List<Pair<Strin
                 formatWeight(s.trendStartKg),
                 formatWeight(s.trendEndKg),
                 signedWeight(s.trendEndKg - s.trendStartKg),
-                resources.getQuantityString(R.plurals.progress_period_days, trendSpan, trendSpan),
+                resources.getQuantityString(R.plurals.progress_period_days, span, span),
             ),
         resources.getString(R.string.norm_details_observed) to
             resources.getString(
                 R.string.norm_details_observed_value,
                 NumberFormat.integer(s.tdeeObserved.roundToInt()),
             ),
+        resources.getString(R.string.norm_details_smoothed) to
+            resources.getString(
+                R.string.norm_details_smoothed_value,
+                NumberFormat.integer(s.tdeeSmoothed.roundToInt()),
+            ),
         resources.getString(R.string.norm_details_used) to
-            resources.getString(R.string.norm_details_used_value, NumberFormat.integer(s.tdeeNew.roundToInt())),
+            resources.getString(
+                R.string.norm_details_used_value,
+                NumberFormat.integer(s.tdeeNew.roundToInt()),
+                NumberFormat.integer(s.tdeePrevious.roundToInt()),
+            ),
         resources.getString(R.string.norm_details_bmr) to
             resources.getString(
                 R.string.norm_details_bmr_value,
                 NumberFormat.integer(s.bmr.roundToInt()),
                 formatWeight(s.trendWeightKg),
             ),
+        resources.getString(R.string.norm_details_pace) to
+            resources.getString(
+                R.string.norm_details_pace_value,
+                signedWeight(s.rateKgPerWeek),
+                signedKcal(dailyDelta),
+            ),
         resources.getString(R.string.norm_details_result) to
             resources.getString(
                 R.string.norm_details_result_value,
+                NumberFormat.integer(s.tdeeNew.roundToInt()),
+                signedKcal(dailyDelta),
                 NumberFormat.integer(s.proposedKcal),
                 NumberFormat.integer(s.previousKcal),
             ),
@@ -357,5 +380,43 @@ private fun LimitRow(limit: Limit) {
             )
             limit.sub?.let { Text(text = it, style = MaterialTheme.typography.bodySmall, color = colors.sec) }
         }
+    }
+}
+
+/** A calm, specific note: what is wrong with this norm, in the numbers of this user. */
+@Composable
+private fun FloorWarning(warning: PlanWarning) {
+    val text =
+        when (warning) {
+            is PlanWarning.CarbsNegative -> {
+                stringResource(R.string.norm_floor_carbs_warning, NumberFormat.integer(warning.shortfallKcal))
+            }
+
+            is PlanWarning.RateTooAggressive -> {
+                stringResource(R.string.norm_floor_rate_warning)
+            }
+
+            else -> {
+                null
+            }
+        } ?: return
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(VytaShapes.Control)
+                .background(sheetCardColor())
+                .padding(VytaSpacing.M)
+                .testTag(NormTags.FLOOR_WARNING),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_ph_warning_circle),
+            contentDescription = null,
+            tint = VytaTheme.colors.ink,
+            modifier = Modifier.size(LimitIconSize),
+        )
+        Text(text = text, style = MaterialTheme.typography.bodySmall, color = VytaTheme.colors.ink)
     }
 }

@@ -119,7 +119,7 @@ class EditAboutViewModel(
                 heightCm = storedProfile.heightCm.roundToInt(),
                 activity = storedProfile.activity,
                 weightKg = storedProfile.weightKg,
-                weightRecordedOn = planWeightOf(storedProfile, storedPlan)?.recordedOn,
+                weightRecordedOn = planWeightOf(storedProfile, storedPlan, profiles.plans())?.recordedOn,
             )
         original = first
         mutableState.value = first.withNorms()

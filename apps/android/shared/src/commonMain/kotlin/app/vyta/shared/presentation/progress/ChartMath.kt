@@ -27,7 +27,11 @@ data class Ticks(
         }
 }
 
-/** A stretch without weigh-ins longer than the allowed gap; the trend line is not drawn across it. */
+/**
+ * A stretch without weigh-ins longer than the allowed gap; the trend line is not drawn across it. [from] and [to] are
+ * the weigh-ins on either side; [days] counts the days WITHOUT a weigh-in strictly between them (a weigh-in on the 12th
+ * and the next on the 20th leave 7), which is the number the "перерыв N дней" chip prints.
+ */
 data class WeightGap(
     val from: LocalDate,
     val to: LocalDate,
@@ -58,7 +62,7 @@ sealed interface TrendChange {
 /** One bar of the weekly intake chart: the mean of the logged days of the ISO week inside the shown range. */
 data class WeekBar(
     val weekStart: LocalDate,
-    val avgKcal: Int?,
+    val avgKcal: Double?,
     val daysLogged: Int,
     val targetKcal: Int?,
     val isCurrent: Boolean,
@@ -156,7 +160,7 @@ object ChartMath {
         for (i in 1 until points.size) {
             val days = points[i - 1].date.daysUntil(points[i].date)
             if (days > maxGapDays) {
-                gaps += WeightGap(points[i - 1].date, points[i].date, days)
+                gaps += WeightGap(points[i - 1].date, points[i].date, days - 1)
                 runs += mutableListOf<WeightPoint>()
             }
             runs.last() += points[i]
@@ -184,18 +188,23 @@ object ChartMath {
         }
 
     /**
-     * Weekly means for ranges over [WEEKLY_AFTER_DAYS] days. Weeks start on Monday; only days with food count, and an
-     * implausible day (data error) is left out so one wrong entry cannot lift a whole bar. The target is the norm in
+     * Weekly means for ranges over [WEEKLY_AFTER_DAYS] days. Weeks start on Monday; only finished days with food count
+     * (today is left out), and an implausible day (data error) is left out so one wrong entry cannot lift a whole bar.
+     * The target is the norm in
      * force on the last day of the week that has one.
      */
     fun weeklyAggregate(days: List<DayIntake>): List<WeekBar> =
         days
             .groupBy { weekStart(it.date) }
             .map { (start, week) ->
-                val logged = week.mapNotNull { day -> day.eatenKcal?.takeIf { !day.outlier } }
+                val usable = week.filter { it.eatenKcal != null && !it.outlier }
+                // Today is not finished: it stays out of the mean. When it is all the week has, it is drawn as it is
+                // (the bar is outlined as "in progress"), so the current week is never an empty slot.
+                val counted = usable.filter { !it.isToday }.ifEmpty { usable }
+                val logged = counted.mapNotNull { it.eatenKcal }
                 WeekBar(
                     weekStart = start,
-                    avgKcal = if (logged.isEmpty()) null else (logged.sum().toDouble() / logged.size).roundToInt(),
+                    avgKcal = if (logged.isEmpty()) null else logged.sum() / logged.size,
                     daysLogged = logged.size,
                     targetKcal = week.lastOrNull { it.targetKcal != null }?.targetKcal,
                     isCurrent = week.any { it.isToday },

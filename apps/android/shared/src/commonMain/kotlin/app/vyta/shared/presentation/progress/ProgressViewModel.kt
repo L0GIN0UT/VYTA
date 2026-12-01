@@ -128,6 +128,7 @@ class ProgressViewModel(
             is ProgressEvent.OpenWeighIn -> effectChannel.trySend(ProgressEffect.ShowWeighIn(event.date))
             ProgressEvent.ToggleTable -> flags.update { ViewFlags(showTable = !it.showTable) }
             ProgressEvent.ExpandTable -> flags.update { it.copy(tableExpanded = true) }
+            ProgressEvent.CollapseTable -> flags.update { it.copy(tableExpanded = false) }
             is ProgressEvent.UndoDelete -> undoDelete(event.undo)
         }
     }

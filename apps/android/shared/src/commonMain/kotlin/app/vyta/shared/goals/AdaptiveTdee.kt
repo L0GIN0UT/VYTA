@@ -111,6 +111,15 @@ sealed interface TdeeResult {
         val completeDays: Int,
         /** Distinct days with a weigh-in inside the window. */
         val weighInsInWindow: Int,
+        /**
+         * Days between the first and the last in-window weigh-in (often 12-13 of a 14-day window): the span
+         * [tdeeObserved] divides the trend change by, so `tdeeObserved = avgIntakeKcal - (trendEndKg - trendStartKg)
+         * x kcalPerKg / trendSpanDays` can be checked from what the user is shown.
+         */
+        val trendSpanDays: Int,
+        /** The expenditure the plan had before this check, and the smoothed value before the safety limits. */
+        val tdeePrevious: Double,
+        val tdeeSmoothed: Double,
     ) : TdeeResult
 
     /** The norm stays unchanged; [reason] is shown to the user. */
@@ -124,7 +133,10 @@ sealed interface TdeeResult {
 }
 
 object AdaptiveTdee {
-    /** A single day above this is treated as a data error (also the bound [IntakeHistory] filters with). */
+    /**
+     * A single day above this is treated as a data error (also the bound [IntakeHistory] filters with). A heuristic
+     * bound for input mistakes ("12 480 ккал" typed for 1 248), not a physiological limit.
+     */
     const val MAX_INTAKE_KCAL = 15000.0
     private const val EPS = 1e-9
 
@@ -235,6 +247,9 @@ object AdaptiveTdee {
             trendEndKg = trend.getValue(endDay),
             completeDays = completeDays.size,
             weighInsInWindow = weighInDays.size,
+            trendSpanDays = days,
+            tdeePrevious = previousTdee,
+            tdeeSmoothed = smoothed,
         )
     }
 

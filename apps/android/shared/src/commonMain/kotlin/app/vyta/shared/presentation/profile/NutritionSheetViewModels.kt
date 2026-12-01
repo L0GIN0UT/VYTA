@@ -110,7 +110,7 @@ class ProteinSheetViewModel(
                     tenths = current,
                     currentTenths = current,
                     weightKg = storedProfile.weightKg,
-                    weightRecordedOn = planWeightOf(storedProfile, storedPlan)?.recordedOn,
+                    weightRecordedOn = planWeightOf(storedProfile, storedPlan, profiles.plans())?.recordedOn,
                 ).withEffect()
         }
     }

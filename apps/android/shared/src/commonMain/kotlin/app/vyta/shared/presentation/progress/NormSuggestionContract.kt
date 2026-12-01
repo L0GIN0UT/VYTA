@@ -6,6 +6,7 @@ import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.weight.AcceptedNorm
 import app.vyta.shared.weight.NormSuggestion
 import app.vyta.shared.weight.NormSuggestionState
+import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 
 /** What the new-norm card shows. The text is chosen by the UI; everything here is typed data. */
@@ -30,6 +31,8 @@ sealed interface NormCardUi {
     /** Not enough data yet: [reason] carries the numbers ("Нужно 4 взвешивания за 2 недели — сейчас 2"). */
     data class Insufficient(
         val reason: InsufficientReason,
+        /** The length of the window the check looks at, from the domain configuration. */
+        val windowDays: Int,
     ) : NormCardUi
 
     /** The norm was set or reviewed recently; the next check is on [dueOn]. */
@@ -37,8 +40,11 @@ sealed interface NormCardUi {
         val dueOn: LocalDate,
     ) : NormCardUi
 
-    /** The data confirms the current norm. */
-    data object Fine : NormCardUi
+    /** The data confirms the current norm [normKcal]; it was checked on [checkedOn]. */
+    data class Fine(
+        val normKcal: Int,
+        val checkedOn: LocalDate,
+    ) : NormCardUi
 }
 
 /** A calm notice above the card. */
@@ -113,9 +119,9 @@ sealed interface NormEffect {
     ) : NormEffect
 }
 
-/** Confirmed kcal of a day; the card only needs it for the "Останется N из M" line. */
+/** Confirmed kcal of a day as a live value; the card needs it for the "Останется N из M" line to follow the diary. */
 fun interface EatenOn {
-    suspend fun kcal(date: LocalDate): Int
+    fun observe(date: LocalDate): Flow<Int>
 }
 
 /** The domain side of the card, behind an interface so the view model is tested without a database. */

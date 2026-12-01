@@ -38,7 +38,7 @@ import kotlin.math.min
 
 /** One bar of either chart: a day (daily chart) or a week (weekly chart); [current] is not finished yet. */
 internal class IntakeBar(
-    val kcal: Int?,
+    val kcal: Double?,
     val target: Int?,
     val current: Boolean,
     val date: LocalDate,
@@ -111,10 +111,10 @@ internal fun IntakeChart(
         val plot = Plot(gutter, size.width - PlotInsetRight.toPx(), top, size.height - xHeight - XLabelGap.toPx() * 2)
         val yMax = axis.yMaxKcal.toFloat()
 
-        fun yOf(kcal: Int) = plot.bottom - min(kcal.toFloat(), yMax) / yMax * plot.height
+        fun yOf(kcal: Double) = plot.bottom - min(kcal.toFloat(), yMax) / yMax * plot.height
 
         gridTicks.forEachIndexed { i, tick ->
-            val y = yOf(tick)
+            val y = yOf(tick.toDouble())
             hairline(plot, y, colors.grid)
             drawLabelAt(yLabels[i], plot.left - GutterGap.toPx(), y - yLabels[i].size.height / 2f, LabelAnchor.END)
         }
@@ -135,7 +135,7 @@ internal fun IntakeChart(
             val kcal = bar.kcal ?: return@forEachIndexed
             val x = plot.left + i * slot + (slot - barWidth) / 2f
             drawBar(bar, kcal, x, barWidth, plot.bottom, ::yOf, colors)
-            if (i in clippedIndexes) drawCut(x, barWidth, yOf(axis.yMaxKcal), plot.bottom, colors)
+            if (i in clippedIndexes) drawCut(x, barWidth, yOf(axis.yMaxKcal.toDouble()), plot.bottom, colors)
         }
         drawNormLine(bars, plot, slot, ::yOf, colors)
         clipped.forEach { c ->
@@ -155,11 +155,11 @@ internal fun IntakeChart(
 @Suppress("LongParameterList") // the geometry of one bar, passed flat to stay allocation-free in draw
 private fun DrawScope.drawBar(
     bar: IntakeBar,
-    kcal: Int,
+    kcal: Double,
     x: Float,
     width: Float,
     bottom: Float,
-    yOf: (Int) -> Float,
+    yOf: (Double) -> Float,
     colors: VytaChartColors,
 ) {
     val narrow = width < NarrowBar.toPx()
@@ -175,7 +175,7 @@ private fun DrawScope.drawBar(
 
         bar.target != null && kcal > bar.target && !narrow -> {
             // The part up to the norm is solid, the part above it only outlined: over the norm is a fact, not an alarm.
-            val norm = yOf(bar.target)
+            val norm = yOf(bar.target.toDouble())
             drawRect(
                 colors.bar,
                 Offset(x, norm + 1f),
@@ -239,7 +239,7 @@ private fun DrawScope.drawNormLine(
     bars: List<IntakeBar>,
     plot: Plot,
     slot: Float,
-    yOf: (Int) -> Float,
+    yOf: (Double) -> Float,
     colors: VytaChartColors,
 ) {
     val path = Path()
@@ -249,18 +249,18 @@ private fun DrawScope.drawNormLine(
         val xStart = plot.left + i * slot
         when {
             previous == null -> {
-                path.moveTo(plot.left, yOf(target))
+                path.moveTo(plot.left, yOf(target.toDouble()))
             }
 
             target != previous -> {
-                path.lineTo(xStart, yOf(previous ?: target))
-                path.lineTo(xStart, yOf(target))
+                path.lineTo(xStart, yOf((previous ?: target).toDouble()))
+                path.lineTo(xStart, yOf(target.toDouble()))
             }
         }
         previous = target
     }
     val last = previous ?: return
-    path.lineTo(plot.right, yOf(last))
+    path.lineTo(plot.right, yOf(last.toDouble()))
     drawPath(path, colors.halo, style = Stroke(HaloStroke.toPx(), join = StrokeJoin.Round))
     drawPath(path, colors.norm, style = Stroke(NormStroke.toPx(), join = StrokeJoin.Round))
 }

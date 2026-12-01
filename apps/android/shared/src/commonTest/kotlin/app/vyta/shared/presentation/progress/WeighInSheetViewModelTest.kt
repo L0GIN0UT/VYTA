@@ -216,7 +216,7 @@ class WeighInSheetViewModelTest {
             vm.type("79")
 
             assertEquals(TrendConsequence.Moves(80.0, 79.9), vm.state.value.consequence)
-            assertEquals(SecondaryLine.DiffFromLast(-1.0, 80.0), vm.state.value.secondary)
+            assertEquals(SecondaryLine.DiffFromLast(-1.0, 80.0, day(-1)), vm.state.value.secondary)
         }
 
     @Test

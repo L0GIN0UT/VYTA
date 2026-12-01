@@ -51,10 +51,11 @@ sealed interface SecondaryLine {
         val oldKg: Double,
     ) : SecondaryLine
 
-    /** Raw difference from the previous weigh-in [lastKg] (positive = heavier). */
+    /** Raw difference from the previous weigh-in [lastKg] of [lastDate] (positive = heavier). */
     data class DiffFromLast(
         val deltaKg: Double,
         val lastKg: Double,
+        val lastDate: LocalDate,
     ) : SecondaryLine
 }
 

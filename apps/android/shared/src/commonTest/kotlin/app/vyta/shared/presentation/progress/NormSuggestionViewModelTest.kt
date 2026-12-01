@@ -17,6 +17,7 @@ import app.vyta.shared.weight.NormSuggestion
 import app.vyta.shared.weight.NormSuggestionState
 import app.vyta.shared.weight.ObserveWeights
 import app.vyta.shared.weight.STALE_SUGGESTION
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -37,7 +38,7 @@ class NormSuggestionViewModelTest {
     private val goals = FakeGoals()
     private val weights = FakeWeights(clock)
     private val gateway = FakeGateway(clock)
-    private var eaten = 0
+    private val eaten = MutableStateFlow(0)
 
     @BeforeTest
     fun setUp() = installTestMain()
@@ -79,6 +80,10 @@ class NormSuggestionViewModelTest {
         trendEndKg = 80.4,
         completeDays = 13,
         weighInsInWindow = 9,
+        trendSpanDays = 13,
+        tdeePrevious = 2250.0,
+        tdeeSmoothed = 2265.0,
+        rateKgPerWeek = -0.5,
         belowFloor = belowFloor,
     )
 
@@ -95,9 +100,9 @@ class NormSuggestionViewModelTest {
                     NormSuggestionState.NoPlan to NormCardUi.Hidden,
                     NormSuggestionState.Invalid to NormCardUi.Hidden,
                     NormSuggestionState.NotDue(day(5)) to NormCardUi.NextCheck(day(5)),
-                    NormSuggestionState.Unchanged to NormCardUi.Fine,
+                    NormSuggestionState.Unchanged(2200, TODAY) to NormCardUi.Fine(2200, TODAY),
                     NormSuggestionState.Insufficient(InsufficientReason.TooFewWeighIns(2, 4)) to
-                        NormCardUi.Insufficient(InsufficientReason.TooFewWeighIns(2, 4)),
+                        NormCardUi.Insufficient(InsufficientReason.TooFewWeighIns(2, 4), windowDays = 14),
                 )
             cases.forEach { (domain, card) ->
                 gateway.state = domain
@@ -112,13 +117,29 @@ class NormSuggestionViewModelTest {
     @Test
     fun aProposalCarriesWhatWasEatenTodayForTheRemainingLine() =
         runTest {
-            eaten = 420
+            eaten.value = 420
             gateway.state = NormSuggestionState.Proposal(suggestion(proposed = 2050))
 
             val card = assertIs<NormCardUi.Proposal>(viewModel().state.value.card)
 
             assertEquals(420, card.eatenTodayKcal)
             assertEquals(1630, card.remainingAfterKcal)
+        }
+
+    @Test
+    fun theRemainingLineFollowsTheDiaryWithoutARecompute() =
+        runTest {
+            gateway.state = NormSuggestionState.Proposal(suggestion(proposed = 2050))
+            val vm = viewModel()
+            val calls = gateway.currentCalls
+
+            eaten.value = 900
+            runCurrent()
+
+            val card = assertIs<NormCardUi.Proposal>(vm.state.value.card)
+            assertEquals(900, card.eatenTodayKcal)
+            assertEquals(1150, card.remainingAfterKcal)
+            assertEquals(calls, gateway.currentCalls, "the proposal itself was not recomputed")
         }
 
     @Test
@@ -131,7 +152,7 @@ class NormSuggestionViewModelTest {
 
             listOf(
                 NormSuggestionState.NotDue(day(3)),
-                NormSuggestionState.Unchanged,
+                NormSuggestionState.Unchanged(2200, TODAY),
                 NormSuggestionState.Insufficient(InsufficientReason.TooFewWeighIns(1, 4)),
                 NormSuggestionState.NoPlan,
             ).forEachIndexed { i, domain ->

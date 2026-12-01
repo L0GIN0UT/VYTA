@@ -30,7 +30,7 @@ class ChartMathTest {
         target: Int? = 2000,
         today: Boolean = false,
         outlier: Boolean = false,
-    ) = DayIntake(day(offset), kcal, target, completed = false, isToday = today, outlier = outlier)
+    ) = DayIntake(day(offset), kcal?.toDouble(), target, completed = false, isToday = today, outlier = outlier)
 
     // ---- niceTicks ----
 
@@ -79,7 +79,7 @@ class ChartMathTest {
         val gap = split.gaps.single()
         assertEquals(day(3), gap.from)
         assertEquals(day(11), gap.to)
-        assertEquals(8, gap.days)
+        assertEquals(7, gap.days) // days without a weigh-in between the 3rd and the 11th
     }
 
     @Test
@@ -146,9 +146,9 @@ class ChartMathTest {
         val weeks = ChartMath.weeklyAggregate(days)
 
         assertEquals(listOf(day(0), day(7)), weeks.map { it.weekStart })
-        assertEquals(1500, weeks[0].avgKcal)
+        assertEquals(1500.0, weeks[0].avgKcal)
         assertEquals(2, weeks[0].daysLogged)
-        assertEquals(1800, weeks[1].avgKcal)
+        assertEquals(1800.0, weeks[1].avgKcal)
     }
 
     @Test
@@ -161,14 +161,29 @@ class ChartMathTest {
         assertNull(weeks[0].avgKcal)
         assertEquals(0, weeks[0].daysLogged)
         assertEquals(listOf(false, true), weeks.map { it.isCurrent })
-        assertEquals(1600, weeks[1].avgKcal)
+        assertEquals(1500.0, weeks[1].avgKcal) // today (1700) is unfinished and stays out of the mean
+    }
+
+    @Test
+    fun aWeekWhoseOnlyDayWithFoodIsTodayIsStillDrawnAndFlaggedCurrent() {
+        val week = ChartMath.weeklyAggregate(listOf(intake(0, null), intake(1, 640, today = true))).single()
+
+        assertEquals(640.0, week.avgKcal)
+        assertTrue(week.isCurrent)
+    }
+
+    @Test
+    fun theWeeklyMeanKeepsTheFractionOfAKilocalorie() {
+        val week = ChartMath.weeklyAggregate(listOf(intake(0, 2000), intake(1, 2001))).single()
+
+        assertEquals(2000.5, week.avgKcal)
     }
 
     @Test
     fun implausibleDaysDoNotSkewTheWeeklyAverage() {
         val days = listOf(intake(0, 2000), intake(1, 40_000, outlier = true))
 
-        assertEquals(2000, ChartMath.weeklyAggregate(days).single().avgKcal)
+        assertEquals(2000.0, ChartMath.weeklyAggregate(days).single().avgKcal)
     }
 
     @Test

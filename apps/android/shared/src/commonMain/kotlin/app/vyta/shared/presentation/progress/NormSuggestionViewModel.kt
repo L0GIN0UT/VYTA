@@ -6,6 +6,7 @@ import app.vyta.shared.common.AppClock
 import app.vyta.shared.common.DomainError
 import app.vyta.shared.common.DomainResult
 import app.vyta.shared.common.today
+import app.vyta.shared.goals.GoalsConfig
 import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.todayFlow
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
@@ -90,9 +92,9 @@ class NormSuggestionViewModel(
 
     /** Live only while observed: the recomputation stops with the screen, like the other state flows. */
     val state: StateFlow<NormSuggestionUiState> =
-        combine(cards(), local) { card, flags ->
+        combine(cards(), local, eatenToday()) { card, flags, eaten ->
             flags.copy(
-                card = card,
+                card = if (card is NormCardUi.Proposal) card.copy(eatenTodayKcal = eaten) else card,
                 belowFloorOpen = flags.belowFloorOpen && (card as? NormCardUi.Proposal)?.suggestion?.belowFloor != null,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), NormSuggestionUiState())
@@ -126,16 +128,21 @@ class NormSuggestionViewModel(
         return merge(settled, refresh)
     }
 
+    /**
+     * What was eaten today, live: the remaining-kcal line follows the diary without waiting for the debounced
+     * recompute of the proposal, and moves on with the date.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun eatenToday(): Flow<Int> = todayFlow(clock).flatMapLatest { eatenOn.observe(it) }
+
     private suspend fun evaluate(): NormCardUi =
         when (val result = gateway.current()) {
             NormSuggestionState.NoPlan, NormSuggestionState.Invalid -> NormCardUi.Hidden
             is NormSuggestionState.NotDue -> NormCardUi.NextCheck(result.dueOn)
-            is NormSuggestionState.Insufficient -> NormCardUi.Insufficient(result.reason)
-            NormSuggestionState.Unchanged -> NormCardUi.Fine
-            is NormSuggestionState.Proposal -> NormCardUi.Proposal(result.suggestion, eatenToday())
+            is NormSuggestionState.Insufficient -> NormCardUi.Insufficient(result.reason, GoalsConfig().windowDays)
+            is NormSuggestionState.Unchanged -> NormCardUi.Fine(result.currentKcal, result.checkedOn)
+            is NormSuggestionState.Proposal -> NormCardUi.Proposal(result.suggestion, eatenTodayKcal = null)
         }
-
-    private suspend fun eatenToday(): Int = eatenOn.kcal(clock.today())
 
     fun onEvent(event: NormEvent) {
         when (event) {

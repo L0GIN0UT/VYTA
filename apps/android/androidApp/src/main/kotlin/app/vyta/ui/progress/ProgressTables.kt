@@ -35,6 +35,7 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.plus
+import kotlin.math.roundToInt
 
 private const val FADE_MILLIS = 180
 
@@ -74,6 +75,7 @@ private fun TableShell(
     total: String,
     expanded: Boolean,
     onExpand: () -> Unit,
+    onCollapse: () -> Unit,
 ) {
     val shown = if (expanded) lines else lines.take(ProgressUiState.TABLE_PREVIEW_ROWS)
     Column(modifier = Modifier.fillMaxWidth().semantics { contentDescription = description }.testTag(tag)) {
@@ -88,12 +90,17 @@ private fun TableShell(
             color = VytaTheme.colors.sec,
             modifier = Modifier.padding(top = VytaSpacing.S, bottom = 2.dp),
         )
-        if (lines.size > ProgressUiState.TABLE_PREVIEW_ROWS && !expanded) {
+        if (lines.size > ProgressUiState.TABLE_PREVIEW_ROWS) {
             VytaTextButton(
-                text = stringResource(R.string.progress_table_show_all, lines.size),
-                onClick = onExpand,
+                text =
+                    if (expanded) {
+                        stringResource(R.string.progress_table_collapse)
+                    } else {
+                        stringResource(R.string.progress_table_show_all, lines.size)
+                    },
+                onClick = if (expanded) onCollapse else onExpand,
                 inline = true,
-                modifier = Modifier.testTag(ProgressTags.TABLE_MORE),
+                modifier = Modifier.testTag(if (expanded) ProgressTags.TABLE_LESS else ProgressTags.TABLE_MORE),
             )
         }
     }
@@ -169,6 +176,7 @@ internal fun WeightTable(
         total = stringResource(R.string.progress_table_weights_total, lines.size),
         expanded = state.tableExpanded,
         onExpand = { onEvent(ProgressEvent.ExpandTable) },
+        onCollapse = { onEvent(ProgressEvent.CollapseTable) },
     )
 }
 
@@ -190,7 +198,7 @@ internal fun IntakeTable(
                     .map { day ->
                         TableLine(
                             resources.rowDate(day.date, weekday),
-                            if (day.isToday) inProgress else NumberFormat.integer(day.eatenKcal ?: 0),
+                            if (day.isToday) inProgress else NumberFormat.integer((day.eatenKcal ?: 0.0).roundToInt()),
                             day.targetKcal?.let { NumberFormat.integer(it) } ?: noData,
                         )
                     }.let { it to stringResource(R.string.progress_table_days_total, it.size) }
@@ -206,7 +214,13 @@ internal fun IntakeTable(
                                 resources.shortDate(week.weekStart),
                                 resources.shortDate(end),
                             ),
-                            if (week.isCurrent) inProgress else NumberFormat.integer(week.avgKcal ?: 0),
+                            if (week.isCurrent) {
+                                inProgress
+                            } else {
+                                NumberFormat.integer(
+                                    (week.avgKcal ?: 0.0).roundToInt(),
+                                )
+                            },
                             week.targetKcal?.let { NumberFormat.integer(it) } ?: noData,
                         )
                     }.let { it to stringResource(R.string.progress_table_weeks_total, it.size) }
@@ -229,5 +243,6 @@ internal fun IntakeTable(
         total = total,
         expanded = state.tableExpanded,
         onExpand = { onEvent(ProgressEvent.ExpandTable) },
+        onCollapse = { onEvent(ProgressEvent.CollapseTable) },
     )
 }

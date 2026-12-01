@@ -18,6 +18,7 @@ import app.vyta.shared.weight.WeightTrendSeries
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
+import kotlin.math.roundToInt
 
 /**
  * Data of previews and of the screen tests: a believable cut over a few months with a trend, noise, some days
@@ -104,10 +105,10 @@ internal object ProgressSamples {
             val missing = ago > 0 && (ago * 5 + 2) % 6 == 0
             val kcal =
                 when {
-                    ago == outlierAt -> 12_480
-                    ago == 0 -> 640
+                    ago == outlierAt -> 12_480.0
+                    ago == 0 -> 640.0
                     missing -> null
-                    else -> 1_900 + (ago * 53 % 11) * 45
+                    else -> 1_900.0 + (ago * 53 % 11) * 45
                 }
             DayIntake(
                 date = date,
@@ -119,28 +120,30 @@ internal object ProgressSamples {
             )
         }
 
-    fun dailyIntake(days: List<DayIntake> = intakeDays(30)): IntakeChartUi {
-        val logged = days.filter { it.eatenKcal != null && !it.outlier }
-        val avg = if (logged.isEmpty()) 0 else logged.sumOf { it.eatenKcal ?: 0 } / logged.size
-        return IntakeChartUi.Daily(
-            days,
-            ChartMath.intakeAxis(days.map { it.eatenKcal }, 2_200),
-            2_200,
-            avg,
-            logged.size,
-        )
+    private fun mean(days: List<DayIntake>): Double? {
+        val logged = days.filter { it.eatenKcal != null && !it.outlier && !it.isToday }
+        return if (logged.isEmpty()) null else logged.sumOf { it.eatenKcal ?: 0.0 } / logged.size
     }
+
+    private fun countedDays(days: List<DayIntake>) = days.count { it.eatenKcal != null && !it.outlier && !it.isToday }
+
+    fun dailyIntake(days: List<DayIntake> = intakeDays(30)): IntakeChartUi =
+        IntakeChartUi.Daily(
+            days,
+            ChartMath.intakeAxis(days.map { it.eatenKcal?.roundToInt() }, 2_200),
+            2_200,
+            mean(days),
+            countedDays(days),
+        )
 
     fun weeklyIntake(days: List<DayIntake> = intakeDays(90)): IntakeChartUi {
         val weeks = ChartMath.weeklyAggregate(days)
-        val logged = days.filter { it.eatenKcal != null && !it.outlier }
-        val avg = if (logged.isEmpty()) 0 else logged.sumOf { it.eatenKcal ?: 0 } / logged.size
         return IntakeChartUi.Weekly(
             weeks,
-            ChartMath.intakeAxis(weeks.map { it.avgKcal }, 2_200),
+            ChartMath.intakeAxis(weeks.map { it.avgKcal?.roundToInt() }, 2_200),
             2_200,
-            avg,
-            logged.size,
+            mean(days),
+            countedDays(days),
         )
     }
 

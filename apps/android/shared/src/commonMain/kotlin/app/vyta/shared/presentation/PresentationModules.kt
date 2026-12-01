@@ -20,6 +20,7 @@ import app.vyta.shared.food.ObserveFavoriteIds
 import app.vyta.shared.food.ObserveFoodSearch
 import app.vyta.shared.food.ObserveLoggableSlots
 import app.vyta.shared.food.SetCatalogSharing
+import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.presentation.app.AppActionsViewModel
 import app.vyta.shared.presentation.app.AppStartViewModel
 import app.vyta.shared.presentation.app.AppThemeViewModel
@@ -47,6 +48,7 @@ import app.vyta.shared.sync.AppScope
 import app.vyta.shared.sync.NetworkMonitor
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -150,6 +152,7 @@ val profileUiModule =
                 get(),
                 get(),
                 get<MealSlotRepository>().observeSlots(),
+                get<ProfileRepository>().observePlans(),
                 get(),
                 get(),
                 get(),
@@ -167,12 +170,7 @@ val progressUiModule =
         viewModel { (args: WeighInArgs) -> WeighInSheetViewModel(args.date, get(), get(), get(), get(), get()) }
         factory {
             val day = get<ObserveDay>()
-            EatenOn { date ->
-                day(date)
-                    .first()
-                    .totals.kcal
-                    .roundToInt()
-            }
+            EatenOn { date -> day(date).map { it.totals.kcal.roundToInt() } }
         }
         viewModel { NormSuggestionViewModel(get(), get(), get(), get(), get()) }
     }

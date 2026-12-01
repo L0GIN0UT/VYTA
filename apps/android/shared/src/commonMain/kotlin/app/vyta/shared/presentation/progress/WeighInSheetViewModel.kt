@@ -229,6 +229,7 @@ class WeighInSheetViewModel(
                 SecondaryLine.DiffFromLast(
                     round((weight - previous.weightKg) * TENTH) / TENTH,
                     previous.weightKg,
+                    previous.date,
                 )
             }
 

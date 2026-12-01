@@ -51,7 +51,6 @@ class ProgressScreenTest {
                     onEvent = { events += it },
                     onNormEvent = { normEvents += it },
                     onEditGoal = {},
-                    currentNormKcal = 2_200,
                 )
             }
         }
@@ -201,10 +200,13 @@ class ProgressScreenTest {
     }
 
     @Test
-    fun anExpandedTableOffersNoMore() {
+    fun anExpandedTableOffersCollapseInsteadOfMore() {
         show(ProgressSamples.state(showTable = true, tableExpanded = true))
 
         compose.onAllNodesWithTag(ProgressTags.TABLE_MORE).assertCountEquals(0)
+        compose.onAllNodesWithTag(ProgressTags.TABLE_LESS)[0].performScrollTo().performClick()
+
+        assertEquals(listOf<ProgressEvent>(ProgressEvent.CollapseTable), events)
     }
 
     @Test

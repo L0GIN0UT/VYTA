@@ -67,7 +67,6 @@ private fun ScreenPreview(
             onEvent = {},
             onNormEvent = {},
             onEditGoal = {},
-            currentNormKcal = 2_200,
         )
     }
 }
@@ -157,7 +156,6 @@ private fun CardPreview(card: NormCardUi, context: NormCardContext = NormCardCon
             onEvent = {},
             onEditGoal = {},
             modifier = Modifier,
-            currentNormKcal = 2_200,
         )
     }
 }
@@ -192,7 +190,7 @@ private fun NormQuietLinesPreview() {
     VytaPreviewSurface {
         Column(verticalArrangement = Arrangement.spacedBy(VytaSpacing.S)) {
             listOf(NormSamples.fewWeighIns, NormSamples.fewDays, NormSamples.nextCheck, NormSamples.fine).forEach {
-                NormSuggestionCard(it, NormCardContext.PROGRESS, false, {}, {}, currentNormKcal = 2_200)
+                NormSuggestionCard(it, NormCardContext.PROGRESS, false, {}, {})
             }
         }
     }

@@ -29,7 +29,7 @@ private fun base(
     weightKg = weight,
     prefill = WeightPrefill.LAST_WEIGH_IN,
     consequence = TrendConsequence.Moves(80.4, 80.3),
-    secondary = SecondaryLine.DiffFromLast(-0.3, 80.1),
+    secondary = SecondaryLine.DiffFromLast(-0.3, 80.1, LocalDate(2026, 11, 30)),
 )
 
 @Composable

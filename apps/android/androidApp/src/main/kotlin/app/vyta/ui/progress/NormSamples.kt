@@ -44,6 +44,10 @@ internal object NormSamples {
         trendEndKg = 80.4,
         completeDays = 12,
         weighInsInWindow = 7,
+        trendSpanDays = 13,
+        tdeePrevious = 2_750.0,
+        tdeeSmoothed = 2_583.0,
+        rateKgPerWeek = -0.5,
         belowFloor = belowFloor,
     )
 
@@ -87,8 +91,8 @@ internal object NormSamples {
             eatenTodayKcal = 420,
         )
 
-    val fewWeighIns = NormCardUi.Insufficient(InsufficientReason.TooFewWeighIns(2, 4))
-    val fewDays = NormCardUi.Insufficient(InsufficientReason.TooFewCompleteDays(7, 10))
+    val fewWeighIns = NormCardUi.Insufficient(InsufficientReason.TooFewWeighIns(2, 4), windowDays = 14)
+    val fewDays = NormCardUi.Insufficient(InsufficientReason.TooFewCompleteDays(7, 10), windowDays = 14)
     val nextCheck = NormCardUi.NextCheck(LocalDate(2026, 12, 8))
-    val fine = NormCardUi.Fine
+    val fine = NormCardUi.Fine(2_200, today)
 }

@@ -117,6 +117,7 @@ data class MacroSettings(
 /** All tunable coefficients of the goals domain (spec 3.1). */
 @Suppress("LongParameterList")
 data class GoalsConfig(
+    /** ~7 700 kcal ~ 1 kg of body mass: an approximation (Wishnofsky 1958), docs/product-spec.md 3.1. */
     val kcalPerKg: Double = 7700.0,
     val daysPerWeek: Double = 7.0,
     val maxCutPercentPerWeek: Double = 1.0,

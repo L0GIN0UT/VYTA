@@ -56,7 +56,7 @@ class WeighInSheetTest {
         dateChoice = choice,
         weightKg = weight,
         consequence = if (weight == null) TrendConsequence.None else TrendConsequence.Moves(80.4, 80.3),
-        secondary = if (weight == null) null else SecondaryLine.DiffFromLast(-0.3, 80.1),
+        secondary = if (weight == null) null else SecondaryLine.DiffFromLast(-0.3, 80.1, LocalDate(2026, 11, 30)),
     )
 
     private fun show(state: WeighInUiState, fixedDate: Boolean = false) {

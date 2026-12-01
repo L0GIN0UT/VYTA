@@ -18,7 +18,6 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import kotlinx.serialization.SerializationException
-import kotlin.math.roundToInt
 
 /**
  * One calendar day of the intake chart. [eatenKcal] is null when the day has no confirmed food (or its nutrient
@@ -29,7 +28,7 @@ import kotlin.math.roundToInt
  */
 data class DayIntake(
     val date: LocalDate,
-    val eatenKcal: Int?,
+    val eatenKcal: Double?,
     val targetKcal: Int?,
     val completed: Boolean,
     val isToday: Boolean,
@@ -76,7 +75,7 @@ class ObserveIntakeSeries(
                 val kcal = day?.kcal
                 DayIntake(
                     date = date,
-                    eatenKcal = kcal?.roundToInt(),
+                    eatenKcal = kcal,
                     targetKcal = plans.lastOrNull { it.validFrom <= date }?.kcalTarget,
                     completed = day?.completed == true,
                     isToday = date == today,

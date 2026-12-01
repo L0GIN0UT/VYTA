@@ -63,7 +63,6 @@ fun ProgressContent(
     onNormEvent: (NormEvent) -> Unit,
     onEditGoal: () -> Unit,
     modifier: Modifier = Modifier,
-    currentNormKcal: Int? = null,
 ) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
@@ -101,7 +100,6 @@ fun ProgressContent(
                     accepting = normAccepting,
                     onEvent = onNormEvent,
                     onEditGoal = onEditGoal,
-                    currentNormKcal = currentNormKcal,
                 )
                 RangeSegment(state.range) { onEvent(ProgressEvent.SelectRange(it)) }
                 WeightBlock(state, onEvent)

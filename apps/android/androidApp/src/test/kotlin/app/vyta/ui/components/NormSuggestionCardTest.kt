@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.presentation.progress.NormCardUi
 import app.vyta.shared.presentation.progress.NormEvent
 import app.vyta.ui.progress.NormSamples
@@ -44,7 +45,6 @@ class NormSuggestionCardTest {
                         accepting = accepting,
                         onEvent = { events += it },
                         onEditGoal = { editGoal++ },
-                        currentNormKcal = 2_200,
                     )
                 }
             }
@@ -185,6 +185,35 @@ class NormSuggestionCardTest {
 
         assertEquals(1, safe)
         assertEquals(1, set)
+    }
+
+    @Test
+    fun aBelowFloorNormThatLeavesNoRoomForCarbsSaysSoBeforeItCanBeChosen() {
+        val base = NormSamples.floor().suggestion
+        val option = assertNotNull(base.belowFloor).copy(carbG = 0, warnings = listOf(PlanWarning.CarbsNegative(300)))
+        val s = base.copy(belowFloor = option)
+        compose.setContent {
+            VytaTheme { BelowFloorContent(s, kcal = option.kcal, onSafe = {}, onSet = {}) }
+        }
+
+        compose.onNodeWithTag(NormTags.FLOOR_WARNING).assertExists()
+    }
+
+    @Test
+    fun aBelowFloorNormWithoutWarningsShowsNone() {
+        val s = NormSamples.floor().suggestion
+        compose.setContent {
+            VytaTheme { BelowFloorContent(s, kcal = assertNotNull(s.belowFloor).kcal, onSafe = {}, onSet = {}) }
+        }
+
+        gone(NormTags.FLOOR_WARNING)
+    }
+
+    @Test
+    fun aQuietFineLineCarriesItsOwnNumbers() {
+        show(NormSamples.fine)
+
+        compose.onNodeWithTag(NormTags.QUIET).assertExists()
     }
 
     @Test

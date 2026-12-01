@@ -61,14 +61,18 @@ internal fun Resources.normMacros(s: NormSuggestion): String =
 /** The days a proposal looked at, e.g. "14 дней": window start and end are both counted. */
 internal fun NormSuggestion.windowDays(): Int = windowStart.daysUntil(windowEnd) + 1
 
-/** "За 14 дней: в среднем 2 310 ккал, вес по тренду +0,2 кг → расход ≈ 2 190 ккал." plus the weekly-limit note. */
+/**
+ * "За 13 дней: в среднем 2 310 ккал по 12 полным дням, вес по тренду +0,2 кг → расход ≈ 2 190 ккал." The days are the
+ * span between the first and last weigh-in, the one the observed expenditure was divided by, so the line adds up.
+ */
 internal fun Resources.normWhy(s: NormSuggestion, weeklyLimitKcal: Int): String {
-    val days = getQuantityString(R.plurals.progress_period_days, s.windowDays(), s.windowDays())
+    val span = s.trendSpanDays
     val line =
         getString(
             R.string.norm_why,
-            days,
+            getQuantityString(R.plurals.progress_period_days, span, span),
             kcal(s.avgIntakeKcal.roundToInt()),
+            getQuantityString(R.plurals.norm_complete_days_dative, s.completeDays, s.completeDays),
             signedWeight(s.trendEndKg - s.trendStartKg),
             kcal(s.tdeeObserved.roundToInt()),
         )
@@ -84,19 +88,24 @@ internal fun NormSuggestion.paceIsFast(): Boolean = warnings.any { it is PlanWar
 
 internal fun NormSuggestion.carbsAreTight(): Boolean = warnings.any { it is PlanWarning.CarbsNegative }
 
-/** "Нужно 4 взвешивания за 2 недели — сейчас 2": the numbers of what is still missing, never a bare "not enough". */
-internal fun Resources.insufficientTitle(reason: InsufficientReason): String =
-    when (reason) {
+/**
+ * "Нужно 4 взвешивания за 14 дней — сейчас 2": the numbers of what is still missing, never a bare "not enough". The
+ * period is the window the check looks at ([windowDays], from the domain configuration).
+ */
+internal fun Resources.insufficientTitle(reason: InsufficientReason, windowDays: Int): String {
+    val period = getQuantityString(R.plurals.progress_period_days, windowDays, windowDays)
+    return when (reason) {
         is InsufficientReason.TooFewWeighIns -> {
             getString(
                 R.string.norm_need_weigh_ins,
                 getQuantityString(R.plurals.norm_weigh_ins_required, reason.required, reason.required),
                 reason.found,
+                period,
             )
         }
 
         is InsufficientReason.TooFewCompleteDays -> {
-            getQuantityString(R.plurals.norm_need_complete_days, reason.required, reason.required, reason.found)
+            getQuantityString(R.plurals.norm_need_complete_days, reason.required, reason.required, reason.found, period)
         }
 
         is InsufficientReason.TrendWarmingUp -> {
@@ -121,6 +130,7 @@ internal fun Resources.insufficientTitle(reason: InsufficientReason): String =
             )
         }
     }
+}
 
 /** "8 декабря" for the next check. */
 internal fun Resources.nextCheckDate(date: LocalDate): String =

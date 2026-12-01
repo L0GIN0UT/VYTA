@@ -33,6 +33,7 @@ import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
 import app.vyta.ui.theme.chart
 import kotlinx.datetime.daysUntil
+import kotlin.math.roundToInt
 
 private val LegendBar = 8.dp
 private val LegendBarHeight = 12.dp
@@ -60,7 +61,7 @@ internal fun IntakeBlock(state: ProgressUiState, onEvent: (ProgressEvent) -> Uni
                     itemVerticalAlignment = Alignment.Bottom,
                 ) {
                     Text(
-                        text = NumberFormat.integer(figures.avgKcal),
+                        text = figures.avgKcal?.let { NumberFormat.integer(it.roundToInt()) } ?: "—",
                         style =
                             MaterialTheme.typography.displaySmall.copy(
                                 fontSize =
@@ -85,8 +86,8 @@ internal fun IntakeBlock(state: ProgressUiState, onEvent: (ProgressEvent) -> Uni
                     text =
                         pluralStringResource(
                             R.plurals.progress_intake_complete_days,
-                            figures.completeDays,
-                            figures.completeDays,
+                            figures.daysWithFood,
+                            figures.daysWithFood,
                             figures.totalDays,
                         ),
                     style = MaterialTheme.typography.bodySmall,
@@ -250,7 +251,7 @@ private fun IntakeChartUi.hasOverNormDay(): Boolean =
         IntakeChartUi.Empty -> false
     }
 
-private fun overNorm(kcal: Int?, target: Int?): Boolean = kcal != null && target != null && kcal > target
+private fun overNorm(kcal: Double?, target: Int?): Boolean = kcal != null && target != null && kcal > target
 
 private fun IntakeChartUi.hasCurrentBar(): Boolean =
     when (this) {

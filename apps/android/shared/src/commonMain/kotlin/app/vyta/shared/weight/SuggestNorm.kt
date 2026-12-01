@@ -177,10 +177,14 @@ class SuggestNorm(
         trendKg: Double,
         profileUpdatedAt: Long,
         belowFloor: () -> BelowFloorOption?,
-    ): NormSuggestionState =
-        if (result.proposedTargetKcal == plan.kcalTarget) {
-            NormSuggestionState.Unchanged
-        } else {
+    ): NormSuggestionState {
+        val floorOption = if (floorApplied(result)) belowFloor() else null
+        // A plan that already sits on the floor while the data calls for less is not "unchanged": the user may
+        // choose the lower value explicitly, so the proposal stays reachable (ADR-0015).
+        if (result.proposedTargetKcal == plan.kcalTarget && floorOption == null) {
+            return NormSuggestionState.Unchanged(plan.kcalTarget, today)
+        }
+        return run {
             val split = MacroSplit.of(result.proposedTargetKcal, roundToStep(trendKg), plan.macros, config)
             val extraWarnings =
                 listOfNotNull(split.warning, PlanCalculator.rateWarning(trendKg, plan.rateKgPerWeek, config))
@@ -209,10 +213,15 @@ class SuggestNorm(
                     trendEndKg = result.trendEndKg,
                     completeDays = result.completeDays,
                     weighInsInWindow = result.weighInsInWindow,
-                    belowFloor = if (floorApplied(result)) belowFloor() else null,
+                    trendSpanDays = result.trendSpanDays,
+                    tdeePrevious = result.tdeePrevious,
+                    tdeeSmoothed = result.tdeeSmoothed,
+                    rateKgPerWeek = plan.rateKgPerWeek,
+                    belowFloor = floorOption,
                 ),
             )
         }
+    }
 
     private fun floorApplied(result: TdeeResult.Updated): Boolean =
         result.warnings.any { it is PlanWarning.BelowFloor && it.clamped }
@@ -239,6 +248,7 @@ class SuggestNorm(
             proteinG = split.proteinG,
             fatG = split.fatG,
             carbG = split.carbG,
+            warnings = listOfNotNull(split.warning, PlanCalculator.rateWarning(trendKg, plan.rateKgPerWeek, config)),
         )
     }
 

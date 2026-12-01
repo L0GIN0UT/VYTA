@@ -66,7 +66,7 @@ class ObserveIntakeSeriesTest : WeightDbTest() {
 
             assertEquals(listOf(from, LocalDate(2026, 3, 9), to), days.map { it.date })
             assertNull(days[0].eatenKcal)
-            assertEquals(1800, days[1].eatenKcal)
+            assertEquals(1800.0, days[1].eatenKcal)
             assertNull(days[2].eatenKcal)
         }
 
@@ -118,7 +118,7 @@ class ObserveIntakeSeriesTest : WeightDbTest() {
 
             val days = series(from, to).first()
 
-            assertEquals(16_000, days[1].eatenKcal)
+            assertEquals(16_000.0, days[1].eatenKcal)
             assertTrue(days[1].outlier)
             assertFalse(days[2].outlier)
         }
@@ -149,7 +149,7 @@ class ObserveIntakeSeriesTest : WeightDbTest() {
                 add(f, 900.0, to)
                 var latest = awaitItem()
                 while (latest[2].eatenKcal == null) latest = awaitItem()
-                assertEquals(900, latest[2].eatenKcal)
+                assertEquals(900.0, latest[2].eatenKcal)
                 cancelAndIgnoreRemainingEvents()
             }
         }

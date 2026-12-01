@@ -17,6 +17,23 @@ class PlanWeightTest {
     }
 
     @Test
+    fun aPlanRestoredByAnUndoKeepsTheDateOfThePlanItCopies() {
+        val original = aPlan().copy(validFrom = LocalDate(2026, 11, 24))
+        val accepted = original.copy(validFrom = LocalDate(2026, 12, 1), kcalTarget = original.kcalTarget - 150)
+        // The undo saved the old values back under today's date: same calculation, so the same weight.
+        val restored = original.copy(validFrom = LocalDate(2026, 12, 1))
+
+        assertEquals(
+            LocalDate(2026, 11, 24),
+            planWeightOf(profile, restored, listOf(original, restored))?.recordedOn,
+        )
+        assertEquals(
+            LocalDate(2026, 12, 1),
+            planWeightOf(profile, accepted, listOf(original, accepted))?.recordedOn,
+        )
+    }
+
+    @Test
     fun withoutAProfileOrAPlanThereIsNoWeightToShow() {
         assertNull(planWeightOf(null, aPlan()))
         assertNull(planWeightOf(profile, null))

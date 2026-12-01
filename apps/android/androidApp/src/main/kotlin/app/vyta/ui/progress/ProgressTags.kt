@@ -21,6 +21,7 @@ object ProgressTags {
     const val WEIGHT_TABLE = "progress_weight_table"
     const val INTAKE_TABLE = "progress_intake_table"
     const val TABLE_MORE = "progress_table_more"
+    const val TABLE_LESS = "progress_table_less"
     const val HISTORY = "progress_history"
     const val HISTORY_ALL = "progress_history_all"
 

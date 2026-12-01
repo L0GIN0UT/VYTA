@@ -74,12 +74,15 @@ sealed interface IntakeChartUi {
     /** No confirmed food in the period. */
     data object Empty : IntakeChartUi
 
-    /** Daily bars (7 and 30 days). [avgKcal] is the mean of the days with food, [loggedDays] their number. */
+    /**
+     * Daily bars (7 and 30 days). [avgKcal] is the mean of the finished days with food (today is in progress, an
+     * implausible day is a data error), [loggedDays] their number; null when there is no such day.
+     */
     data class Daily(
         val days: List<DayIntake>,
         val axis: IntakeAxis,
         val normKcal: Int?,
-        val avgKcal: Int,
+        val avgKcal: Double?,
         val loggedDays: Int,
     ) : IntakeChartUi {
         val tableRows: List<DayIntake> get() = days.filter { it.eatenKcal != null }.asReversed()
@@ -90,7 +93,7 @@ sealed interface IntakeChartUi {
         val weeks: List<WeekBar>,
         val axis: IntakeAxis,
         val normKcal: Int?,
-        val avgKcal: Int,
+        val avgKcal: Double?,
         val loggedDays: Int,
     ) : IntakeChartUi {
         val tableRows: List<WeekBar> get() = weeks.filter { it.avgKcal != null }.asReversed()
@@ -152,6 +155,9 @@ sealed interface ProgressEvent {
     ) : ProgressEvent
 
     data object ToggleTable : ProgressEvent
+
+    /** "Свернуть": back from all rows to the first few. */
+    data object CollapseTable : ProgressEvent
 
     data object ExpandTable : ProgressEvent
 

@@ -91,20 +91,15 @@ internal object ProgressBuilder {
         days: List<DayIntake>,
         normKcal: Int?,
     ): IntakeChartUi {
-        val logged = days.filter { it.eatenKcal != null && !it.outlier }
         if (days.none { it.eatenKcal != null }) return IntakeChartUi.Empty
-        val avg =
-            if (logged.isEmpty()) {
-                0
-            } else {
-                (logged.sumOf { it.eatenKcal ?: 0 }.toDouble() / logged.size)
-                    .roundToInt()
-            }
+        // Finished days with food only: today is still being filled in, an implausible day is a data error.
+        val logged = days.filter { it.eatenKcal != null && !it.outlier && !it.isToday }
+        val avg = if (logged.isEmpty()) null else logged.sumOf { it.eatenKcal ?: 0.0 } / logged.size
         return if (range.weeklyIntake) {
             val weeks = ChartMath.weeklyAggregate(days)
             IntakeChartUi.Weekly(
                 weeks,
-                ChartMath.intakeAxis(weeks.map { it.avgKcal }, normKcal),
+                ChartMath.intakeAxis(weeks.map { it.avgKcal?.roundToInt() }, normKcal),
                 normKcal,
                 avg,
                 logged.size,
@@ -112,7 +107,7 @@ internal object ProgressBuilder {
         } else {
             IntakeChartUi.Daily(
                 days,
-                ChartMath.intakeAxis(days.map { it.eatenKcal }, normKcal),
+                ChartMath.intakeAxis(days.map { it.eatenKcal?.roundToInt() }, normKcal),
                 normKcal,
                 avg,
                 logged.size,

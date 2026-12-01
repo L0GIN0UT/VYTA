@@ -106,10 +106,14 @@ internal fun Resources.weightChartSummary(chart: WeightChartUi, range: ProgressR
         }
     }
 
-/** The averages the intake block prints, computed once for the header line and for the spoken summary. */
+/**
+ * What the intake block prints. The mean and the number of days come from the view model (finished days with food;
+ * today and implausible days are left out); [avgKcal] is null when there is no such day. The norm figures are the mean
+ * of the norms of those days and the norm in force now.
+ */
 internal class IntakeFigures(
-    val avgKcal: Int,
-    val completeDays: Int,
+    val avgKcal: Double?,
+    val daysWithFood: Int,
     val totalDays: Int,
     val avgNormKcal: Int?,
     val currentNormKcal: Int?,
@@ -122,55 +126,42 @@ internal class IntakeFigures(
 }
 
 private const val NORM_ROUNDING_KCAL = 10
+private const val ROUND_TO = 10
 
-/**
- * Daily: the mean of the finished days with food (today is not finished, an implausible day is a data error), as the
- * board's footnote says. Weekly: the figures the view model computed over the period.
- */
 internal fun IntakeChartUi.figures(totalDaysInPeriod: Int): IntakeFigures =
     when (this) {
         is IntakeChartUi.Daily -> {
-            val complete = days.filter { it.eatenKcal != null && !it.isToday && !it.outlier }
-            IntakeFigures(
-                avgKcal =
-                    if (complete.isEmpty()) {
-                        0
-                    } else {
-                        (
-                            complete.sumOf { it.eatenKcal ?: 0 }.toDouble() /
-                                complete.size
-                        ).roundToInt()
-                    },
-                completeDays = complete.size,
-                totalDays = days.size,
-                avgNormKcal = complete.mapNotNull { it.targetKcal }.averageOrNull()?.roundToTen(),
-                currentNormKcal = normKcal,
-            )
+            val counted = days.filter { it.eatenKcal != null && !it.isToday && !it.outlier }
+            IntakeFigures(avgKcal, loggedDays, days.size, counted.mapNotNull { it.targetKcal }.meanToTen(), normKcal)
         }
 
         is IntakeChartUi.Weekly -> {
             IntakeFigures(
-                avgKcal = avgKcal,
-                completeDays = loggedDays,
-                totalDays = totalDaysInPeriod,
-                avgNormKcal = weeks.mapNotNull { it.targetKcal }.averageOrNull()?.roundToTen(),
-                currentNormKcal = normKcal,
+                avgKcal,
+                loggedDays,
+                totalDaysInPeriod,
+                weeks.mapNotNull { it.targetKcal }.meanToTen(),
+                normKcal,
             )
         }
 
         IntakeChartUi.Empty -> {
-            IntakeFigures(0, 0, 0, null, null)
+            IntakeFigures(null, 0, 0, null, null)
         }
     }
 
-private fun List<Int>.averageOrNull(): Double? = if (isEmpty()) null else sum().toDouble() / size
-
-private const val ROUND_TO = 10
-
-private fun Double.roundToTen(): Int = (this / ROUND_TO).roundToInt() * ROUND_TO
+private fun List<Int>.meanToTen(): Int? =
+    if (isEmpty()) {
+        null
+    } else {
+        (sum().toDouble() / size / ROUND_TO).roundToInt() *
+            ROUND_TO
+    }
 
 internal fun Resources.intakeChartSummary(figures: IntakeFigures, weekly: Boolean): String {
-    val avg = NumberFormat.integer(figures.avgKcal)
+    val avg =
+        figures.avgKcal?.let { NumberFormat.integer(it.roundToInt()) }
+            ?: return getString(R.string.progress_intake_spoken_none)
     val norm = figures.currentNormKcal
     return when {
         norm == null -> getString(R.string.progress_intake_spoken_no_norm, avg)

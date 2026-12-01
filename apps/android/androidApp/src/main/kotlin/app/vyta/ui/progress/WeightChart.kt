@@ -69,9 +69,6 @@ internal fun weightWindowStart(
     return if (from.daysUntil(today) < 1) today.minus(DatePeriod(days = 1)) else from
 }
 
-/** Number of days in the gap chip: the days without a weigh-in between the two ends of [gap]. */
-internal fun gapChipDays(gap: WeightGap): Int = gap.days - 1
-
 /**
  * The weight chart on a Compose canvas. Weigh-ins are quiet dots, the trend is the accent line, drawn per run so
  * nothing is drawn across a gap (a chip says how long it was). One semantics node carries the numbers ([description]);
@@ -99,7 +96,7 @@ internal fun WeightChart(
     val targetText = data.target?.let { targetLabel(resources, it) }
     val gapTexts =
         data.gaps.map {
-            resources.getQuantityString(R.plurals.progress_gap_chip, gapChipDays(it), gapChipDays(it))
+            resources.getQuantityString(R.plurals.progress_gap_chip, it.days, it.days)
         }
     val xLabels =
         xLabelIndexes(total, fontScale).map { index ->

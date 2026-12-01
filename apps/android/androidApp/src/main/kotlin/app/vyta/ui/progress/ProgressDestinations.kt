@@ -11,7 +11,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import app.vyta.R
-import app.vyta.shared.presentation.progress.IntakeChartUi
 import app.vyta.shared.presentation.progress.ProgressEffect
 import app.vyta.shared.presentation.progress.ProgressEvent
 import app.vyta.shared.presentation.progress.ProgressViewModel
@@ -52,8 +51,6 @@ private fun ProgressRoot(navigator: VytaNavigator, viewModel: ProgressViewModel 
         onEvent = viewModel::onEvent,
         onNormEvent = norm.onEvent,
         onEditGoal = { navigator.open(EditGoalRoute) },
-        currentNormKcal =
-            (state.intake as? IntakeChartUi.Daily)?.normKcal ?: (state.intake as? IntakeChartUi.Weekly)?.normKcal,
     )
 }
 

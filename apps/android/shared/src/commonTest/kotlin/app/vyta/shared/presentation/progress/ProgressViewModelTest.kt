@@ -120,7 +120,7 @@ class ProgressViewModelTest {
             val s = series(vm)
 
             assertEquals(2, s.runs.size)
-            assertEquals(14, s.gaps.single().days)
+            assertEquals(13, s.gaps.single().days) // days without a weigh-in between the two
             assertEquals(day(-9), s.latest.date)
         }
 
@@ -192,7 +192,7 @@ class ProgressViewModelTest {
 
             assertEquals(7, daily.days.size)
             assertEquals(2, daily.loggedDays)
-            assertEquals(2000, daily.avgKcal)
+            assertEquals(2000.0, daily.avgKcal)
             assertNull(daily.days.first { it.date == day(-2) }.eatenKcal)
             assertEquals(listOf(day(0)), daily.days.filter { it.isToday }.map { it.date })
             assertEquals(2000, daily.normKcal)
@@ -238,9 +238,32 @@ class ProgressViewModelTest {
             assertEquals(10, series(vm).tableRows.size)
             assertEquals(day(0), series(vm).tableRows.first().date)
 
+            vm.onEvent(ProgressEvent.CollapseTable)
+            assertTrue(vm.state.value.showTable)
+            assertFalse(vm.state.value.tableExpanded)
+
             vm.onEvent(ProgressEvent.ToggleTable)
             assertFalse(vm.state.value.showTable)
             assertFalse(vm.state.value.tableExpanded)
+        }
+
+    @Test
+    fun todayIsLeftOutOfTheAverageAndAnAllOutlierPeriodHasNoAverage() =
+        runTest {
+            goals.plans.value = listOf(planOf(day(-60), 2000))
+            intake.set(day(-1), 1800.0)
+            intake.set(day(0), 500.0)
+            val vm = viewModel()
+            vm.onEvent(ProgressEvent.SelectRange(ProgressRange.WEEK))
+
+            val daily = assertIs<IntakeChartUi.Daily>(vm.state.value.intake)
+
+            assertEquals(1800.0, daily.avgKcal)
+            assertEquals(1, daily.loggedDays)
+
+            intake.set(day(-1), 16_000.0)
+            val onlyOutlier = assertIs<IntakeChartUi.Daily>(vm.state.value.intake)
+            assertNull(onlyOutlier.avgKcal)
         }
 
     @Test

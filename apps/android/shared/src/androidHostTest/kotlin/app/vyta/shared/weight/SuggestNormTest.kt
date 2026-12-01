@@ -193,6 +193,32 @@ class SuggestNormTest : WeightDbTest() {
         }
 
     @Test
+    fun theObservedExpenditureReconcilesWithTheNumbersTheUserIsShown() =
+        runTest {
+            planFromTwoWeeksAgo()
+            warmUp(80.0)
+            windowDays.forEachIndexed { i, d ->
+                logWeight(d, 80.0 - 0.1 * i)
+                logKcal(d, 2300.0)
+            }
+
+            val s = proposal()
+
+            // 14 window days, but the first and last weigh-in are 13 days apart: that span is what is divided by.
+            assertEquals(13, s.trendSpanDays)
+            assertEquals(14, s.completeDays)
+            assertEquals(
+                s.tdeeObserved,
+                s.avgIntakeKcal - (s.trendEndKg - s.trendStartKg) * 7700.0 / s.trendSpanDays,
+                1e-9,
+            )
+            // What "Подробнее" lists: the expenditure before, the smoothed one, the pace of the plan.
+            assertEquals(2759.0, s.tdeePrevious, 1e-9)
+            assertEquals(0.7 * 2759.0 + 0.3 * s.tdeeObserved, s.tdeeSmoothed, 1e-9)
+            assertEquals(0.0, s.rateKgPerWeek, 1e-9)
+        }
+
+    @Test
     fun sparseWeighInsGetTheGapAwareEma() =
         runTest {
             planFromTwoWeeksAgo()
@@ -280,7 +306,7 @@ class SuggestNormTest : WeightDbTest() {
             planFromTwoWeeksAgo()
             steadyWeightAndIntake(2759.0)
 
-            assertEquals(NormSuggestionState.Unchanged, suggest())
+            assertIs<NormSuggestionState.Unchanged>(suggest())
         }
 
     @Test
@@ -633,6 +659,10 @@ class SuggestNormTest : WeightDbTest() {
                     trendEndKg = 80.0,
                     completeDays = 14,
                     weighInsInWindow = 14,
+                    trendSpanDays = 13,
+                    tdeePrevious = 1900.0,
+                    tdeeSmoothed = 1850.0,
+                    rateKgPerWeek = 0.0,
                 )
 
             assertIs<DomainError.NotFound>(assertIs<DomainResult.Failure>(accept(s)).error)

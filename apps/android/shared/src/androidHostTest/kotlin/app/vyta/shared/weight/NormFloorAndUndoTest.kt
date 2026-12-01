@@ -9,6 +9,7 @@ import app.vyta.shared.food.Nutrients
 import app.vyta.shared.goals.ActivityLevel
 import app.vyta.shared.goals.PlanField
 import app.vyta.shared.goals.PlanInput
+import app.vyta.shared.goals.PlanWarning
 import app.vyta.shared.goals.Sex
 import app.vyta.shared.sync.RecordingSyncLogger
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +73,33 @@ class NormFloorAndUndoTest : WeightDbTest() {
         }
     }
 
+    /**
+     * Male, 40 y, 180 cm, 120 kg, sedentary, cut 1.2 kg/week, 1000 kcal a day: the free target is far below the floor
+     */
+    private suspend fun heavyScenario() {
+        env.clock.millis -= 14 * MS_PER_DAY
+        env
+            .savePlan(
+                PlanInput(
+                    Sex.MALE,
+                    40,
+                    180.0,
+                    120.0,
+                    ActivityLevel.SEDENTARY,
+                    -1.2,
+                    acknowledgeAggressivePace = true,
+                ),
+            ).successOrFail()
+        env.clock.millis += 14 * MS_PER_DAY
+        val f = food(per100 = Nutrients(100.0, 5.0, 2.0, 15.0)).id
+        warmUpDays.forEach { logWeight(it, 120.0) }
+        windowDays.forEach {
+            logWeight(it, 120.0)
+            add(f, 1000.0, it)
+            env.diary.setCompleted(it, true)
+        }
+    }
+
     private suspend fun proposal() = assertIs<NormSuggestionState.Proposal>(suggest()).suggestion
 
     private suspend fun plan() = assertNotNull(env.profiles.observePlanFor(TODAY).first())
@@ -92,6 +120,38 @@ class NormFloorAndUndoTest : WeightDbTest() {
             assertEquals(1300, option.floorKcal)
             // protein 109.8 -> 110, fat 48.8 -> 49, carbs (1210 - 439.2 - 439.2) / 4 = 82.9 -> 83
             assertEquals(Triple(110, 49, 83), Triple(option.proteinG, option.fatG, option.carbG))
+        }
+
+    @Test
+    fun aBelowFloorOptionThatLeavesNoRoomForCarbsCarriesTheWarning() =
+        runTest {
+            heavyScenario()
+
+            val option = assertNotNull(proposal().belowFloor)
+
+            // Protein 216 g and fat 96 g alone (1728 kcal) exceed the calculated norm: carbs are 0, and it is said.
+            assertEquals(0, option.carbG)
+            assertTrue(option.warnings.any { it is PlanWarning.CarbsNegative }, option.warnings.toString())
+        }
+
+    @Test
+    fun aNormalBelowFloorOptionCarriesNoCarbWarning() =
+        runTest {
+            floorScenario()
+
+            assertTrue(assertNotNull(proposal().belowFloor).warnings.none { it is PlanWarning.CarbsNegative })
+        }
+
+    @Test
+    fun aPlanAlreadyOnTheFloorStillGetsAProposalCarryingTheLowerOption() =
+        runTest {
+            heavyScenario()
+
+            val s = proposal()
+
+            // The proposal equals the current norm (the floor), yet the data calls for less: not "unchanged".
+            assertEquals(s.previousKcal, s.proposedKcal)
+            assertNotNull(s.belowFloor)
         }
 
     @Test
@@ -174,6 +234,9 @@ class NormFloorAndUndoTest : WeightDbTest() {
                     restored.belowFloorConfirmed,
                 ),
             )
+            assertEquals(before.effectiveRateKgPerWeek, restored.effectiveRateKgPerWeek, 1e-12)
+            assertEquals(before.bmr, restored.bmr, 1e-12)
+            assertEquals(before.rateKgPerWeek, restored.rateKgPerWeek, 1e-12)
             assertEquals(profileBefore.weightKg, assertNotNull(env.profiles.observeProfile().first()).weightKg)
             // The proposal is available again and equal to the one that was undone.
             assertEquals(s.proposedKcal, proposal().proposedKcal)

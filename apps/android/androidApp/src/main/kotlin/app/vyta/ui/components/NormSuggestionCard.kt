@@ -39,6 +39,7 @@ import app.vyta.shared.goals.GoalsConfig
 import app.vyta.shared.presentation.progress.NormCardUi
 import app.vyta.shared.presentation.progress.NormEvent
 import app.vyta.shared.weight.NormSuggestion
+import app.vyta.ui.progress.longDate
 import app.vyta.ui.theme.VytaShapes
 import app.vyta.ui.theme.VytaSpacing
 import app.vyta.ui.theme.VytaTheme
@@ -58,6 +59,7 @@ object NormTags {
     const val EFFECT = "norm_effect"
     const val FLOOR_SHEET = "norm_floor_sheet"
     const val FLOOR_KEEP = "norm_floor_keep"
+    const val FLOOR_WARNING = "norm_floor_warning"
     const val FLOOR_SET = "norm_floor_set"
     const val DETAILS_SHEET = "norm_details_sheet"
     const val DETAILS_CLOSE = "norm_details_close"
@@ -77,7 +79,6 @@ private const val SECONDARY_WEIGHT = 1f
  * The new-norm card. A proposal asks for a decision (accept, keep, or the floor option) and says what accepting does;
  * on the progress screen quiet one-line states (not enough data, next check, fine) take its place, on the diary they
  * do not show at all. Stateless: [onEvent] carries what the user did, [onEditGoal] is the link of a fast pace.
- * [currentNormKcal] only fills the "Норма подходит — N ккал" line.
  */
 @Composable
 fun NormSuggestionCard(
@@ -87,7 +88,6 @@ fun NormSuggestionCard(
     onEvent: (NormEvent) -> Unit,
     onEditGoal: () -> Unit,
     modifier: Modifier = Modifier,
-    currentNormKcal: Int? = null,
 ) {
     when (card) {
         is NormCardUi.Proposal -> {
@@ -99,7 +99,7 @@ fun NormSuggestionCard(
         }
 
         else -> {
-            if (context == NormCardContext.PROGRESS) QuietCard(card, currentNormKcal, modifier)
+            if (context == NormCardContext.PROGRESS) QuietCard(card, modifier)
         }
     }
 }
@@ -386,11 +386,7 @@ private fun TextLink(
 
 /** One calm line: the norm is not being asked about, only explained. */
 @Composable
-private fun QuietCard(
-    card: NormCardUi,
-    currentNormKcal: Int?,
-    modifier: Modifier,
-) {
+private fun QuietCard(card: NormCardUi, modifier: Modifier) {
     val resources = LocalResources.current
     val colors = VytaTheme.colors
     val (icon, title, sub) =
@@ -398,7 +394,7 @@ private fun QuietCard(
             is NormCardUi.Insufficient -> {
                 Triple(
                     R.drawable.ic_ph_clock,
-                    resources.insufficientTitle(card.reason),
+                    resources.insufficientTitle(card.reason, card.windowDays),
                     stringResource(R.string.norm_need_later),
                 )
             }
@@ -411,13 +407,16 @@ private fun QuietCard(
                 )
             }
 
-            else -> {
+            is NormCardUi.Fine -> {
                 Triple(
                     R.drawable.ic_ph_check_circle,
-                    currentNormKcal?.let { stringResource(R.string.norm_fine_with_kcal, NumberFormat.integer(it)) }
-                        ?: stringResource(R.string.norm_fine),
-                    stringResource(R.string.norm_fine_sub),
+                    stringResource(R.string.norm_fine_with_kcal, NumberFormat.integer(card.normKcal)),
+                    stringResource(R.string.norm_fine_sub, resources.longDate(card.checkedOn)),
                 )
+            }
+
+            else -> {
+                Triple(R.drawable.ic_ph_check_circle, stringResource(R.string.norm_fine), "")
             }
         }
     Row(
