@@ -5,7 +5,9 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -23,11 +25,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import app.vyta.R
 import app.vyta.shared.account.ExportFormat
 import app.vyta.shared.goals.ActivityLevel
+import app.vyta.shared.goals.Sex
 import app.vyta.shared.presentation.goal.AboutSummary
+import app.vyta.shared.presentation.goal.EditAboutUiState
 import app.vyta.shared.presentation.goal.EditGoalEvent
 import app.vyta.shared.presentation.goal.EditGoalUiState
 import app.vyta.shared.presentation.goal.PaceRowPreview
@@ -85,6 +90,31 @@ class SettingsScreensTest {
 
     private fun typeInto(tag: String, value: String) {
         field(tag).performTextInput(value)
+    }
+
+    // --- Edit about -----------------------------------------------------------------------------------------------
+
+    @Test
+    fun theWeightCardLinksToProgressAndOffersNoEditing() {
+        var opened = 0
+        show {
+            EditAboutScreen(
+                EditAboutUiState(loading = false, sex = Sex.MALE, ageYears = 34, heightCm = 180, weightKg = 78.4),
+                onEvent = {},
+                onBack = {},
+                onOpenProgress = { opened++ },
+            )
+        }
+
+        compose
+            .onNodeWithTag(EditAboutTags.WEIGHT_LINK)
+            .performScrollTo()
+            .assertHasClickAction()
+            .performClick()
+
+        assertEquals(1, opened)
+        // No weigh-in date is known until progress logging exists: the card shows no "из записи …" line.
+        compose.onNodeWithText(text(R.string.edit_about_weight_from, "29 ноября")).assertDoesNotExist()
     }
 
     // --- Edit goal ----------------------------------------------------------------------------------------------
@@ -270,6 +300,32 @@ class SettingsScreensTest {
             MealSlotRow("lunch", "Обед", hidden = false, canMoveUp = true, canMoveDown = true, canHide = true),
             MealSlotRow("snack", "Перекус", hidden = true, canMoveUp = true, canMoveDown = false, canHide = true),
         )
+
+    @Test
+    fun holdingTheHandleAndDraggingDownDropsTheRowOnItsNewSlotOnce() {
+        val events = mutableListOf<MealSlotsEvent>()
+        showMeals(events)
+
+        compose.onNodeWithTag(MealsTags.handle("breakfast")).performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + LONG_PRESS_MARGIN_MILLIS)
+            // Rows are 64 dp apart plus an 8 dp gap: 90 px is past the middle of the next slot.
+            moveBy(Offset(0f, DRAG_PX))
+            up()
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf<MealSlotsEvent>(MealSlotsEvent.MoveTo("breakfast", 1)), events)
+    }
+
+    @Test
+    fun aPlainTapOnTheHandleStillOpensTheUpDownMenu() {
+        showMeals(mutableListOf())
+
+        compose.onNodeWithTag(MealsTags.handle("lunch")).performClick()
+
+        compose.onNodeWithTag(MealsTags.MENU_UP).assertExists()
+    }
 
     private fun showMeals(events: MutableList<MealSlotsEvent>, rows: List<MealSlotRow> = mealRows) {
         show { MealsSettingsScreen(MealSlotsUiState(rows = rows), { events += it }, onBack = {}) }
@@ -486,3 +542,6 @@ class SettingsScreensTest {
         compose.onNodeWithText(text(R.string.delete_password_wrong), substring = true).assertExists()
     }
 }
+
+private const val LONG_PRESS_MARGIN_MILLIS = 100L
+private const val DRAG_PX = 90f

@@ -124,7 +124,7 @@ private fun EffectCard(effect: ProteinEffect, changed: Boolean) {
             Modifier
                 .fillMaxWidth()
                 .clip(VytaShapes.Control)
-                .background(colors.surf2)
+                .background(sheetCardColor())
                 .padding(VytaSpacing.L),
     ) {
         Text(
@@ -197,7 +197,7 @@ fun WaterSheetContent(
                 .fillMaxWidth()
                 .clip(
                     VytaShapes.Control,
-                ).background(VytaTheme.colors.surf2)
+                ).background(sheetCardColor())
                 .padding(VytaSpacing.L),
     ) {
         Text(

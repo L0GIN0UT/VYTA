@@ -110,7 +110,7 @@ class ProteinSheetViewModel(
                     tenths = current,
                     currentTenths = current,
                     weightKg = storedProfile.weightKg,
-                    // The weight has no date of its own until progress logging (4.6): the date of the age is not the weigh-in day.
+                    // No weigh-in date until progress logging (4.6): the age date is not the day of the weight.
                     weightRecordedOn = null,
                 ).withEffect()
         }

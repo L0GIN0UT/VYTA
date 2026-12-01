@@ -34,6 +34,7 @@ private val LiftShadow = 8.dp
  * replaced by the stored order as soon as that arrives ([sync]).
  */
 @Stable
+@Suppress("TooManyFunctions") // one small step of the drag gesture each
 class MealsDragState(
     private val gapPx: Float,
     private val now: () -> Long = SystemClock::uptimeMillis,
@@ -160,7 +161,7 @@ internal fun Modifier.draggableRow(state: MealsDragState, key: String): Modifier
         }.let { if (held) it.shadow(LiftShadow, VytaShapes.Button) else it }
 }
 
-/** The drag of a row by its handle: a long press lifts it, moving the finger carries it, lifting the finger drops it. */
+/** The drag of a row by its handle: long press lifts it, moving the finger carries it, lifting it drops it. */
 internal fun Modifier.dragHandle(state: MealsDragState, key: String): Modifier =
     pointerInput(key) {
         detectDragGesturesAfterLongPress(

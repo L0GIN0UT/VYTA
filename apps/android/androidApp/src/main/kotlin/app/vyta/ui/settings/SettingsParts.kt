@@ -143,6 +143,7 @@ fun SurfaceCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.
  * row is not greyed out because it still reads and still opens the "Скоро" explanation.
  */
 @Composable
+@Suppress("CyclomaticComplexMethod") // icon, hint, value, tag and chevron each switch on the stacked layout
 fun NavRow(
     title: String,
     onClick: () -> Unit,

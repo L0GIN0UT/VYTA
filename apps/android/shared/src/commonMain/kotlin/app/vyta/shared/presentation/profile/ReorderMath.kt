@@ -7,9 +7,9 @@ package app.vyta.shared.presentation.profile
  */
 object ReorderMath {
     /**
-     * The slot the dragged row is over. The row [from] was lifted at its own place and moved by [dragOffset]; it is over
-     * the slot whose span (row plus half of the gaps around it) contains the middle of the dragged row. Clamped to the
-     * list, so dragging far past an end still means "first" or "last".
+     * The slot the dragged row is over. Row [from] was lifted at its own place and moved by [dragOffset]; it is over
+     * the slot whose span (row plus half of the gaps around it) contains the middle of the dragged row. Clamped to
+     * the list, so dragging far past an end still means "first" or "last".
      */
     fun targetIndex(
         heights: List<Float>,

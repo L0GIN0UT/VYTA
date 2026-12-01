@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +69,13 @@ fun SheetTitle(text: String) {
     )
 }
 
+/**
+ * Fill of a card that sits INSIDE a sheet. The sheet is `surf` in light and `surf2` in dark, so the card takes the
+ * other of the two, the one that differs from the sheet in either theme (a `surf2` card on the dark sheet vanishes).
+ */
+@Composable
+fun sheetCardColor(): Color = if (VytaTheme.colors.isDark) VytaTheme.colors.surf else VytaTheme.colors.surf2
+
 /** A quiet explanation line. */
 @Composable
 fun Caption(text: String, modifier: Modifier = Modifier) {
@@ -110,7 +118,7 @@ private fun SheetPreviewBody(content: @Composable () -> Unit) {
     val colors = VytaTheme.colors
     run {
         Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
-            Box(modifier = Modifier.fillMaxSize().background(colors.ink.copy(alpha = PREVIEW_SCRIM_ALPHA)))
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = PREVIEW_SCRIM_ALPHA)))
             Column(
                 modifier =
                     Modifier
