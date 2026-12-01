@@ -435,15 +435,43 @@ private fun ValueField(
                     .toDp()
             }
         }
+    val unitStyle = style.copy(fontSize = style.fontSize * UNIT_SCALE, fontWeight = FontWeight.Normal)
+    val unitText: @Composable (Modifier, Int) -> Unit = { m, lines ->
+        Text(text = unit, style = unitStyle, color = VytaTheme.colors.sec, modifier = m, maxLines = lines)
+    }
+    val numberBox: @Composable (Modifier) -> Unit = { m ->
+        Box(modifier = m, contentAlignment = Alignment.CenterEnd) { number(style) }
+    }
     BoxWithConstraints(modifier = modifier.then(border)) {
         val unitMax = (maxWidth - VytaSpacing.M * 2 - floor - HeroUnitGap).coerceAtLeast(0.dp)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = VytaSpacing.M),
-            horizontalArrangement = if (reserved != null) Arrangement.Center else Arrangement.Start,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier =
+        // The longest word of the unit must fit beside the number; if not, the unit goes under it (same rule while
+        // idle and typing, so nothing moves between the two).
+        val longestWord =
+            remember(unit, unitStyle, density) {
+                with(density) {
+                    unit.split(' ', ' ').maxOfOrNull {
+                        measurer
+                            .measure(it, unitStyle, softWrap = false, maxLines = 1)
+                            .size.width
+                            .toDp()
+                    } ?: 0.dp
+                }
+            }
+        if (unit.isNotEmpty() && longestWord > unitMax) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = VytaSpacing.M, vertical = VytaSpacing.Xs),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                numberBox(Modifier.widthIn(min = floor))
+                unitText(Modifier, 2)
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = VytaSpacing.M),
+                horizontalArrangement = if (reserved != null) Arrangement.Center else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                numberBox(
                     if (reserved != null) {
                         // As wide as the widest value, but never narrower than the floor nor wider than the room.
                         Modifier.weight(1f, fill = false).layout { measurable, constraints ->
@@ -454,17 +482,11 @@ private fun ValueField(
                     } else {
                         Modifier.weight(1f)
                     },
-                contentAlignment = Alignment.CenterEnd,
-            ) { number(style) }
-            if (unit.isNotEmpty()) {
-                Spacer(Modifier.width(HeroUnitGap))
-                Text(
-                    text = unit,
-                    style = style.copy(fontSize = style.fontSize * UNIT_SCALE, fontWeight = FontWeight.Normal),
-                    color = VytaTheme.colors.sec,
-                    modifier = Modifier.widthIn(max = unitMax),
-                    maxLines = 2,
                 )
+                if (unit.isNotEmpty()) {
+                    Spacer(Modifier.width(HeroUnitGap))
+                    unitText(Modifier.widthIn(max = unitMax), 2)
+                }
             }
         }
     }
