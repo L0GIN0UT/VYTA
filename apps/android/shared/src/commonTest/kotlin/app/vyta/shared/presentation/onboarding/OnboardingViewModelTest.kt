@@ -36,6 +36,8 @@ private class StoredProfiles : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    override fun observePlans(): Flow<List<SavedPlan>> = MutableStateFlow(listOfNotNull(plan.value))
+
     override suspend fun saveIfCurrent(
         profile: UserProfile,
         plan: SavedPlan,

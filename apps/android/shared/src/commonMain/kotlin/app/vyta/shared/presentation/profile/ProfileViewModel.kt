@@ -12,6 +12,7 @@ import app.vyta.shared.goals.ObserveCurrentPlan
 import app.vyta.shared.goals.ObserveProfile
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.UserProfile
+import app.vyta.shared.goals.planWeightOf
 import app.vyta.shared.presentation.UserMessage
 import app.vyta.shared.presentation.UserMessages
 import app.vyta.shared.presentation.goal.samePace
@@ -310,8 +311,7 @@ class ProfileViewModel(
             targetWeightKg = plan.targetWeightKg,
             expectedGoalDate = profile?.let { plan.expectedGoalDate(it.weightKg, today) },
             today = today,
-            // No weigh-in date until progress logging (4.6): the age date is not the day of the weight.
-            weightRecordedOn = null,
+            weightRecordedOn = planWeightOf(profile, plan)?.recordedOn,
             proteinGPerKg = plan.macros.proteinGPerKg,
             paceTag = paceTagOf(plan),
         )

@@ -38,6 +38,8 @@ internal class InMemoryProfiles : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    override fun observePlans(): Flow<List<SavedPlan>> = MutableStateFlow(listOfNotNull(plan.value))
+
     // These screens never accept a norm suggestion, so the stale check is not exercised here.
     override suspend fun saveIfCurrent(
         profile: UserProfile,
@@ -205,6 +207,9 @@ class EditAboutViewModelTest {
             assertEquals(34, state.ageYears)
             assertEquals(180, state.heightCm)
             assertEquals(78.4, state.weightKg)
+            // The weight is the one of the plan in force: its date is the plan's start.
+            assertEquals(profiles.plan.value?.validFrom, state.weightRecordedOn)
+            assertNotNull(state.weightRecordedOn)
             assertEquals(2150, state.normBefore)
             assertEquals(2150, state.normAfter)
             assertFalse(state.changed)

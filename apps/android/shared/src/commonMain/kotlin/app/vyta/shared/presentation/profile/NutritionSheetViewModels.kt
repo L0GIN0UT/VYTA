@@ -13,6 +13,7 @@ import app.vyta.shared.goals.ProfileRepository
 import app.vyta.shared.goals.SavePlan
 import app.vyta.shared.goals.SavedPlan
 import app.vyta.shared.goals.UserProfile
+import app.vyta.shared.goals.planWeightOf
 import app.vyta.shared.settings.SettingsStore
 import app.vyta.shared.settings.WaterGoal
 import kotlinx.coroutines.channels.Channel
@@ -109,8 +110,7 @@ class ProteinSheetViewModel(
                     tenths = current,
                     currentTenths = current,
                     weightKg = storedProfile.weightKg,
-                    // No weigh-in date until progress logging (4.6): the age date is not the day of the weight.
-                    weightRecordedOn = null,
+                    weightRecordedOn = planWeightOf(storedProfile, storedPlan)?.recordedOn,
                 ).withEffect()
         }
     }

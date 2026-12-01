@@ -1,6 +1,7 @@
 package app.vyta.shared.goals
 
 import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOne
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.vyta.shared.common.nextUpdatedAt
@@ -28,6 +29,9 @@ interface ProfileRepository {
 
     /** The whole history, oldest first. */
     suspend fun plans(): List<SavedPlan>
+
+    /** The whole history, oldest first, re-emitted whenever a plan is written or pulled. */
+    fun observePlans(): Flow<List<SavedPlan>>
 
     /**
      * Writes the profile and the plan plus two outbox operations (profile, then plan) in one transaction. A plan of
@@ -77,6 +81,13 @@ class SqlDelightProfileRepository(
 
     override suspend fun plans(): List<SavedPlan> =
         withContext(dispatcher) { queries.selectPlans().executeAsList().map { it.toDomain() } }
+
+    override fun observePlans(): Flow<List<SavedPlan>> =
+        queries
+            .selectPlans()
+            .asFlow()
+            .mapToList(dispatcher)
+            .map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan =
         withContext(dispatcher) { database.transactionWithResult { write(profile, plan) } }

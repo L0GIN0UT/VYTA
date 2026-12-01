@@ -32,6 +32,8 @@ class ProteinSheetViewModelTest {
             assertFalse(state.changed)
             assertFalse(state.canSave)
             assertEquals(0, state.effect?.deltaProteinG)
+            assertEquals(profiles.plan.value?.validFrom, state.weightRecordedOn)
+            assertNotNull(state.weightRecordedOn)
         }
 
     @Test

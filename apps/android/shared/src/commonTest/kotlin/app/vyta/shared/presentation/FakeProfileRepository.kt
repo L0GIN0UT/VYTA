@@ -20,6 +20,8 @@ class FakeProfileRepository : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    override fun observePlans(): Flow<List<SavedPlan>> = plan.map { listOfNotNull(it) }
+
     override suspend fun save(profile: UserProfile, plan: SavedPlan): SavedPlan {
         this.plan.value = plan
         return plan

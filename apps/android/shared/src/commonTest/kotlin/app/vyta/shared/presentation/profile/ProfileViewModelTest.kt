@@ -63,6 +63,8 @@ private class FakeProfiles : ProfileRepository {
 
     override suspend fun plans(): List<SavedPlan> = listOfNotNull(plan.value)
 
+    override fun observePlans(): Flow<List<SavedPlan>> = MutableStateFlow(listOfNotNull(plan.value))
+
     override suspend fun saveIfCurrent(
         profile: UserProfile,
         plan: SavedPlan,
@@ -203,6 +205,8 @@ class ProfileViewModelTest {
             val plan = assertIs<PlanSummary>(state.plan)
             assertEquals(2150, plan.kcalTarget)
             assertEquals(78.4, plan.weightKg)
+            // "Вес при расчёте" is dated by the plan in force, not by the age date of the profile.
+            assertEquals(LocalDate(2026, 3, 10), plan.weightRecordedOn)
             assertEquals(72.0, plan.targetWeightKg)
             // 6.4 kg at 0.5 kg a week: 13 whole weeks from 2026-03-10.
             assertEquals(LocalDate(2026, 6, 9), plan.expectedGoalDate)
