@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="progress_stub_title">Экран прогресса</string>
 
   <!-- Profile screen -->
   <string name="profile_title">Профиль</string>

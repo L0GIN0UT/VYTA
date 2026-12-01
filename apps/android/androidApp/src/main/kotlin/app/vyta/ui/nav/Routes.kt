@@ -109,6 +109,16 @@ data class ScannerRoute(
     val slotKey: String? = null,
 )
 
+/**
+ * The weigh-in sheet over the screen it came from. [date] is the day to show (null: today); [edit] means the user
+ * came to correct an existing weigh-in, so the date is fixed text instead of the Сегодня / Вчера / Другой день choice.
+ */
+@Serializable
+data class WeighInRoute(
+    val date: String? = null,
+    val edit: Boolean = false,
+)
+
 /** Features whose entry points exist in the UI before the feature does; they open a "Скоро" sheet. */
 @Serializable
 enum class ComingSoonFeature { PHOTO, WEIGHT, PROGRESS, ADMIN }

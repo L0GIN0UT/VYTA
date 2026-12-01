@@ -12,6 +12,7 @@ import app.vyta.shared.reminders.ReminderScheduler
 import app.vyta.shared.sharedModule
 import app.vyta.shared.sync.AppVersionName
 import app.vyta.shared.sync.syncModule
+import app.vyta.ui.progress.WeighInOutcomes
 import app.vyta.ui.scanner.CameraXScannerHost
 import app.vyta.ui.scanner.ScannerCameraHost
 import org.koin.android.ext.koin.androidContext
@@ -27,6 +28,7 @@ val appModule =
         single<ReminderScheduler> { WorkManagerReminderScheduler(androidContext(), get()) }
         single { CacheExportFiles(androidContext().cacheDir) }
         single<ExportFiles> { get<CacheExportFiles>() }
+        single { WeighInOutcomes() }
     }
 
 /** The camera scanner's platform part: the live camera with zxing-cpp. Tests replace it with a fake. */

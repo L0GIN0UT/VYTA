@@ -1,0 +1,452 @@
+@file:Suppress("TooManyFunctions") // small parts of one card, kept together
+
+package app.vyta.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import app.vyta.R
+import app.vyta.shared.format.NumberFormat
+import app.vyta.shared.goals.GoalsConfig
+import app.vyta.shared.presentation.progress.NormCardUi
+import app.vyta.shared.presentation.progress.NormEvent
+import app.vyta.shared.weight.NormSuggestion
+import app.vyta.ui.theme.VytaShapes
+import app.vyta.ui.theme.VytaSpacing
+import app.vyta.ui.theme.VytaTheme
+
+/** Where the card is shown: the progress screen shows every state, the diary only a proposal, compact. */
+enum class NormCardContext { PROGRESS, DIARY }
+
+object NormTags {
+    const val CARD = "norm_card"
+    const val ACCEPT = "norm_accept"
+    const val KEEP = "norm_keep"
+    const val DETAILS = "norm_details"
+    const val FLOOR_OPTION = "norm_floor_option"
+    const val RATE_LINK = "norm_rate_link"
+    const val QUIET = "norm_quiet"
+    const val WHY = "norm_why"
+    const val EFFECT = "norm_effect"
+    const val FLOOR_SHEET = "norm_floor_sheet"
+    const val FLOOR_KEEP = "norm_floor_keep"
+    const val FLOOR_SET = "norm_floor_set"
+    const val DETAILS_SHEET = "norm_details_sheet"
+    const val DETAILS_CLOSE = "norm_details_close"
+}
+
+private val CardPadding = VytaSpacing.L
+private val QuietIconSize = 40.dp
+private val QuietGlyphSize = 22.dp
+private val CaretSize = 18.dp
+private val QuietMinHeight = 64.dp
+private val CaretGap = 2.dp
+private const val STACK_FONT_SCALE = 1.3f
+private const val PRIMARY_WEIGHT = 1.3f
+private const val SECONDARY_WEIGHT = 1f
+
+/**
+ * The new-norm card. A proposal asks for a decision (accept, keep, or the floor option) and says what accepting does;
+ * on the progress screen quiet one-line states (not enough data, next check, fine) take its place, on the diary they
+ * do not show at all. Stateless: [onEvent] carries what the user did, [onEditGoal] is the link of a fast pace.
+ * [currentNormKcal] only fills the "Норма подходит — N ккал" line.
+ */
+@Composable
+fun NormSuggestionCard(
+    card: NormCardUi,
+    context: NormCardContext,
+    accepting: Boolean,
+    onEvent: (NormEvent) -> Unit,
+    onEditGoal: () -> Unit,
+    modifier: Modifier = Modifier,
+    currentNormKcal: Int? = null,
+) {
+    when (card) {
+        is NormCardUi.Proposal -> {
+            ProposalCard(card, context, accepting, onEvent, onEditGoal, modifier)
+        }
+
+        NormCardUi.Loading, NormCardUi.Hidden -> {
+            Unit
+        }
+
+        else -> {
+            if (context == NormCardContext.PROGRESS) QuietCard(card, currentNormKcal, modifier)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProposalCard(
+    card: NormCardUi.Proposal,
+    context: NormCardContext,
+    accepting: Boolean,
+    onEvent: (NormEvent) -> Unit,
+    onEditGoal: () -> Unit,
+    modifier: Modifier,
+) {
+    val s = card.suggestion
+    val resources = LocalResources.current
+    val colors = VytaTheme.colors
+    val diary = context == NormCardContext.DIARY
+    val hold = s.isFloorHold()
+    val description =
+        stringResource(
+            R.string.norm_card_description,
+            NumberFormat.integer(s.proposedKcal),
+            NumberFormat.integer(s.previousKcal),
+        )
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(VytaShapes.Card)
+                .background(colors.surf)
+                .padding(start = CardPadding, end = CardPadding, top = VytaSpacing.M, bottom = CardPadding)
+                .semantics { contentDescription = description }
+                .testTag(NormTags.CARD),
+        verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().heightIn(min = VytaSpacing.MinTouchTarget),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text =
+                    if (hold) {
+                        stringResource(R.string.norm_title_floor_hold, NumberFormat.integer(s.belowFloor?.kcal ?: 0))
+                    } else {
+                        stringResource(R.string.norm_title)
+                    },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = colors.ink,
+                modifier = Modifier.semantics { heading() },
+            )
+            DetailsLink(onClick = { onEvent(NormEvent.OpenDetails) })
+        }
+        if (!hold) Hero(s)
+        Text(
+            text = resources.normReason(s),
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.ink,
+        )
+        if (!diary && !hold) {
+            Text(text = resources.normMacros(s), style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+        }
+        if (!diary) {
+            Text(
+                text = resources.normWhy(s, GoalsConfig().maxWeeklyChangeKcal.toInt()),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.sec,
+                modifier = Modifier.testTag(NormTags.WHY),
+            )
+        }
+        if (!diary && s.carbsAreTight()) CarbsNote()
+        Buttons(s, hold, accepting, onEvent)
+        if (diary) EffectLine(card, s)
+        val floor = s.belowFloor
+        if (floor != null && !hold) {
+            TextLink(
+                text = stringResource(R.string.norm_set_below, NumberFormat.integer(floor.kcal)),
+                onClick = { onEvent(NormEvent.OpenBelowFloor) },
+                tag = NormTags.FLOOR_OPTION,
+            )
+        }
+        if (s.paceIsFast()) {
+            TextLink(
+                text = stringResource(R.string.norm_rate_link),
+                onClick = onEditGoal,
+                tag = NormTags.RATE_LINK,
+                trailingCaret = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailsLink(onClick: () -> Unit) {
+    val description = stringResource(R.string.norm_details_description)
+    Row(
+        modifier =
+            Modifier
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description }
+                .testTag(NormTags.DETAILS),
+        horizontalArrangement = Arrangement.spacedBy(CaretGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.norm_details),
+            style = MaterialTheme.typography.labelMedium,
+            color = VytaTheme.colors.accentText,
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_ph_caret_right),
+            contentDescription = null,
+            tint = VytaTheme.colors.accentText,
+            modifier = Modifier.size(CaretSize),
+        )
+    }
+}
+
+/** "2 200 → 2 050 ккал": the old number is struck through and quiet, the new one is the figure of the card. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Hero(s: NormSuggestion) {
+    val colors = VytaTheme.colors
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = NumberFormat.integer(s.previousKcal),
+            style = MaterialTheme.typography.titleLarge.copy(textDecoration = TextDecoration.LineThrough),
+            color = colors.sec,
+        )
+        Text(text = "→", style = MaterialTheme.typography.titleLarge, color = colors.sec)
+        Text(
+            text = NumberFormat.integer(s.proposedKcal),
+            style = MaterialTheme.typography.displaySmall,
+            color = colors.ink,
+        )
+        Text(
+            text = stringResource(R.string.norm_from_to_unit),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.sec,
+        )
+    }
+}
+
+@Composable
+private fun Buttons(
+    s: NormSuggestion,
+    hold: Boolean,
+    accepting: Boolean,
+    onEvent: (NormEvent) -> Unit,
+) {
+    val stack = LocalDensity.current.fontScale >= STACK_FONT_SCALE
+    val keepText = NumberFormat.integer(s.previousKcal)
+    val primary: @Composable (Modifier) -> Unit = { modifier ->
+        if (hold) {
+            VytaPrimaryButton(
+                text = stringResource(R.string.norm_keep, keepText),
+                onClick = { onEvent(NormEvent.Keep) },
+                modifier = modifier.testTag(NormTags.KEEP),
+            )
+        } else {
+            VytaPrimaryButton(
+                text = stringResource(R.string.norm_accept, NumberFormat.integer(s.proposedKcal)),
+                onClick = { onEvent(NormEvent.Accept) },
+                enabled = !accepting,
+                modifier = modifier.testTag(NormTags.ACCEPT),
+            )
+        }
+    }
+    val secondary: @Composable (Modifier) -> Unit = { modifier ->
+        if (hold) {
+            VytaOutlineButton(
+                text = stringResource(R.string.norm_floor_hold_below, NumberFormat.integer(s.belowFloor?.kcal ?: 0)),
+                onClick = { onEvent(NormEvent.OpenBelowFloor) },
+                size = VytaButtonSize.Large,
+                modifier = modifier.testTag(NormTags.FLOOR_OPTION),
+            )
+        } else {
+            VytaOutlineButton(
+                text = stringResource(R.string.norm_keep, keepText),
+                onClick = { onEvent(NormEvent.Keep) },
+                size = VytaButtonSize.Large,
+                enabled = !accepting,
+                modifier = modifier.testTag(NormTags.KEEP),
+            )
+        }
+    }
+    if (stack) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            modifier = Modifier.padding(top = VytaSpacing.Xs),
+        ) {
+            primary(Modifier.fillMaxWidth())
+            secondary(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(VytaSpacing.S),
+            modifier = Modifier.padding(top = VytaSpacing.Xs),
+        ) {
+            primary(Modifier.weight(PRIMARY_WEIGHT))
+            secondary(Modifier.weight(SECONDARY_WEIGHT))
+        }
+    }
+}
+
+/** What accepting does to today, in the diary's own terms: "Останется 1 630 из 2 050". */
+@Composable
+private fun EffectLine(card: NormCardUi.Proposal, s: NormSuggestion) {
+    val remaining = card.remainingAfterKcal ?: return
+    val norm = NumberFormat.integer(s.proposedKcal)
+    Text(
+        text =
+            if (remaining >= 0) {
+                stringResource(R.string.norm_remaining, NumberFormat.integer(remaining), norm)
+            } else {
+                stringResource(R.string.norm_remaining_over, NumberFormat.integer(-remaining), norm)
+            },
+        style = MaterialTheme.typography.bodySmall,
+        color = VytaTheme.colors.sec,
+        modifier = Modifier.testTag(NormTags.EFFECT),
+    )
+}
+
+@Composable
+private fun CarbsNote() {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(VytaShapes.Control)
+                .background(VytaTheme.colors.surf2)
+                .padding(VytaSpacing.M),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_ph_info),
+            contentDescription = null,
+            tint = VytaTheme.colors.ink,
+            modifier = Modifier.size(QuietGlyphSize),
+        )
+        Text(
+            text = stringResource(R.string.norm_carbs_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = VytaTheme.colors.ink,
+        )
+    }
+}
+
+@Composable
+private fun TextLink(
+    text: String,
+    onClick: () -> Unit,
+    tag: String,
+    trailingCaret: Boolean = false,
+) {
+    Row(
+        modifier =
+            Modifier
+                .heightIn(min = VytaSpacing.MinTouchTarget)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = VytaSpacing.Xs)
+                .testTag(tag),
+        horizontalArrangement = Arrangement.spacedBy(CaretGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelMedium, color = VytaTheme.colors.accentText)
+        if (trailingCaret) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ph_caret_right),
+                contentDescription = null,
+                tint = VytaTheme.colors.accentText,
+                modifier = Modifier.size(CaretSize),
+            )
+        }
+    }
+}
+
+/** One calm line: the norm is not being asked about, only explained. */
+@Composable
+private fun QuietCard(
+    card: NormCardUi,
+    currentNormKcal: Int?,
+    modifier: Modifier,
+) {
+    val resources = LocalResources.current
+    val colors = VytaTheme.colors
+    val (icon, title, sub) =
+        when (card) {
+            is NormCardUi.Insufficient -> {
+                Triple(
+                    R.drawable.ic_ph_clock,
+                    resources.insufficientTitle(card.reason),
+                    stringResource(R.string.norm_need_later),
+                )
+            }
+
+            is NormCardUi.NextCheck -> {
+                Triple(
+                    R.drawable.ic_ph_calendar,
+                    stringResource(R.string.norm_next_check, resources.nextCheckDate(card.dueOn)),
+                    stringResource(R.string.norm_next_check_sub),
+                )
+            }
+
+            else -> {
+                Triple(
+                    R.drawable.ic_ph_check_circle,
+                    currentNormKcal?.let { stringResource(R.string.norm_fine_with_kcal, NumberFormat.integer(it)) }
+                        ?: stringResource(R.string.norm_fine),
+                    stringResource(R.string.norm_fine_sub),
+                )
+            }
+        }
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = QuietMinHeight)
+                .clip(VytaShapes.Card)
+                .background(colors.surf)
+                .padding(horizontal = CardPadding, vertical = VytaSpacing.M)
+                .semantics(mergeDescendants = true) {}
+                .testTag(NormTags.QUIET),
+        horizontalArrangement = Arrangement.spacedBy(VytaSpacing.M),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier.size(QuietIconSize).clip(VytaShapes.Button).background(colors.surf2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = colors.sec,
+                modifier = Modifier.size(QuietGlyphSize),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CaretGap)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.ink)
+            Text(text = sub, style = MaterialTheme.typography.bodySmall, color = colors.sec)
+        }
+    }
+}
