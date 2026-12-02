@@ -2,31 +2,28 @@
 
 ## Состояния записи дневника
 
-`diary_entries.status` — `draft`, `recognizing`, `confirmed`; удаление — tombstone (`deleted_at`). В итоги дня (`DayTotals`) попадают только `confirmed` записи со снимком КБЖУ. Ручное добавление (`AddDiaryEntry`) сразу создаёт `confirmed`; путь через фото — срез 4.7.
+`diary_entries.status` — `draft`, `recognizing`, `confirmed`; удаление — tombstone (`deleted_at`). В итоги дня (`DayTotals`) попадают только `confirmed` записи со снимком КБЖУ. Все пути записи — ручное добавление (`AddDiaryEntry`), поиск, скан, рецепт, копирование дня и подтверждение фото — сразу создают `confirmed`. Черновик по фото — это **не** запись дневника, а строка локальной таблицы `photo_drafts` ([ADR-0017](../adr/0017-photo-drafts-client.md), состояния — [07-photo-pipeline.md](07-photo-pipeline.md#черновик-на-клиенте-photo_drafts-планируется)). `draft` и `recognizing` остались в схеме только для совместимости: новых таких строк никто не создаёт.
 
 ```mermaid
 stateDiagram-v2
-    state "recognizing<br/>фото распознаётся" as Recognizing
-    state "draft<br/>результат ждёт проверки" as Draft
+    state "draft / recognizing<br/>устаревшие, только чтение" as Legacy
     state "confirmed<br/>в итогах дня" as Confirmed
     state "tombstone<br/>deleted_at = updated_at" as Tombstone
 
     [*] --> Confirmed: ручной ввод, поиск, скан, рецепт, копирование дня
-    [*] --> Recognizing: фото блюда (планируется, 4.7)
-    Recognizing --> Draft: пришёл результат воркера (планируется)
-    Draft --> Confirmed: пользователь проверил и подтвердил (планируется)
+    [*] --> Confirmed: подтверждение черновика фото (N записей, 4.7)
+    [*] --> Legacy: только из старых данных, новых нет
     Confirmed --> Confirmed: правка граммов или меры (UpdateDiaryEntry)
-    Recognizing --> Tombstone: удаление
-    Draft --> Tombstone: удаление
+    Legacy --> Tombstone: «Удалить»
     Confirmed --> Tombstone: удаление (DeleteDiaryEntry)
     Tombstone --> [*]
 ```
 
 - Tombstone «липкий»: ни локальная запись, ни `pull`, ни сервер не «оживляют» удалённую запись (delete-wins, ADR-0008).
-- Неизвестное значение статуса из БД читается как `draft`: запись видна, но не входит в итоги.
+- Неизвестное значение статуса из БД читается как `draft`: запись видна только для чтения (с действием «Удалить») и не входит в итоги.
 - Схема гарантирует: у `confirmed` есть продукт или рецепт и снимок КБЖУ; продукт и рецепт одновременно не заданы; граммы больше 0 и не больше 5000.
 - Копирование дня (`CopyDiaryEntries`) копирует только `confirmed` записи и выдаёт им новые id.
-- Что происходит с записью при `failed` задаче распознавания — решается в срезе 4.7.
+- Неудачное распознавание (`failed` / `expired` задачи) записей дневника не касается: черновик в `photo_drafts` предлагает «Повторить» или «Записать вручную».
 
 ## Стартовая норма (есть, 4.2a)
 
